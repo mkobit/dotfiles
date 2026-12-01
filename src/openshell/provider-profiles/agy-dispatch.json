@@ -1,0 +1,56 @@
+{
+  "id": "agy-dispatch",
+  "display_name": "Disposable Antigravity CLI dispatch",
+  "category": "agent",
+  "inference_capable": true,
+  "credentials": [
+    {
+      "name": "access_token",
+      "env_vars": [
+        "AGY_AUTH_ACCESS_TOKEN"
+      ],
+      "required": true,
+      "auth_style": "bearer",
+      "header_name": "authorization"
+    }
+  ],
+  "endpoints": [
+    {
+      "host": "www.googleapis.com",
+      "port": 443,
+      "protocol": "rest",
+      "enforcement": "enforce",
+      "rules": [
+        {
+          "allow": {
+            "method": "GET",
+            "path": "/oauth2/v2/userinfo"
+          }
+        }
+      ]
+    },
+    {
+      "host": "daily-cloudcode-pa.googleapis.com",
+      "port": 443,
+      "protocol": "rest",
+      "enforcement": "enforce",
+      "rules": [
+        {
+          "allow": {
+            "method": "POST",
+            "path": "/v1internal:*"
+          }
+        },
+        {
+          "allow": {
+            "method": "GET",
+            "path": "/v1internal/**"
+          }
+        }
+      ]
+    }
+  ],
+  "binaries": [
+    "/sandbox/.local/bin/agy"
+  ]
+}

@@ -1,0 +1,51 @@
+# Antigravity CLI (agy) sandbox policy with host-managed OAuth renewal.
+# Keep OAuth refresh tokens on the host and write a placeholder token file in /sandbox/.gemini/antigravity-cli.
+# Left blocked as unnecessary or telemetry: oauth2.googleapis.com (refresh), lh3.googleusercontent.com (avatar),
+# aicode.googleapis.com, and play.googleapis.com (usage logs).
+version: 1
+
+filesystem_policy:
+  read_only:
+    - /bin
+    - /usr
+    - /lib
+    - /proc
+    - /dev/urandom
+    - /etc
+    - /var/log
+    - /sandbox
+  read_write:
+    - /sandbox/.gemini
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: hard_requirement
+
+network_policies:
+  # Eligibility check for the signed-in Google account email and name.
+  agy_account:
+    name: agy-account
+    endpoints:
+      - host: www.googleapis.com
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: {method: GET, path: "/oauth2/v2/userinfo"}
+    binaries:
+      - path: /sandbox/.local/bin/agy
+
+  # Code Assist API for model discovery, quota checks, and generation.
+  agy_code_assist:
+    name: agy-code-assist
+    endpoints:
+      - host: daily-cloudcode-pa.googleapis.com
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: {method: POST, path: "/v1internal:*"}
+          - allow: {method: GET, path: "/v1internal/**"}
+    binaries:
+      - path: /sandbox/.local/bin/agy
