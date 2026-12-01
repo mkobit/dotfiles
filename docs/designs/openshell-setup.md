@@ -44,10 +44,9 @@ Use the results from a second project before choosing a shared project configura
 
 ## 3. Complete the remaining trials
 
-- **Antigravity CLI.** Verify a model response after the quota resets.
-  Keep OAuth renewal on the host and use a placeholder login file in the guest.
-  Limit network access to the requests needed by the guest binary.
-  [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176), [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
+- **Antigravity CLI.** Verified a non-interactive model response in a fresh guest with placeholder OAuth credentials in `/sandbox/.gemini/antigravity-cli/antigravity-oauth-token` and a future `expiry` so OAuth renewal stays on the host.
+  Limited network access to `/sandbox/.local/bin/agy` on `www.googleapis.com` (`GET /oauth2/v2/userinfo`) and `daily-cloudcode-pa.googleapis.com` (`POST /v1internal:*`, `GET /v1internal/**`), keeping `oauth2.googleapis.com`, `lh3.googleusercontent.com`, `aicode.googleapis.com`, and `play.googleapis.com` blocked.
+  [Antigravity provider profile](../../src/openshell/provider-profiles/agy-dispatch.json) · [Antigravity policy](../../src/openshell/policies/agents/agy.yaml) · [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176) · [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
 - **Routine Flow.** Verify Obsidian and Chromium teardown on success and failure, then run the full suite in a fresh guest.
   Keep Xvfb, the system libraries, and the pinned Obsidian build in the project image.
   [Routine Flow trial (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
