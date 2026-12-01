@@ -4,9 +4,21 @@ description: >-
   Execute a single Beads issue end-to-end in an isolated worktree via a delegated subagent.
   Use for autonomous, mobile-first execution with an optional bead ID.
 allowed-tools:
-  - Bash(bd:*)
-  - Bash(git:*)
-  - Bash(gh pr:*)
+  - Bash(bd prime:*)
+  - Bash(bd ready:*)
+  - Bash(bd show:*)
+  - Bash(bd gate:*)
+  - Bash(bd update:*)
+  - Bash(bd worktree:*)
+  - Bash(bd create:*)
+  - Bash(bd dep:*)
+  - Bash(bd close:*)
+  - Bash(git worktree:*)
+  - Bash(git status:*)
+  - Bash(git add:*)
+  - Bash(git commit:*)
+  - Bash(git push:*)
+  - Bash(gh pr create:*)
   - Agent
 ---
 
@@ -19,7 +31,7 @@ If Beads context is not loaded, run `bd prime`.
 
 - If `<bead-id>` is provided, target that bead.
 - Otherwise, run `bd ready --json` and select one highest-priority, unblocked, agent-actionable bead.
-- Skip beads that are gated, assigned to a human, or labeled/tagged as human-only.
+- Skip beads that are gated, assigned to a human, or labeled `human` / `needs-decision`.
 - If no actionable bead exists, stop and report why.
 
 ## Lifecycle
@@ -41,14 +53,14 @@ If Beads context is not loaded, run `bd prime`.
 
 - Keep the subagent strictly scoped to the claimed bead.
 - When out-of-scope bugs, refactors, or human decisions appear, do not expand or block the current bead unless it cannot proceed without them.
-- File each out-of-scope item as a new bead linked with `discovered-from` and label human-required items clearly.
+- File each out-of-scope item as a new bead linked with `discovered-from` and label human-required items `human` / `needs-decision`.
 
 ### 4. Verification, resolution, and cleanup
 
 - Require passing acceptance criteria (tests, linters, and build checks) before closing the bead.
 - Resolve the worktree output according to repository authority: commit and push the branch, open a PR if permitted, or leave a clean ready branch.
 - Close the bead with `bd close <id> --reason "<summary>"` only after verification passes.
-- If blocked on a human decision, leave the bead open, attach or record a `human` gate or blocker on the bead, and state what input is needed.
+- If blocked on a human decision, leave the bead open, attach a `human` gate (for `bead-hitl`), and state what input is needed.
 - Remove the temporary worktree (via `bd worktree remove` or `git worktree remove`) once changes are safely committed and pushed (or preserved on a local branch if push is not authorized).
 
 ## Mobile summary
