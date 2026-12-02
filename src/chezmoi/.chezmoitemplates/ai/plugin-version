@@ -3,8 +3,8 @@
   Arguments: root (root context), name (plugin name), and optional extra (manifest keys).
   The digest covers every file in the plugin folder except host manifests, the
   .chezmoi* control files, AGENTS.md and the plugin README.md (never deployed), and absent skills (templates by rendered bytes), the
-  identity and decision data, and, for the acquisition destination, the upstream
-  skill pins. It changes with content and data only.
+  identity and decision data, and the upstream skill pins whose source targets this
+  plugin. It changes with content and data only.
 */ -}}
 {{- $root := .root -}}
 {{- $plugin := index (includeTemplate "ai/authored-plugins" $root | fromJson) .name -}}
@@ -25,8 +25,10 @@
 {{-   end -}}
 {{- end -}}
 {{- $externals := dict -}}
-{{- if dig "acquisition_destination" false $decision -}}
-{{-   $externals = dig "ai" "skills" "external" (dict) $root -}}
+{{- range $sourceName, $source := dig "ai" "skills" "external" (dict) $root -}}
+{{-   if eq (dig "plugin" "mkobit-dotfiles" $source) $.name -}}
+{{-     $_ := set $externals $sourceName $source -}}
+{{-   end -}}
 {{- end -}}
 {{- $inputs := dict "files" $files "hosts" $plugin.hosts "skills" $plugin.skills "identity" (dig "ai" "plugins" .name (dict) $root) "decision" $decision "externals" $externals "extra" (dig "extra" (dict) .) -}}
 {{- printf "1.0.0+%s" (trunc 12 (sha256sum (toJson $inputs))) -}}

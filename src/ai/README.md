@@ -18,7 +18,7 @@ Complete upstream plugin archives are pinned and retain their upstream files, in
 See the [plugin external](../chezmoi/.chezmoiexternals/ai-upstream-plugins.toml.tmpl) and [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/).
 
 The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) selects individual upstream skills from archives pinned by commit and checksum.
-Selected skills currently enter the `mkobit-dotfiles` plugin.
+Selected skills enter the `plugin` declared on each source, defaulting to `mkobit-dotfiles`.
 The [agent catalog](../chezmoi/.chezmoidata/ai/agents.toml) selects upstream agents separately.
 Review upstream skills and agents at their pinned commit before adding them.
 

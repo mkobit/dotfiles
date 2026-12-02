@@ -1,0 +1,4 @@
+# Identity of the dotnet-contribution plugin.
+[ai.plugins.dotnet-contribution]
+description = "Selected .NET backend skills from wshobson/agents."
+author = "wshobson"
