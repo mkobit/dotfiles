@@ -26,7 +26,7 @@ See the [OpenShell runbook](../openshell-bootstrap.md) for host and guest setup.
 
 ## 2. Reuse the shared guest environment
 
-Use the [chezmoi-built guest image](../../src/openshell/images/shared/Dockerfile) for the shared plugins, skills, terminal setup, and CLI tools.
+Use the [chezmoi-built guest image](../../src/openshell/images/shared/Dockerfile) for tasks that need the shared plugins, skills, terminal setup, or CLI tools.
 Keep the image build in this repository until the shared environment needs its own release or ownership.
 Keep the chezmoi components selectable for host and guest builds.
 Reuse the image when its inputs are unchanged.
@@ -37,20 +37,32 @@ Select the guest image and base policy for each task.
 Gateway providers supply credentials at launch.
 Each project declares its tools, setup commands, and additional network access.
 Use the project's mise configuration and locked dependencies where available.
-Use a project image for system packages and other system dependencies.
+Keep project-specific images, policies, and test commands in the repositories that own them.
 Keep the project setup and test commands usable from developer checkouts, CI, and OpenShell.
 Use the results from a second project before choosing a shared project configuration format.
 [Shared environment (#1174)](https://github.com/mkobit/dotfiles/pull/1174), [Project checkout verification (#1175)](https://github.com/mkobit/dotfiles/pull/1175)
 
-## 3. Complete the remaining trials
+Routine Flow owns a standalone Weston image, guest policy, and test runner.
+The image builds from the project's Git archive.
+A fresh guest passed all 57 tests without a dotfiles checkout or image.
+Routine Flow keeps the image local and records its deferred publication and CI decisions. [Routine Flow trial record](../openshell-routine-flow-trial.md)
+
+## 3. Verify rollout readiness
+
+- **Rulette.** A fresh guest checked out revision `f31cfb1` anonymously and passed one locked CLI integration test with Rust 1.99.1. [Rulette integration test](https://github.com/mkobit/rulette/blob/f31cfb12a1a8f287e03f04a96681d9124360ae33/tests/integration_test.rs)
+- **OpenShell upstream.** A fresh guest checked out revision `c8053c7` anonymously and passed the documentation navigation check with Python 3.13, the version used in upstream CI. [OpenShell docs workflow](https://github.com/ai-openshell/openshell/blob/c8053c7cce54a9dc1b4996b70ddb525f22197957/.github/workflows/branch-docs.yml)
+
+Both guests used separate policies without providers or host mounts.
+Both checkouts stayed clean, and OpenShell removed the guests after the checks.
+Repeat these checks in fresh guests before expanding the rollout.
+Use one small change to verify host review of a guest bundle before any authorized upstream submission. [OpenShell contribution instructions](https://github.com/ai-openshell/openshell/blob/main/CONTRIBUTING.md)
+
+## 4. Complete the remaining trials
 
 - **Antigravity CLI.** Verify a model response after the quota resets.
   Keep OAuth renewal on the host and use a placeholder login file in the guest.
   Limit network access to the requests needed by the guest binary.
   [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176), [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
-- **Routine Flow.** Decide who maintains the project image and whether to publish it.
-  The smoke test, cleanup test, and full suite passed with headless Weston under the existing guest policy.
-  [Routine Flow trial record](../openshell-routine-flow-trial.md)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.
