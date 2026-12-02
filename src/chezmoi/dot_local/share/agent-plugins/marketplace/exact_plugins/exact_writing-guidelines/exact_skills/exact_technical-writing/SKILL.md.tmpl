@@ -1,0 +1,31 @@
+{{- $description := dig "ai" "skills" "content" "technical-writing" "description" "" . -}}
+{{- $instructions := dig "ai" "skills" "content" "technical-writing" "instructions" "" . -}}
+---
+name: technical-writing
+description: {{ if $description }}{{ $description | quote }}{{ else }}Use when writing, editing, or reviewing standalone documentation (Markdown, AsciiDoc, READMEs, design docs, guides) for ventilated prose, sentence-case headings, ASD-STE100 Simplified Technical English, and clear technical writing. Not for code comments or docstrings.{{ end }}
+---
+
+# Technical writing
+
+Apply these rules when you write or edit standalone documentation.
+For agent context files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`), also follow `write-agent-context`.
+For quadrant classification (`tutorial`, `how-to`, `reference`, `explanation`), follow `diataxis`.
+
+## Core rules
+
+- **Ventilated prose**: Write one sentence per line, break lines at sentence-ending periods, and do not wrap paragraphs.
+- **Sentence case**: Capitalize only the first word, proper nouns, and acronyms in all titles and headings.
+- **ASD-STE100**: Use active voice, strong verbs, one term per concept, and short sentences.
+- **Sentence limits**: Limit instructions to 20 words and descriptive sentences to 25 words.
+- **Clear structure**: Open each paragraph with its topic sentence, keep list items parallel, and tie pronouns to clear nouns.
+- **Examples and visuals**: Keep sample code minimal, and focus each diagram on one point with a clear caption.
+- **Target markup**: Format tools, commands, file paths, and syntax with the target document's markup.
+
+## References
+
+Read only the references needed for the task:
+
+- [ASD-STE100 guide](references/asd-ste100.md) for sentence limits, controlled terms, active voice, and noun clusters.
+- [Google Technical Writing rules](references/google-tech-writing.md) for terms, pronouns, lists, tables, paragraphs, sample code, diagrams, and self-editing.
+- [Reference sources](references/sources.md) for links to Google Technical Writing One and Two, Diátaxis, and ASD-STE100.
+{{- if $instructions }}{{ printf "\n\n%s" (trim $instructions) }}{{ end }}

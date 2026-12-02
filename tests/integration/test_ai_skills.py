@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 import json
 import shutil
 import tomllib
@@ -17,13 +16,17 @@ DIRECT_SKILL_DIRS = [
 
 # Claude, Codex, and Cursor share each authored plugin folder; each reads its own manifest.
 PLUGINS_ROOT = Path(".local/share/agent-plugins/marketplace/plugins")
-AUTHORED_PLUGINS = ("mkobit-dotfiles", "code-writing", "agent-workflows")
+AUTHORED_PLUGINS = ("mkobit-dotfiles", "code-writing", "agent-workflows", "writing-guidelines")
 CODE_WRITING_SKILLS = {"black-box-testing", "java-writing", "mise-writing", "test-invariants"}
+WRITING_GUIDELINES_SKILLS = {"technical-writing"}
 PLUGIN_HOSTS = ["claude", "codex", "cursor"]
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
 BUNDLE_SOURCE = SOURCE_ROOT / "dot_local/share/agent-plugins/marketplace/exact_plugins/exact_mkobit-dotfiles"
+WRITING_GUIDELINES_SOURCE = (
+    SOURCE_ROOT / "dot_local/share/agent-plugins/marketplace/exact_plugins/exact_writing-guidelines"
+)
 
 
 def _entries(directory: Path) -> list[Path]:
@@ -106,6 +109,10 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
     deployed_skill_names = {path.name for path in _entries(plugin_dir / "skills")}
     if plugin_name == "code-writing":
         assert deployed_skill_names == CODE_WRITING_SKILLS
+    if plugin_name == "writing-guidelines":
+        assert deployed_skill_names == WRITING_GUIDELINES_SKILLS
+    if plugin_name == "mkobit-dotfiles":
+        assert "technical-writing" not in deployed_skill_names
     if plugin_host == "codex":
         assert set(manifest["interface"]["capabilities"]) >= deployed_skill_names
     direct_skills_dir = chezmoi_dest / f".{plugin_host}" / "skills"
@@ -123,6 +130,7 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
         ("code-writing", "java-writing", "Java writing"),
         ("code-writing", "test-invariants", "Test invariants"),
         ("code-writing", "black-box-testing", "Black-box testing"),
+        ("writing-guidelines", "technical-writing", "Technical writing"),
     ],
 )
 def test_codex_base_skill_display_name_and_id(chezmoi_dest, plugin_name, skill_name, display_name):
@@ -143,6 +151,8 @@ def test_antigravity_plugin_manifest_deployed_and_valid(chezmoi_dest, plugin_nam
     assert manifest["version"].startswith("1.0.0+")
     if plugin_name == "code-writing":
         assert {path.name for path in _entries(plugin_dir / "skills")} == CODE_WRITING_SKILLS
+    if plugin_name == "writing-guidelines":
+        assert {path.name for path in _entries(plugin_dir / "skills")} == WRITING_GUIDELINES_SKILLS
 
 
 @pytest.mark.integration
@@ -184,6 +194,7 @@ async def test_host_skill_roots_tombstone_base_and_retired_skills():
             assert f"skills/{name}" in lines, (templates[host], name)
     for host in ("claude", "codex"):
         assert "plugins/cache/dotfiles/mkobit-dotfiles/*/skills/modern-java-patterns" in rendered[host]
+        assert "plugins/cache/dotfiles/mkobit-dotfiles/*/skills/technical-writing" in rendered[host]
     assert "plugins/local/mkobit-dotfiles" not in rendered["cursor"]
 
 
@@ -304,7 +315,7 @@ def test_codex_reports_no_agent_role_warnings(host):
 
 def test_technical_writing_template_accepts_missing_ai_root(tmp_path):
     """The optional content path is safe when the entire ai data root is absent."""
-    skill_root = BUNDLE_SOURCE / "exact_skills/exact_technical-writing"
+    skill_root = WRITING_GUIDELINES_SOURCE / "exact_skills/exact_technical-writing"
     skill_file = next(path for path in skill_root.iterdir() if path.name.startswith("SKILL.md"))
     config = tmp_path / "chezmoi.toml"
     config.write_text("")
@@ -312,7 +323,40 @@ def test_technical_writing_template_accepts_missing_ai_root(tmp_path):
     source.mkdir()
     result = ChezmoiCli(source=source, config=config).execute_template().run(input=skill_file.read_text())
     assert result.returncode == 0, result.stderr
-    assert (
-        hashlib.sha256(result.stdout.encode()).hexdigest()
-        == "32d9ef77a08a3e57f5fd501efa30ae7e84a3a689f906def8833dae1f4eb52b7b"
+    assert result.stdout.startswith("---\nname: technical-writing\ndescription: ")
+    assert "{{" not in result.stdout
+    assert "}}" not in result.stdout
+    assert "# Technical writing\n" in result.stdout
+    for reference in ("references/asd-ste100.md", "references/google-tech-writing.md", "references/sources.md"):
+        assert reference in result.stdout
+        assert (skill_root / "exact_references" / Path(reference).name).is_file()
+
+
+def test_technical_writing_template_applies_content_overrides(tmp_path):
+    """Overlay content overrides replace the default description and append instructions."""
+    skill_root = WRITING_GUIDELINES_SOURCE / "exact_skills/exact_technical-writing"
+    skill_file = next(path for path in skill_root.iterdir() if path.name.startswith("SKILL.md"))
+    config = tmp_path / "chezmoi.toml"
+    config.write_text("")
+    source = tmp_path / "source"
+    source.mkdir()
+    override = {
+        "ai": {
+            "skills": {
+                "content": {
+                    "technical-writing": {
+                        "description": "Custom writing rules.",
+                        "instructions": "## Local rules\nFollow internal style.",
+                    }
+                }
+            }
+        }
+    }
+    result = (
+        ChezmoiCli(source=source, config=config)
+        .execute_template(override_data=override)
+        .run(input=skill_file.read_text())
     )
+    assert result.returncode == 0, result.stderr
+    assert 'description: "Custom writing rules."' in result.stdout
+    assert result.stdout.endswith("\n## Local rules\nFollow internal style.\n")
