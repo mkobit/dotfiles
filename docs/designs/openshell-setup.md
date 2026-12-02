@@ -48,9 +48,9 @@ Use the results from a second project before choosing a shared project configura
   Keep OAuth renewal on the host and use a placeholder login file in the guest.
   Limit network access to the requests needed by the guest binary.
   [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176), [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
-- **Routine Flow.** Verify Obsidian and Chromium teardown on success and failure, then run the full suite in a fresh guest.
-  Keep Xvfb, the system libraries, and the pinned Obsidian build in the project image.
-  [Routine Flow trial (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
+- **Routine Flow.** Decide who maintains the project image and whether to publish it.
+  The smoke test, cleanup test, and full suite passed with headless Weston under the existing guest policy.
+  [Routine Flow trial record](../openshell-routine-flow-trial.md)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.

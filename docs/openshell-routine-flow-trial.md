@@ -31,15 +31,34 @@ Keep the live Gateway configuration, SBX, and the chezmoi-skills pilot unchanged
 ## Decisions for the maintainer
 
 Decide whether Routine Flow should own a maintained OpenShell project image before making this trial a routine check.
-The trial used a local image tag and an Xvfb diagnostic shim.
-Choose a supported Xvfb setup under the existing guest restrictions before publishing or reusing the image.
+Keep the Weston image local until the maintainer decides who owns it and whether to publish it.
 
-## Next trial
+## Xvfb follow-up
 
-Use a disposable guest and the same policy as this trial.
-Test whether an Xvfb build with an integrated keyboard compiler can start under that policy without the temporary shim.
-Review its source and pin its version before building the candidate project image. [Integrated compiler example](https://github.com/unpins/xvfb#build-notes)
+The follow-up used Routine Flow revision `16aa228` with the same guest policy and no diagnostic shim.
+It tested the Linux x86-64 release of `unpins/xvfb` at tag `v21.1.24-1` and verified the download checksum.
+An X11 client connected with the correct Xauthority cookie in a disposable container, and the server rejected a client without the cookie. [Pinned Xvfb release](https://github.com/unpins/xvfb/releases/tag/v21.1.24-1)
 
-1. Run `xvfb-run -a xdpyinfo` to verify that the X server accepts a client connection.
-2. Run the Routine Flow smoke and deliberate setup-failure specs, then run `bun run test:e2e:headless` in a fresh guest.
-3. Check for live Obsidian and Chromium processes and remaining fixture directories after each run.
+In the OpenShell guest, the same Xvfb binary failed to compile its keyboard map and the X11 client could not connect.
+The Linux keyboard compiler calls `memfd_create`, which returned `EPERM` in a direct guest probe.
+The trial stopped before the Playwright tests. [Keyboard compiler source](https://github.com/unpins/xvfb/blob/a6233f99a1d089597aff3913b0aec4108719debd/patch-ddxload.py#L47-L65)
+
+## Weston follow-up
+
+The disposable project image added Debian Bookworm Weston `10.0.1-1+b1` and `wayland-utils` `1.1.0-1+b1`.
+The default desktop shell stopped when it could not launch its helper processes because `seteuid` failed.
+The kiosk shell started in the same guest, and `wayland-info` connected. [Weston manual](https://manpages.debian.org/bookworm/weston/weston.1.en.html)
+
+Set `XDG_RUNTIME_DIR` to a private directory with mode `0700` under `/var/tmp`.
+Set `WAYLAND_DISPLAY=wayland-routine-flow` and `XDG_SESSION_TYPE=wayland` for the client and clear `DISPLAY`.
+Start the compositor with this command.
+
+```sh
+weston --no-config --shell=kiosk-shell.so --backend=headless-backend.so \
+  --use-pixman --width=2560 --height=1440 --socket=wayland-routine-flow
+```
+
+The smoke test and deliberate setup-failure test passed with `bun run test:e2e` over that socket.
+A second fresh guest passed all 57 tests in six minutes with `bun run test:e2e --workers=1`.
+No live Obsidian or Chromium processes or fixture directories remained after any test run.
+The compositor stopped and the trial guests were removed.
