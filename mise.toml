@@ -12,14 +12,30 @@ run = "uv run --frozen pytest -m 'not integration' tests/integration/test_sbx_co
 
 [tasks."check:skill-metadata"]
 description = "Check Codex skill display names"
+shell = "bash -euo pipefail -c"
 wait_for = ["test:workflow"]
 run = """
-set -euo pipefail
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/skill-metadata.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
+mkdir "$scratch/dest"
 chezmoi --source . --destination "$scratch/dest" --config "$scratch/config.toml" init --promptDefaults
 chezmoi --source . --destination "$scratch/dest" --config "$scratch/config.toml" data --format json | uv run --frozen --with 'PyYAML==6.0.3' python scripts/check_skill_metadata.py --source-root src/chezmoi --host codex --config -
 uv run --frozen --with 'PyYAML==6.0.3' pytest -p no:cacheprovider -m 'not integration' tests/integration/test_skill_metadata.py
+"""
+
+[tasks."check:skill-content"]
+description = "Check rendered skill instructions and references"
+shell = "bash -euo pipefail -c"
+run = """
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/skill-content.XXXXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+plugins="$scratch/dest/.local/share/agent-plugins/marketplace/plugins"
+mkdir -p "$(dirname "$plugins")"
+chezmoi --source . --destination "$scratch/dest" --config "$scratch/config.toml" init --promptDefaults
+chezmoi --source . --destination "$scratch/dest" --config "$scratch/config.toml" apply --exclude=externals,scripts "$plugins"
+skill_python=(uv run --isolated --no-project --python 3.14 --with 'PyYAML==6.0.3' --with 'tiktoken==0.12.0' --with 'markdown-it-py==4.2.0')
+"${skill_python[@]}" python scripts/check_skill_content.py "$plugins"
+"${skill_python[@]}" --with 'pytest==9.2.0' pytest -c /dev/null -p no:cacheprovider --noconftest tests/integration/test_skill_content.py
 """
 
 [tasks.verify]
@@ -31,6 +47,7 @@ depends = [
     "python:test",
     "test:workflow",
     "check:skill-metadata",
+    "check:skill-content",
     "python:build",
 ]
 

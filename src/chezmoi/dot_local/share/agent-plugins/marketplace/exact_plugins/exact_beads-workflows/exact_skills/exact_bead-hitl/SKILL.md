@@ -1,8 +1,7 @@
 ---
 name: bead-hitl
 description: >-
-  Batch open human gates and decision beads into a mobile-first digest and apply resolutions.
-  Use for async human-in-the-loop checkpoints and unblocking downstream Beads work.
+  Review pending human gates and decision issues in Beads, or apply explicit user decisions to those items.
 allowed-tools:
   - Bash(bd prime:*)
   - Bash(bd gate:*)
@@ -36,18 +35,23 @@ For CI or PR waits, use `gh:run` or `gh:pr` gates rather than polling.
 
 ## Digest generation
 
-1. Query `bd gate list --json` (filtering open `human` gates), `bd blocked --json`, and `bd list --json` for open `human` or `needs-decision` items.
+1. Query open `human` gates, blocked issues, and issues labeled `human` or `needs-decision` with `bd gate list --json`, `bd blocked --json`, and `bd list --json`.
+   Group duplicate results for the same decision.
+   Keep distinct gates on the same issue separate.
 2. Group items by impact (highest downstream unblocked count first).
-3. Present one numbered mobile digest with:
-   - **Item**: `<id>` — `<one-line question>`
+3. Present one mobile digest with:
+   - **Item**: `<gate ID or issue ID>` and the question
    - **Unblocks**: `<downstream bead IDs or epic>`
    - **Options**: `<2-3 concise choices>`
    - **Recommendation**: `<suggested choice and reason>`
 
 ## Applying replies
 
-When the user replies (for example, `"1A, 2: skip"`):
+Use the stable ID in the reply, such as `"bd-abc: option A"`.
+If the target or option is unclear, ask the user before changing it.
 
-- Resolve approved gates with `bd gate resolve <gate-id>` and record the decision on the target bead (`bd comment` or `bd update`).
-- Defer declined or postponed items with `bd defer <id>` or close them as instructed.
+- Re-read the item and verify that the decision is still pending.
+- Record the decision on the affected issue before resolving an approved gate with `bd gate resolve <gate-id>`.
+  For a label-only decision, clear the decision label when the reply authorizes work to resume.
+- Defer or close an issue when the reply requests that action.
 - Report newly unblocked beads from `bd ready --json`.

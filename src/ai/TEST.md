@@ -30,6 +30,21 @@ chezmoi --source "$AI_CHEZMOI_SOURCE" --config "$AI_CHEZMOI_CONFIG" --destinatio
 
 Run the check for each configuration that needs coverage.
 
+## Skill content
+
+Run the content check from the repository root:
+
+```sh
+mise run check:skill-content
+```
+
+The task renders the enabled authored plugins in a temporary destination.
+It checks skill frontmatter and looks for unclosed code fences in the skill body and its Markdown files.
+It reports the token count for each `SKILL.md` body and enforces the 5,000-token budget with `o200k_base`.
+The first run can download tokenizer data.
+The task excludes external plugins and skills.
+See the [Agent Skills specification](https://agentskills.io/specification#progressive-disclosure) and the [chezmoi-skills checks](https://github.com/mkobit/chezmoi-skills/tree/f6ca656c778b5d4792b305a8cf50d4b7e1ea4118/scripts/skills/validate).
+
 ## Focused checks
 
 ```sh

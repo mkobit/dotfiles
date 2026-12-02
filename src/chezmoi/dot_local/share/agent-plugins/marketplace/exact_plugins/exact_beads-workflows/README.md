@@ -17,5 +17,5 @@ Skills here depend unidirectionally on `agent-workflows` for general delegation,
 Add each new skill as a sibling folder under `exact_skills/exact_<skill-name>/` with:
 
 - `SKILL.md` (required) — Tight, declarative workflow instructions that do not duplicate `bd prime`.
-- `exact_agents/openai.yaml` (optional) — Codex display metadata.
+- `exact_agents/openai.yaml` — Set `interface.display_name` for skills enabled in Codex.
 - `exact_references/` (optional) — On-demand reference files if a skill grows beyond concise `SKILL.md` limits.
