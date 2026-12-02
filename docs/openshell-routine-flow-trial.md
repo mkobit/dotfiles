@@ -33,3 +33,13 @@ Keep the live Gateway configuration, SBX, and the chezmoi-skills pilot unchanged
 Decide whether Routine Flow should own a maintained OpenShell project image before making this trial a routine check.
 The trial used a local image tag and an Xvfb diagnostic shim.
 Choose a supported Xvfb setup under the existing guest restrictions before publishing or reusing the image.
+
+## Next trial
+
+Use a disposable guest and the same policy as this trial.
+Test whether an Xvfb build with an integrated keyboard compiler can start under that policy without the temporary shim.
+Review its source and pin its version before building the candidate project image. [Integrated compiler example](https://github.com/unpins/xvfb#build-notes)
+
+1. Run `xvfb-run -a xdpyinfo` to verify that the X server accepts a client connection.
+2. Run the Routine Flow smoke and deliberate setup-failure specs, then run `bun run test:e2e:headless` in a fresh guest.
+3. Check for live Obsidian and Chromium processes and remaining fixture directories after each run.
