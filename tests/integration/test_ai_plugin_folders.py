@@ -126,21 +126,15 @@ def _config(config: Path, beta: str = "", extra: str = "") -> None:
     )
 
 
-def _chezmoi(source: Path, destination: Path, config: Path, *args: str) -> str:
-    result = (
-        ChezmoiCli(
-            source=source,
-            destination=destination,
-            config=config,
-            cache=destination.parent / "cache",
-            persistent_state=destination.parent / "state.boltdb",
-            no_tty=True,
-        )
-        .raw(*args)
-        .run()
+def _chezmoi(source: Path, destination: Path, config: Path) -> ChezmoiCli:
+    return ChezmoiCli(
+        source=source,
+        destination=destination,
+        config=config,
+        cache=destination.parent / "cache",
+        persistent_state=destination.parent / "state.boltdb",
+        no_tty=True,
     )
-    assert result.returncode == 0, result.stderr
-    return result.stdout
 
 
 def _json(path: Path) -> dict:
@@ -157,12 +151,11 @@ def test_plugin_folders_converge_through_native_apply(tmp_path):
     assert plugin_shape_errors(source, {"beta": ["claude", "codex"]}) == []
     plugins = destination / MARKETPLACE / "plugins"
 
-    _chezmoi(source, destination, config, "apply")
+    cli = _chezmoi(source, destination, config)
+    cli.apply().run(check=True)
     alpha = _json(plugins / "alpha/.claude-plugin/plugin.json")
     assert alpha["skills"] == "./skills"
-    assert alpha["author"] == {
-        "name": _chezmoi(source, destination, config, "execute-template", "{{ .chezmoi.username }}")
-    }
+    assert alpha["author"] == {"name": cli.execute_template("{{ .chezmoi.username }}").run(check=True).stdout}
     assert (plugins / "alpha/skills/two/SKILL.md").read_text() == "# Two\n"
     assert _json(plugins / "alpha/.codex-plugin/plugin.json")["interface"]["capabilities"] == ["one", "two"]
     beta = _json(plugins / "beta/claude/.claude-plugin/plugin.json")
@@ -180,14 +173,14 @@ def test_plugin_folders_converge_through_native_apply(tmp_path):
     }
     assert _sources(destination, ".agents/plugins/marketplace.json")["beta"]["path"] == "./plugins/beta/codex"
     assert _sources(destination, ".cursor-plugin/marketplace.json") == {"alpha": "./plugins/alpha"}
-    assert _chezmoi(source, destination, config, "diff") == ""
+    assert cli.diff().run(check=True).stdout == ""
 
     # A bytecode cache stays in an exact_ folder, and an undeployed README does not change the version.
     cache = plugins / "alpha/skills/two/__pycache__"
     cache.mkdir()
     (cache / "x.pyc").write_bytes(b"bytecode")
     (source / PLUGINS / "exact_alpha/README.md").write_text("# Alpha\n")
-    _chezmoi(source, destination, config, "apply")
+    cli.apply().run(check=True)
     assert (cache / "x.pyc").read_bytes() == b"bytecode"
     assert not (plugins / "alpha/README.md").exists()
     assert _json(plugins / "alpha/.claude-plugin/plugin.json")["version"] == alpha["version"]
@@ -196,14 +189,14 @@ def test_plugin_folders_converge_through_native_apply(tmp_path):
     metadata = source / PLUGINS / "exact_alpha/exact_skills/exact_one/exact_agents/openai.yaml"
     metadata.parent.mkdir()
     metadata.write_text('interface:\n  display_name: "First skill"\n')
-    _chezmoi(source, destination, config, "apply")
+    cli.apply().run(check=True)
     assert (plugins / "alpha/skills/one/agents/openai.yaml").read_text() == metadata.read_text()
     assert _json(plugins / "alpha/.codex-plugin/plugin.json")["interface"]["capabilities"] == ["one", "two"]
     assert _json(plugins / "alpha/.claude-plugin/plugin.json")["version"] != version
 
     version = _json(plugins / "alpha/.claude-plugin/plugin.json")["version"]
     (source / PLUGINS / "exact_alpha/exact_skills/exact_one/SKILL.md").write_text("# One, edited\n")
-    _chezmoi(source, destination, config, "apply")
+    cli.apply().run(check=True)
     assert (plugins / "alpha/skills/one/SKILL.md").read_text() == "# One, edited\n"
     assert (cursor_local / "alpha/skills/one/SKILL.md").read_text() == "# One, edited\n"
     assert _json(plugins / "alpha/.claude-plugin/plugin.json")["version"] != version
@@ -213,7 +206,7 @@ def test_plugin_folders_converge_through_native_apply(tmp_path):
         extra='[data.ai.plugin_bridge.capabilities.alpha]\nhosts = ["claude", "codex"]\n'
         '[data.ai.plugin_bridge.capabilities.alpha.skills]\none = "absent"\n',
     )
-    _chezmoi(source, destination, config, "apply")
+    cli.apply().run(check=True)
     assert not (plugins / "alpha/skills/one").exists()
     assert not (plugins / "alpha/.cursor-plugin/plugin.json").exists()
     assert _json(plugins / "alpha/.codex-plugin/plugin.json")["interface"]["capabilities"] == ["two"]
@@ -222,13 +215,13 @@ def test_plugin_folders_converge_through_native_apply(tmp_path):
 
     # Selecting the skill again restores it without a prompt; disabling beta removes its folder.
     _config(config, beta="enabled = false\n")
-    _chezmoi(source, destination, config, "apply")
+    cli.apply().run(check=True)
     assert (plugins / "alpha/skills/one/SKILL.md").read_text() == "# One, edited\n"
     assert not (plugins / "beta").exists()
     assert set(_sources(destination, ".claude-plugin/marketplace.json")) == {"alpha"}
 
     shutil.rmtree(source / PLUGINS / "exact_alpha")
-    _chezmoi(source, destination, config, "apply")
+    cli.apply().run(check=True)
     assert not (plugins / "alpha").exists()
     assert _sources(destination, ".claude-plugin/marketplace.json") == {}
-    assert _chezmoi(source, destination, config, "diff") == ""
+    assert cli.diff().run(check=True).stdout == ""

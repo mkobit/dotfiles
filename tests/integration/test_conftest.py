@@ -4,6 +4,8 @@ import pytest
 from conftest import _is_shellcheck_candidate_file
 from test_shellcheck import test_shellcheck as run_shellcheck
 
+from chezmoi_cli import ChezmoiCli
+
 
 @pytest.mark.parametrize(
     "source_relative",
@@ -52,4 +54,4 @@ def test_shellcheck_renders_executable_modify_script(tmp_path):
     host = Mock()
     host.run.side_effect = RuntimeError("render called")
     with pytest.raises(RuntimeError, match="render called"):
-        run_shellcheck({"sourceAbsolute": str(source)}, host, lambda *args: "render")
+        run_shellcheck({"sourceAbsolute": str(source)}, host, ChezmoiCli())
