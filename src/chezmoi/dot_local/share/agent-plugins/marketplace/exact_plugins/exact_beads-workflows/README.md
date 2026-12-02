@@ -7,6 +7,10 @@ Skills here depend unidirectionally on `agent-workflows` for general delegation,
 ## Skills
 
 - `exact_skills/exact_bead-delegate/` — End-to-end delegated execution of a single bead in an isolated worktree.
+- `exact_skills/exact_bead-taxonomy/` — Per-project taxonomy development, epic-to-leaf sizing, and main/subagent `bd` routing.
+- `exact_skills/exact_bead-hitl/` — Mobile-first async human-in-the-loop gate and decision batching.
+- `exact_skills/exact_bead-autopilot/` — Multi-bead autonomous drain loop with stop conditions and `bd merge-slot` coordination.
+- `exact_skills/exact_bead-triage/` — Backlog hygiene, `discovered-from` promotion, and formula/wisp routing.
 
 ## Adding new skills
 
@@ -15,9 +19,3 @@ Add each new skill as a sibling folder under `exact_skills/exact_<skill-name>/` 
 - `SKILL.md` (required) — Tight, declarative workflow instructions that do not duplicate `bd prime`.
 - `exact_agents/openai.yaml` (optional) — Codex display metadata.
 - `exact_references/` (optional) — On-demand reference files if a skill grows beyond concise `SKILL.md` limits.
-
-Planned extension areas:
-
-- Taxonomy and labeling policy.
-- Wisp and molecule runners.
-- Batch triage.
