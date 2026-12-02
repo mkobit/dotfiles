@@ -215,23 +215,16 @@ external_source = "superpowers"
 hosts = ["claude", "codex"]
 """)
 
-    def chezmoi(*args: str) -> str:
-        result = (
-            ChezmoiCli(
-                source=source,
-                destination=destination,
-                config=config,
-                cache=tmp_path / "cache",
-                persistent_state=tmp_path / "state.boltdb",
-            )
-            .raw(*args)
-            .run()
-        )
-        assert result.returncode == 0, result.stderr
-        return result.stdout
+    cli = ChezmoiCli(
+        source=source,
+        destination=destination,
+        config=config,
+        cache=tmp_path / "cache",
+        persistent_state=tmp_path / "state.boltdb",
+    )
 
     externals = source / ".chezmoiexternals/ai-upstream-plugins.toml.tmpl"
-    assert tomllib.loads(chezmoi("execute-template", externals.read_text())) == {}
+    assert tomllib.loads(cli.execute_template(externals.read_text()).run(check=True).stdout) == {}
 
     marketplace = Path(".local/share/agent-plugins/marketplaces/superpowers-marketplace")
     retired_paths = (
@@ -247,16 +240,16 @@ hosts = ["claude", "codex"]
     for path in (*retired_paths, *other_paths):
         (destination / path).mkdir(parents=True)
         (destination / path / "sentinel").touch()
-    removed = set(chezmoi("status", "--include=remove").splitlines())
+    removed = set(cli.status(include="remove").run(check=True).stdout.splitlines())
     assert {f" D {path}" for path in retired_paths} <= removed
     assert all(f" D {path}" not in removed for path in other_paths)
 
     for manifest in (".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json"):
-        rendered = json.loads(chezmoi("cat", str(destination / marketplace / manifest)))
+        rendered = json.loads(cli.cat(destination / marketplace / manifest).run(check=True).stdout)
         assert rendered["name"] == "superpowers-marketplace"
         assert rendered["plugins"] == []
 
-    bridge = json.loads(chezmoi("execute-template", '{{ includeTemplate "ai/plugin-bridge" . }}'))
+    bridge = json.loads(cli.execute_template('{{ includeTemplate "ai/plugin-bridge" . }}').run(check=True).stdout)
     assert "superpowers" not in bridge["capabilities"]
     retired = bridge["marketplaces"]["superpowers-marketplace"]
     assert retired["source_type"] == "generated"

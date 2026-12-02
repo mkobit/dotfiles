@@ -53,12 +53,14 @@ def _first_non_blank_line(text):
     return next((line for line in text.splitlines() if line.strip()), "")
 
 
-def test_shellcheck(shellcheck_candidate, host, chezmoi_command):
+def test_shellcheck(shellcheck_candidate, host, deployed_chezmoi):
     source = Path(shellcheck_candidate["sourceAbsolute"])
     if "chezmoi:modify-template" in source.read_text().partition("\n")[0]:
         pytest.skip("chezmoi modify-template does not contain a shell script")
 
-    render = host.run(chezmoi_command("execute-template", "-f", "--with-stdin", shellcheck_candidate["sourceAbsolute"]))
+    render = host.run(
+        deployed_chezmoi.execute_template(file=shellcheck_candidate["sourceAbsolute"], with_stdin=True).shell
+    )
     assert render.rc == 0, f"template render failed:\n{render.stderr}"
 
     first_line = _first_non_blank_line(render.stdout)

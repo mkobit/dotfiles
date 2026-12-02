@@ -65,55 +65,54 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
         no_tty=True,
     )
 
-    def chezmoi(*arguments: str) -> str:
-        exclusions = ["--exclude=scripts,externals"] if arguments[0] in {"managed", "diff", "apply"} else []
-        recursive = ["--recursive"] if arguments[0] == "diff" else []
-        result = cli.raw(*arguments, *exclusions, *recursive).run(env={**os.environ, "CI": "1"}, timeout=60)
+    def run_chezmoi(invocation) -> str:
+        result = invocation.run(env={**os.environ, "CI": "1"}, timeout=60)
         assert result.returncode == 0, result.stderr
         return result.stdout
 
-    chezmoi("init")
+    exclusions = ("scripts", "externals")
+    run_chezmoi(cli.init())
     names = ("sbx-sandboxes", "sbx-orchestrator", "worker-handoff", "architect-scoping")
     targets = [str(destination / DEPLOYED_SKILLS / name) for name in names]
-    managed = json.loads(chezmoi("managed", "--include=files", "--format=json", "--path-style=all"))
+    managed = json.loads(run_chezmoi(cli.managed(include="files", exclude=exclusions, format="json", path_style="all")))
     assert str(DEPLOYED_SKILLS / "repo-bootstrap/SKILL.md") in managed
     targets.append(str(destination / DEPLOYED_SKILLS / "repo-bootstrap"))
-    assert chezmoi("diff", *targets)
-    chezmoi("apply", *targets)
-    assert chezmoi("diff", *targets) == ""
+    assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True))
+    run_chezmoi(cli.apply(*targets, exclude=exclusions))
+    assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True)) == ""
     contents = {path: path.read_bytes() for path in (destination / DEPLOYED_SKILLS).rglob("*") if path.is_file()}
-    chezmoi("apply", *targets)
+    run_chezmoi(cli.apply(*targets, exclude=exclusions))
     assert all(path.read_bytes() == content for path, content in contents.items())
-    return destination, chezmoi, managed
+    return destination, cli, run_chezmoi, managed
 
 
 def test_deployed_setup_skill_discovery_and_local_links(deployed_setup_skills) -> None:
     """Check discovered capabilities, source classification, rendered files, and local links."""
-    destination, chezmoi, managed = deployed_setup_skills
-    plugins = json.loads(chezmoi("execute-template", '{{ includeTemplate "ai/authored-plugins" . }}'))
+    destination, cli, run_chezmoi, managed = deployed_setup_skills
+    plugins = json.loads(run_chezmoi(cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}')))
     for host in ("claude", "codex"):
         assert {"repo-bootstrap", "sbx-sandboxes", "worker-handoff", "architect-scoping"} <= set(
             plugins["agent-workflows"]["skills"][host]
         )
-    manifest = json.loads(chezmoi("cat", str(destination / DEPLOYED_SKILLS.parent / ".codex-plugin/plugin.json")))
+    manifest = json.loads(run_chezmoi(cli.cat(destination / DEPLOYED_SKILLS.parent / ".codex-plugin/plugin.json")))
     assert {"repo-bootstrap", "sbx-sandboxes", "worker-handoff", "architect-scoping"} <= set(
         manifest["interface"]["capabilities"]
     )
     for name in ("worker-handoff", "sbx-orchestrator"):
         document = destination / DEPLOYED_SKILLS / name / "references/delivery.md"
         assert str(document.relative_to(destination)) in managed
-        assert document.read_text(encoding="utf-8") == chezmoi("cat", str(document))
+        assert document.read_text(encoding="utf-8") == run_chezmoi(cli.cat(document))
     for name in ("repo-bootstrap", "sbx-sandboxes", "sbx-orchestrator", "worker-handoff", "architect-scoping"):
         document = destination / DEPLOYED_SKILLS / name / "SKILL.md"
         metadata = yaml.safe_load(document.read_text(encoding="utf-8").split("---", 2)[1])
         assert metadata["name"] == name
         assert "allowed-tools" not in metadata
         entry = managed[str(document.relative_to(destination))]
-        source_root = Path(chezmoi("source-path").strip())
+        source_root = Path(run_chezmoi(cli.source_path()).strip())
         assert Path(entry["sourceAbsolute"]).relative_to(source_root) == (
             SKILLS_SOURCE.relative_to(REPO_ROOT / "src/chezmoi") / f"exact_{name}/SKILL.md"
         )
-        assert document.read_text(encoding="utf-8") == chezmoi("cat", str(document))
+        assert document.read_text(encoding="utf-8") == run_chezmoi(cli.cat(document))
         for path in document.parent.rglob("*.md"):
             for link in re.findall(r"\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
                 if "://" in link:
@@ -131,13 +130,13 @@ def test_deployed_setup_skill_discovery_and_local_links(deployed_setup_skills) -
 @pytest.mark.parametrize("tool", ["claude", "codex", "antigravity"])
 def test_deployed_setup_approvals_use_central_policy(deployed_setup_skills, tool: str) -> None:
     """Read generated policy, not a skill-owned command allowlist."""
-    destination, chezmoi, _managed = deployed_setup_skills
+    destination, cli, run_chezmoi, _managed = deployed_setup_skills
     targets = {
         "claude": ".claude/settings.json",
         "codex": ".codex/rules/dotfiles-sbx.rules",
         "antigravity": ".gemini/antigravity-cli/settings.json",
     }
-    rendered = chezmoi("cat", str(destination / targets[tool]))
+    rendered = run_chezmoi(cli.cat(destination / targets[tool]))
     if tool == "codex":
         policy = destination.parent / "rendered-sbx.rules"
         policy.write_text(rendered, encoding="utf-8")
