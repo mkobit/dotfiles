@@ -11,7 +11,7 @@
 {{- range $sourceName, $source := dig "ai" "skills" "external" (dict) . -}}
 {{-   if or $antigravityEnabled (eq $sourceName "superpowers") -}}
 {{-     range $skillName, $state := dig "skills" (dict) $source -}}
-{{-       if not (or (eq $state "present") (eq $state "antigravity")) }}
+{{-       if ne $state "antigravity" }}
 antigravity-cli/skills/{{ $skillName }}
 {{-       end -}}
 {{-     end -}}

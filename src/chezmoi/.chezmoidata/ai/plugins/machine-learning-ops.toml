@@ -1,0 +1,4 @@
+# Identity of the machine-learning-ops plugin.
+[ai.plugins.machine-learning-ops]
+description = "Selected MLOps skills from wshobson/agents."
+author = "wshobson"

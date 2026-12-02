@@ -21,6 +21,3 @@ source_type = "generated"
 source_locator = ".local/share/agent-plugins/marketplaces/superpowers-marketplace"
 retired = true
 
-# The authored mkobit-dotfiles plugin also receives the upstream skills of .chezmoidata/ai/skills/.
-[ai.plugin_bridge.capabilities.mkobit-dotfiles]
-acquisition_destination = true

@@ -4,6 +4,7 @@
 # (SKILL.md at archive root, no skills/ subdirectory); uses skill_file instead
 # of skills_root.
 [ai.skills.external.socrates]
+plugin = "socrates"
 repo = "bevibing/socrates-skill"
 ref = "becb2e51fe7ed063f5f3304cccf8da03aacef6cf" # 2026-04-02
 sha256 = "f18b663b78f346a06a1705c99adbf84b46f2a76b2d9c6d1fc49dec220f9f66f0"

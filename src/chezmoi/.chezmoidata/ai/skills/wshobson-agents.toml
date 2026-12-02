@@ -2,6 +2,7 @@
 # wshobson-agents source comment for scope/exclusions).
 # Each plugin remains a separate external source because skills_root is per-source.
 [ai.skills.external.wshobson-llm-application-dev]
+plugin = "llm-application-dev"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
@@ -18,6 +19,7 @@ similarity-search-patterns = "present"
 vector-index-tuning = "present"
 
 [ai.skills.external.wshobson-llm-finetuning]
+plugin = "llm-finetuning"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
@@ -36,6 +38,7 @@ trace-to-training-data = "present"
 vision-sft = "present"
 
 [ai.skills.external.wshobson-machine-learning-ops]
+plugin = "machine-learning-ops"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
@@ -47,6 +50,7 @@ ml-pipeline-workflow = "present"
 recsys-pipeline-architect = "absent"
 
 [ai.skills.external.wshobson-dotnet-contribution]
+plugin = "dotnet-contribution"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
@@ -56,6 +60,7 @@ skills_root = "plugins/dotnet-contribution/skills"
 dotnet-backend-patterns = "present"
 
 [ai.skills.external.wshobson-systems-programming]
+plugin = "systems-programming"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
@@ -67,6 +72,7 @@ memory-safety-patterns = "present"
 rust-async-patterns = "present"
 
 [ai.skills.external.wshobson-shell-scripting]
+plugin = "shell-scripting"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
@@ -86,6 +92,7 @@ shellcheck-configuration = "present"
 # sql-optimization-patterns, turborepo-caching) not reviewed — revisit
 # before selecting any.
 [ai.skills.external.wshobson-developer-essentials]
+plugin = "developer-essentials"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"

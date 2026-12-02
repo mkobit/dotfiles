@@ -1,0 +1,4 @@
+# Identity of the systems-programming plugin.
+[ai.plugins.systems-programming]
+description = "Selected systems programming skills from wshobson/agents."
+author = "wshobson"

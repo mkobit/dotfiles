@@ -1,0 +1,4 @@
+# Identity of the chezmoi-skills plugin.
+[ai.plugins.chezmoi-skills]
+description = "Chezmoi reference skills from mkobit/chezmoi-skills."
+author = "mkobit"

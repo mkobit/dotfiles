@@ -9,16 +9,14 @@
   that bare file directly rather than a subtree.
   The filter must stay stdlib-only because uv and mise are not installed until
   after apply; python/filter-interpreter resolves which interpreter runs it.
-  A "present" skill goes to skills/ of the authored mkobit-dotfiles plugin, which
-  Claude, Codex, Cursor, and Antigravity read. A host state such as "claude" goes to
-  the plugin's claude/skills/, which only that host manifest lists. Antigravity
-  also keeps its existing flattened global skill copies. Overlays deselect
-  skills via "absent" states rather than disabling a target.
+  A "present" skill goes to skills/ of its configured plugin (defaulting to
+  mkobit-dotfiles), which Claude, Codex, Cursor, and Antigravity read. A host
+  state such as "claude" goes to the plugin's claude/skills/, which only that
+  host manifest lists. Overlays deselect skills via "absent" states rather than
+  disabling a target.
 */ -}}
 {{- $cfg := .ai.skills -}}
-{{- $bundle := ".local/share/agent-plugins/marketplace/plugins/mkobit-dotfiles" -}}
-{{- $tools := dict "claude" (printf "%s/claude/skills" $bundle) "codex" (printf "%s/codex/skills" $bundle) "cursor" (printf "%s/cursor/skills" $bundle) -}}
-{{- $portable := printf "%s/skills" $bundle -}}
+{{- $authored := includeTemplate "ai/authored-plugins" . | fromJson -}}
 {{- $antigravity := ".gemini/antigravity-cli/skills" -}}
 {{- $python := includeTemplate "python/filter-interpreter" . -}}
 {{- $script := joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/main.py" -}}
@@ -26,6 +24,13 @@
 {{- $selectedSkills := dict -}}
 {{- $antigravityEnabled := ne (dig "local" "bin" "agy" "installation_method" "none" $) "none" -}}
 {{- range $sourceName, $source := $cfg.external -}}
+{{-   $targetPlugin := dig "plugin" "mkobit-dotfiles" $source -}}
+{{-   if not (dig $targetPlugin "enabled" true $authored) -}}
+{{-     continue -}}
+{{-   end -}}
+{{-   $bundle := printf ".local/share/agent-plugins/marketplace/plugins/%s" $targetPlugin -}}
+{{-   $tools := dict "claude" (printf "%s/claude/skills" $bundle) "codex" (printf "%s/codex/skills" $bundle) "cursor" (printf "%s/cursor/skills" $bundle) -}}
+{{-   $portable := printf "%s/skills" $bundle -}}
 {{-   range $skillName, $state := dig "skills" (dict) $source -}}
 {{-     if or (eq $state "present") (hasKey $tools $state) (eq $state "antigravity") -}}
 {{-       if hasKey $selectedSkills $skillName -}}
@@ -61,9 +66,6 @@
 -}}
 {{-       if eq $state "present" -}}
 {{-         $_ := set $config (printf "%s/%s" $portable $skillName) $entry -}}
-{{-         if $antigravityEnabled -}}
-{{-           $_ := set $config (printf "%s/%s" $antigravity $skillName) $entry -}}
-{{-         end -}}
 {{-       else if hasKey $tools $state -}}
 {{-         $_ := set $config (printf "%s/%s" (index $tools $state) $skillName) $entry -}}
 {{-       else if and (eq $state "antigravity") $antigravityEnabled -}}
