@@ -92,8 +92,9 @@ Inspect `sbx ls --format json` if its state is unknown.
 For a missing environment or changed setup, plan and read the result:
 
 ```sh
-sbx env plan .sbx/sbxenv.yaml --name <task-sandbox>
-sbx env create .sbx/sbxenv.yaml --name <task-sandbox>
+task_sandbox="${SBX_SANDBOX_NAME:?Set SBX_SANDBOX_NAME to the task sandbox name}"
+sbx env plan .sbx/sbxenv.yaml --name "$task_sandbox"
+sbx env create .sbx/sbxenv.yaml --name "$task_sandbox"
 ```
 
 Native creation builds the local v3 source kit and runs its installation lifecycle.
@@ -119,7 +120,7 @@ Creation must leave the guest ready before a person or agent starts task work.
 Record the effective sandbox name, environment files, mount mapping, and absolute guest workdir.
 Use flags before the environment path for `env exec`:
 
-```sh
+```text
 sbx env exec --name <task-sandbox> .sbx/sbxenv.yaml -- <readiness-command>
 ```
 

@@ -39,10 +39,14 @@ mise run check:skill-content
 ```
 
 The task renders the enabled authored plugins in a temporary destination.
-It checks skill frontmatter and looks for unclosed code fences in the skill body and its Markdown files.
+It checks the plugin manifests and their skill directories against the rendered catalog.
+It checks skill names, frontmatter, and relative Markdown links and images.
+It checks all Markdown fences for closure.
+It parses tagged Bash, POSIX shell, YAML, TOML, JSON, and Python examples without running them.
+It allows TOML examples with Chezmoi template placeholders.
 It reports the token count for each `SKILL.md` body and enforces the 5,000-token budget with `o200k_base`.
 The first run can download tokenizer data.
-The task excludes external plugins and skills.
+The task uses the external skill declarations to check manifests and skips downloading external content.
 See the [Agent Skills specification](https://agentskills.io/specification#progressive-disclosure) and the [chezmoi-skills checks](https://github.com/mkobit/chezmoi-skills/tree/f6ca656c778b5d4792b305a8cf50d4b7e1ea4118/scripts/skills/validate).
 
 ## Focused checks

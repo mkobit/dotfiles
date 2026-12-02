@@ -19,6 +19,8 @@ Keep the frontmatter `name` equal to the rendered folder name and use `descripti
 Put shared steps and decisions in `SKILL.md`.
 Put detail for specific cases in `exact_references/` and link to it in `SKILL.md` with the rendered path `references/<file>.md`.
 Add helpers or assets when a step uses them, and refer to each by its rendered path.
+Use relative Markdown links for files shipped with the plugin.
+Use language tags for valid code examples and `text` for command forms with placeholders.
 
 For Codex-enabled skills, set a quoted, nonempty `interface.display_name` in `exact_agents/openai.yaml`.
 Use sentence case in the label and headings.
