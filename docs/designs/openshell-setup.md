@@ -53,11 +53,9 @@ Routine Flow keeps the image local and records its deferred publication and CI d
   Keep OAuth renewal on the host and use a placeholder login file in the guest.
   Limit network access to the requests needed by the guest binary.
   [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176), [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
-- **Second personal project.** Choose a project with different build or runtime needs.
-  Verify that a fresh guest can check out a reviewed commit, install the project's dependencies, and run its normal checks.
-- **Open-source project.** Start with an anonymous checkout of a reviewed public commit.
-  Follow the project's contribution instructions and run its normal checks.
-  Review the result on the host before any authorized submission.
+- **Rulette.** Verify that a fresh guest can check out a reviewed commit, install the pinned Rust toolchain and dependencies, and run a CLI integration test. [Rulette integration tests](https://github.com/mkobit/rulette/blob/main/tests/integration_test.rs)
+- **OpenShell upstream.** Start with an anonymous checkout of a reviewed public commit and run the documentation navigation check.
+  Follow the project's contribution instructions and review the result on the host before any authorized submission. [OpenShell contribution instructions](https://github.com/ai-openshell/openshell/blob/main/CONTRIBUTING.md)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.
