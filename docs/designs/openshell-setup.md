@@ -26,7 +26,7 @@ See the [OpenShell runbook](../openshell-bootstrap.md) for host and guest setup.
 
 ## 2. Reuse the shared guest environment
 
-Use the [chezmoi-built guest image](../../src/openshell/images/shared/Dockerfile) for the shared plugins, skills, terminal setup, and CLI tools.
+Use the [chezmoi-built guest image](../../src/openshell/images/shared/Dockerfile) for tasks that need the shared plugins, skills, terminal setup, or CLI tools.
 Keep the image build in this repository until the shared environment needs its own release or ownership.
 Keep the chezmoi components selectable for host and guest builds.
 Reuse the image when its inputs are unchanged.
@@ -37,10 +37,14 @@ Select the guest image and base policy for each task.
 Gateway providers supply credentials at launch.
 Each project declares its tools, setup commands, and additional network access.
 Use the project's mise configuration and locked dependencies where available.
-Use a project image for system packages and other system dependencies.
+Keep project-specific images, policies, and test commands in the repositories that own them.
 Keep the project setup and test commands usable from developer checkouts, CI, and OpenShell.
 Use the results from a second project before choosing a shared project configuration format.
 [Shared environment (#1174)](https://github.com/mkobit/dotfiles/pull/1174), [Project checkout verification (#1175)](https://github.com/mkobit/dotfiles/pull/1175)
+
+Routine Flow owns a standalone Weston image, guest policy, and test runner.
+A fresh guest built from the project's Git archive passed all 57 tests without a dotfiles checkout or image.
+Routine Flow keeps the image local and records its deferred publication and CI decisions. [Routine Flow trial record](../openshell-routine-flow-trial.md)
 
 ## 3. Complete the remaining trials
 
@@ -48,9 +52,11 @@ Use the results from a second project before choosing a shared project configura
   Keep OAuth renewal on the host and use a placeholder login file in the guest.
   Limit network access to the requests needed by the guest binary.
   [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176), [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
-- **Routine Flow.** Decide who maintains the project image and whether to publish it.
-  The smoke test, cleanup test, and full suite passed with headless Weston under the existing guest policy.
-  [Routine Flow trial record](../openshell-routine-flow-trial.md)
+- **Second personal project.** Choose a project with different build or runtime needs.
+  Verify that a fresh guest can check out a reviewed commit, install the project's dependencies, and run its normal checks.
+- **Open-source project.** Start with an anonymous checkout of a reviewed public commit.
+  Follow the project's contribution instructions and run its normal checks.
+  Review the result on the host before any authorized submission.
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.

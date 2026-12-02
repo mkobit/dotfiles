@@ -28,11 +28,6 @@ Keep the live Gateway configuration, SBX, and the chezmoi-skills pilot unchanged
   Both trial guests were removed.
 - Routine Flow merged the teardown fix as `16aa228` after all seven PR checks passed. [Routine Flow PR #386](https://github.com/mkobit/routine-flow/pull/386)
 
-## Decisions for the maintainer
-
-Decide whether Routine Flow should own a maintained OpenShell project image before making this trial a routine check.
-Keep the Weston image local until the maintainer decides who owns it and whether to publish it.
-
 ## Xvfb follow-up
 
 The follow-up used Routine Flow revision `16aa228` with the same guest policy and no diagnostic shim.
@@ -62,3 +57,12 @@ The smoke test and deliberate setup-failure test passed with `bun run test:e2e` 
 A second fresh guest passed all 57 tests in six minutes with `bun run test:e2e --workers=1`.
 No live Obsidian or Chromium processes or fixture directories remained after any test run.
 The compositor stopped and the trial guests were removed.
+
+## Standalone project image
+
+Routine Flow owns the image, guest policy, and test runner.
+The image builds from a Routine Flow Git archive using digest-pinned Debian and Bun images.
+A fresh OpenShell guest passed all 57 tests in 4.5 minutes without a dotfiles checkout or image.
+The runner removed its scratch directory, and OpenShell removed the guest. [Routine Flow PR #393](https://github.com/mkobit/routine-flow/pull/393)
+
+The project records the remaining decisions about Obsidian checksum verification, Debian package snapshots, publication, and image CI in its run instructions. [Routine Flow run instructions](https://github.com/mkobit/routine-flow/blob/5c95f519df7e279df002c81f1d2f320178c478b8/e2e/openshell/README.md)
