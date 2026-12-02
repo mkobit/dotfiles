@@ -47,15 +47,22 @@ The image builds from the project's Git archive.
 A fresh guest passed all 57 tests without a dotfiles checkout or image.
 Routine Flow keeps the image local and records its deferred publication and CI decisions. [Routine Flow trial record](../openshell-routine-flow-trial.md)
 
-## 3. Complete the remaining trials
+## 3. Verify rollout readiness
+
+- **Rulette.** A fresh guest checked out revision `f31cfb1` anonymously and passed one locked CLI integration test with Rust 1.99.1. [Rulette integration test](https://github.com/mkobit/rulette/blob/f31cfb12a1a8f287e03f04a96681d9124360ae33/tests/integration_test.rs)
+- **OpenShell upstream.** A fresh guest checked out revision `c8053c7` anonymously and passed the documentation navigation check with Python 3.13, the version used in upstream CI. [OpenShell docs workflow](https://github.com/ai-openshell/openshell/blob/c8053c7cce54a9dc1b4996b70ddb525f22197957/.github/workflows/branch-docs.yml)
+
+Both guests used separate policies without providers or host mounts.
+Both checkouts stayed clean, and OpenShell removed the guests after the checks.
+Repeat these checks in fresh guests before expanding the rollout.
+Use one small change to verify host review of a guest bundle before any authorized upstream submission. [OpenShell contribution instructions](https://github.com/ai-openshell/openshell/blob/main/CONTRIBUTING.md)
+
+## 4. Complete the remaining trials
 
 - **Antigravity CLI.** Verify a model response after the quota resets.
   Keep OAuth renewal on the host and use a placeholder login file in the guest.
   Limit network access to the requests needed by the guest binary.
   [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176), [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
-- **Rulette.** Verify that a fresh guest can check out a reviewed commit, install the pinned Rust toolchain and dependencies, and run a CLI integration test. [Rulette integration tests](https://github.com/mkobit/rulette/blob/main/tests/integration_test.rs)
-- **OpenShell upstream.** Start with an anonymous checkout of a reviewed public commit and run the documentation navigation check.
-  Follow the project's contribution instructions and review the result on the host before any authorized submission. [OpenShell contribution instructions](https://github.com/ai-openshell/openshell/blob/main/CONTRIBUTING.md)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.
