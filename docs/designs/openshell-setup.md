@@ -43,7 +43,8 @@ Use the results from a second project before choosing a shared project configura
 [Shared environment (#1174)](https://github.com/mkobit/dotfiles/pull/1174), [Project checkout verification (#1175)](https://github.com/mkobit/dotfiles/pull/1175)
 
 Routine Flow owns a standalone Weston image, guest policy, and test runner.
-A fresh guest built from the project's Git archive passed all 57 tests without a dotfiles checkout or image.
+The image builds from the project's Git archive.
+A fresh guest passed all 57 tests without a dotfiles checkout or image.
 Routine Flow keeps the image local and records its deferred publication and CI decisions. [Routine Flow trial record](../openshell-routine-flow-trial.md)
 
 ## 3. Complete the remaining trials
