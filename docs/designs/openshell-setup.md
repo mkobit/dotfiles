@@ -27,6 +27,9 @@ See the [OpenShell runbook](../openshell-bootstrap.md) for host and guest setup.
 ## 2. Reuse the shared guest environment
 
 Use the [chezmoi-built guest image](../../src/openshell/images/shared/Dockerfile) for tasks that need the shared plugins, skills, terminal setup, or CLI tools.
+The build installs the shared agent configuration under `/sandbox`.
+Codex receives native subagent roles from the [agent catalog](../../src/chezmoi/.chezmoidata/ai/agents.toml).
+Antigravity CLI receives the catalog entries as skills and can load native subagent roles from plugins such as [EGM](../../src/chezmoi/.chezmoidata/ai/plugins/egm.toml).
 Keep the image build in this repository until the shared environment needs its own release or ownership.
 Keep the chezmoi components selectable for host and guest builds.
 Reuse the image when its inputs are unchanged.
@@ -57,12 +60,28 @@ Both checkouts stayed clean, and OpenShell removed the guests after the checks.
 Repeat these checks in fresh guests before expanding the rollout.
 Use one small change to verify host review of a guest bundle before any authorized upstream submission. [OpenShell contribution instructions](https://github.com/ai-openshell/openshell/blob/main/CONTRIBUTING.md)
 
-## 4. Complete the remaining trials
+## 4. Verify skills and subagents in coding tasks
 
-- **Antigravity CLI.** Verify a model response after the quota resets.
-  Keep OAuth renewal on the host and use a placeholder login file in the guest.
-  Limit network access to the requests needed by the guest binary.
-  [Dispatch trials (#1176)](https://github.com/mkobit/dotfiles/pull/1176), [Quota and renewal results (#1177)](https://github.com/mkobit/dotfiles/pull/1177)
+Both agents ran in fresh OpenShell guests using the shared image built from `0933b388`.
+Each guest fetched the public dotfiles repo anonymously and changed one sentence in the runbook.
+The host fetched each result bundle into a separate review repository and verified the base commit, the exact one-line change, and `git diff --check`.
+
+- **Codex 0.171.0.** Loaded the `technical-writing` skill from the `mkobit-dotfiles` plugin and received a review from the `engineering-code-reviewer` role.
+  The REST provider accepted HTTPS after Codex fell back from WebSocket.
+  [Codex provider profile](../../src/openshell/provider-profiles/codex-dispatch.json)
+- **Antigravity CLI 1.5.13.** Loaded `egm-drift-report` and received a review from the EGM `egm-codebase-details` role.
+  Shell commands failed when `agy` tried to open `/dev/ptmx`.
+  The successful trial used native file tools for the edit and review, and the host ran the Git checks.
+  The guest used a placeholder login file with a short-lived token in a temporary provider.
+  [Antigravity provider and policy PR](https://github.com/mkobit/dotfiles/pull/1220)
+
+## 5. Complete the remaining trials
+
+- **Antigravity CLI.** Decide whether routine tasks need the shell tool.
+  Test terminal access in a disposable guest if needed.
+  Keep OAuth renewal on the host.
+- **Private repositories.** Test an approved checkout supplied by the host as a Git bundle.
+  Verify the returned change before choosing whether guests need authenticated GitHub reads.
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.
