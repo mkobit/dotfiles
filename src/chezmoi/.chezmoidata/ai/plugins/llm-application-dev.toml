@@ -1,4 +1,0 @@
-# Identity of the llm-application-dev plugin.
-[ai.plugins.llm-application-dev]
-description = "Selected LLM application development skills from wshobson/agents."
-author = "wshobson"
