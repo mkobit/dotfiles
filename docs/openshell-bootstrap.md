@@ -52,12 +52,12 @@ openshell sandbox create -g openshell-microvm --name microvm-smoke \
   --no-keep --no-tty --no-auto-providers -- id
 ```
 
-Check that `id` reports an unprivileged user and exits with status 0.
+Confirm that `id` shows a non-root user and that the command exits with status `0`.
 The `--no-keep` option removes the smoke sandbox after completion.
 
 ## 3. Build the sandbox image from tracked files
 
-Check out the reviewed commit and run this command from the repository root.
+Check out the reviewed commit in a worktree and run this command from the repository root.
 Git sends only tracked files to the builder.
 The Dockerfile pins the Debian base and the Dockerfile frontend by SHA-256.
 It verifies the pinned chezmoi release with a checksum for each supported architecture.
