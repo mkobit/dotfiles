@@ -1,8 +1,8 @@
 ---
 name: bead-triage
 description: >-
-  Audit and clean a Beads backlog, promote discovered-from items, and route repeatable workflows to formulas or wisps.
-  Use for periodic backlog hygiene and project workflow standardization.
+  Review a Beads backlog for duplicates, stale issues, missing dependencies, and oversized work.
+  Apply backlog changes when the user requests cleanup.
 allowed-tools:
   - Bash(bd prime:*)
   - Bash(bd doctor:*)
@@ -26,13 +26,13 @@ If Beads context is not loaded, run `bd prime`.
 
 ## Hygiene pass
 
-1. Run `bd doctor` and `bd lint` to surface structural or metadata issues.
-2. Run `bd find-duplicates` to merge or `bd supersede` redundant beads.
-3. Review open `discovery` / `discovered-from` beads:
-   - Link missing `blocks` or `parent-child` edges.
-   - Apply `bead-taxonomy` labels (`agent-ready` vs `human`).
-   - Defer stale low-priority items with `bd defer`.
-4. Split oversized beads into an `epic` with single-PR leaf beads per `bead-taxonomy`.
+1. Run `bd doctor` and `bd lint` to find structural or metadata issues.
+2. Use `bd find-duplicates` to find candidates.
+   Compare their scope and dependencies before recommending `bd supersede`.
+3. Review open discoveries for missing dependency links, outdated priority, and unclear ownership.
+   Use `bead-taxonomy` to recommend labels and to identify oversized issues that need smaller leaves.
+4. For a review, report the proposed changes with issue IDs and reasons.
+   When the user requests cleanup, apply the requested changes and report the results.
 
 ## Formulas and wisps
 
@@ -41,4 +41,4 @@ If Beads context is not loaded, run `bd prime`.
 
 ## Output
 
-Summarize counts of merged duplicates, deferred items, split epics, and newly `agent-ready` beads.
+Report the proposed or applied changes with issue IDs and the reason for each change.

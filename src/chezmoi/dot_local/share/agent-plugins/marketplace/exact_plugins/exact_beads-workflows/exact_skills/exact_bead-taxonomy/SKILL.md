@@ -1,8 +1,8 @@
 ---
 name: bead-taxonomy
 description: >-
-  Develop and enforce per-project Beads taxonomies, epic-to-leaf sizing, and main/subagent bd routing in Beads-initialized repositories.
-  Use when scoping work, defining project labels, or auditing how agents use bd.
+  Define or review Beads issue types, labels, and agent ownership for a project.
+  Use to decompose an epic into Beads issues in a repository that uses Beads.
 allowed-tools:
   - Bash(bd prime:*)
   - Bash(bd stats:*)
