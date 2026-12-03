@@ -32,7 +32,29 @@ This is a project-scoped draft.
 Keep the reviewed version in the chezmoi source.
 
 For Codex, the guest policy must permit writes to its runtime state directory.
-The trial used a disposable guest with write access to `/sandbox/.codex` and `/tmp`, with no network policy entries or providers.
+For a local discovery test, create a disposable guest from the shared image with this policy and `--no-auto-providers`.
+Save the policy on the host and pass its path to `sandbox create --policy`.
+
+```yaml
+version: 1
+filesystem_policy:
+  read_only:
+    - /bin
+    - /usr
+    - /lib
+    - /proc
+    - /dev/urandom
+    - /etc
+    - /var/log
+    - /sandbox
+  read_write:
+    - /sandbox/.codex
+    - /tmp
+    - /dev/null
+landlock:
+  compatibility: hard_requirement
+network_policies: {}
+```
 Start Codex with `SQLITE_TMPDIR=/tmp TMPDIR=/tmp` if SQLite cannot create temporary files under a restricted guest policy.
 Do not change the live Gateway policy to test a draft.
 In the trial, OpenShell uploaded one file in 0.21 seconds and a fresh Codex process found it through `skills/list` in about four seconds.
@@ -43,6 +65,9 @@ Edit authored skills in the chezmoi source under `src/chezmoi/dot_local/share/ag
 For skills from an upstream archive, update the reviewed Git ref and verified archive SHA-256 in the corresponding entry under `src/chezmoi/.chezmoidata/ai/skills/`.
 Preview host changes with `chezmoi diff`, then use `chezmoi apply` and start a new agent session.
 The plugin bridge reconciles the agent registrations.
+For a scoped apply, apply the skill directory and generated manifests first.
+Then run the bridge from the same source and verify the installed plugin version.
+If you select the script and files together as explicit targets, the script can run before the new files reach the target.
 Use the source and bridge for changes to installed skills.
 
 Build the shared guest image from the reviewed commit on the host, in the Docker engine used by the local Gateway.
