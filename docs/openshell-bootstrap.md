@@ -96,6 +96,39 @@ ENV HOME=/sandbox \
 WORKDIR /sandbox/workspace
 ```
 
+### Run a GitHub check with a scoped credential
+
+Use the home machine's local Gateway and create one disposable guest for each task.
+Choose an image that contains Git, a shell, and the project's tools.
+Reuse an image between tasks that need the same tools.
+The guest runs the checkout and project command.
+
+On the host, make a short-lived token for the approved repo available as `OPENSHELL_GITHUB_READ_TOKEN`.
+Use read access to repository contents.
+For a private repo, use an installation token from a GitHub App installed on that repo.
+Keep the app's key on the host.
+Use a secret manager or a non-echoing shell input to load the token.
+[GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+```bash
+python3 src/openshell/tools/github-check.py \
+  --repo "$repository" --commit "$reviewed_commit" --image "$image_tag" \
+  -- command argument
+```
+
+Set `repository` to `owner/repo` and use the full reviewed commit ID.
+For a public smoke check, add `--public` to use anonymous Git.
+The helper gives the temporary provider only the selected repository's Git read endpoints.
+OpenShell gives the guest a credential placeholder and resolves it for permitted requests.
+The helper verifies the commit before it runs the command from the guest checkout and removes its temporary resources when the command ends.
+[OpenShell provider credentials](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/overview)
+
+GitHub HTTPS access and SSH commit signing are separate.
+Use the existing host signer when a guest change needs a signature for delivery.
+The SSH signing key stays on the host.
+This helper runs a check with read access.
+Use [host review and signing](#6-review-and-sign-a-guest-commit) and [verified publication](#7-verify-and-publish-from-the-host) for changes.
+
 ## 4. Start normal work without GitHub credentials
 
 For normal work on this public repository, clone it over HTTPS without a provider or token.

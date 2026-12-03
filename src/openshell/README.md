@@ -21,6 +21,8 @@ The host approval catalog controls which OpenShell CLI commands coding agents ca
 
 ## Gateway resources
 
+Use `tools/github-check.py` when a task should fetch a reviewed GitHub commit directly in a disposable guest. [Scoped GitHub checkout](../../docs/openshell-bootstrap.md#run-a-github-check-with-a-scoped-credential)
+
 Track reusable build files, policies, provider profiles, and launch instructions in Git.
 Create providers, sandbox templates, and services on the Gateway.
 Keep live Gateway state, tokens, and rotating credential values outside Git.
