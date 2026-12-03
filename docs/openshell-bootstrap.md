@@ -151,6 +151,41 @@ For a different repository, select its image and read-only policy before launch.
 Use its clone URL and guest checkout path in the transfer and signing commands.
 Verify its GitHub repository and target branch on the host before publication.
 
+### Start and collect a private checkout with Sidekick
+
+Use the host's local clone and review a full commit ID and the paths needed for the task.
+From the dotfiles checkout, run Sidekick with an existing local image that provides Git, Bash, coreutils, and the tools for the project.
+Use a dedicated local image with dependencies already installed if the project check needs them.
+
+```bash
+python3 src/openshell/tools/sidekick.py start \
+  --repo /path/to/local-clone --commit "$reviewed_commit" --image "$image_tag" \
+  -- README.md path/to/test-directory
+```
+
+Sidekick sends a new Git snapshot of the selected tracked files.
+The guest receives no original Git history, host mounts, or credential providers.
+The sandbox policy denies network access.
+Select regular files or executable files.
+Leave symlinks and submodules outside the selected paths.
+Keep real data outside the selected paths when the task can use fixtures.
+
+Use the printed connect command and work in `/tmp/sidekick-work`.
+Run the project check there.
+Commit the changes you want the host to review as one commit on top of the snapshot.
+Leave the guest checkout clean before collection.
+
+```bash
+python3 src/openshell/tools/sidekick.py collect "$session"
+```
+
+Use the session ID printed by `start`.
+Sidekick checks the result's base and changed paths, writes the bundle and patch to the private host session directory, and displays the patch.
+The default session directory is under `$XDG_STATE_HOME/openshell-sidekick` or `~/.local/state/openshell-sidekick`.
+Sidekick deletes the guest after it saves the verified result.
+If collection fails, fix the guest result and try again.
+Review the patch on the host before applying it to the original checkout.
+
 ## 5. Run the chezmoi-skills pilot
 
 Run the launcher from the repository root after you build or load the pilot image `dotfiles-openshell-sandbox:8a19efcd`.

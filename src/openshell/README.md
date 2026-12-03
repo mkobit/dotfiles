@@ -13,6 +13,7 @@ Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance
   The chezmoi-skills pilot uses its own policy. [Read-only policy](policies/dotfiles/github-read-only.yaml) · [Read-only launch](../../docs/openshell-bootstrap.md#4-start-normal-work-without-github-credentials) · [Push policy](policies/dotfiles/github-push.yaml) · [Pilot policy](policies/chezmoi-skills/task.yaml) · [Sandbox policies](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/policies/overview)
 - `provider-profiles/` contains the Codex endpoint and credential slot definitions. [Codex provider profile](provider-profiles/codex-dispatch.json) · [Provider profiles](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/profiles)
 - `pilots/chezmoi-skills/` contains the pilot launcher and guest setup script. [Pilot launcher](pilots/chezmoi-skills/run.py) · [Pilot setup](pilots/chezmoi-skills/setup.sh)
+- `tools/sidekick.py` starts a scoped guest from a local checkout and returns a verified patch to the host. [Private checkout](../../docs/openshell-bootstrap.md#start-and-collect-a-private-checkout-with-sidekick)
 - `tools/` contains the host signer, which checks the approved commit before it signs it with a host key. [Signer](tools/sign-commit.py) · [Review and signing](../../docs/openshell-bootstrap.md#6-review-and-sign-a-guest-commit)
 
 Keep project-specific image recipes, setup commands, and network requirements in the project that uses them.
