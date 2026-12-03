@@ -17,25 +17,25 @@ SPEC.loader.exec_module(runner)
 
 REPO = "example/reviewed"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
-TOKEN = "ghs_test.example"
+TOKEN = "github_pat_fixture"
 GIT_RULES = [
     {"allow": {"method": "GET", "path": "/example/reviewed.git/info/refs"}},
     {"allow": {"method": "POST", "path": "/example/reviewed.git/git-upload-pack"}},
 ]
 
 
-class InstallationConnection:
-    def __init__(self, repositories: list[str]) -> None:
-        self.repositories = repositories
+class RepositoryConnection:
+    def __init__(self, repository: str, status: int = 200) -> None:
+        self.repository = repository
+        self.status = status
         self.requests = []
 
     def request(self, method: str, path: str, headers: dict) -> None:
         self.requests.append((method, path, headers))
 
     def getresponse(self):
-        names = [{"full_name": repo} for repo in self.repositories]
-        response = io.BytesIO(json.dumps({"total_count": len(names), "repositories": names}).encode())
-        response.status = 200
+        response = io.BytesIO(json.dumps({"full_name": self.repository}).encode())
+        response.status = self.status
         return response
 
     def close(self) -> None:
@@ -108,7 +108,7 @@ def test_anonymous_checkout_uses_only_the_approved_git_routes(harness) -> None:
 
 def test_private_checkout_scopes_provider_and_cleans_resources(harness, monkeypatch, capsys) -> None:
     invoke, calls = harness
-    connection = InstallationConnection([REPO])
+    connection = RepositoryConnection(REPO)
 
     def connect(host, timeout):
         assert host == "api.github.com"
@@ -118,7 +118,7 @@ def test_private_checkout_scopes_provider_and_cleans_resources(harness, monkeypa
     monkeypatch.setenv("OPENSHELL_GITHUB_READ_TOKEN", TOKEN)
     assert invoke() == 0
     method, path, headers = connection.requests[0]
-    assert (method, path) == ("GET", "/installation/repositories?per_page=2")
+    assert (method, path) == ("GET", f"/repos/{REPO}")
     assert headers["Authorization"] == f"Bearer {TOKEN}"
     profile = next(config for argv, _, config in calls if "import" in argv)
     assert len(profile["endpoints"]) == 1
@@ -140,15 +140,23 @@ def test_private_checkout_scopes_provider_and_cleans_resources(harness, monkeypa
     assert all(TOKEN not in str(argv) + str(config) for argv, _, config in calls)
 
 
-@pytest.mark.parametrize("repositories", [[], ["example/other"], [REPO, "example/other"]])
-def test_private_checkout_rejects_wrong_or_broad_tokens(harness, monkeypatch, repositories) -> None:
+@pytest.mark.parametrize(("repository", "status"), [("example/other", 200), (REPO, 401), (REPO, 404)])
+def test_private_checkout_rejects_unverified_repo_access(harness, monkeypatch, repository, status) -> None:
     invoke, calls = harness
     monkeypatch.setenv("OPENSHELL_GITHUB_READ_TOKEN", TOKEN)
     monkeypatch.setattr(
-        runner.http.client, "HTTPSConnection", lambda *_args, **_kwargs: InstallationConnection(repositories)
+        runner.http.client, "HTTPSConnection", lambda *_args, **_kwargs: RepositoryConnection(repository, status)
     )
     assert invoke() == 1
     assert calls == []
+
+
+def test_private_checkout_rejects_a_classic_pat(harness, monkeypatch, capsys) -> None:
+    invoke, calls = harness
+    monkeypatch.setenv("OPENSHELL_GITHUB_READ_TOKEN", "ghp_classic_fixture")
+    assert invoke() == 1
+    assert calls == []
+    assert "fine-grained GitHub PAT" in capsys.readouterr().err
 
 
 def test_private_checkout_requires_explicit_token(harness, capsys) -> None:

@@ -116,14 +116,14 @@ def sandbox_policy(repo: str, *, public: bool) -> dict:
     }
 
 
-def verify_token_scope(token: str, repo: str) -> None:
-    if not re.fullmatch(r"ghs_[a-zA-Z0-9_.-]+", token):
-        raise ValueError(f"{TOKEN_ENV} must contain a GitHub App installation token.")
+def verify_repo_access(token: str, repo: str) -> None:
+    if not re.fullmatch(r"github_pat_[a-zA-Z0-9_]+", token):
+        raise ValueError(f"{TOKEN_ENV} must contain a fine-grained GitHub PAT.")
     connection = http.client.HTTPSConnection("api.github.com", timeout=15)
     try:
         connection.request(
             "GET",
-            "/installation/repositories?per_page=2",
+            f"/repos/{repo}",
             headers={
                 "Authorization": f"Bearer {token}",
                 "Accept": "application/vnd.github+json",
@@ -132,17 +132,12 @@ def verify_token_scope(token: str, repo: str) -> None:
         )
         response = connection.getresponse()
         if response.status != 200:
-            raise ValueError("GitHub could not verify the installation token.")
-        installation = json.loads(response.read(65_536))
-        repositories = installation["repositories"]
-        if (
-            installation["total_count"] != 1
-            or len(repositories) != 1
-            or repositories[0]["full_name"].casefold() != repo.casefold()
-        ):
-            raise ValueError("The installation token must grant access to exactly the selected repository.")
-    except OSError, http.client.HTTPException, TypeError, KeyError, json.JSONDecodeError:
-        raise ValueError("GitHub could not verify the installation token.") from None
+            raise ValueError("GitHub refused repository access for the supplied PAT.")
+        repository = json.loads(response.read(65_536))
+        if repository["full_name"].casefold() != repo.casefold():
+            raise ValueError("GitHub returned a different repository.")
+    except OSError, http.client.HTTPException, AttributeError, TypeError, KeyError, json.JSONDecodeError:
+        raise ValueError("GitHub could not verify repository access for the supplied PAT.") from None
     finally:
         connection.close()
 
@@ -172,7 +167,7 @@ def dispatch(args: argparse.Namespace) -> None:
     if not args.public:
         if not token:
             raise ValueError(f"Set {TOKEN_ENV} or use --public for an anonymous checkout.")
-        verify_token_scope(token, args.repo)
+        verify_repo_access(token, args.repo)
     env = os.environ.copy()
     for variable in (
         TOKEN_ENV,
@@ -283,7 +278,9 @@ def main() -> int:
     parser.add_argument("--commit", required=True, help="Full reviewed commit SHA")
     parser.add_argument("--image", required=True, help="Local image with Git and the project toolchain")
     parser.add_argument("--gateway", default="openshell-microvm", help="Local OpenShell Gateway")
-    parser.add_argument("--public", action="store_true", help="Use anonymous HTTPS instead of a GitHub App token")
+    parser.add_argument(
+        "--public", action="store_true", help="Use anonymous HTTPS instead of a fine-grained GitHub PAT"
+    )
     parser.add_argument("command", nargs=argparse.REMAINDER, help="Guest command to run after checkout")
     args = parser.parse_args()
     if not REPOSITORY.fullmatch(args.repo) or args.repo.split("/")[1] in {".", ".."}:

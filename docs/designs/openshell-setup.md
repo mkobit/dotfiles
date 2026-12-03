@@ -4,22 +4,22 @@
 
 Start one disposable guest per task from a reviewed commit in one repository.
 Give the guest its project tools, writable workspace, and approved providers.
-Use a short-lived GitHub credential scoped to that repository.
-The guest checks out the code, makes the edit, runs checks, and prepares the commit.
+Attach a short-lived, fine-grained GitHub PAT configured for that repository.
+Use OpenShell policies to allow the Git and GitHub API requests that the task needs.
+The guest checks out the code, changes it, runs project checks, and creates a commit.
 
-Keep SSH signing keys on the host and use the host signer for the exact approved commit.
-Give the guest a path to publish the signed commit to its assigned feature branch and open a draft pull request.
-Use direct GitHub publication where repository rules enforce the branch restriction.
-Use a host publisher that validates the assigned branch where those rules are unavailable.
+Keep SSH signing in the workflow.
+Use the host signer to sign the exact reviewed commit without copying the SSH signing key to the guest.
+When the policy and repository rules permit publication, the guest pushes the signed commit and opens a pull request directly on GitHub.
 Return the pull request URL and check results as the task handoff.
 
-Grant merge permission separately when the task scope authorizes it.
-A repository can preauthorize a defined class of work, such as documentation-only changes.
-Limit each grant to the task's repository, pull request, target branch, and verified head commit.
-Before merging, check that the diff still fits the approved scope and that the repository's required checks and reviews pass.
-A change to the PR head requires a new verification before merge.
-Use the host publisher when repository rules cannot enforce the grant.
+Enable guest merge requests for work that the repository permits the guest to merge.
+Use GitHub branch rules to require signed commits, checks, and reviews as applicable.
+Use a PAT whose account is subject to those rules.
+Authorize a merge of the verified PR head and check the scope again if the head changes.
 Return the merge commit with the pull request URL and check results when the guest merges.
+Use direct guest publication only where GitHub can enforce the required branch and merge rules.
+[GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
 
 Use host bundle collection as the fallback while the provider or publication path is unavailable.
 The host checks the base and the allowed paths before reviewing, signing, and publishing the change.
@@ -94,7 +94,7 @@ The host fetched each result bundle into a separate review repository and verifi
   Test terminal access in a disposable guest if needed.
   Keep OAuth renewal on the host.
 - **Private repositories.** The Sidekick pilot passed with a host-supplied snapshot and synthetic data.
-  Test the next checkout with a read-only installation token scoped to one repo.
+  Test the next checkout with a read-only fine-grained PAT configured for one repo.
   Then verify that a guest can request SSH signing, publish to its assigned branch, and create a draft pull request.
   Confirm that the publication path refuses a different branch.
   For a task with merge permission, verify that it can merge the authorized pull request and that a changed head requires new verification. [Sidekick pilot](https://github.com/mkobit/dotfiles/pull/1240)

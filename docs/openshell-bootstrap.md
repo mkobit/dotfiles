@@ -103,12 +103,12 @@ Choose an image that contains Git, a shell, and the project's tools.
 Reuse an image between tasks that need the same tools.
 The guest runs the checkout and project command.
 
-On the host, make a short-lived token for the approved repo available as `OPENSHELL_GITHUB_READ_TOKEN`.
-Use read access to repository contents.
-For a private repo, use an installation token from a GitHub App installed on that repo.
-Keep the app's key on the host.
-Use a secret manager or a non-echoing shell input to load the token.
-[GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+On the host, load a short-lived, fine-grained GitHub PAT as `OPENSHELL_GITHUB_READ_TOKEN`.
+Select the one repository and grant read access to its contents when you create the token.
+Use a secret manager or a non-echoing shell input to load it.
+The helper checks access to the requested repo.
+GitHub token settings control which repos the PAT can access.
+[Fine-grained PATs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
 
 ```bash
 python3 src/openshell/tools/github-check.py \
@@ -127,7 +127,7 @@ GitHub HTTPS access and SSH commit signing are separate.
 Use the existing host signer when a guest change needs a signature for delivery.
 The SSH signing key stays on the host.
 This helper runs a check with read access.
-The [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest) uses a draft pull request as the handoff after provider-backed publication is available and grants merge permission separately by task scope.
+The [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest) lets the guest push, open a pull request, and merge when the OpenShell policy and GitHub repository rules permit those actions.
 Until then, use [host review and signing](#6-review-and-sign-a-guest-commit) and [verified publication](#7-verify-and-publish-from-the-host) for changes.
 
 ## 4. Start normal work without GitHub credentials
