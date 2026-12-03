@@ -13,6 +13,14 @@ Use direct GitHub publication where repository rules enforce the branch restrict
 Use a host publisher that validates the assigned branch where those rules are unavailable.
 Return the pull request URL and check results as the task handoff.
 
+Grant merge permission separately when the task scope authorizes it.
+A repository can preauthorize a defined class of work, such as documentation-only changes.
+Limit each grant to the task's repository, pull request, target branch, and verified head commit.
+Before merging, check that the diff still fits the approved scope and that the repository's required checks and reviews pass.
+A change to the PR head requires a new verification before merge.
+Use the host publisher when repository rules cannot enforce the grant.
+Return the merge commit with the pull request URL and check results when the guest merges.
+
 Use host bundle collection as the fallback while the provider or publication path is unavailable.
 The host checks the base and the allowed paths before reviewing, signing, and publishing the change.
 The read-only checkout helper verifies the first stage of provider-backed work.
@@ -88,7 +96,8 @@ The host fetched each result bundle into a separate review repository and verifi
 - **Private repositories.** The Sidekick pilot passed with a host-supplied snapshot and synthetic data.
   Test the next checkout with a read-only installation token scoped to one repo.
   Then verify that a guest can request SSH signing, publish to its assigned branch, and create a draft pull request.
-  Confirm that the publication path refuses a different branch. [Sidekick pilot](https://github.com/mkobit/dotfiles/pull/1240)
+  Confirm that the publication path refuses a different branch.
+  For a task with merge permission, verify that it can merge the authorized pull request and that a changed head requires new verification. [Sidekick pilot](https://github.com/mkobit/dotfiles/pull/1240)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.
