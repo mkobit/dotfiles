@@ -127,7 +127,8 @@ GitHub HTTPS access and SSH commit signing are separate.
 Use the existing host signer when a guest change needs a signature for delivery.
 The SSH signing key stays on the host.
 This helper runs a check with read access.
-Use [host review and signing](#6-review-and-sign-a-guest-commit) and [verified publication](#7-verify-and-publish-from-the-host) for changes.
+The [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest) uses a draft pull request as the handoff after provider-backed publication is available.
+Until then, use [host review and signing](#6-review-and-sign-a-guest-commit) and [verified publication](#7-verify-and-publish-from-the-host) for changes.
 
 ## 4. Start normal work without GitHub credentials
 
