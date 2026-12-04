@@ -10,9 +10,10 @@
   Each entry has:
   - source: the absolute source folder;
   - enabled: false when enabled is false or environments excludes ai.plugin_bridge.environment;
-  - hosts: the selected hosts;
+  - hosts: the selected hosts from machine data;
   - packages: host -> package directory relative to the marketplace root,
     plugins/<name> by default or plugins/<name>/<host_dirs.<host>>;
+  - host_skill_roots: host -> package-relative root for host-specific upstream skills;
   - skills: host -> selected skill names in that host package;
   - deselected: destination-relative paths that the init decisions remove.
 */ -}}
@@ -51,7 +52,13 @@
 {{-         end -}}
 {{-       end -}}
 {{-     end -}}
-{{-     range $host := $hosts -}}
+{{-     $hostSkillRoots := dict -}}
+{{-     $packageHosts := $hosts -}}
+{{- /* The Antigravity CLI opt-in has historically included every enabled root manifest. */ -}}
+{{-     if and (not (has "antigravity" $hosts)) (not (dig "host_dirs" "antigravity" "" $identity)) (or (stat (joinPath $source "plugin.json.tmpl")) (stat (joinPath $source "plugin.json"))) -}}
+{{-       $packageHosts = append $packageHosts "antigravity" -}}
+{{-     end -}}
+{{-     range $host := $packageHosts -}}
 {{-       $dir := dig "host_dirs" $host "" $identity -}}
 {{-       $packageSource := $source -}}
 {{-       $package := joinPath "plugins" $name -}}
@@ -60,6 +67,9 @@
 {{-         $package = joinPath $package $dir -}}
 {{-       end -}}
 {{-       $_ := set $packages $host $package -}}
+{{-       $skillRoot := joinPath $host "skills" -}}
+{{-       if $dir -}}{{- $skillRoot = "skills" -}}{{- end -}}
+{{-       $_ := set $hostSkillRoots $host $skillRoot -}}
 {{-       $selected := list -}}
 {{-       range $skill := glob (joinPath $packageSource "exact_skills/exact_*") | sortAlpha -}}
 {{-         if (stat $skill).isDir -}}
@@ -79,7 +89,7 @@
 {{-       end -}}
 {{-       $_ := set $skills $host $selected -}}
 {{-     end -}}
-{{-     $_ := set $plugins $name (dict "source" $source "enabled" $enabled "hosts" $hosts "packages" $packages "skills" $skills "deselected" $deselected) -}}
+{{-     $_ := set $plugins $name (dict "source" $source "enabled" $enabled "hosts" $hosts "packages" $packages "skills" $skills "host_skill_roots" $hostSkillRoots "deselected" $deselected) -}}
 {{-   end -}}
 {{- end -}}
 {{- toJson $plugins -}}

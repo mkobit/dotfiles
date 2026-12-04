@@ -1,5 +1,10 @@
 marketplace/plugins/superpowers
 marketplaces/superpowers-marketplace/plugins/superpowers
-{{- if ne (dig "ai" "plugins" "egm" "installation_method" "none" .) "chezmoi_external" }}
-marketplaces/egm/plugins/egm
+{{- /* Remove deselected upstream packages from the dotfiles marketplace directory. */ -}}
+{{- range $plugin := dig "ai" "plugins" (dict) . -}}
+{{-   $target := dig "path" "" $plugin -}}
+{{-   $path := trimPrefix ".local/share/agent-plugins/" $target -}}
+{{-   if and (ne $path $target) (regexMatch "^marketplaces/[a-zA-Z0-9][a-zA-Z0-9._-]*/plugins/[a-zA-Z0-9][a-zA-Z0-9._-]*$" $path) (or (dig "retired" false $plugin) (ne (dig "installation_method" "none" $plugin) "chezmoi_external")) }}
+{{ $path }}
+{{-   end -}}
 {{- end }}

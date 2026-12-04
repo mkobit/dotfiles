@@ -76,6 +76,19 @@ def _validate_marketplaces(marketplaces: Mapping[str, object]) -> None:
         _validate_order(raw_definition, 100, f"marketplace {name}")
 
 
+def _validate_package_path(value: object, description: str) -> None:
+    if (
+        not isinstance(value, str)
+        or not value
+        or Path(value).is_absolute()
+        or ".." in Path(value).parts
+        or Path(value) == Path(".")
+    ):
+        raise BridgeError(
+            f"{description} must be a relative package directory inside its marketplace"
+        )
+
+
 def _validate_plugins(
     kind: str,
     declarations: Mapping[str, object],
@@ -96,21 +109,22 @@ def _validate_plugins(
         if not isinstance(marketplace_definition, Mapping):
             raise BridgeError(f"marketplace {marketplace} must be a table")
         if "package_path" in raw_definition:
-            package_path = raw_definition["package_path"]
-            if (
-                not isinstance(package_path, str)
-                or not package_path
-                or Path(package_path).is_absolute()
-                or ".." in Path(package_path).parts
-                or Path(package_path) == Path(".")
-            ):
-                raise BridgeError(
-                    f"{kind}.{name} package_path must be a relative package directory inside its marketplace"
-                )
+            _validate_package_path(
+                raw_definition["package_path"], f"{kind}.{name} package_path"
+            )
             if marketplace_definition.get("source_type") != "generated":
                 raise BridgeError(
                     f"{kind}.{name} package_path requires a generated marketplace"
                 )
+        host_paths = raw_definition.get("host_paths", {})
+        if not isinstance(host_paths, Mapping):
+            raise BridgeError(f"{kind}.{name} host_paths must be a table")
+        for host, path in host_paths.items():
+            if host not in _ALL_HOSTS:
+                raise BridgeError(
+                    f"unsupported plugin host in {kind}.{name} host_paths: {host!r}"
+                )
+            _validate_package_path(path, f"{kind}.{name} host_paths.{host}")
         marketplace_hosts = _validate_hosts(
             marketplace_definition.get("hosts", []), "marketplace"
         )

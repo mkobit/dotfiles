@@ -1,19 +1,28 @@
 {{- /*
   Version of one authored plugin: 1.0.0+<digest>.
-  Arguments: root (root context), name (plugin name), and optional extra (manifest keys).
+  Arguments: root (root context), name (plugin name), optional extra (manifest keys),
+  and optional plugin (the resolved authored record).
   The digest covers every file in the plugin folder except host manifests, the
   .chezmoi* control files, AGENTS.md and the plugin README.md (never deployed), and absent skills (templates by rendered bytes), the
   identity and decision data, and the upstream skill pins whose source targets this
   plugin. It changes with content and data only.
 */ -}}
 {{- $root := .root -}}
-{{- $plugin := index (includeTemplate "ai/authored-plugins" $root | fromJson) .name -}}
+{{- $plugin := dig "plugin" nil . -}}
+{{- if not $plugin -}}
+{{-   $plugin = index (includeTemplate "ai/authored-plugins" $root | fromJson) .name -}}
+{{- end -}}
+{{- $identity := dig "ai" "plugins" .name (dict) $root -}}
+{{- $agyManifest := "plugin.json.tmpl" -}}
+{{- with dig "host_dirs" "antigravity" "" $identity -}}
+{{-   $agyManifest = joinPath (printf "exact_%s" .) "plugin.json.tmpl" -}}
+{{- end -}}
 {{- $decision := dig "ai" "plugin_bridge" "capabilities" .name (dict) $root -}}
 {{- $exceptions := dig "skills" (dict) $decision -}}
 {{- $files := dict -}}
 {{- range $path := glob (joinPath $plugin.source "**/*") | sortAlpha -}}
 {{-   $relative := trimPrefix (printf "%s/" $plugin.source) $path -}}
-{{-   $skip := or (regexMatch "(^|/)exact_dot_[a-z]+-plugin/plugin\\.json(\\.tmpl)?$" $relative) (eq $relative "plugin.json.tmpl") (hasPrefix ".chezmoi" (base $path)) (eq (base $path) "AGENTS.md") (eq $relative "README.md") -}}
+{{-   $skip := or (regexMatch "(^|/)exact_dot_[a-z]+-plugin/plugin\\.json(\\.tmpl)?$" $relative) (eq $relative "plugin.json.tmpl" $agyManifest) (hasPrefix ".chezmoi" (base $path)) (eq (base $path) "AGENTS.md") (eq $relative "README.md") -}}
 {{-   $skill := regexFind "exact_skills/exact_[a-z0-9-]+/" $relative | trimPrefix "exact_skills/exact_" | trimSuffix "/" -}}
 {{-   if and $skill (eq (dig $skill "present" $exceptions) "absent") -}}{{- $skip = true -}}{{- end -}}
 {{-   if and (not $skip) (eq (lstat $path).type "file") -}}
@@ -30,5 +39,8 @@
 {{-     $_ := set $externals $sourceName $source -}}
 {{-   end -}}
 {{- end -}}
-{{- $inputs := dict "files" $files "hosts" $plugin.hosts "skills" $plugin.skills "identity" (dig "ai" "plugins" .name (dict) $root) "decision" $decision "externals" $externals "extra" (dig "extra" (dict) .) -}}
+{{- $versionSkills := $plugin.skills -}}
+{{- /* Preserve existing versions when the root Antigravity manifest is selected implicitly. */ -}}
+{{- if not (has "antigravity" $plugin.hosts) -}}{{- $versionSkills = omit $versionSkills "antigravity" -}}{{- end -}}
+{{- $inputs := dict "files" $files "hosts" $plugin.hosts "skills" $versionSkills "identity" $identity "decision" $decision "externals" $externals "extra" (dig "extra" (dict) .) -}}
 {{- printf "1.0.0+%s" (trunc 12 (sha256sum (toJson $inputs))) -}}

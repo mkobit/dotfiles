@@ -1222,15 +1222,65 @@ def test_agy_installs_missing_plugins_records_ownership_and_settles(
     assert len(agy.mutations()) == 3
 
 
+def test_agy_installs_the_declared_host_package(tmp_path, monkeypatch):
+    agy = _FakeAgy({})
+    marketplace, _ = _agy_setup(tmp_path, monkeypatch, agy, {"demo": "1"})
+    package = marketplace / "plugins/demo/agy"
+    package.mkdir()
+    (package / "plugin.json").write_text(json.dumps({"name": "demo", "version": "2"}))
+    declaration = _declaration(
+        {
+            "dotfiles": {
+                "source_type": "generated",
+                "source_locator": str(marketplace),
+                "hosts": ["antigravity"],
+            },
+            "other": {
+                "source_type": "public",
+                "source_locator": "owner/repo",
+                "hosts": [],
+            },
+        },
+        plugins={"demo": {"marketplace": "other"}},
+        capabilities={
+            "demo": {
+                "marketplace": "dotfiles",
+                "hosts": ["antigravity"],
+                "host_paths": {"antigravity": "plugins/demo/agy"},
+            },
+        },
+        cli_hosts=["antigravity"],
+    )
+
+    plugin_bridge.reconcile(tmp_path, declaration)
+
+    assert agy.installed == {"demo": "2"}
+    assert _records(tmp_path) == [_agy_record("demo")]
+    assert agy.mutations() == [("agy", "plugin", "install", str(package))]
+
+
 def test_agy_reinstalls_when_the_listed_version_differs(tmp_path, monkeypatch):
     agy = _FakeAgy({"a": "1"})
     marketplace, reconcile = _agy_setup(tmp_path, monkeypatch, agy, {"a": "2"})
+    _write_records(tmp_path, _agy_record("a"))
     reconcile()
     assert agy.mutations() == [
         ("agy", "plugin", "uninstall", "a"),
         ("agy", "plugin", "install", str(marketplace / "plugins" / "a")),
     ]
     assert agy.installed == {"a": "2"}
+
+
+def test_agy_keeps_a_manual_install_when_the_listed_version_differs(
+    tmp_path, monkeypatch
+):
+    agy = _FakeAgy({"a": "1"})
+    _, reconcile = _agy_setup(tmp_path, monkeypatch, agy, {"a": "2"})
+
+    reconcile()
+
+    assert agy.installed == {"a": "1"}
+    assert _records(tmp_path) == []
 
 
 def test_agy_uninstalls_owned_undesired_plugins_only(tmp_path, monkeypatch):
