@@ -96,6 +96,40 @@ ENV HOME=/sandbox \
 WORKDIR /sandbox/workspace
 ```
 
+### Run a GitHub check with a scoped credential
+
+Use the home machine's local Gateway and create one disposable guest for each task.
+Choose an image that contains Git, a shell, and the project's tools.
+Reuse an image between tasks that need the same tools.
+The guest runs the checkout and project command.
+
+On the host, load a short-lived, fine-grained GitHub PAT as `OPENSHELL_GITHUB_READ_TOKEN`.
+Select the one repository and grant read access to its contents when you create the token.
+Use a secret manager or a non-echoing shell input to load it.
+The helper checks access to the requested repo.
+GitHub token settings control which repos the PAT can access.
+[Fine-grained PATs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+
+```bash
+python3 src/openshell/tools/github-check.py \
+  --repo "$repository" --commit "$reviewed_commit" --image "$image_tag" \
+  -- command argument
+```
+
+Set `repository` to `owner/repo` and use the full reviewed commit ID.
+For a public smoke check, add `--public` to use anonymous Git.
+The helper gives the temporary provider only the selected repository's Git read endpoints.
+OpenShell gives the guest a credential placeholder and resolves it for permitted requests.
+The helper verifies the commit before it runs the command from the guest checkout and removes its temporary resources when the command ends.
+[OpenShell provider credentials](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/overview)
+
+GitHub HTTPS access and SSH commit signing are separate.
+Use the existing host signer when a guest change needs a signature for delivery.
+The SSH signing key stays on the host.
+This helper runs a check with read access.
+The [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest) lets the guest push, open a pull request, and merge when the OpenShell policy and GitHub repository rules permit those actions.
+Until then, use [host review and signing](#6-review-and-sign-a-guest-commit) and [verified publication](#7-verify-and-publish-from-the-host) for changes.
+
 ## 4. Start normal work without GitHub credentials
 
 For normal work on this public repository, clone it over HTTPS without a provider or token.

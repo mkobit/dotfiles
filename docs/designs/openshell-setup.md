@@ -1,16 +1,29 @@
 # OpenShell rollout plan
 
-## 1. Deliver changes from the host
+## 1. Run repository tasks in the guest
 
-Use a guest with read-only GitHub access for repository work.
-Start from a reviewed commit in a private, writable guest checkout.
-Give the guest its project tools and approved model access, with writable paths for the checkout, caches, and agent state.
-Keep host worktrees, private signing keys, SSH agent sockets, and GitHub write credentials outside the guest.
+Start one disposable guest per task from a reviewed commit in one repository.
+Give the guest its project tools, writable workspace, and approved providers.
+Attach a short-lived, fine-grained GitHub PAT configured for that repository.
+Use OpenShell policies to allow the Git and GitHub API requests that the task needs.
+The guest checks out the code, changes it, runs project checks, and creates a commit.
 
-Return the guest changes in a Git bundle.
-The host checks that the bundle can be fetched, that the changes start from the requested base, and that the changed files are within the task scope.
-The host reviews the diff and check results, signs the delivery commits, and pushes the authorized feature branch for review.
-Use host delivery as the default before expanding the rollout to more agents and projects.
+Keep SSH signing in the workflow.
+Use the host signer to sign the exact reviewed commit without copying the SSH signing key to the guest.
+When the policy and repository rules permit publication, the guest pushes the signed commit and opens a pull request directly on GitHub.
+Return the pull request URL and check results as the task handoff.
+
+Enable guest merge requests for work that the repository permits the guest to merge.
+Use GitHub branch rules to require signed commits, checks, and reviews as applicable.
+Use a PAT whose account is subject to those rules.
+Authorize a merge of the verified PR head and check the scope again if the head changes.
+Return the merge commit with the pull request URL and check results when the guest merges.
+Use direct guest publication only where GitHub can enforce the required branch and merge rules.
+[GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
+
+Use host bundle collection as the fallback while the provider or publication path is unavailable.
+The host checks the base and the allowed paths before reviewing, signing, and publishing the change.
+The read-only checkout helper verifies the first stage of provider-backed work.
 
 The chezmoi-skills pilot proved transfer of an empty signed commit from a read-only guest.
 Its host signer checked the expected parent and tree before signing, and the launcher verified the signature and commit after transfer.
@@ -19,7 +32,7 @@ The dotfiles trial delivered a real code change from a disposable guest through 
 [Host signer (#1171)](https://github.com/mkobit/dotfiles/pull/1171), [Codex pilot (#1177)](https://github.com/mkobit/dotfiles/pull/1177), [Host delivery trial (#1183)](https://github.com/mkobit/dotfiles/pull/1183)
 
 For Beads work, claim one approved issue on the host and start a fresh guest with the repository and issue labels.
-Keep the guest until the host verifies its result.
+Keep the guest until the pull request or fallback result is available.
 Record the pull request on the issue from the host.
 
 See the [OpenShell runbook](../openshell-bootstrap.md) for host and guest setup.
@@ -80,8 +93,11 @@ The host fetched each result bundle into a separate review repository and verifi
 - **Antigravity CLI.** Decide whether routine tasks need the shell tool.
   Test terminal access in a disposable guest if needed.
   Keep OAuth renewal on the host.
-- **Private repositories.** Test an approved checkout supplied by the host as a Git bundle.
-  Verify the returned change before choosing whether guests need authenticated GitHub reads.
+- **Private repositories.** The Sidekick pilot passed with a host-supplied snapshot and synthetic data.
+  Test the next checkout with a read-only fine-grained PAT configured for one repo.
+  Then verify that a guest can request SSH signing, publish to its assigned branch, and create a draft pull request.
+  Confirm that the publication path refuses a different branch.
+  For a task with merge permission, verify that it can merge the authorized pull request and that a changed head requires new verification. [Sidekick pilot](https://github.com/mkobit/dotfiles/pull/1240)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
   The Windows Remote SSH trial worked when the guest downloaded the exact Cursor server archive.
   Verify the normal launch path before making it the default.
