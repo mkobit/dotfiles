@@ -220,6 +220,18 @@ Sidekick deletes the guest after it saves the verified result.
 If collection fails, fix the guest result and try again.
 Review the patch on the host before applying it to the original checkout.
 
+### Update dependencies in a private repository
+
+Use a source-only snapshot when the guest has no GitHub credentials.
+Build the project's tools image on the home machine and omit private data from the snapshot.
+If dependency resolution needs network access, use native OpenShell commands with the project's package registry policy.
+Use the repository's release age settings and run its checks in the guest.
+Keep the reviewed base commit ID with the lockfile diff and the check results.
+
+Apply the reviewed diff to a host feature branch and use the [host publication steps](#7-verify-and-publish-from-the-host).
+Keep GitHub write credentials on the host when GitHub cannot enforce branch rules.
+When GitHub auto-merge is unavailable, check that CI passed on the reviewed head and squash merge only after approval.
+
 ## 5. Run the chezmoi-skills pilot
 
 Run the launcher from the repository root after you build or load the pilot image `dotfiles-openshell-sandbox:8a19efcd`.

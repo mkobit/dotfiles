@@ -55,6 +55,9 @@ Keep project code, test, and docs changes in the checkout.
 Keep project-specific tools and system packages in the project's image recipe.
 For example, Routine Flow's Weston environment belongs to Routine Flow. [Routine Flow image and policy](https://github.com/mkobit/routine-flow/tree/main/e2e/openshell)
 
+For private dependency updates, use a source-only snapshot and the project's package registry policy.
+Use the project's release age settings and keep GitHub writes on the host when the repository cannot enforce branch rules. [Private dependency workflow](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#update-dependencies-in-a-private-repository)
+
 For upstream OpenShell documentation, the navigation check used in the trial was `UV_PYTHON=3.13 uv run tasks/scripts/check_docs_nav.py`.
 This selects the Python version used by upstream CI at the reviewed commit despite the checkout's `.python-version` pin.
 Use current project instructions when the checked-out revision changes. [Reviewed OpenShell revision](https://github.com/ai-openshell/openshell/tree/c8053c7cce54a9dc1b4996b70ddb525f22197957)

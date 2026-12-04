@@ -88,14 +88,21 @@ The host fetched each result bundle into a separate review repository and verifi
   The guest used a placeholder login file with a short-lived token in a temporary provider.
   [Antigravity provider and policy PR](https://github.com/mkobit/dotfiles/pull/1220)
 
+- **Private dependency update.** A disposable guest updated one Python dependency under the repository's 14-day release age rule.
+  The guest ran 385 tests and returned a lockfile diff against the reviewed base.
+  The host verified the diff and signed the resulting commit on a feature branch.
+  The guest used a source-only snapshot and package registry access.
+  The tested repository stays on its current GitHub plan, so publication and merge stay on the host.
+  [Private dependency workflow](../openshell-bootstrap.md#update-dependencies-in-a-private-repository)
+
 ## 5. Complete the remaining trials
 
 - **Antigravity CLI.** Decide whether routine tasks need the shell tool.
   Test terminal access in a disposable guest if needed.
   Keep OAuth renewal on the host.
-- **Private repositories.** The Sidekick pilot passed with a host-supplied snapshot and synthetic data.
-  Test the next checkout with a read-only fine-grained PAT configured for one repo.
-  Then verify that a guest can request SSH signing, publish to its assigned branch, and create a draft pull request.
+- **Private repository credentials.** Test read-only checkout when a fine-grained PAT is available for one repo.
+  Test guest publication only in a repository where GitHub can enforce branch rules.
+  Verify that a guest can request SSH signing, publish to its assigned branch, and create a draft pull request.
   Confirm that the publication path refuses a different branch.
   For a task with merge permission, verify that it can merge the authorized pull request and that a changed head requires new verification. [Sidekick pilot](https://github.com/mkobit/dotfiles/pull/1240)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.
