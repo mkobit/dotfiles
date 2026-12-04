@@ -1,0 +1,21 @@
+{{- /* Render a marketplace for Claude Code, Codex, or Cursor. Pass root, name, and host. */ -}}
+{{- $marketplace := dig "ai" "plugin_bridge" "marketplaces" .name (dict) .root -}}
+{{- $plugins := list -}}
+{{- range $entry := includeTemplate "ai/marketplace-plugins" . | fromJson -}}
+{{-   if eq $.host "codex" -}}
+{{-     $plugins = append $plugins (dict
+          "name" $entry.name
+          "source" (dict "source" "local" "path" $entry.path)
+          "policy" (dict "installation" "AVAILABLE" "authentication" "ON_INSTALL")
+          "category" "Productivity") -}}
+{{-   else -}}
+{{-     $plugins = append $plugins (dict "name" $entry.name "source" $entry.path) -}}
+{{-   end -}}
+{{- end -}}
+{{- $manifest := dict "name" .name "plugins" $plugins -}}
+{{- if eq .host "codex" -}}
+{{-   $_ := set $manifest "interface" (dict "displayName" (dig "display_name" .name $marketplace)) -}}
+{{- else -}}
+{{-   $_ := set $manifest "owner" (dict "name" (dig "owner" .name $marketplace)) -}}
+{{- end -}}
+{{- toPrettyJson $manifest -}}

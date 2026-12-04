@@ -181,6 +181,29 @@ def test_egm_disabled_after_install_removes_package(tmp_path, method):
     assert sentinel.read_text() == "keep\n"
 
 
+def test_disabled_catalog_package_is_removed_while_its_sibling_stays(tmp_path):
+    source, destination, config = _egm_fixture(tmp_path, None)
+    relative = Path(".local/share/agent-plugins/marketplaces/fixture/plugins/fixture")
+    (source / ".chezmoidata/ai/plugins/fixture.toml").write_text(
+        f'[ai.plugins.fixture]\npath = "{relative.as_posix()}"\n', encoding="utf-8"
+    )
+    with config.open("a", encoding="utf-8") as stream:
+        stream.write('\n[data.ai.plugins.fixture]\ninstallation_method = "none"\n')
+    package = destination / relative
+    package.mkdir(parents=True)
+    (package / "plugin.json").write_text('{"name":"fixture","version":"1"}\n', encoding="utf-8")
+    sibling = package.with_name("manual") / "plugin.json"
+    sibling.parent.mkdir()
+    sibling_manifest = '{"name":"manual","version":"1"}\n'
+    sibling.write_text(sibling_manifest, encoding="utf-8")
+
+    result = _apply(source, destination, config)
+
+    assert result.returncode == 0, result.stderr
+    assert not package.exists()
+    assert sibling.read_text(encoding="utf-8") == sibling_manifest
+
+
 def test_base_init_selects_upstream_plugins(tmp_path):
     source = tmp_path / "source"
     source.mkdir()

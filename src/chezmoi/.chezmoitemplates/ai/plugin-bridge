@@ -11,7 +11,11 @@
 {{-   if $plugin.enabled -}}
 {{-     $capability := dict "description" (dig "ai" "plugins" $name "description" "" $) "marketplace" "dotfiles" -}}
 {{-     $capability = mergeOverwrite $capability (deepCopy (dig $name (dict) $declared)) -}}
-{{-     $_ := set $capability "hosts" $plugin.hosts -}}
+{{-     $hosts := $plugin.hosts -}}
+{{-     if and (hasKey $plugin.packages "antigravity") (not (has "antigravity" $hosts)) -}}
+{{-       $hosts = append $hosts "antigravity" -}}
+{{-     end -}}
+{{-     $_ := set $capability "hosts" $hosts -}}
 {{-     $_ := set $capability "host_paths" $plugin.packages -}}
 {{-     $_ := set $capabilities $name $capability -}}
 {{-   end -}}

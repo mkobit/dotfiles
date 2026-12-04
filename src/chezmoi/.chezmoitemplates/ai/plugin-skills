@@ -1,23 +1,29 @@
 {{- /*
   Skills that one host package of an authored plugin exposes.
-  Arguments: root (root context), name (plugin name), and host.
-  Output: JSON {"skills": [names], "host_dir": bool}. skills holds the selected source
-  skills of the host package and upstream skills whose source targets this plugin
-  and selects "present" or this host. host_dir is true when an upstream skill
-  selects this host, so it sits in <host>/skills/ of the plugin.
+  Arguments: root (root context), name (plugin name), host, and optional resolved plugin.
+  Output: JSON with selected skill names and their package-relative roots.
 */ -}}
-{{- $plugin := index (includeTemplate "ai/authored-plugins" .root | fromJson) .name -}}
+{{- $plugin := dig "plugin" nil . -}}
+{{- if not $plugin -}}
+{{-   $plugin = index (includeTemplate "ai/authored-plugins" .root | fromJson) .name -}}
+{{- end -}}
 {{- $skills := dig "skills" .host (list) $plugin -}}
-{{- $hostDir := false -}}
+{{- $roots := list -}}
+{{- if $skills -}}{{- $roots = append $roots "./skills" -}}{{- end -}}
 {{- range $source := dig "ai" "skills" "external" (dict) .root -}}
 {{-   if eq (dig "plugin" "mkobit-dotfiles" $source) $.name -}}
 {{-     range $skill, $state := dig "skills" (dict) $source -}}
-{{-       if eq $state "present" -}}{{- $skills = append $skills $skill -}}{{- end -}}
-{{-       if eq $state $.host -}}
+{{-       if eq $state "present" -}}
 {{-         $skills = append $skills $skill -}}
-{{-         $hostDir = true -}}
+{{-         $roots = append $roots "./skills" -}}
+{{-       end -}}
+{{-       if and (eq $state $.host) (ne $.host "antigravity") -}}
+{{-         $skills = append $skills $skill -}}
+{{-         $roots = append $roots (printf "./%s" (dig "host_skill_roots" $.host "skills" $plugin)) -}}
 {{-       end -}}
 {{-     end -}}
 {{-   end -}}
 {{- end -}}
-{{- dict "skills" ($skills | uniq | sortAlpha) "host_dir" $hostDir | toJson -}}
+{{- $roots = $roots | uniq | sortAlpha -}}
+{{- if has "./skills" $roots -}}{{- $roots = prepend (without $roots "./skills") "./skills" -}}{{- end -}}
+{{- dict "skills" ($skills | uniq | sortAlpha) "roots" $roots | toJson -}}

@@ -1,5 +1,7 @@
 {{- $bridge := fromJson (includeTemplate "ai/plugin-bridge" .) -}}
-{{- $marketplace := $bridge.marketplace -}}
+{{- $legacy := dig "marketplace" (dict) $bridge -}}
+{{- $name := dig "name" "dotfiles" $legacy -}}
+{{- $marketplace := mergeOverwrite (deepCopy (dig $name (dict) $bridge.marketplaces)) (deepCopy $legacy) -}}
 {{- $capabilities := list -}}
 {{- range $capabilityName := keys $bridge.capabilities | sortAlpha -}}
 {{-   $capability := index $bridge.capabilities $capabilityName -}}
@@ -33,4 +35,4 @@
 {{-   end -}}
 {{-   $capabilities = append $capabilities (dict "name" $capabilityName "description" $capability.description "marketplace" $marketplaceName "source" (dig "source" "local" $capabilityMarketplace) "trust_class" (dig "trust_class" "unknown" $capabilityMarketplace) "upstream_sources" $upstreamSources) -}}
 {{- end -}}
-{{- dict "marketplace" (dict "name" $marketplace.name "owner" $marketplace.owner "source" $marketplace.source "trust_class" $marketplace.trust_class) "capabilities" $capabilities | toPrettyJson -}}
+{{- dict "marketplace" (dict "name" $name "owner" $marketplace.owner "source" $marketplace.source "trust_class" $marketplace.trust_class) "capabilities" $capabilities | toPrettyJson -}}

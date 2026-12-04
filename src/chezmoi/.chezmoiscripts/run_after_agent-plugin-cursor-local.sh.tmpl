@@ -1,0 +1,10 @@
+#!/bin/sh
+{{- $packages := dict }}
+{{- range $name, $plugin := includeTemplate "ai/authored-plugins" . | fromJson }}
+{{-   if and $plugin.enabled (hasKey $plugin.packages "cursor") }}
+{{-     $_ := set $packages $name $plugin.packages.cursor }}
+{{-   end }}
+{{- end }}
+exec {{ includeTemplate "python/filter-interpreter" . | shellQuote }} -S {{ joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/cursor_local.py" | shellQuote }} {{ .chezmoi.destDir | shellQuote }} <<'PACKAGES'
+{{ toJson $packages }}
+PACKAGES
