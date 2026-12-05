@@ -2,16 +2,13 @@ plugins/local/superpowers
 {{/*
   Emits tombstones for direct Cursor skill roots. Every catalog and base bare skill
   deploys inside plugin packages, so old copies under ~/.cursor/skills/<name> go.
-  Base bare and retired names come from the shared ai/retired-skills list.
 */ -}}
 {{- range $sourceName, $source := dig "external" (dict) (dig "skills" (dict) .ai) -}}
 {{-   range $skillName, $_ := dig "skills" (dict) $source }}
 skills/{{ $skillName }}
 {{-   end -}}
 {{- end -}}
-{{- range $skillName := includeTemplate "ai/retired-skills" . | fromJson }}
-skills/{{ $skillName }}
-{{- end }}
+{{- includeTemplate "ai/skill-cleanup" (dict "root" . "rootPrefix" "") }}
 
 {{- range $sourceName, $source := dig "external" (dict) (dig "agents" (dict) .ai) -}}
 {{-   range $agentPath, $state := dig "agents" (dict) $source -}}

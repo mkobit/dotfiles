@@ -1,0 +1,13 @@
+# Remove an entry after its migration window. Keep dates for manual review.
+[ai.skill_cleanup.direct]
+docker-sandboxes = 2026-10-29
+example_skill = 2026-11-06
+modern-java-patterns = 2026-11-22
+technical-writing = 2026-11-07
+write-agent-context = 2026-11-07
+
+# Old copies in the Claude Code and Codex plugin caches.
+[ai.skill_cleanup.cached.mkobit-dotfiles]
+docker-sandboxes = 2026-10-29
+modern-java-patterns = 2026-11-22
+technical-writing = 2026-12-02
