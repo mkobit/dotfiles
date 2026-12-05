@@ -20,7 +20,7 @@
 {{-         fail (printf "authored plugin %s: duplicate manifest target %q" $name $target) -}}
 {{-       end -}}
 {{-       $manifest := includeTemplate "ai/plugin-manifest" (dict "root" $ "name" $name "host" $host "plugin" $plugin) -}}
-{{-       $_ := set $externals $target (dict "type" "file" "url" "file:///dev/null" "filter" (dict "command" "printf" "args" (list "%s" $manifest))) -}}
+{{-       $_ := set $externals $target (dict "type" "file" "url" "file:///dev/null" "filter" (dict "command" "/usr/bin/printf" "args" (list "%s" $manifest))) -}}
 {{-     end -}}
 {{-   end -}}
 {{- end -}}
