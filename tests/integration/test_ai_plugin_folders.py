@@ -15,67 +15,81 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
 PLUGINS = Path("dot_local/share/agent-plugins/marketplace/exact_plugins")
 MARKETPLACE = Path(".local/share/agent-plugins/marketplace")
-DEFAULT_HOSTS = ("claude", "codex", "cursor")
+MANIFEST_EXTERNAL = ".chezmoiexternals/ai-plugin-manifests.toml.tmpl"
+MANIFEST_PATH_DATA = ".chezmoidata/ai/plugin-manifest-paths.toml"
+MANIFEST_REMOVALS = "dot_local/share/agent-plugins/.chezmoiremove.tmpl"
+MANIFESTS = {
+    "claude": ".claude-plugin/plugin.json",
+    "codex": ".codex-plugin/plugin.json",
+    "cursor": ".cursor-plugin/plugin.json",
+    "antigravity": "plugin.json",
+}
 
 
-def _data(source: Path) -> dict[str, Any]:
-    """Merge the TOML data files under source/.chezmoidata one level deep, like chezmoi."""
-    merged: dict[str, Any] = {}
-    for path in sorted((source / ".chezmoidata").rglob("*.toml")):
-        stack = [(merged, tomllib.loads(path.read_text(encoding="utf-8")))]
-        while stack:
-            target, values = stack.pop()
-            for key, value in values.items():
-                if isinstance(value, dict):
-                    stack.append((target.setdefault(key, {}), value))
-                else:
-                    target[key] = value
-    return merged
+def _copy_source_files(source: Path, *paths: str) -> None:
+    for relative in paths:
+        (source / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SOURCE_ROOT / relative, source / relative)
 
 
-def plugin_shape_errors(source: Path, hosts: dict[str, list[str]]) -> list[str]:
-    """Return shape errors for every plugin folder under source.
-
-    Each selected host needs its manifest in the host package, which is the plugin
-    folder or the host_dirs subfolder. Each package needs a skills/ folder or other
-    content, and each skill needs SKILL.md or SKILL.md.tmpl.
-    """
-    errors = []
-    data = _data(source)
-    for folder in sorted((source / PLUGINS).glob("exact_*")):
-        name = folder.name.removeprefix("exact_")
-        identity = data.get("ai", {}).get("plugins", {}).get(name)
-        if not identity or not identity.get("description"):
-            errors.append(f"{name}: missing ai.plugins.{name}.description")
-            continue
-        host_dirs = identity.get("host_dirs", {})
-        for host in hosts.get(name, DEFAULT_HOSTS):
-            package = folder / f"exact_{host_dirs[host]}" if host in host_dirs else folder
-            if not (package / f"exact_dot_{host}-plugin/plugin.json.tmpl").is_file():
-                errors.append(f"{name}: missing {host} manifest in {package.relative_to(folder)}")
-            content = [path for path in package.iterdir() if not re.fullmatch(r"exact_dot_[a-z]+-plugin", path.name)]
-            if not content:
-                errors.append(f"{name}: {host} package has no skills/ folder or other content")
-            errors.extend(
-                f"{name}: {skill.name} has no SKILL.md"
-                for skill in sorted((package / "exact_skills").glob("exact_*"))
-                if not any((skill / f).is_file() for f in ("SKILL.md", "SKILL.md.tmpl"))
-            )
-    return errors
+def copy_authored_marketplace(source: Path) -> None:
+    """Stage authored packages with their local external and catalog."""
+    _copy_source_files(source, ".chezmoi.toml.tmpl", MANIFEST_EXTERNAL, MANIFEST_REMOVALS)
+    for relative in (".chezmoidata/ai", ".chezmoitemplates/ai", str(PLUGINS.parent)):
+        shutil.copytree(SOURCE_ROOT / relative, source / relative)
+    (source / ".chezmoiignore.tmpl").write_text(
+        '**/AGENTS.md\n{{ includeTemplate "ai/plugin-ignore" . }}\n', encoding="utf-8"
+    )
 
 
-def test_every_base_plugin_folder_has_the_shape_of_its_hosts():
-    bridge = _data(SOURCE_ROOT)["ai"]["plugin_bridge"]["capabilities"]
-    hosts = {name: value["hosts"] for name, value in bridge.items() if "hosts" in value}
-    assert (SOURCE_ROOT / PLUGINS / "exact_mkobit-dotfiles").is_dir()
-    assert plugin_shape_errors(SOURCE_ROOT, hosts) == []
+def test_base_manifest_generation_for_real_configurations(tmp_path):
+    source, destination, config = (tmp_path / name for name in ("source", "destination", "chezmoi.toml"))
+    destination.mkdir()
+    copy_authored_marketplace(source)
+    cli = _chezmoi(source, destination, config)
+    cli.init(prompt_defaults=True).run(check=True)
+    desktop = config.read_bytes()
+    guest = (REPOSITORY_ROOT / "src/openshell/images/shared/sandbox-chezmoi.toml").read_bytes()
+    plugins = destination / MARKETPLACE / "plugins"
+
+    def apply(config_bytes: bytes, hosts: set[str]) -> dict[Path, bytes]:
+        config.write_bytes(config_bytes)
+        cli.apply(exclude=("scripts",)).run(check=True)
+
+        assert (plugins / "code-writing/skills/black-box-testing/SKILL.md").exists()
+        catalog = json.loads(
+            cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}').run(check=True).stdout
+        )
+        assert {package.name for package in plugins.iterdir()} == set(catalog)
+        for package in plugins.iterdir():
+            assert {host for host, path in MANIFESTS.items() if (package / path).is_file()} == hosts, package.name
+            for host in hosts:
+                manifest = _json(package / MANIFESTS[host])
+                assert manifest["name"] == package.name
+                assert manifest["description"]
+                assert re.fullmatch(r"1\.0\.0\+[0-9a-f]{12}", manifest["version"])
+
+        assert cli.diff(exclude=("scripts",)).run(check=True).stdout == ""
+        return {path.relative_to(plugins): path.read_bytes() for path in plugins.rglob("*") if path.is_file()}
+
+    desktop_files = apply(desktop, {"claude", "codex", "cursor", "antigravity"})
+    assert apply(desktop, {"claude", "codex", "cursor", "antigravity"}) == desktop_files
+    guest_files = apply(guest, {"claude", "codex", "antigravity"})
+    assert {path: data for path, data in desktop_files.items() if "skills" in path.parts} == {
+        path: data for path, data in guest_files.items() if "skills" in path.parts
+    }
+    assert apply(desktop, {"claude", "codex", "cursor", "antigravity"}) == desktop_files
 
 
 def _fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Build a source with one shared-folder plugin and one host-subfolder plugin."""
     source, destination = tmp_path / "source", tmp_path / "destination"
     destination.mkdir()
-    for relative in (
+    _copy_source_files(
+        source,
+        MANIFEST_EXTERNAL,
+        MANIFEST_PATH_DATA,
+        MANIFEST_REMOVALS,
         ".chezmoiignore.tmpl",
         ".chezmoidata/ai/plugin-bridge.toml",
         ".chezmoiscripts/run_onchange_before_00-agent-plugin-deselect.sh.tmpl",
@@ -85,9 +99,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
         "dot_local/share/agent-plugins/marketplace/dot_claude-plugin/marketplace.json.tmpl",
         "dot_local/share/agent-plugins/marketplace/dot_agents/plugins/marketplace.json.tmpl",
         "dot_local/share/agent-plugins/marketplace/dot_cursor-plugin/marketplace.json.tmpl",
-    ):
-        (source / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(SOURCE_ROOT / relative, source / relative)
+    )
     shutil.copytree(SOURCE_ROOT / ".chezmoitemplates/ai", source / ".chezmoitemplates/ai")
     for relative in ("resolve-interpreter.sh", "skill_filter/cursor_local.py"):
         fixture_file = tmp_path / "python/skill_filter" / relative
@@ -100,11 +112,6 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
         path.write_text(text, encoding="utf-8")
 
     alpha = PLUGINS / "exact_alpha"
-    for host in DEFAULT_HOSTS:
-        write(
-            f"{alpha}/exact_dot_{host}-plugin/plugin.json.tmpl",
-            f'{{{{ includeTemplate "ai/{host}/plugin-manifest" (dict "name" "alpha" "root" .) -}}}}\n',
-        )
     write(f"{alpha}/exact_skills/exact_one/SKILL.md", "# One\n")
     write(f"{alpha}/exact_skills/exact_two/SKILL.md.tmpl", "# {{ .fixture.title }}\n")
     write(".chezmoidata/ai/plugins/alpha.toml", '[ai.plugins.alpha]\ndescription = "Shared folder."\n')
@@ -160,15 +167,48 @@ def _sources(destination: Path, manifest: str) -> dict[str, Any]:
     return {entry["name"]: entry["source"] for entry in _json(destination / MARKETPLACE / manifest)["plugins"]}
 
 
+@pytest.mark.parametrize(
+    ("override", "invalid_value"),
+    [
+        ('[data.ai.plugin_bridge.capabilities.alpha]\nhosts = ["unknown"]\n', 'unknown manifest host "unknown"'),
+        ('[data.ai.plugin_manifest_paths]\nunknown = ".unknown-plugin/plugin.json"\n', 'unsupported host "unknown"'),
+        ('[data.ai.plugin_manifest_paths]\ncodex = "../plugin.json"\n', "../plugin.json"),
+        ('[data.ai.plugin_manifest_paths]\ncursor = ".codex-plugin/plugin.json"\n', ".codex-plugin/plugin.json"),
+        ('[data.ai.plugins.alpha.host_dirs]\ncursor = "missing"\n', "ai.plugins.alpha.host_dirs.cursor"),
+    ],
+    ids=["unknown-host", "unknown-host-mapping", "outside-package", "duplicate-output", "missing-package"],
+)
+def test_invalid_manifest_catalog_is_rejected_before_apply(tmp_path, override, invalid_value):
+    source, destination, config = _fixture(tmp_path)
+    _config(config, extra=override)
+
+    result = _chezmoi(source, destination, config).apply().run()
+
+    assert result.returncode != 0
+    assert invalid_value in result.stderr
+    assert list(destination.iterdir()) == []
+
+
 def test_plugin_folders_converge_through_native_apply(tmp_path):
     source, destination, config = _fixture(tmp_path)
     _config(config)
-    assert plugin_shape_errors(source, {"beta": ["claude", "codex"]}) == []
     plugins = destination / MARKETPLACE / "plugins"
 
     cli = _chezmoi(source, destination, config)
+    native = source / PLUGINS / "exact_alpha/exact_dot_claude-plugin/plugin.json.tmpl"
+    native.parent.mkdir()
+    native.write_text(
+        '{{ includeTemplate "ai/claude/plugin-manifest" (dict "name" "alpha" "root" .) -}}\n',
+        encoding="utf-8",
+    )
     cli.apply().run(check=True)
     alpha = _json(plugins / "alpha/.claude-plugin/plugin.json")
+
+    # The generator takes over the existing manifest without changing its bytes.
+    prior = (plugins / "alpha/.claude-plugin/plugin.json").read_bytes()
+    shutil.rmtree(native.parent)
+    cli.apply().run(check=True)
+    assert (plugins / "alpha/.claude-plugin/plugin.json").read_bytes() == prior
     assert alpha["skills"] == "./skills"
     assert alpha["author"] == {"name": cli.execute_template("{{ .chezmoi.username }}").run(check=True).stdout}
     assert (plugins / "alpha/skills/two/SKILL.md").read_text() == "# Two\n"
@@ -190,6 +230,20 @@ def test_plugin_folders_converge_through_native_apply(tmp_path):
     assert _sources(destination, ".cursor-plugin/marketplace.json") == {"alpha": "./plugins/alpha"}
     assert cli.diff(exclude=("scripts",)).run(check=True).stdout == ""
 
+    _config(config, extra='[data.ai.plugin_bridge.capabilities.alpha]\nhosts = ["claude", "codex", "antigravity"]\n')
+    cli.apply().run(check=True)
+    assert {host for host, path in MANIFESTS.items() if (plugins / "alpha" / path).is_file()} == {
+        "claude",
+        "codex",
+        "antigravity",
+    }
+    assert (plugins / "alpha/skills/one/SKILL.md").read_text(encoding="utf-8") == "# One\n"
+    assert (plugins / "alpha/skills/two/SKILL.md").read_text(encoding="utf-8") == "# Two\n"
+    assert not (cursor_local / "alpha").exists()
+
+    _config(config)
+    cli.apply().run(check=True)
+    assert _json(plugins / "alpha/.claude-plugin/plugin.json") == alpha
     (cursor_local / "alpha/skills/two/SKILL.md").unlink()
     cli.apply().run(check=True)
     assert (cursor_local / "alpha/skills/two/SKILL.md").read_text() == "# Two\n"
@@ -264,7 +318,6 @@ def test_cursor_installs_the_selected_host_folder_at_the_plugin_root(tmp_path):
     (cursor / "exact_skills/exact_variant/SKILL.md.tmpl").write_text(
         "# Cursor {{ .fixture.title }}\n", encoding="utf-8"
     )
-    shutil.rmtree(alpha / "exact_dot_cursor-plugin")
     _config(config, extra='[data.ai.plugins.alpha.host_dirs]\ncursor = "cursor"\n')
 
     cli = _chezmoi(source, destination, config)
@@ -334,10 +387,6 @@ def test_antigravity_renders_a_manifest_in_the_selected_host_folder(tmp_path):
     agy = source / PLUGINS / "exact_beta/exact_agy"
     (agy / "exact_skills/exact_variant").mkdir(parents=True)
     (agy / "exact_skills/exact_variant/SKILL.md").write_text("# Antigravity variant\n", encoding="utf-8")
-    (agy / "plugin.json.tmpl").write_text(
-        '{{ includeTemplate "ai/agy/plugin-manifest" (dict "name" "beta" "root" .) -}}\n',
-        encoding="utf-8",
-    )
     _config(
         config,
         beta_hosts=("claude", "codex", "antigravity"),
@@ -358,9 +407,7 @@ def test_antigravity_renders_a_manifest_in_the_selected_host_folder(tmp_path):
 
 def test_external_skills_render_for_each_selected_host_package(tmp_path):
     source, destination, config = _fixture(tmp_path)
-    cursor = source / PLUGINS / "exact_alpha/exact_cursor/exact_dot_cursor-plugin"
-    cursor.parent.mkdir()
-    (source / PLUGINS / "exact_alpha/exact_dot_cursor-plugin").rename(cursor)
+    (source / PLUGINS / "exact_alpha/exact_cursor").mkdir()
     _config(config, extra='[data.ai.plugins.alpha.host_dirs]\ncursor = "cursor"\n')
 
     skill_data = source / ".chezmoidata/ai/skills/fixture.toml"

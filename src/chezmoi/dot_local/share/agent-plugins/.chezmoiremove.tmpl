@@ -8,3 +8,9 @@ marketplaces/superpowers-marketplace/plugins/superpowers
 {{ $path }}
 {{-   end -}}
 {{- end }}
+{{- /* Explicit removals also clear chezmoi's last-written state for later reselection. */ -}}
+{{- range $plugin := includeTemplate "ai/authored-plugins" . | fromJson -}}
+{{-   range $path := $plugin.remove_manifests }}
+{{ $path }}
+{{-   end -}}
+{{- end }}

@@ -1,0 +1,18 @@
+{{- /* Find a native manifest override for a package and a validated manifest path. */ -}}
+{{- $locations := list .packageSource -}}
+{{- if ne (dir .path) "." -}}
+{{-   $sourceDir := printf "dot_%s" (trimPrefix "." (dir .path)) -}}
+{{-   $locations = list (joinPath .packageSource (printf "exact_%s" $sourceDir)) (joinPath .packageSource $sourceDir) -}}
+{{- end -}}
+{{- range $location := $locations -}}
+{{-   $path := joinPath $location "plugin.json" -}}
+{{-   if stat $path -}}
+{{-     $path -}}
+{{-     break -}}
+{{-   end -}}
+{{-   $template := printf "%s.tmpl" $path -}}
+{{-   if stat $template -}}
+{{-     $template -}}
+{{-     break -}}
+{{-   end -}}
+{{- end -}}
