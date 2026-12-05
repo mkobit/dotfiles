@@ -6,6 +6,7 @@ The repository generates local plugins and marketplaces, selects third-party cap
 ## Authored capabilities
 
 [Plugin source folders](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/) contain the shared skills and resources for each authored plugin.
+A plugin that gets all its skills from upstream archives uses a tracked `.gitkeep` to preserve its source folder.
 The [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/) stores plugin descriptions and authors.
 The [authored plugin template](../chezmoi/.chezmoitemplates/ai/authored-plugins) resolves the hosts, package directories, and selected skills.
 The [manifest external](../chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl) writes each host's JSON manifest from local data during `chezmoi apply`.

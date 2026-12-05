@@ -60,8 +60,22 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
         catalog = json.loads(
             cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}').run(check=True).stdout
         )
-        assert {package.name for package in plugins.iterdir()} == set(catalog)
+        expected_packages = {
+            "agent-workflows",
+            "beads-workflows",
+            "chezmoi-skills",
+            "code-writing",
+            "diataxis",
+            "llm-finetuning",
+            "mkobit-dotfiles",
+            "openshell",
+            "shell-scripting",
+            "socrates",
+            "writing-guidelines",
+        }
+        assert {package.name for package in plugins.iterdir()} == set(catalog) == expected_packages
         for package in plugins.iterdir():
+            assert not (package / ".gitkeep").exists()
             assert {host for host, path in MANIFESTS.items() if (package / path).is_file()} == hosts, package.name
             for host in hosts:
                 manifest = _json(package / MANIFESTS[host])
