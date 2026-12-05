@@ -1,0 +1,16 @@
+{{- /* Validate the host-to-manifest path catalog. */ -}}
+{{- $paths := dig "ai" "plugin_manifest_paths" (dict) . -}}
+{{- $hostsByPath := dict -}}
+{{- range $host, $path := $paths -}}
+{{-   if not (has $host (list "antigravity" "claude" "codex" "cursor")) -}}
+{{-     fail (printf "ai.plugin_manifest_paths: unsupported host %q" $host) -}}
+{{-   end -}}
+{{-   if not (and (kindIs "string" $path) (regexMatch `^(\.[a-z0-9][a-z0-9-]*-plugin/)?plugin\.json$` $path)) -}}
+{{-     fail (printf "ai.plugin_manifest_paths.%s: invalid manifest path %q" $host $path) -}}
+{{-   end -}}
+{{-   if hasKey $hostsByPath $path -}}
+{{-     fail (printf "ai.plugin_manifest_paths: duplicate manifest path %q for %s and %s" $path (get $hostsByPath $path) $host) -}}
+{{-   end -}}
+{{-   $_ := set $hostsByPath $path $host -}}
+{{- end -}}
+{{- toJson $paths -}}

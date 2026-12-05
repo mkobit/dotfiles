@@ -1,6 +1,7 @@
 {{- /*
   Render one authored plugin manifest. Pass root and, for explicit calls, name and host.
-  Optional extra keys override the result. Native manifest templates infer name and host
+  Pass an optional resolved plugin to reuse catalog lookup. Extra keys override the result.
+  Native manifest templates infer name and host
   from the source path, which is also available during execute-template --file.
 */ -}}
 {{- $root := .root -}}
@@ -16,11 +17,14 @@
 {{-   $hostDirs := dict "exact_dot_claude-plugin" "claude" "exact_dot_codex-plugin" "codex" "exact_dot_cursor-plugin" "cursor" -}}
 {{-   $host = dig (base (dir $sourceFile)) "antigravity" $hostDirs -}}
 {{- end -}}
-{{- $plugin := dig $name nil (includeTemplate "ai/authored-plugins" $root | fromJson) -}}
+{{- $plugin := dig "plugin" nil . -}}
+{{- if not $plugin -}}
+{{-   $plugin = dig $name nil (includeTemplate "ai/authored-plugins" $root | fromJson) -}}
+{{- end -}}
 {{- if not $plugin -}}
 {{-   fail (printf "ai/plugin-manifest: no authored plugin folder for %q" $name) -}}
 {{- end -}}
-{{- if and $plugin.enabled (or (eq $host "antigravity") (has $host $plugin.hosts)) -}}
+{{- if and $plugin.enabled (has $host $plugin.hosts) -}}
 {{-   $identity := dig "ai" "plugins" $name (dict) $root -}}
 {{-   $extra := dig "extra" (dict) . -}}
 {{-   $selected := includeTemplate "ai/plugin-skills" (dict "root" $root "name" $name "host" $host "plugin" $plugin) | fromJson -}}

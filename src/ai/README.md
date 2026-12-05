@@ -5,13 +5,16 @@ The repository generates local plugins and marketplaces, selects third-party cap
 
 ## Authored capabilities
 
-[Plugin source folders](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/) contain authored skills and other plugin files.
-The [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/) defines each plugin's description, optional author, and optional host package directories.
-Without a host package directory, the host uses the shared package.
-The [authored plugin template](../chezmoi/.chezmoitemplates/ai/authored-plugins) resolves package paths and skill selection from the folders and Chezmoi data.
-Each native manifest file calls the [shared manifest template](../chezmoi/.chezmoitemplates/ai/plugin-manifest), which reads the plugin and host from its source path.
-The same package paths supply the generated marketplaces and local client installation.
-Overlays can add plugins and change which capabilities and hosts are enabled.
+[Plugin source folders](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/) contain the shared skills and resources for each authored plugin.
+The [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/) stores plugin descriptions and authors.
+The [authored plugin template](../chezmoi/.chezmoitemplates/ai/authored-plugins) resolves the hosts, package directories, and selected skills.
+The [manifest external](../chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl) writes each host's JSON manifest from local data during `chezmoi apply`.
+The marketplace and client installers use the same package paths.
+
+The desktop config selects Claude Code, Codex, Cursor, and Antigravity by default.
+The [OpenShell image config](../openshell/images/shared/sandbox-chezmoi.toml) selects Claude Code, Codex, and Antigravity.
+Antigravity registration also requires an enabled `agy` installation method.
+Overlays can replace the host list per plugin and supply a native manifest for a host that needs extra fields.
 
 ## Third-party capabilities
 

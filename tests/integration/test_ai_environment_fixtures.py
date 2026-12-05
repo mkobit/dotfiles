@@ -68,6 +68,8 @@ def _egm_fixture(
         Path(".chezmoidata/ai/plugin-bridge.toml"),
         Path(".chezmoidata/ai/skills/superpowers.toml"),
         Path(".chezmoiexternals/ai-upstream-plugins.toml.tmpl"),
+        Path(".chezmoiexternals/ai-plugin-manifests.toml.tmpl"),
+        Path(".chezmoidata/ai/plugin-manifest-paths.toml"),
         Path("dot_local/share/agent-plugins/marketplace/bridge-provenance.json.tmpl"),
         Path("dot_local/share/agent-plugins/.chezmoiremove.tmpl"),
         Path("dot_claude/.chezmoiremove.tmpl"),

@@ -54,6 +54,9 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
         source,
         ignore=shutil.ignore_patterns(".chezmoiexternals", ".chezmoiscripts"),
     )
+    externals = source / ".chezmoiexternals"
+    externals.mkdir()
+    shutil.copy2(REPO_ROOT / "src/chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl", externals)
     destination = tmp_path / "destination"
     (destination / DEPLOYED_SKILLS).mkdir(parents=True)
     cli = ChezmoiCli(
@@ -70,7 +73,7 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
         assert result.returncode == 0, result.stderr
         return result.stdout
 
-    exclusions = ("scripts", "externals")
+    exclusions = ("scripts",)
     run_chezmoi(cli.init())
     names = ("sbx-sandboxes", "sbx-orchestrator", "worker-handoff", "architect-scoping")
     targets = [str(destination / DEPLOYED_SKILLS / name) for name in names]

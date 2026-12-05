@@ -3,10 +3,11 @@
 import json
 from pathlib import Path
 
+from test_ai_plugin_folders import copy_authored_marketplace
+
 from chezmoi_cli import ChezmoiCli
 from skill_filter import plugin_bridge
 
-SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src/chezmoi"
 AGENT_PLUGINS = ".local/share/agent-plugins"
 AGY_MANIFESTS = ("plugin.json", ".antigravity-plugin/plugin.json")
 
@@ -14,9 +15,11 @@ AGY_MANIFESTS = ("plugin.json", ".antigravity-plugin/plugin.json")
 def _chezmoi_cli(tmp_path: Path) -> ChezmoiCli:
     destination = tmp_path / "destination"
     destination.mkdir(exist_ok=True)
+    source = tmp_path / "source"
+    copy_authored_marketplace(source)
     return ChezmoiCli(
         config=tmp_path / "chezmoi.json",
-        source=SOURCE_ROOT,
+        source=source,
         destination=destination,
         cache=tmp_path / "cache",
         persistent_state=tmp_path / "state.boltdb",
@@ -41,8 +44,7 @@ def test_agy_desired_set_matches_the_rendered_plugins(tmp_path):
 
     cli = _chezmoi_cli(tmp_path)
 
-    # Scripts and externals are excluded: the test needs only the authored plugin manifests that the bridge reads.
-    cli.apply(destination / AGENT_PLUGINS, exclude=("scripts", "externals")).run(check=True)
+    cli.apply(destination / AGENT_PLUGINS, exclude=("scripts",)).run(check=True)
 
     authored = json.loads(cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}').run(check=True).stdout)
     expected = {name for name, plugin in authored.items() if plugin["enabled"]}

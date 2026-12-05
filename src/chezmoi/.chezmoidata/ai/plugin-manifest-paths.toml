@@ -1,0 +1,6 @@
+# Native manifest paths relative to an authored plugin package.
+[ai.plugin_manifest_paths]
+antigravity = "plugin.json"
+claude = ".claude-plugin/plugin.json"
+codex = ".codex-plugin/plugin.json"
+cursor = ".cursor-plugin/plugin.json"

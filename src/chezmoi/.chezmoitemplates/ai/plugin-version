@@ -22,7 +22,7 @@
 {{- $files := dict -}}
 {{- range $path := glob (joinPath $plugin.source "**/*") | sortAlpha -}}
 {{-   $relative := trimPrefix (printf "%s/" $plugin.source) $path -}}
-{{-   $skip := or (regexMatch "(^|/)exact_dot_[a-z]+-plugin/plugin\\.json(\\.tmpl)?$" $relative) (eq $relative "plugin.json.tmpl" $agyManifest) (hasPrefix ".chezmoi" (base $path)) (eq (base $path) "AGENTS.md") (eq $relative "README.md") -}}
+{{-   $skip := or (regexMatch "(^|/)(exact_)?dot_[a-z0-9-]+-plugin/plugin\\.json(\\.tmpl)?$" $relative) (eq $relative "plugin.json.tmpl" $agyManifest) (hasPrefix ".chezmoi" (base $path)) (eq (base $path) "AGENTS.md") (eq $relative "README.md") -}}
 {{-   $skill := regexFind "exact_skills/exact_[a-z0-9-]+/" $relative | trimPrefix "exact_skills/exact_" | trimSuffix "/" -}}
 {{-   if and $skill (eq (dig $skill "present" $exceptions) "absent") -}}{{- $skip = true -}}{{- end -}}
 {{-   if and (not $skip) (eq (lstat $path).type "file") -}}
@@ -39,8 +39,5 @@
 {{-     $_ := set $externals $sourceName $source -}}
 {{-   end -}}
 {{- end -}}
-{{- $versionSkills := $plugin.skills -}}
-{{- /* Preserve existing versions when the root Antigravity manifest is selected implicitly. */ -}}
-{{- if not (has "antigravity" $plugin.hosts) -}}{{- $versionSkills = omit $versionSkills "antigravity" -}}{{- end -}}
-{{- $inputs := dict "files" $files "hosts" $plugin.hosts "skills" $versionSkills "identity" $identity "decision" $decision "externals" $externals "extra" (dig "extra" (dict) .) -}}
+{{- $inputs := dict "files" $files "hosts" $plugin.hosts "skills" $plugin.skills "identity" $identity "decision" $decision "externals" $externals "extra" (dig "extra" (dict) .) -}}
 {{- printf "1.0.0+%s" (trunc 12 (sha256sum (toJson $inputs))) -}}

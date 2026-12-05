@@ -14,7 +14,7 @@ set_as_default_login_shell = false
 installation_method = "chezmoi_external"
 
 [data.ai.plugin_bridge]
-default_hosts = ["claude", "codex"]
+default_hosts = ["claude", "codex", "antigravity"]
 
 [data.claude_code]
 installation_method = "direct_release"
