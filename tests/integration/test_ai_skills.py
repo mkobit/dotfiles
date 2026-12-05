@@ -68,10 +68,10 @@ def assert_entries_are_valid_skills(skills_dir: Path, allowed_marker_files: froz
             assert_is_skill(child)
 
 
-async def _render(relative: str) -> str:
-    """Render one real source template with catalog data only."""
+async def _render(relative: str, config: Path) -> str:
+    """Render one source template with the specified configuration."""
     result = await (
-        ChezmoiCli(config="/dev/null", config_format="toml", source=REPOSITORY_ROOT)
+        ChezmoiCli(config=config, config_format="toml", source=REPOSITORY_ROOT)
         .execute_template(file=SOURCE_ROOT / relative)
         .run_async()
     )
@@ -174,24 +174,41 @@ def test_marketplace_manifests_deployed_and_valid(chezmoi_dest):
     json.loads((marketplace / "bridge-provenance.json").read_text(encoding="utf-8"))
 
 
-async def test_host_skill_roots_tombstone_base_and_retired_skills():
-    """Each host removes old copies of base and retired skills."""
+@pytest.mark.parametrize(
+    "disable_code_writing",
+    [pytest.param(False, id="default"), pytest.param(True, id="code-writing-disabled")],
+)
+async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_writing):
+    """Each host lists old managed paths for removal."""
+    config = Path("/dev/null")
+    if disable_code_writing:
+        config = tmp_path / "chezmoi.toml"
+        config.write_text("[data.ai.plugin_bridge.capabilities.code-writing]\nenabled = false\n")
+
     templates = {host: f"dot_{host}/.chezmoiremove.tmpl" for host in ("claude", "codex", "cursor")}
     async with asyncio.TaskGroup() as group:
-        renders = {host: group.create_task(_render(relative)) for host, relative in templates.items()}
+        renders = {host: group.create_task(_render(relative, config)) for host, relative in templates.items()}
     rendered = {host: set(task.result().splitlines()) for host, task in renders.items()}
     for host, lines in rendered.items():
         for name in (
-            "beads",
-            "technical-writing",
             "docker-sandboxes",
             "example_skill",
             "modern-java-patterns",
-            "java-writing",
-            "test-invariants",
-            "black-box-testing",
+            "technical-writing",
+            "write-agent-context",
         ):
             assert f"skills/{name}" in lines, (templates[host], name)
+        for name in (
+            "beads",
+            "black-box-testing",
+            "java-writing",
+            "pr-reviewer",
+            "test-invariants",
+            "typescript-expert",
+        ):
+            assert f"skills/{name}" not in lines, (templates[host], name)
+        if disable_code_writing:
+            assert "skills/code-writing" not in lines, templates[host]
     for host in ("claude", "codex"):
         assert "plugins/cache/dotfiles/mkobit-dotfiles/*/skills/modern-java-patterns" in rendered[host]
         assert "plugins/cache/dotfiles/mkobit-dotfiles/*/skills/technical-writing" in rendered[host]

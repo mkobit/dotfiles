@@ -1,0 +1,11 @@
+{{- /* Render old paths relative to the host directory. */ -}}
+{{- range $name, $_ := dig "ai" "skill_cleanup" "direct" (dict) .root }}
+{{ joinPath $.rootPrefix "skills" $name }}
+{{- end -}}
+{{- if dig "includeCache" false . -}}
+{{-   range $plugin, $skills := dig "ai" "skill_cleanup" "cached" (dict) .root -}}
+{{-     range $name, $_ := $skills }}
+plugins/cache/dotfiles/{{ $plugin }}/*/skills/{{ $name }}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
