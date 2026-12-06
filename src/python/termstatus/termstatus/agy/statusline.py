@@ -248,7 +248,7 @@ def _format_vim_mode(vim_mode: str | None) -> str | None:
 
 
 _EXECUTION_MODES: Final[dict[str, tuple[str, str, str]]] = {
-    "accept-edits": ("mode_edits", "edits", GREEN),
+    "accept-edits": ("mode_edits", "", GREEN),
     "auto": ("mode_auto", "auto", AMBER),
     "plan": ("mode_plan", "plan", BLUE),
 }
@@ -263,8 +263,8 @@ def _format_execution_mode(mode: str | None) -> str | None:
     if spec := _EXECUTION_MODES.get(key):
         icon_key, label, color = spec
         icon = get_icon(icon_key)
-        icon_prefix = f"{icon} " if icon else ""
-        return f"{color}{icon_prefix}{label}{RESET}"
+        text = " ".join(part for part in (icon, label) if part)
+        return f"{color}{text}{RESET}"
     return f"{DIM}{mode}{RESET}"
 
 
