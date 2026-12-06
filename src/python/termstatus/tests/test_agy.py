@@ -26,7 +26,7 @@ from termstatus.agy.statusline import (
 from termstatus.agy.term_colors import fullness_icon, meter_color
 from termstatus.git_status import VcsState, parse_git_status
 from termstatus.main import main
-from termstatus.segments.constants import AMBER, BLUE, CYAN, DIM, GREEN, MAGENTA, ORANGE, RED, YELLOW
+from termstatus.segments.constants import AMBER, BLUE, CYAN, DIM, GREEN, MAGENTA, ORANGE, RED, RESET, YELLOW
 
 FULL_PAYLOAD = {
     "agent_state": "working",
@@ -77,7 +77,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert all(
         expected in lines[1]
         for expected in (
-            "[🔄 working] \ue7c5 I",
+            "[🔄 working] ⌨ I",
             "GPT-5.6",
             "high",
             "autonomous",
@@ -163,7 +163,7 @@ def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -
     lines = rendered({**FULL_PAYLOAD, "terminal_width": 35})
 
     assert lines[0] == "✨ full ✨"
-    assert "[🔄 working] \ue7c5 I" in lines[1]
+    assert "[🔄 working] ⌨ I" in lines[1]
     assert "GPT-5.6" in lines[1]
     assert "autonomous" not in lines[1] and "sandbox:no-net" not in lines[1] and "full" not in lines[1]
     assert all(display_width(line) <= 35 for line in lines)
@@ -677,8 +677,8 @@ def test_vim_mode_compact_badge_and_no_icons_fallback(
 ) -> None:
     raw = {"agent_state": "idle", "vim_mode": vim_mode, "terminal_width": 120}
     ansi = render_statusline(decode_payload(raw), None)
-    assert f"{expected_color}\ue7c5 {expected_char}" in ansi
-    assert strip_ansi(ansi) == f"[idle] \ue7c5 {expected_char}"
+    assert f"{expected_color}⌨ {expected_char}" in ansi
+    assert strip_ansi(ansi) == f"[idle] ⌨ {expected_char}"
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     ansi_no_icons = render_statusline(decode_payload(raw), None)
@@ -689,10 +689,10 @@ def test_vim_mode_compact_badge_and_no_icons_fallback(
 @pytest.mark.parametrize(
     ("mode", "expected_icon_text", "expected_fallback_text", "expected_color"),
     [
-        ("accept-edits", "\uf044 edits", "✎ edits", GREEN),
-        ("ACCEPT-EDITS", "\uf044 edits", "✎ edits", GREEN),
+        ("accept-edits", "✎", "✎", GREEN),
+        ("ACCEPT-EDITS", "✎", "✎", GREEN),
         ("auto", "⚡ auto", "⚡ auto", AMBER),
-        ("plan", "\uf0cb plan", "☰ plan", BLUE),
+        ("plan", "☰ plan", "☰ plan", BLUE),
         ("custom-mode", "custom-mode", "custom-mode", DIM),
     ],
 )
@@ -705,12 +705,12 @@ def test_execution_mode_styling_and_no_icons_fallback(
 ) -> None:
     raw = {"agent_state": "idle", "execution_mode": mode, "terminal_width": 120}
     ansi = render_statusline(decode_payload(raw), None)
-    assert f"{expected_color}{expected_icon_text}" in ansi
+    assert f"{expected_color}{expected_icon_text}{RESET}" in ansi
     assert expected_icon_text in strip_ansi(ansi)
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     ansi_no_icons = render_statusline(decode_payload(raw), None)
-    assert f"{expected_color}{expected_fallback_text}" in ansi_no_icons
+    assert f"{expected_color}{expected_fallback_text}{RESET}" in ansi_no_icons
     assert expected_fallback_text in strip_ansi(ansi_no_icons)
 
 
@@ -784,9 +784,10 @@ def test_standard_payload_row0_fits_under_80_cols_at_width_120() -> None:
     lines = rendered(standard)
     assert lines[0] == "✨ Google AI Pro ✨"
     assert display_width(lines[1]) < 80
-    assert "[idle] \ue7c5 I" in lines[1]
+    assert "[idle] ⌨ I" in lines[1]
     assert "Gemini 4 Neon" in lines[1]
-    assert "\uf044 edits" in lines[1]
+    assert "✎" in lines[1]
+    assert "edits" not in lines[1]
     assert "Google AI Pro" not in lines[1]
     assert "Google AI Pro" not in lines[3]
     assert "5h ○ 3% ↻ 3h20m" in lines[3]
