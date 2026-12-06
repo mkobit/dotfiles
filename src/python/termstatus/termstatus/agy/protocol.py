@@ -147,7 +147,7 @@ def decode_payload(raw: Mapping[str, object]) -> AgyPayload:
         normalized_text(raw.get("agent_state")) or "idle",
         max(0, min(100, remaining)) if remaining is not None else None,
         normalized_text(raw.get("cwd")) or normalized_text(raw.get("workspace_directory")),
-        normalized_text(model.get("display_name")),
+        normalized_text(model.get("id")) or normalized_text(model.get("display_name")),
         normalized_text(model.get("effort"))
         or normalized_text(model.get("reasoning_effort"))
         or normalized_text(raw.get("effort")),

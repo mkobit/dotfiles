@@ -412,8 +412,8 @@ def _format_striped_text(text: str, colors: Sequence[str] = _PLAN_STRIPE_COLORS)
 def _plan_band(payload: AgyPayload) -> Text | None:
     if not payload.is_new_session or payload.plan_tier is None or not payload.plan_tier:
         return None
-    star = "✨ " if use_icons() else "★ "
-    banner = f"{YELLOW}{star}{RESET}{_format_striped_text(payload.plan_tier)}"
+    star = "✨" if use_icons() else "★"
+    banner = f"{YELLOW}{star}{RESET} {_format_striped_text(payload.plan_tier)} {YELLOW}{star}{RESET}"
     return Text.from_ansi(banner, no_wrap=True, overflow="ellipsis")
 
 
@@ -427,7 +427,7 @@ def _harness_band(payload: AgyPayload, max_width: int) -> Table:
 
     model = _model_name(payload.model, payload.effort)
     model_text = f"{BOLD}{model}{RESET}" if model is not None else None
-    brain = "🧠 " if use_icons() else ""
+    brain = "🧠  " if use_icons() else ""
     cellular = _thinking_cellular_graph(payload.effort)
     graph = f"{cellular} " if use_icons() and cellular else ""
     think_text = f"{brain}{graph}{payload.effort}" if payload.effort is not None else None

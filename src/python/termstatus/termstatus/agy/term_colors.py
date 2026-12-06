@@ -65,7 +65,7 @@ _ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
         "clean": ("✓", "✓"),
         "tokens": ("\uf4a5", "⚡"),
         "cost": ("💳", "💳"),
-        "vim": ("\ue7c5", ""),
+        "vim": ("\ue7c5", "⌨"),
         "mode_edits": ("\uf044", "✎"),
         "mode_auto": ("⚡", "⚡"),
         "mode_plan": ("\uf0cb", "☰"),

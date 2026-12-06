@@ -73,7 +73,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
 
     assert len(lines) == 6
     assert all(" • " not in line for line in lines)
-    assert lines[0] == "✨ full"
+    assert lines[0] == "✨ full ✨"
     assert all(
         expected in lines[1]
         for expected in (
@@ -123,7 +123,7 @@ def test_responsive_table_never_exceeds_terminal_width(width: int) -> None:
     lines = rendered({**FULL_PAYLOAD, "terminal_width": width})
 
     assert len(lines) >= 2
-    assert lines[0] == "✨ full"
+    assert lines[0] == "✨ full ✨"
     assert "working" in lines[1]
     assert all(display_width(line) <= width for line in lines)
 
@@ -162,7 +162,7 @@ def test_quota_row_layout_without_brackets() -> None:
 def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -> None:
     lines = rendered({**FULL_PAYLOAD, "terminal_width": 35})
 
-    assert lines[0] == "✨ full"
+    assert lines[0] == "✨ full ✨"
     assert "[🔄 working] \ue7c5 I" in lines[1]
     assert "GPT-5.6" in lines[1]
     assert "autonomous" not in lines[1] and "sandbox:no-net" not in lines[1] and "full" not in lines[1]
@@ -622,7 +622,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in lines[0]
-    assert "🧠 ▁▂▄▆█ medium" in lines[0]
+    assert "🧠  ▁▂▄▆█ medium" in lines[0]
     assert "think:" not in lines[0]
     assert "Gemini 3.8 Flash (Medium)" not in lines[0]
 
@@ -637,6 +637,20 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
     assert "Gemini 3.8 Flash  medium" in no_icon_lines[0]
     assert "think:" not in no_icon_lines[0]
     assert "🧠" not in no_icon_lines[0]
+
+
+def test_model_id_preferred_over_display_name() -> None:
+    preferred = decode_payload({"model": {"id": "claude-opus-4-6", "display_name": "Claude Opus 4.6"}})
+    assert preferred.model == "claude-opus-4-6"
+
+    for model_obj in (
+        {"display_name": "Claude Opus 4.6"},
+        {"id": "", "display_name": "Claude Opus 4.6"},
+        {"id": "   ", "display_name": "Claude Opus 4.6"},
+        {"id": None, "display_name": "Claude Opus 4.6"},
+    ):
+        fallback = decode_payload({"model": model_obj})
+        assert fallback.model == "Claude Opus 4.6"
 
 
 @pytest.mark.parametrize(
@@ -668,9 +682,8 @@ def test_vim_mode_compact_badge_and_no_icons_fallback(
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     ansi_no_icons = render_statusline(decode_payload(raw), None)
-    assert f"{expected_color}{expected_char}" in ansi_no_icons
-    assert "\ue7c5" not in ansi_no_icons
-    assert strip_ansi(ansi_no_icons) == f"[idle] {expected_char}"
+    assert f"{expected_color}⌨ {expected_char}" in ansi_no_icons
+    assert strip_ansi(ansi_no_icons) == f"[idle] ⌨ {expected_char}"
 
 
 @pytest.mark.parametrize(
@@ -722,7 +735,7 @@ def test_plan_tier_shown_as_striped_first_line_for_new_session_and_hidden_once_a
     assert payload.is_new_session is True
     wide = render_statusline(payload, None)
     wide_lines = strip_ansi(wide).splitlines()
-    assert wide_lines[0] == "✨ Google AI Pro"
+    assert wide_lines[0] == "✨ Google AI Pro ✨"
     assert "[idle]" in wide_lines[1]
     assert "$0.12" in wide_lines[2]
     assert "Google AI Pro" not in wide_lines[1]
@@ -736,7 +749,7 @@ def test_plan_tier_shown_as_striped_first_line_for_new_session_and_hidden_once_a
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     no_icons_lines = rendered(new_session_raw)
-    assert no_icons_lines[0] == "★ Google AI Pro"
+    assert no_icons_lines[0] == "★ Google AI Pro ★"
     monkeypatch.delenv("TERMSTATUS_NO_ICONS")
 
     for active_override in (
@@ -769,7 +782,7 @@ def test_standard_payload_row0_fits_under_80_cols_at_width_120() -> None:
         "terminal_width": 120,
     }
     lines = rendered(standard)
-    assert lines[0] == "✨ Google AI Pro"
+    assert lines[0] == "✨ Google AI Pro ✨"
     assert display_width(lines[1]) < 80
     assert "[idle] \ue7c5 I" in lines[1]
     assert "Gemini 4 Neon" in lines[1]
