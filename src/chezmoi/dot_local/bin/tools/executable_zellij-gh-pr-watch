@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+if ! command -v gh >/dev/null 2>&1; then
+    printf 'gh not found on PATH; opening shell.\n'
+    exec "${SHELL:-bash}"
+fi
+
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'Not a git repository; opening shell.\n'
+    exec "${SHELL:-bash}"
+fi
+
+if [[ "$(git remote -v 2>/dev/null)" != *github* ]]; then
+    printf 'No GitHub remote detected; opening shell.\n'
+    exec "${SHELL:-bash}"
+fi
+
+interval="${GH_PR_WATCH_INTERVAL:-120}"
+
+while true; do
+    output="$(gh pr status 2>&1)"
+    clear
+    printf 'GitHub PRs (%s) — every %ss (Enter to refresh)\n\n' "$(date +%H:%M:%S)" "$interval"
+    printf '%s\n' "$output"
+    read -r -t "$interval" -n 1 _ 2>/dev/null || true
+done
