@@ -63,4 +63,4 @@ package_manager = "bun"
   # CLI for the Windows-side ollama server (reachable via mirrored networking).
   # No WSL-side server — Windows install is canonical.
   [mise.global_tools.ollama]
-  version = "0.40.16"
+  version = "0.40.17"
