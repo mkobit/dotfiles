@@ -8,9 +8,14 @@
 [betterleaks.config]
 title             = "personal global betterleaks config"
 use_default_rules = true
+disabled_rules    = []
 
 [betterleaks.config.allowlist]
 description = "personal global allowlist"
 paths       = []
 regexes     = []
 stopwords   = []
+
+# Overlays add independent [[allowlists]] blocks under
+# [betterleaks.config.allowlists.<name>] without overwriting the base allowlist.
+[betterleaks.config.allowlists]
