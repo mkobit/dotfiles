@@ -1,6 +1,7 @@
 # dotfiles
 
 [![CI](https://github.com/mkobit/dotfiles/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mkobit/dotfiles/actions/workflows/ci.yml)
+[![Update binary tools](https://github.com/mkobit/dotfiles/actions/workflows/binary-tool-updates.yml/badge.svg?branch=main)](https://github.com/mkobit/dotfiles/actions/workflows/binary-tool-updates.yml)
 
 Personal dotfiles managed with `chezmoi` and `mise`.
 See [workflow dependencies](.github/workflows/README.md) for Actions locks and update policy.
