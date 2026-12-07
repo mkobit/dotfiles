@@ -30,9 +30,9 @@ _STATE_COLORS: Final[Mapping[str, str]] = MappingProxyType(
 
 _STATE_ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
     {
-        "idle": ("", ""),
+        "idle": ("⏸", "⏸"),
         "thinking": ("🧠", "🧠"),
-        "working": ("🔄", "🔄"),
+        "working": ("▶", "▶"),
         "tool_use": ("🔧", "🔧"),
         "initializing": ("⏳", "⏳"),
     }
@@ -65,8 +65,7 @@ _ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
         "clean": ("✓", "✓"),
         "tokens": ("\uf4a5", "⚡"),
         "cost": ("💳", "💳"),
-        "vim": ("⌨", "⌨"),
-        "mode_edits": ("✎", "✎"),
+        "mode_edits": ("📝", "edits"),
         "mode_auto": ("⚡", "⚡"),
         "mode_plan": ("☰", "☰"),
     }
