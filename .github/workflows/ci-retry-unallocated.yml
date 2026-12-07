@@ -1,0 +1,69 @@
+name: Retry unallocated CI runners
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-unallocated:
+    name: Retry unallocated runner timeouts
+    if: ${{ github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 4 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Rerun cancelled jobs with no runner allocation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
+            echo "Fork pull request ($HEAD_REPO); skipping auto-rerun."
+            exit 0
+          fi
+
+          if [[ -n "$HEAD_BRANCH" ]]; then
+            tip_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_BRANCH}" --jq '.sha' 2>/dev/null || true)"
+            if [[ "$tip_sha" != "$HEAD_SHA" ]]; then
+              echo "Branch head moved ($HEAD_SHA -> ${tip_sha:-unknown}); skipping rerun."
+              exit 0
+            fi
+          fi
+
+          jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+
+          has_failure="$(printf '%s' "$jobs_json" | jq '[.jobs[] | select(.conclusion == "failure")] | length')"
+          if [[ "$has_failure" -gt 0 ]]; then
+            echo "Run has failed jobs; skipping auto-rerun."
+            exit 0
+          fi
+
+          timed_out_jobs="$(
+            printf '%s' "$jobs_json" | jq -r '
+              .jobs[]
+              | select(.conclusion == "cancelled" and ((.steps | length) == 0))
+              | select(((.completed_at | fromdateiso8601) - ((.started_at // .created_at) | fromdateiso8601)) >= 600)
+              | .name
+            '
+          )"
+
+          if [[ -z "$timed_out_jobs" ]]; then
+            echo "No unallocated runner timeout jobs found; skipping rerun."
+            exit 0
+          fi
+
+          echo "Rerunning failed/cancelled jobs for run ${RUN_ID} due to unallocated runner timeout:"
+          printf '%s\n' "$timed_out_jobs"
+          gh run rerun "$RUN_ID" --failed
