@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import string
 import tomllib
 from pathlib import Path
 from stat import S_IMODE
@@ -14,14 +15,12 @@ from chezmoi_cli import ChezmoiCli
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHEZMOI_SOURCE = REPO_ROOT / "src" / "chezmoi"
 BINS_EXTERNAL_TEMPLATE = CHEZMOI_SOURCE / "dot_local/bin/.chezmoiexternals/bins.toml.tmpl"
+OPENSHELL_DATA = CHEZMOI_SOURCE / ".chezmoidata/bin/openshell.toml"
 MICROVM_TARGETS = {
     ".config/openshell/microvm-gateway.toml",
     ".config/systemd/user/openshell-microvm.service",
 }
-MICROVM_BINARIES = {
-    "openshell-gateway": "c32085d64ccef037121c0e87bee1a57d6e886d77f77bb8b260cb08f0a6cce6a3",
-    "openshell-driver-vm": "87bd26e5f49acdc4c6165aa463ad3964c40d5ef066125f99956f7e8eea0a0f65",
-}
+MICROVM_BINARY_NAMES = ("openshell-gateway", "openshell-driver-vm")
 WSL_KERNEL = "5.15.0-microsoft-standard-WSL2"
 LINUX_KERNEL = "6.12.0-generic"
 
@@ -128,22 +127,33 @@ def microvm_case(request: pytest.FixtureRequest) -> tuple[str, bool]:
     return override, enabled
 
 
+def _load_microvm_catalog() -> tuple[str, dict[str, str]]:
+    data = tomllib.loads(OPENSHELL_DATA.read_text(encoding="utf-8"))
+    microvm = data["bin"]["openshell"]["microvm"]
+    version = microvm["version"]
+    checksums = {name: microvm["releases"][name]["checksums"]["linux_amd64"] for name in MICROVM_BINARY_NAMES}
+    return version, checksums
+
+
 def test_microvm_binary_downloads(
     tmp_path: Path,
     microvm_case: tuple[str, bool],
 ) -> None:
     override, enabled = microvm_case
+    version, microvm_binaries = _load_microvm_catalog()
     externals = tomllib.loads(
         _run_chezmoi(_chezmoi_cli(tmp_path).execute_template(file=BINS_EXTERNAL_TEMPLATE, override_data=override))
     )
-    assert MICROVM_BINARIES.keys() & externals.keys() == (MICROVM_BINARIES.keys() if enabled else set())
+    assert microvm_binaries.keys() & externals.keys() == (microvm_binaries.keys() if enabled else set())
     if enabled:
-        for name, checksum in MICROVM_BINARIES.items():
+        for name, checksum in microvm_binaries.items():
+            assert len(checksum) == 64
+            assert all(ch in string.hexdigits for ch in checksum)
             entry = externals[name]
             assert entry["type"] == "archive-file"
             assert entry["executable"] is True
             assert entry["path"] == name
-            assert entry["url"].endswith(f"/v0.1.9/{name}-x86_64-unknown-linux-gnu.tar.gz")
+            assert entry["url"].endswith(f"/v{version}/{name}-x86_64-unknown-linux-gnu.tar.gz")
             assert entry["checksum"]["sha256"] == checksum
 
 
