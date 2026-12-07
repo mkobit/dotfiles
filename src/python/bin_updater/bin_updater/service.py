@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -169,10 +170,17 @@ def update_tool(
     )
 
 
+DEFAULT_TOOL_DELAY_SECONDS = 1.0
+
+
 def run_updates(
-    catalogs: Sequence[ToolCatalog], client: ReleaseClient, dry_run: bool = False
+    catalogs: Sequence[ToolCatalog],
+    client: ReleaseClient,
+    dry_run: bool = False,
+    *,
+    tool_delay: float = DEFAULT_TOOL_DELAY_SECONDS,
 ) -> Sequence[ToolUpdateResult]:
-    """Execute updates across catalogs isolating exceptions per tool."""
+    """Execute updates across catalogs sequentially with inter-tool pacing."""
 
     def _safe_update(catalog: ToolCatalog) -> ToolUpdateResult:
         try:
@@ -186,7 +194,9 @@ def run_updates(
                 error=str(exc),
             )
 
-    if len(catalogs) <= 1:
-        return [_safe_update(c) for c in catalogs]
-    with ThreadPoolExecutor(max_workers=min(len(catalogs), 8)) as executor:
-        return list(executor.map(_safe_update, catalogs))
+    results: list[ToolUpdateResult] = []
+    for idx, catalog in enumerate(catalogs):
+        if idx > 0 and tool_delay > 0:
+            asyncio.run(asyncio.sleep(tool_delay))
+        results.append(_safe_update(catalog))
+    return results
