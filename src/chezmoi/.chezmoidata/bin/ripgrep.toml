@@ -1,5 +1,5 @@
 [bin.ripgrep]
-version = "15.2.0"
+version = "16.0.0"
 
 [bin.ripgrep.github_releases]
 repo            = "BurntSushi/ripgrep"
@@ -19,10 +19,10 @@ linux_amd64  = "x86_64-unknown-linux-musl"
 linux_arm64  = "aarch64-unknown-linux-gnu"
 
 [bin.ripgrep.github_releases.checksums]
-darwin_arm64 = "3750b2e93f37e0c692657da574d7019a101c0084da05a790c83fd335bad973e4"
-darwin_amd64 = "af7825fcc69a2afc7a7aea55fc9af90e26421d8f20fe59df32e233c0b8a231c1"
-linux_amd64  = "33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c"
-linux_arm64  = "a740b91c82eaf9914cfedd353572f2791cbe0162c84101ee0951058f4dcbc90d"
+darwin_arm64 = "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1"
+darwin_amd64 = "aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa"
+linux_amd64  = "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0"
+linux_arm64  = "0b0bddcfaf42be1f3c56bf929d70defd1a2d96f2577aecbd7029a3734ddb4740"
 
 [bin.ripgrep.homebrew]
 name = "ripgrep"
