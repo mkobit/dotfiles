@@ -23,10 +23,10 @@ linux_arm64  = "a6ad4833ca22a077d844e8405eae4092b32c9ae1e53b1b2151d77374117ff4c0
 
 # The standalone Gateway and VM driver must use the same release.
 [bin.openshell.microvm]
-version = "0.1.9"
+version = "0.1.10"
 
 [bin.openshell.microvm.releases.openshell-gateway]
-repo            = "NVIDIA/OpenShell"
+repo            = "ai-openshell/openshell"
 external_type   = "archive-file"
 executable      = true
 checksum_type   = "sha256"
@@ -35,10 +35,10 @@ filename_format = "openshell-gateway-{target}.tar.gz"
 path_format     = "openshell-gateway"
 url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
 platforms.linux_amd64 = "x86_64-unknown-linux-gnu"
-checksums.linux_amd64 = "c32085d64ccef037121c0e87bee1a57d6e886d77f77bb8b260cb08f0a6cce6a3"
+checksums.linux_amd64 = "2d609a3fa586aacdd29834f66379bb6ec565549a6dc572285115d2c129d078ac"
 
 [bin.openshell.microvm.releases.openshell-driver-vm]
-repo            = "NVIDIA/OpenShell"
+repo            = "ai-openshell/openshell"
 external_type   = "archive-file"
 executable      = true
 checksum_type   = "sha256"
@@ -47,4 +47,4 @@ filename_format = "openshell-driver-vm-{target}.tar.gz"
 path_format     = "openshell-driver-vm"
 url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
 platforms.linux_amd64 = "x86_64-unknown-linux-gnu"
-checksums.linux_amd64 = "87bd26e5f49acdc4c6165aa463ad3964c40d5ef066125f99956f7e8eea0a0f65"
+checksums.linux_amd64 = "0518338eb001ea8592c2700d657a2bdd73b2849e9f1ef63ca211b2e205585e67"
