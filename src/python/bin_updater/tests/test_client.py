@@ -74,11 +74,11 @@ def test_list_releases_reads_all_pages() -> None:
         page = int(request.url.params["page"])
         per_page = int(request.url.params["per_page"])
         pages.append(page)
-        assert per_page == 100
+        assert per_page == 30
         return httpx2.Response(200, json=[{"tag_name": f"v{page}.0.0"}] * (per_page if page <= 4 else 1))
 
     client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)))
-    assert len(client.list_releases("org/app")) == 401
+    assert len(client.list_releases("org/app")) == 121
     assert pages == [1, 2, 3, 4, 5]
 
 
@@ -152,7 +152,7 @@ def test_list_releases_throttles_pages_and_retries_502(monkeypatch: pytest.Monke
         nonlocal attempts_for_page_2
         page = int(request.url.params["page"])
         if page == 1:
-            return httpx2.Response(200, json=[{"tag_name": f"v1.0.{i}-alpha", "prerelease": True} for i in range(100)])
+            return httpx2.Response(200, json=[{"tag_name": f"v1.0.{i}-alpha", "prerelease": True} for i in range(30)])
         attempts_for_page_2 += 1
         if attempts_for_page_2 <= 2:
             return httpx2.Response(502, text="Bad Gateway")
@@ -166,7 +166,7 @@ def test_list_releases_throttles_pages_and_retries_502(monkeypatch: pytest.Monke
         retry_backoff=1.0,
     )
     releases = client.list_releases("openai/codex")
-    assert len(releases) == 101
+    assert len(releases) == 31
     assert attempts_for_page_2 == 3
     assert sleeps == [0.25, 1.0, 2.0]
 
@@ -201,12 +201,12 @@ def test_list_releases_stops_early_on_stop_when(monkeypatch: pytest.MonkeyPatch)
         page = int(request.url.params["page"])
         pages_requested.append(page)
         if page == 1:
-            return httpx2.Response(200, json=[{"tag_name": f"v2.0.{i}-alpha", "prerelease": True} for i in range(100)])
+            return httpx2.Response(200, json=[{"tag_name": f"v2.0.{i}-alpha", "prerelease": True} for i in range(30)])
         if page == 2:
-            items = [{"tag_name": f"v1.5.{i}-alpha", "prerelease": True} for i in range(99)]
+            items = [{"tag_name": f"v1.5.{i}-alpha", "prerelease": True} for i in range(29)]
             items.append({"tag_name": "v1.0.0", "prerelease": False})
             return httpx2.Response(200, json=items)
-        return httpx2.Response(200, json=[{"tag_name": "v0.9.0", "prerelease": False}] * 100)
+        return httpx2.Response(200, json=[{"tag_name": "v0.9.0", "prerelease": False}] * 30)
 
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
     client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)))
@@ -215,7 +215,7 @@ def test_list_releases_stops_early_on_stop_when(monkeypatch: pytest.MonkeyPatch)
         stop_when=lambda r: not r.get("prerelease", False) and r.get("tag_name") == "v1.0.0",
     )
     assert pages_requested == [1, 2]
-    assert len(releases) == 200
+    assert len(releases) == 60
 
 
 def test_list_releases_respects_max_pages(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -227,10 +227,10 @@ def test_list_releases_respects_max_pages(monkeypatch: pytest.MonkeyPatch) -> No
     def handler(request: httpx2.Request) -> httpx2.Response:
         page = int(request.url.params["page"])
         pages_requested.append(page)
-        return httpx2.Response(200, json=[{"tag_name": f"v{page}.0.0"}] * 100)
+        return httpx2.Response(200, json=[{"tag_name": f"v{page}.0.0"}] * 30)
 
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
     client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)))
     releases = client.list_releases("org/app", max_pages=3)
     assert pages_requested == [1, 2, 3]
-    assert len(releases) == 300
+    assert len(releases) == 90

@@ -7,7 +7,7 @@ from typing import Any, Protocol, Self
 import httpx2
 
 USER_AGENT = "dotfiles-bin-updater/1.0"
-DEFAULT_MAX_PAGES = 10
+DEFAULT_MAX_PAGES = 20
 DEFAULT_PAGE_DELAY_SECONDS = 0.25
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_BACKOFF_SECONDS = 1.0
@@ -106,7 +106,7 @@ class HttpxReleaseClient:
         stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
         max_pages: int = DEFAULT_MAX_PAGES,
     ) -> Sequence[Mapping[str, Any]]:
-        per_page = 100
+        per_page = 30
         releases: list[Mapping[str, Any]] = []
         semaphore = asyncio.Semaphore(1)
         async with AsyncExitStack() as stack:
