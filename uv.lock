@@ -850,11 +850,15 @@ name = "termbud"
 version = "0.0.0"
 source = { editable = "src/python/termbud" }
 dependencies = [
+    { name = "rich" },
     { name = "typer" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "typer", specifier = ">=0.24.1" }]
+requires-dist = [
+    { name = "rich", specifier = ">=14" },
+    { name = "typer", specifier = ">=0.24.1" },
+]
 
 [[package]]
 name = "termstatus"

@@ -1,15 +1,19 @@
 // https://zellij.dev/documentation/creating-a-layout
 layout {
 {{ includeTemplate "zellij/zjstatus_tab_template" . | indent 4 }}
-    tab name="workspace" focus=true {
+    tab focus=true {
         pane split_direction="vertical" {
-            pane split_direction="horizontal" size="65%" {
-                pane name="Host AI" size="60%" focus=true
-                pane name="OpenShell" size="40%"
+            pane stacked=true size="65%" {
+                pane name="host" expanded=true focus=true
+                pane name="guest (openshell)"
             }
             pane split_direction="horizontal" size="35%" {
-                pane name="Beads" size="50%" command="{{ .chezmoi.destDir }}/.local/bin/tools/zellij-beads-watch"
-                pane name="PRs" size="50%" command="{{ .chezmoi.destDir }}/.local/bin/tools/zellij-gh-pr-watch"
+                pane name="Beads" size="50%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+                    args "watch" "beads"
+                }
+                pane name="PRs" size="50%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+                    args "watch" "prs"
+                }
             }
         }
     }
