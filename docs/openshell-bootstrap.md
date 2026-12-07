@@ -279,9 +279,9 @@ Use a full reviewed base SHA, an open Beads issue, and a distinct actor for each
 ```
 
 Run `openshell-delivery --task /tmp/task.json checkout` inside the guest.
-Install the project's pinned tools in the guest.
-For chezmoi-skills, run `mise trust` and `mise install` in `/tmp/openshell-delivery/code`.
-Use the writable mise paths from the [pilot setup script](../src/openshell/pilots/chezmoi-skills/setup.sh).
+For chezmoi-skills, use the `PATH` and writable mise directories from the [pilot setup script](../src/openshell/pilots/chezmoi-skills/setup.sh).
+Run `mise trust` and `mise install bun github:gastownhall/beads` in `/tmp/openshell-delivery/code`.
+Use the executable from `mise which bun` for project checks and the image's `chezmoi` for template checks.
 Pass the path from `mise which bd` with the runner's `--bd` option if Beads is outside `PATH`.
 
 Run `openshell-delivery --task /tmp/task.json claim` to claim and sync the issue before editing.
