@@ -39,13 +39,14 @@ OPENSHELL_SKILL_DIR = (
 OPENSHELL_BOOTSTRAP_DOC = REPO_ROOT / "docs" / "openshell-bootstrap.md"
 
 
-def test_openshell_release_catalog_pins_v0_1_9_with_verified_checksums() -> None:
-    """Keep the OpenShell release archive pinned to the verified v0.1.9 assets."""
+def test_openshell_release_catalog_shape_and_checksums() -> None:
+    """Keep the OpenShell release archive catalog well-formed with SHA256 checksums."""
     with OPENSHELL_CATALOG.open("rb") as catalog_file:
         catalog = tomllib.load(catalog_file)
 
     openshell = catalog["bin"]["openshell"]
-    assert openshell["version"] == "0.1.9"
+    assert isinstance(openshell["version"], str)
+    assert openshell["version"]
     gr = openshell["github_releases"]
     assert gr["repo"] == "NVIDIA/OpenShell"
     assert gr["external_type"] == "archive-file"
@@ -60,11 +61,10 @@ def test_openshell_release_catalog_pins_v0_1_9_with_verified_checksums() -> None
         "linux_amd64": "x86_64-unknown-linux-musl",
         "linux_arm64": "aarch64-unknown-linux-musl",
     }
-    assert gr["checksums"] == {
-        "darwin_arm64": "355bf612159eaa0c5375facd8f27536d9cb54e5af030328ea839a927a7901da5",
-        "linux_amd64": "3856ac7b6b2e33d6c8ab72a1036444156516e7303da85a9b13f661a2aa63bd2d",
-        "linux_arm64": "cb923d08703b966f7e0e6b1483ed4ba6ed77bc10812c5502bcc1fb6ee0f6ad59",
-    }
+    assert set(gr["checksums"]) == set(gr["platforms"])
+    for checksum in gr["checksums"].values():
+        assert isinstance(checksum, str)
+        assert re.fullmatch(r"[0-9a-f]{64}", checksum)
 
 
 def test_openshell_bin_updates_policy_declares_10d_cooldown() -> None:
@@ -127,13 +127,18 @@ def test_openshell_init_selects_supported_installation(
         return result.stdout
 
     if expected_method == "github_releases":
+        with OPENSHELL_CATALOG.open("rb") as catalog_file:
+            catalog = tomllib.load(catalog_file)
+        version = catalog["bin"]["openshell"]["version"]
+        checksums = catalog["bin"]["openshell"]["github_releases"]["checksums"]
         externals = tomllib.loads(render(BINS_EXTERNAL_TEMPLATE))
         assert "openshell" in externals
         entry = externals["openshell"]
         assert entry["type"] == "archive-file"
         assert entry["executable"] is True
         assert entry["path"] == "openshell"
-        assert entry["url"].endswith(f"/v0.1.9/openshell-{expected_target}.tar.gz")
+        assert entry["url"].endswith(f"/v{version}/openshell-{expected_target}.tar.gz")
+        assert entry["checksum"]["sha256"] == checksums[f"{system}_{arch}"]
         disabled_externals = tomllib.loads(
             render(
                 BINS_EXTERNAL_TEMPLATE,

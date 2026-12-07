@@ -1,5 +1,5 @@
 [bin.openshell]
-version = "0.1.9"
+version = "0.1.10"
 
 [bin.openshell.github_releases]
 repo            = "NVIDIA/OpenShell"
@@ -17,9 +17,9 @@ linux_amd64  = "x86_64-unknown-linux-musl"
 linux_arm64  = "aarch64-unknown-linux-musl"
 
 [bin.openshell.github_releases.checksums]
-darwin_arm64 = "355bf612159eaa0c5375facd8f27536d9cb54e5af030328ea839a927a7901da5"
-linux_amd64  = "3856ac7b6b2e33d6c8ab72a1036444156516e7303da85a9b13f661a2aa63bd2d"
-linux_arm64  = "cb923d08703b966f7e0e6b1483ed4ba6ed77bc10812c5502bcc1fb6ee0f6ad59"
+darwin_arm64 = "52ec0b11a183e69086d048c1dfd921a424e2c23617647d9df3e5938df3bf3caa"
+linux_amd64  = "2467a09d839bb9af43bf1d649d72e77e596578cbd8e567b6e55a0c504c222f5f"
+linux_arm64  = "a6ad4833ca22a077d844e8405eae4092b32c9ae1e53b1b2151d77374117ff4c0"
 
 # The standalone Gateway and VM driver must use the same release.
 [bin.openshell.microvm]
