@@ -10,7 +10,7 @@ description: Organize, write, or review an authored skill in the dotfiles chezmo
 Read `src/ai/AGENTS.md` for source paths and host delivery rules.
 Extend an existing skill when the same requests should load the added guidance.
 Add a sibling skill when a distinct request should load its own workflow.
-Put domain skills in the plugin that owns the domain and general dotfiles skills in `mkobit-dotfiles`.
+Put skills in the plugin that owns their domain, such as `agent-workflows`, `beads-workflows`, `code-writing`, or `writing-guidelines`.
 
 ## Organize the files
 

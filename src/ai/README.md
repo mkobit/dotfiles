@@ -25,7 +25,7 @@ Complete upstream plugin archives are pinned and retain their upstream files, in
 See the [plugin external](../chezmoi/.chezmoiexternals/ai-upstream-plugins.toml.tmpl) and [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/).
 
 The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) selects individual upstream skills from archives pinned by commit and checksum.
-Each source declares a target `plugin`, with `mkobit-dotfiles` as the default.
+Each source declares a target `plugin` (required when selecting non-Antigravity skills).
 Portable skills enter each selected package for that plugin.
 Host-specific skills follow the selected host package, except Antigravity-specific skills, which use its direct skill directory.
 The [agent catalog](../chezmoi/.chezmoidata/ai/agents.toml) selects upstream agents separately.

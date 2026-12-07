@@ -67,7 +67,6 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
             "code-writing",
             "diataxis",
             "llm-finetuning",
-            "mkobit-dotfiles",
             "openshell",
             "shell-scripting",
             "socrates",

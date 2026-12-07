@@ -32,7 +32,7 @@ OPENSHELL_SKILL_DIR = (
     / "agent-plugins"
     / "marketplace"
     / "exact_plugins"
-    / "exact_mkobit-dotfiles"
+    / "exact_agent-workflows"
     / "exact_skills"
     / "exact_openshell-sandboxes"
 )
