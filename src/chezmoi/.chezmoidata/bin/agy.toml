@@ -1,5 +1,5 @@
 [bin.agy]
-version = "1.5.14"
+version = "1.5.22"
 
 [bin.agy.github_releases]
 repo            = "google-antigravity/antigravity-cli"
@@ -19,7 +19,7 @@ linux_amd64  = "linux_x64"
 linux_arm64  = "linux_arm64"
 
 [bin.agy.github_releases.checksums]
-darwin_arm64 = "b01bdd4591e13ddfcb0e049bea74ae9f83e80829adcf64aaa58f5bfb1a425a54"
-darwin_amd64 = "c142141141cbaa93f4e46904b76341e349f3f2b78445f877f39468dfe60dda1e"
-linux_amd64  = "d58386322d2073e96b33f7cc32b4e9ae2db6228f58440369725967b2de48c7b5"
-linux_arm64  = "e5f69a3123fac66974b303d9a201f381a0fb32b3ef869d9139da85d5caf67a2a"
+darwin_arm64 = "41c133a87705e7ac33c5cb79f180c57ab1749468874fc11d1517f4e2b5f7e3ef"
+darwin_amd64 = "f370a68c102cc68f315c460b7e88770323e252787f20719c783d8ee954bc07de"
+linux_amd64  = "20bb40340b92eaa59adac40b4b7afa02da0d10eed87faeac46d89bea009c648b"
+linux_arm64  = "e30a9c3967d83cbd133db82270f2f594cecf2d69b015d233687c0b9554478df1"
