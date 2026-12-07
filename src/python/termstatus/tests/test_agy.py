@@ -77,7 +77,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert all(
         expected in lines[1]
         for expected in (
-            "[🔄 working] ⌨ I",
+            "[▶ working] [I]",
             "GPT-5.6",
             "high",
             "autonomous",
@@ -114,7 +114,7 @@ def test_artifacts_decoded_but_omitted_from_rendered_output() -> None:
     payload = decode_payload(raw)
     assert payload.artifact_count == 2
     lines = rendered(raw)
-    assert lines == ["[idle]"]
+    assert lines == ["[⏸ idle] [🚫 !vim]"]
     assert "artifacts" not in "\n".join(lines)
 
 
@@ -141,7 +141,7 @@ def test_quota_row_layout_without_brackets() -> None:
 
     assert len(lines) == 3
     assert "/work/repo" in lines[1]
-    assert "5h ● 81% ↻ 30m  7d ◔ 10% ↻ 2h" in lines[2]
+    assert "5h ● 81% ↻ 30m 7d ◔ 10% ↻ 2h" in lines[2]
     assert "[" not in lines[2] and "]" not in lines[2]
 
     solo_payload = {
@@ -163,7 +163,7 @@ def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -
     lines = rendered({**FULL_PAYLOAD, "terminal_width": 35})
 
     assert lines[0] == "✨ full ✨"
-    assert "[🔄 working] ⌨ I" in lines[1]
+    assert "[▶ working] [I]" in lines[1]
     assert "GPT-5.6" in lines[1]
     assert "autonomous" not in lines[1] and "sandbox:no-net" not in lines[1] and "full" not in lines[1]
     assert all(display_width(line) <= 35 for line in lines)
@@ -256,16 +256,14 @@ def test_missing_optional_fields_omit_empty_rows_and_sensitive_fields() -> None:
         }
     )
 
-    assert lines == ["[idle]"]
+    assert lines == ["[⏸ idle] [🚫 !vim]"]
     assert "person@example.com" not in "\n".join(lines)
 
 
 def test_state_icon_inside_brackets() -> None:
-    lines = rendered({"agent_state": "working"})
-    assert "[🔄 working]" in lines[0]
-
-    thinking = rendered({"agent_state": "thinking"})
-    assert "[🧠 thinking]" in thinking[0]
+    assert "[⏸ idle]" in rendered({"agent_state": "idle"})[0]
+    assert "[▶ working]" in rendered({"agent_state": "working"})[0]
+    assert "[🧠 thinking]" in rendered({"agent_state": "thinking"})[0]
 
 
 def test_reasoning_precedence_is_model_effort_then_reasoning_then_top_level() -> None:
@@ -370,7 +368,7 @@ def test_huge_valid_json_numbers_render_without_throwing(
 
     render_from_stdin()
 
-    assert "[idle]" in strip_ansi(capsys.readouterr().out)
+    assert "[⏸ idle]" in strip_ansi(capsys.readouterr().out)
 
 
 def test_resolution_error_uses_payload_branch_and_dirty_fallback_only(
@@ -622,7 +620,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in lines[0]
-    assert "🧠  ▁▂▄▆█ medium" in lines[0]
+    assert "🧠 ▁▂▄▆█ medium" in lines[0]
     assert "think:" not in lines[0]
     assert "Gemini 3.8 Flash (Medium)" not in lines[0]
 
@@ -634,7 +632,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
             "terminal_width": 160,
         }
     )
-    assert "Gemini 3.8 Flash  medium" in no_icon_lines[0]
+    assert "Gemini 3.8 Flash medium" in no_icon_lines[0]
     assert "think:" not in no_icon_lines[0]
     assert "🧠" not in no_icon_lines[0]
 
@@ -677,20 +675,57 @@ def test_vim_mode_compact_badge_and_no_icons_fallback(
 ) -> None:
     raw = {"agent_state": "idle", "vim_mode": vim_mode, "terminal_width": 120}
     ansi = render_statusline(decode_payload(raw), None)
-    assert f"{expected_color}⌨ {expected_char}" in ansi
-    assert strip_ansi(ansi) == f"[idle] ⌨ {expected_char}"
+    assert f"{expected_color}[{expected_char}]{RESET}" in ansi
+    assert strip_ansi(ansi) == f"[⏸ idle] [{expected_char}]"
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     ansi_no_icons = render_statusline(decode_payload(raw), None)
-    assert f"{expected_color}⌨ {expected_char}" in ansi_no_icons
-    assert strip_ansi(ansi_no_icons) == f"[idle] ⌨ {expected_char}"
+    assert f"{expected_color}[{expected_char}]{RESET}" in ansi_no_icons
+    assert strip_ansi(ansi_no_icons) == f"[idle] [{expected_char}]"
+
+
+@pytest.mark.parametrize("vim_mode", [None, "", "   "])
+def test_missing_vim_mode_renders_red_warning_badge(monkeypatch: pytest.MonkeyPatch, vim_mode: str | None) -> None:
+    raw: dict[str, object] = {"agent_state": "idle", "terminal_width": 120}
+    if vim_mode is not None:
+        raw["vim_mode"] = vim_mode
+    ansi = render_statusline(decode_payload(raw), None)
+    assert f"{RED}[🚫 !vim]{RESET}" in ansi
+    assert strip_ansi(ansi) == "[⏸ idle] [🚫 !vim]"
+
+    monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
+    ansi_no_icons = render_statusline(decode_payload(raw), None)
+    assert f"{RED}[!vim]{RESET}" in ansi_no_icons
+    assert strip_ansi(ansi_no_icons) == "[idle] [!vim]"
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected_icon", "expected_fallback"),
+    [
+        ("accept-edits", "📝", "edits"),
+        ("ACCEPT-EDITS", "📝", "edits"),
+    ],
+)
+def test_state_badge_execution_modes_and_no_icons_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+    expected_icon: str,
+    expected_fallback: str,
+) -> None:
+    raw = {"agent_state": "idle", "execution_mode": mode, "terminal_width": 120}
+    assert rendered(raw) == [f"[⏸ idle {expected_icon}] [🚫 !vim]"]
+
+    tool_raw = {"agent_state": "tool_use", "execution_mode": mode, "terminal_width": 120}
+    assert rendered(tool_raw) == [f"[🔧 tool_use {expected_icon}] [🚫 !vim]"]
+
+    monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
+    assert rendered(raw) == [f"[idle {expected_fallback}] [!vim]"]
+    assert rendered(tool_raw) == [f"[tool_use {expected_fallback}] [!vim]"]
 
 
 @pytest.mark.parametrize(
     ("mode", "expected_icon_text", "expected_fallback_text", "expected_color"),
     [
-        ("accept-edits", "✎", "✎", GREEN),
-        ("ACCEPT-EDITS", "✎", "✎", GREEN),
         ("auto", "⚡ auto", "⚡ auto", AMBER),
         ("plan", "☰ plan", "☰ plan", BLUE),
         ("custom-mode", "custom-mode", "custom-mode", DIM),
@@ -736,7 +771,7 @@ def test_plan_tier_shown_as_striped_first_line_for_new_session_and_hidden_once_a
     wide = render_statusline(payload, None)
     wide_lines = strip_ansi(wide).splitlines()
     assert wide_lines[0] == "✨ Google AI Pro ✨"
-    assert "[idle]" in wide_lines[1]
+    assert "[⏸ idle]" in wide_lines[1]
     assert "$0.12" in wide_lines[2]
     assert "Google AI Pro" not in wide_lines[1]
     assert "Google AI Pro" not in wide_lines[2]
@@ -761,7 +796,7 @@ def test_plan_tier_shown_as_striped_first_line_for_new_session_and_hidden_once_a
         active_payload = decode_payload({**new_session_raw, **active_override})
         assert active_payload.is_new_session is False
         active_lines = rendered({**new_session_raw, **active_override})
-        assert "[idle]" in active_lines[0]
+        assert "[⏸ idle]" in active_lines[0]
         assert "Google AI Pro" not in "\n".join(active_lines)
 
 
@@ -784,9 +819,8 @@ def test_standard_payload_row0_fits_under_80_cols_at_width_120() -> None:
     lines = rendered(standard)
     assert lines[0] == "✨ Google AI Pro ✨"
     assert display_width(lines[1]) < 80
-    assert "[idle] ⌨ I" in lines[1]
+    assert "[⏸ idle 📝] [I]" in lines[1]
     assert "Gemini 4 Neon" in lines[1]
-    assert "✎" in lines[1]
     assert "edits" not in lines[1]
     assert "Google AI Pro" not in lines[1]
     assert "Google AI Pro" not in lines[3]

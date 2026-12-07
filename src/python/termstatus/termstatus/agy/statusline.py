@@ -39,7 +39,7 @@ from termstatus.terminal_text import normalized_text
 
 _ANSI_ESCAPE: Final[Pattern[str]] = re.compile(r"(?:\x1b\[[0-9;]*m|\x1b]8;[^;]*;.*?(?:\x1b\\|\x07))")
 
-_GAP_WIDTH: Final[int] = 2
+_GAP_WIDTH: Final[int] = 1
 
 
 def strip_ansi(value: str) -> str:
@@ -235,30 +235,36 @@ _VIM_MODES: Final[dict[str, tuple[str, str]]] = {
 }
 
 
-def _format_vim_mode(vim_mode: str | None) -> str | None:
-    if vim_mode is None:
-        return None
-    key = vim_mode.strip().lower()
+def _format_vim_mode(vim_mode: str | None) -> str:
+    key = vim_mode.strip().lower() if vim_mode is not None else ""
     if not key:
-        return None
+        return f"{RED}[🚫 !vim]{RESET}" if use_icons() else f"{RED}[!vim]{RESET}"
     char, color = _VIM_MODES.get(key, (key[0].upper(), DIM))
-    vim_icon = get_icon("vim")
-    icon_prefix = f"{vim_icon} " if vim_icon else ""
-    return f"{color}{icon_prefix}{char}{RESET}"
+    return f"{color}[{char}]{RESET}"
 
+
+_STATE_BADGE_MODES: Final[dict[str, str]] = {
+    "accept-edits": "mode_edits",
+}
 
 _EXECUTION_MODES: Final[dict[str, tuple[str, str, str]]] = {
-    "accept-edits": ("mode_edits", "", GREEN),
     "auto": ("mode_auto", "auto", AMBER),
     "plan": ("mode_plan", "plan", BLUE),
 }
+
+
+def _state_badge_mode(mode: str | None) -> str:
+    if mode is None:
+        return ""
+    icon_key = _STATE_BADGE_MODES.get(mode.strip().lower())
+    return get_icon(icon_key) if icon_key is not None else ""
 
 
 def _format_execution_mode(mode: str | None) -> str | None:
     if mode is None:
         return None
     key = mode.strip().lower()
-    if not key:
+    if not key or key in _STATE_BADGE_MODES:
         return None
     if spec := _EXECUTION_MODES.get(key):
         icon_key, label, color = spec
@@ -418,16 +424,17 @@ def _plan_band(payload: AgyPayload) -> Text | None:
 
 
 def _harness_band(payload: AgyPayload, max_width: int) -> Table:
+    mode_badge = _state_badge_mode(payload.execution_mode)
     icon = state_icon(payload.state)
-    icon_prefix = f"{icon} " if icon else ""
+    state_parts = " ".join(part for part in (icon, payload.state, mode_badge) if part)
     color = _STATE_COLORS.get(payload.state, "\033[37m")
-    state = f"{color}[{icon_prefix}{payload.state}]{RESET}"
+    state = f"{color}[{state_parts}]{RESET}"
     vim_badge = _format_vim_mode(payload.vim_mode)
-    lead = f"{state} {vim_badge}" if vim_badge is not None else state
+    lead = f"{state} {vim_badge}"
 
     model = _model_name(payload.model, payload.effort)
     model_text = f"{BOLD}{model}{RESET}" if model is not None else None
-    brain = "🧠  " if use_icons() else ""
+    brain = "🧠 " if use_icons() else ""
     cellular = _thinking_cellular_graph(payload.effort)
     graph = f"{cellular} " if use_icons() and cellular else ""
     think_text = f"{brain}{graph}{payload.effort}" if payload.effort is not None else None
