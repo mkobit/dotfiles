@@ -5,13 +5,20 @@ from contextlib import AsyncExitStack
 from typing import Any, Protocol, Self
 
 import httpx2
+from tenacity import AsyncRetrying, Retrying, retry_if_exception, stop_after_attempt, wait_exponential
 
 USER_AGENT = "dotfiles-bin-updater/1.0"
 DEFAULT_MAX_PAGES = 20
-DEFAULT_PAGE_DELAY_SECONDS = 0.25
+DEFAULT_PAGE_DELAY_SECONDS = 1.0
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_BACKOFF_SECONDS = 1.0
-TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
+TRANSIENT_STATUS_CODES = frozenset({429, 502, 503, 504})
+
+
+def _is_transient_error(exc: BaseException) -> bool:
+    if isinstance(exc, httpx2.TransportError):
+        return True
+    return isinstance(exc, httpx2.HTTPStatusError) and exc.response.status_code in TRANSIENT_STATUS_CODES
 
 
 class ReleaseClient(Protocol):
@@ -86,17 +93,21 @@ class HttpxReleaseClient:
         url: str,
         repo: str,
     ) -> Sequence[Mapping[str, Any]]:
-        for attempt in range(self._max_retries + 1):
-            async with semaphore:
-                resp = await self._get_page(async_client, url)
-            if resp.status_code in TRANSIENT_STATUS_CODES and attempt < self._max_retries:
-                await asyncio.sleep(self._retry_backoff * (2**attempt))
-                continue
-            self._check_response(resp, repo)
-            data = resp.json()
-            if not isinstance(data, list):
-                raise ValueError(f"Expected list of releases for {repo}, got {type(data).__name__}")
-            return data
+        async for attempt in AsyncRetrying(
+            stop=stop_after_attempt(self._max_retries + 1),
+            wait=wait_exponential(multiplier=self._retry_backoff),
+            retry=retry_if_exception(_is_transient_error),
+            reraise=True,
+            sleep=asyncio.sleep,
+        ):
+            with attempt:
+                async with semaphore:
+                    resp = await self._get_page(async_client, url)
+                self._check_response(resp, repo)
+                data = resp.json()
+                if not isinstance(data, list):
+                    raise ValueError(f"Expected list of releases for {repo}, got {type(data).__name__}")
+                return data
         raise AssertionError("Unreachable retry loop exit")
 
     async def _alist_releases(
@@ -140,17 +151,32 @@ class HttpxReleaseClient:
             return self._headers
         return {"User-Agent": USER_AGENT}
 
+    def _sync_retrying(self) -> Retrying:
+        return Retrying(
+            stop=stop_after_attempt(self._max_retries + 1),
+            wait=wait_exponential(multiplier=self._retry_backoff),
+            retry=retry_if_exception(_is_transient_error),
+            reraise=True,
+            sleep=lambda delay: asyncio.run(asyncio.sleep(delay)),
+        )
+
     def fetch_text(self, url: str) -> str:
-        resp = self._client.get(url, headers=self._download_headers(url), follow_redirects=True)
-        self._check_response(resp, url)
-        return resp.text
+        for attempt in self._sync_retrying():
+            with attempt:
+                resp = self._client.get(url, headers=self._download_headers(url), follow_redirects=True)
+                self._check_response(resp, url)
+                return resp.text
+        raise AssertionError("Unreachable retry loop exit")
 
     def compute_asset_hash(self, url: str) -> str:
-        hasher = hashlib.sha256()
-        with self._client.stream(
-            "GET", url, headers=self._download_headers(url), follow_redirects=True, timeout=60.0
-        ) as resp:
-            self._check_response(resp, url)
-            for chunk in resp.iter_bytes(chunk_size=65536):
-                hasher.update(chunk)
-        return hasher.hexdigest()
+        for attempt in self._sync_retrying():
+            with attempt:
+                hasher = hashlib.sha256()
+                with self._client.stream(
+                    "GET", url, headers=self._download_headers(url), follow_redirects=True, timeout=60.0
+                ) as resp:
+                    self._check_response(resp, url)
+                    for chunk in resp.iter_bytes(chunk_size=65536):
+                        hasher.update(chunk)
+                return hasher.hexdigest()
+        raise AssertionError("Unreachable retry loop exit")

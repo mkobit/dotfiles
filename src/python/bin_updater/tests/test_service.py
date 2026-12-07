@@ -1,7 +1,10 @@
+import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, override
+
+import pytest
 
 from bin_updater.catalog import load_catalog
 from bin_updater.service import run_updates, update_tool
@@ -328,7 +331,7 @@ def test_run_updates_processes_multiple_catalogs_in_order_with_error_isolation(t
         def compute_asset_hash(self, url: str) -> str:
             return ("a" if url.endswith("alpha") else "c") * 64
 
-    results = run_updates(catalogs, MultiRepoClient([]))
+    results = run_updates(catalogs, MultiRepoClient([]), tool_delay=0)
     assert [r.tool_name for r in results] == ["alpha", "broken", "gamma"]
     assert results[0].changed is True
     assert results[0].new_version == "2.0.0"
@@ -338,6 +341,44 @@ def test_run_updates_processes_multiple_catalogs_in_order_with_error_isolation(t
     assert results[2].new_version == "2.0.0"
     assert 'linux_amd64 = "' + "a" * 64 + '"' in (tmp_path / "alpha.toml").read_text(encoding="utf-8")
     assert 'linux_amd64 = "' + "c" * 64 + '"' in (tmp_path / "gamma.toml").read_text(encoding="utf-8")
+
+
+def test_run_updates_serializes_tools_with_inter_tool_delay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    call_order: list[str] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+        call_order.append(f"sleep:{delay}")
+
+    catalogs = []
+    for name in ("alpha", "beta", "gamma"):
+        path = tmp_path / f"{name}.toml"
+        path.write_text(TOML_TEMPLATE.replace("app", name), encoding="utf-8")
+        catalogs.append(load_catalog(path))
+
+    class RecordingClient(FakeClient):
+        @override
+        def list_releases(
+            self,
+            repo: str,
+            *,
+            stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+        ) -> Sequence[Mapping[str, Any]]:
+            call_order.append(f"fetch:{repo}")
+            return []
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    results = run_updates(catalogs, RecordingClient([]), tool_delay=0.75)
+    assert [r.tool_name for r in results] == ["alpha", "beta", "gamma"]
+    assert sleeps == [0.75, 0.75]
+    assert call_order == [
+        "fetch:org/alpha",
+        "sleep:0.75",
+        "fetch:org/beta",
+        "sleep:0.75",
+        "fetch:org/gamma",
+    ]
 
 
 def test_update_tool_computes_multiple_platform_hashes(tmp_path: Path) -> None:

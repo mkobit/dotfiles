@@ -234,3 +234,55 @@ def test_list_releases_respects_max_pages(monkeypatch: pytest.MonkeyPatch) -> No
     releases = client.list_releases("org/app", max_pages=3)
     assert pages_requested == [1, 2, 3]
     assert len(releases) == 90
+
+
+def test_fetch_text_retries_transient_502(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    attempts = 0
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx2.Response(502, text="Bad Gateway")
+        return httpx2.Response(200, text="ok-manifest")
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    client = HttpxReleaseClient(
+        client=httpx2.Client(transport=httpx2.MockTransport(handler)),
+        max_retries=2,
+        retry_backoff=0.5,
+    )
+    assert client.fetch_text("https://example.com/manifest.txt") == "ok-manifest"
+    assert attempts == 2
+    assert sleeps == [0.5]
+
+
+def test_compute_asset_hash_retries_transient_502(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    attempts = 0
+    payload = b"binary-content"
+    expected = hashlib.sha256(payload).hexdigest()
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx2.Response(502, text="Bad Gateway")
+        return httpx2.Response(200, content=payload)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    client = HttpxReleaseClient(
+        client=httpx2.Client(transport=httpx2.MockTransport(handler)),
+        max_retries=2,
+        retry_backoff=0.5,
+    )
+    assert client.compute_asset_hash("https://example.com/tool.tar.gz") == expected
+    assert attempts == 2
+    assert sleeps == [0.5]
