@@ -1,5 +1,5 @@
 [bin.codex]
-version = "0.171.0"
+version = "0.173.0"
 
 [bin.codex.github_releases]
 repo            = "openai/codex"
@@ -17,7 +17,7 @@ linux_amd64  = "x86_64-unknown-linux-musl"
 linux_arm64  = "aarch64-unknown-linux-musl"
 
 [bin.codex.github_releases.checksums]
-darwin_arm64 = "58c88032ec446e72922d911d8f03773102da20c16a6059cf21f6744bce57f210"
-darwin_amd64 = "dd130ea3217b4e6fe4454c99949e0b28e2e8a9ad8da8c3a75f0c7265fab7153b"
-linux_amd64  = "8391d67757496bfd14893eca6cbf0c96994bf2627566ff1f018f70600c9ef6b3"
-linux_arm64  = "d8c43bee6cf11b01eb18b95f4d7961092bc40228180808859e70dabb7784c1c9"
+darwin_arm64 = "128aac3bc103ec9bceb98245b3354d3feb064291d80ee4895753b9174ef6e13c"
+darwin_amd64 = "9e8538d101268d503e3659beb38ffc77d07cae583e46cfdda7d897ca21d780c6"
+linux_amd64  = "9ea3669c8878de6578d8ad86653362d9f06b2bc285247a15857a7f845ce13dec"
+linux_arm64  = "607daed39194a57a0ce487e8dd201004c7648e2a07e7bda7d03a275f03e1a24c"
