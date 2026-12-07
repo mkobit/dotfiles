@@ -1,14 +1,26 @@
+import asyncio
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import AsyncExitStack
 from typing import Any, Protocol, Self
 
 import httpx2
 
 USER_AGENT = "dotfiles-bin-updater/1.0"
+DEFAULT_MAX_PAGES = 10
+DEFAULT_PAGE_DELAY_SECONDS = 0.25
+DEFAULT_MAX_RETRIES = 3
+DEFAULT_RETRY_BACKOFF_SECONDS = 1.0
+TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
 
 
 class ReleaseClient(Protocol):
-    def list_releases(self, repo: str) -> Sequence[Mapping[str, Any]]: ...
+    def list_releases(
+        self,
+        repo: str,
+        *,
+        stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+    ) -> Sequence[Mapping[str, Any]]: ...
 
     def fetch_text(self, url: str) -> str: ...
 
@@ -16,7 +28,15 @@ class ReleaseClient(Protocol):
 
 
 class HttpxReleaseClient:
-    def __init__(self, token: str | None = None, client: httpx2.Client | None = None) -> None:
+    def __init__(
+        self,
+        token: str | None = None,
+        client: httpx2.Client | None = None,
+        *,
+        page_delay: float = DEFAULT_PAGE_DELAY_SECONDS,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        retry_backoff: float = DEFAULT_RETRY_BACKOFF_SECONDS,
+    ) -> None:
         headers = {
             "User-Agent": USER_AGENT,
             "Accept": "application/vnd.github.v3+json",
@@ -24,6 +44,9 @@ class HttpxReleaseClient:
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         self._headers = headers
+        self._page_delay = page_delay
+        self._max_retries = max_retries
+        self._retry_backoff = retry_backoff
         if client is not None:
             self._client = client
             self._owns_client = False
@@ -47,22 +70,69 @@ class HttpxReleaseClient:
             raise RuntimeError(f"GitHub rate limit exceeded or access forbidden for {target}: {resp.text}")
         resp.raise_for_status()
 
-    def list_releases(self, repo: str) -> Sequence[Mapping[str, Any]]:
-        per_page = 100
-        releases: list[Mapping[str, Any]] = []
-        page = 1
-        while True:
-            url = f"https://api.github.com/repos/{repo}/releases?per_page={per_page}&page={page}"
-            resp = self._client.get(url, headers=self._headers, follow_redirects=True)
+    async def _get_page(
+        self,
+        async_client: httpx2.AsyncClient | None,
+        url: str,
+    ) -> httpx2.Response:
+        if async_client is not None:
+            return await async_client.get(url, headers=self._headers, follow_redirects=True)
+        return await asyncio.to_thread(self._client.get, url, headers=self._headers, follow_redirects=True)
+
+    async def _fetch_release_page(
+        self,
+        semaphore: asyncio.Semaphore,
+        async_client: httpx2.AsyncClient | None,
+        url: str,
+        repo: str,
+    ) -> Sequence[Mapping[str, Any]]:
+        for attempt in range(self._max_retries + 1):
+            async with semaphore:
+                resp = await self._get_page(async_client, url)
+            if resp.status_code in TRANSIENT_STATUS_CODES and attempt < self._max_retries:
+                await asyncio.sleep(self._retry_backoff * (2**attempt))
+                continue
             self._check_response(resp, repo)
             data = resp.json()
             if not isinstance(data, list):
                 raise ValueError(f"Expected list of releases for {repo}, got {type(data).__name__}")
-            releases.extend(data)
-            if len(data) < per_page:
-                break
-            page += 1
+            return data
+        raise AssertionError("Unreachable retry loop exit")
+
+    async def _alist_releases(
+        self,
+        repo: str,
+        *,
+        stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+        max_pages: int = DEFAULT_MAX_PAGES,
+    ) -> Sequence[Mapping[str, Any]]:
+        per_page = 100
+        releases: list[Mapping[str, Any]] = []
+        semaphore = asyncio.Semaphore(1)
+        async with AsyncExitStack() as stack:
+            async_client = (
+                await stack.enter_async_context(httpx2.AsyncClient(timeout=30.0)) if self._owns_client else None
+            )
+            for page in range(1, max_pages + 1):
+                if page > 1 and self._page_delay > 0:
+                    await asyncio.sleep(self._page_delay)
+                url = f"https://api.github.com/repos/{repo}/releases?per_page={per_page}&page={page}"
+                data = await self._fetch_release_page(semaphore, async_client, url, repo)
+                releases.extend(data)
+                if len(data) < per_page:
+                    break
+                if stop_when is not None and any(stop_when(release) for release in data):
+                    break
         return releases
+
+    def list_releases(
+        self,
+        repo: str,
+        *,
+        stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+        max_pages: int = DEFAULT_MAX_PAGES,
+    ) -> Sequence[Mapping[str, Any]]:
+        return asyncio.run(self._alist_releases(repo, stop_when=stop_when, max_pages=max_pages))
 
     def _download_headers(self, url: str) -> Mapping[str, str]:
         parsed = httpx2.URL(url)
