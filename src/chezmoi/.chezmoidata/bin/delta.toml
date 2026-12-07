@@ -1,5 +1,5 @@
 [bin.delta]
-version = "0.21.1"
+version = "0.23.0"
 
 [bin.delta.github_releases]
 repo            = "dandavison/delta"
@@ -19,6 +19,6 @@ linux_amd64  = "x86_64-unknown-linux-gnu"
 linux_arm64  = "aarch64-unknown-linux-gnu"
 
 [bin.delta.github_releases.checksums]
-darwin_arm64 = "410442570af59c7d8d7f1303abfdc41ba8abc7527a1be697fd03546edeaba9d6"
-linux_amd64  = "d3fa53f78b8d63f2c0620aad591441e7d47b5c77e552869aa6fe21fd08b21ff6"
-linux_arm64  = "efe38626967f550c1d3bbe2014990dff5c8028a0a65a3f9b9b6c4a3bb53bfa28"
+darwin_arm64 = "59d7c09bf77d0e7c16de6a763401192a0fb21d72f76d037caa75493fbbfa751e"
+linux_amd64  = "eca9c305f0164bc51413f68aa0722c5bf9d879881fe006a65464ff4325519f26"
+linux_arm64  = "372f3247b8a53201f254a914afebf168e56428d2bb4a2066c6cdf917c6a2ba21"
