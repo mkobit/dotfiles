@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, override
@@ -33,7 +33,12 @@ class FakeClient:
         self.manifests = manifests or {}
         self.hashes = hashes or {}
 
-    def list_releases(self, repo: str) -> Sequence[Mapping[str, Any]]:
+    def list_releases(
+        self,
+        repo: str,
+        *,
+        stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+    ) -> Sequence[Mapping[str, Any]]:
         return self.releases
 
     def fetch_text(self, url: str) -> str:
@@ -83,7 +88,12 @@ def test_run_updates_error_isolation(tmp_path: Path) -> None:
 
     class FailingClient(FakeClient):
         @override
-        def list_releases(self, repo: str) -> Sequence[Mapping[str, Any]]:
+        def list_releases(
+            self,
+            repo: str,
+            *,
+            stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+        ) -> Sequence[Mapping[str, Any]]:
             raise RuntimeError("API failure")
 
     results = run_updates([cat], FailingClient(releases=[]))
@@ -197,7 +207,12 @@ def test_api_failure_leaves_catalog_unchanged(tmp_path: Path) -> None:
 
     class FailingClient(FakeClient):
         @override
-        def list_releases(self, repo: str) -> Sequence[Mapping[str, Any]]:
+        def list_releases(
+            self,
+            repo: str,
+            *,
+            stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+        ) -> Sequence[Mapping[str, Any]]:
             raise RuntimeError("API failure after page three")
 
     result = run_updates([load_catalog(path)], FailingClient([]))[0]
@@ -287,7 +302,12 @@ def test_run_updates_processes_multiple_catalogs_in_order_with_error_isolation(t
 
     class MultiRepoClient(FakeClient):
         @override
-        def list_releases(self, repo: str) -> Sequence[Mapping[str, Any]]:
+        def list_releases(
+            self,
+            repo: str,
+            *,
+            stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+        ) -> Sequence[Mapping[str, Any]]:
             if repo == "org/broken":
                 raise RuntimeError("broken repo")
             name = repo.split("/")[1]
@@ -348,3 +368,33 @@ def test_update_tool_computes_multiple_platform_hashes(tmp_path: Path) -> None:
     updated = path.read_text(encoding="utf-8")
     assert f'linux_amd64 = "{"1" * 64}"' in updated
     assert f'darwin_arm64 = "{"2" * 64}"' in updated
+
+
+def test_update_tool_stop_when_ignores_prereleases_and_stops_at_current_stable(tmp_path: Path) -> None:
+    path = tmp_path / "app.toml"
+    path.write_text(TOML_TEMPLATE, encoding="utf-8")
+    captured_stop_when: list[Callable[[Mapping[str, Any]], bool] | None] = []
+
+    class CapturingClient(FakeClient):
+        @override
+        def list_releases(
+            self,
+            repo: str,
+            *,
+            stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
+        ) -> Sequence[Mapping[str, Any]]:
+            captured_stop_when.append(stop_when)
+            return self.releases
+
+    client = CapturingClient(releases=[{"tag_name": "v1.0.0", "published_at": "2020-01-01T00:00:00Z"}])
+    res = update_tool(load_catalog(path), client)
+    assert res.changed is False
+    assert len(captured_stop_when) == 1
+    stop_when = captured_stop_when[0]
+    assert stop_when is not None
+    assert stop_when({"tag_name": "v2.0.0-alpha.1", "prerelease": True}) is False
+    assert stop_when({"tag_name": "v1.0.0-alpha.1", "prerelease": True}) is False
+    assert stop_when({"tag_name": "v0.9.0", "prerelease": True}) is False
+    assert stop_when({"tag_name": "v2.0.0", "prerelease": False}) is False
+    assert stop_when({"tag_name": "v1.0.0", "prerelease": False}) is True
+    assert stop_when({"tag_name": "v0.9.0", "prerelease": False}) is True

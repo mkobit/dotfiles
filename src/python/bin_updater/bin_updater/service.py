@@ -135,7 +135,13 @@ def update_tool(
 ) -> ToolUpdateResult:
     """Update a single tool catalog if a newer mature release is available."""
     cooldown = parse_cooldown_to_seconds(catalog.minimum_release_age)
-    releases = client.list_releases(catalog.repo)
+    current_version = Version(catalog.version)
+
+    def _stop_when(release: Mapping[str, Any]) -> bool:
+        stable = _stable_version(release, catalog.tag_format)
+        return stable is not None and stable <= current_version
+
+    releases = client.list_releases(catalog.repo, stop_when=_stop_when)
     stable_releases = [r for r in releases if _stable_version(r, catalog.tag_format) is not None]
     release = select_mature_release(stable_releases, cooldown)
     if release is None:
