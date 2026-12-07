@@ -1,5 +1,5 @@
 [bin.bat]
-version = "0.26.1"
+version = "0.27.0"
 
 [bin.bat.github_releases]
 repo            = "sharkdp/bat"
@@ -18,10 +18,10 @@ linux_amd64  = "x86_64-unknown-linux-gnu"
 linux_arm64  = "aarch64-unknown-linux-gnu"
 
 [bin.bat.github_releases.checksums]
-darwin_arm64 = "e30beff26779c9bf60bb541e1d79046250cb74378f2757f8eb250afddb19e114"
-darwin_amd64 = "830d63b0bba1fa040542ec569e3cf77f60d3356b9de75116a344b061e0894245"
-linux_amd64  = "726f04c8f576a7fd18b7634f1bbf2f915c43494c1c0f013baa3287edb0d5a2a3"
-linux_arm64  = "422eb73e11c854fddd99f5ca8461c2f1d6e6dce0a2a8c3d5daade5ffcb6564aa"
+darwin_arm64 = "3bd50d70e1a2c52c57b4ffaaee3113595ec970604bf1b4e2e0992e3e1752c23b"
+darwin_amd64 = "29029a4aaecef1ec873aa319047bf70803026bd3eaff664011fff650f73355f9"
+linux_amd64  = "0ac86f417ef02d5dc07ac641c84ee979d3781a6482656fa957b3803737955223"
+linux_arm64  = "42227d776ba1ee48f7f66d666264e36fbfcb826104bea565b740a6240727635e"
 
 [bin.bat.homebrew]
 name = "bat"
