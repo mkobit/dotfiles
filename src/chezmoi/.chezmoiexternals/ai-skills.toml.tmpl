@@ -24,7 +24,7 @@
 {{- $pluginHosts := list "claude" "codex" "cursor" -}}
 {{- $antigravityEnabled := ne (dig "local" "bin" "agy" "installation_method" "none" $) "none" -}}
 {{- range $sourceName, $source := $cfg.external -}}
-{{-   $targetPlugin := dig "plugin" "mkobit-dotfiles" $source -}}
+{{-   $targetPlugin := dig "plugin" "" $source -}}
 {{-   $plugin := dig $targetPlugin (dict) $authored -}}
 {{-   if not (dig "enabled" true $plugin) -}}
 {{-     continue -}}
@@ -64,6 +64,9 @@
                   "command" $python
                   "args" (list "-S" $script "--cache-key" $source.sha256 "--select" $selectArg))
 -}}
+{{-       if and (not $targetPlugin) (ne $state "antigravity") -}}
+{{-         fail (printf "ai.skills.external.%s.skills.%s: plugin is required when state is %q" $sourceName $skillName $state) -}}
+{{-       end -}}
 {{-       if eq $state "present" -}}
 {{-         $portable := values $packages | uniq -}}
 {{-         if not $plugin -}}{{- $portable = list $shared -}}{{- end -}}

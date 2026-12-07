@@ -19,4 +19,4 @@ Authoritative references and companion skills for technical writing and document
 
 ## Agent context authoring
 
-- Companion local skill: `write-agent-context` (in the `mkobit-dotfiles` plugin) keeps `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `SKILL.md` minimal with progressive disclosure.
+- Companion local skill: `write-agent-context` (in the `agent-workflows` plugin) keeps `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `SKILL.md` minimal with progressive disclosure.

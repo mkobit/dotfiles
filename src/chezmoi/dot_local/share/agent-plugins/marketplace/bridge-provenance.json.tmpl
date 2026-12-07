@@ -11,7 +11,7 @@
 {{-   $sources := dict -}}
 {{-   range $sourceName := keys (dig "external" (dict) $.ai.skills) | sortAlpha -}}
 {{-     $source := index $.ai.skills.external $sourceName -}}
-{{-     if eq (dig "plugin" "mkobit-dotfiles" $source) $capabilityName -}}
+{{-     if eq (dig "plugin" "" $source) $capabilityName -}}
 {{-       $selected := false -}}
 {{-       range $state := dig "skills" (dict) $source -}}
 {{-         if ne $state "absent" -}}{{- $selected = true -}}{{- end -}}

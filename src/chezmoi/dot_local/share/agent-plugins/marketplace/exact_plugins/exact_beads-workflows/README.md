@@ -11,6 +11,7 @@ Skills here depend unidirectionally on `agent-workflows` for general delegation,
 - `exact_skills/exact_bead-hitl/` — Mobile-first async human-in-the-loop gate and decision batching.
 - `exact_skills/exact_bead-autopilot/` — Multi-bead autonomous drain loop with stop conditions and `bd merge-slot` coordination.
 - `exact_skills/exact_bead-triage/` — Backlog hygiene, `discovered-from` promotion, and formula/wisp routing.
+- `exact_skills/exact_beads/` — CLI reference for managing Beads issues, dependencies, and local issue history with `bd`.
 
 ## Adding new skills
 

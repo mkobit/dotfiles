@@ -16,14 +16,13 @@ DIRECT_SKILL_DIRS = [
 
 # Claude, Codex, and Cursor share each authored plugin folder; each reads its own manifest.
 PLUGINS_ROOT = Path(".local/share/agent-plugins/marketplace/plugins")
-AUTHORED_PLUGINS = ("mkobit-dotfiles", "code-writing", "agent-workflows", "writing-guidelines")
+AUTHORED_PLUGINS = ("beads-workflows", "code-writing", "agent-workflows", "writing-guidelines")
 CODE_WRITING_SKILLS = {"black-box-testing", "java-writing", "mise-writing", "test-invariants"}
 WRITING_GUIDELINES_SKILLS = {"technical-writing"}
 PLUGIN_HOSTS = ["claude", "codex", "cursor"]
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
-BUNDLE_SOURCE = SOURCE_ROOT / "dot_local/share/agent-plugins/marketplace/exact_plugins/exact_mkobit-dotfiles"
 WRITING_GUIDELINES_SOURCE = (
     SOURCE_ROOT / "dot_local/share/agent-plugins/marketplace/exact_plugins/exact_writing-guidelines"
 )
@@ -111,8 +110,6 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
         assert deployed_skill_names == CODE_WRITING_SKILLS
     if plugin_name == "writing-guidelines":
         assert deployed_skill_names == WRITING_GUIDELINES_SKILLS
-    if plugin_name == "mkobit-dotfiles":
-        assert "technical-writing" not in deployed_skill_names
     if plugin_host == "codex":
         assert set(manifest["interface"]["capabilities"]) >= deployed_skill_names
     direct_skills_dir = chezmoi_dest / f".{plugin_host}" / "skills"
@@ -126,7 +123,7 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
 @pytest.mark.parametrize(
     ("plugin_name", "skill_name", "display_name"),
     [
-        ("mkobit-dotfiles", "beads", "Beads"),
+        ("beads-workflows", "beads", "Beads"),
         ("code-writing", "java-writing", "Java writing"),
         ("code-writing", "test-invariants", "Test invariants"),
         ("code-writing", "black-box-testing", "Black-box testing"),

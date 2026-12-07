@@ -35,7 +35,7 @@
 {{- end -}}
 {{- $externals := dict -}}
 {{- range $sourceName, $source := dig "ai" "skills" "external" (dict) $root -}}
-{{-   if eq (dig "plugin" "mkobit-dotfiles" $source) $.name -}}
+{{-   if eq (dig "plugin" "" $source) $.name -}}
 {{-     $_ := set $externals $sourceName $source -}}
 {{-   end -}}
 {{- end -}}
