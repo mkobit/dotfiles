@@ -16,7 +16,7 @@ if [[ -z "$scanner" ]]; then
   exit 1
 fi
 
-args=(git --staged --redact --no-banner)
+args=(git --staged --redact --no-banner{{- range $arg := (dig "pre_commit" "extra_args" (list) (dig "git_hooks" (dict) .)) }} {{ $arg | quote }}{{- end }})
 config="{{ .chezmoi.destDir }}/.config/betterleaks/betterleaks.toml"
 [[ -f "$config" ]] && args+=(-c "$config")
 exec "$scanner" "${args[@]}"

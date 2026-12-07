@@ -9,6 +9,9 @@ title = {{ $c.title | quote }}
 
 [extend]
 useDefault = {{ $c.use_default_rules }}
+{{- with (dig "disabled_rules" (list) $c) }}
+disabledRules = [{{ range $i, $r := . }}{{ if $i }}, {{ end }}{{ $r | quote }}{{ end }}]
+{{- end }}
 {{- if or $c.allowlist.paths $c.allowlist.regexes $c.allowlist.stopwords }}
 
 [[allowlists]]
@@ -22,5 +25,26 @@ regexes = [{{ range $i, $r := . }}{{ if $i }}, {{ end }}{{ $r | quote }}{{ end }
 {{- with $c.allowlist.stopwords }}
 stopwords = [{{ range $i, $s := . }}{{ if $i }}, {{ end }}{{ $s | quote }}{{ end }}]
 {{- end }}
+{{- end }}
+{{- $allowlists := dig "allowlists" (dict) $c }}
+{{- range $name := (keys $allowlists | sortAlpha) }}
+{{-   $entry := index $allowlists $name }}
+{{-   $paths := dig "paths" (list) $entry }}
+{{-   $regexes := dig "regexes" (list) $entry }}
+{{-   $stopwords := dig "stopwords" (list) $entry }}
+{{-   if or $paths $regexes $stopwords }}
+
+[[allowlists]]
+description = {{ (dig "description" $name $entry) | quote }}
+{{-     with $paths }}
+paths = [{{ range $i, $p := . }}{{ if $i }}, {{ end }}{{ $p | quote }}{{ end }}]
+{{-     end }}
+{{-     with $regexes }}
+regexes = [{{ range $i, $r := . }}{{ if $i }}, {{ end }}{{ $r | quote }}{{ end }}]
+{{-     end }}
+{{-     with $stopwords }}
+stopwords = [{{ range $i, $s := . }}{{ if $i }}, {{ end }}{{ $s | quote }}{{ end }}]
+{{-     end }}
+{{-   end }}
 {{- end }}
 {{- end -}}
