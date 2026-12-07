@@ -232,6 +232,73 @@ Apply the reviewed diff to a host feature branch and use the [host publication s
 Keep GitHub write credentials on the host when GitHub cannot enforce branch rules.
 When GitHub auto-merge is unavailable, check that CI passed on the reviewed head and squash merge only after approval.
 
+### Deliver a public repository task from a guest
+
+Use one GitHub provider per repository that needs write access.
+Attach that provider to each guest that works on the repository.
+Use the same provider for Beads when its Dolt remote uses the same GitHub repository.
+Add a separate model provider when the task needs inference.
+
+Render the profile once and import it into the local Gateway.
+Use the repo-scoped token from a host secret store to create the provider.
+Reuse the existing `chezmoi-skills-pilot` provider when it already matches the task. [Provider setup](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/overview)
+
+```bash
+python3 src/openshell/tools/github-delivery-profile.py \
+  --repo mkobit/chezmoi-skills --id chezmoi-skills-delivery > profile.json
+openshell profile import -g openshell-microvm --file profile.json
+openshell provider create -g openshell-microvm --name chezmoi-skills-delivery \
+  --type chezmoi-skills-delivery --credential GITHUB_TOKEN
+```
+
+Set `GITHUB_TOKEN` in the host command environment for provider creation and clear it afterward.
+The `github-delivery` image stage installs the guest runner and the Git askpass helper.
+The helper supplies the OpenShell placeholder for HTTPS requests.
+The guest runner uses a writable Dolt directory under `/tmp` and syncs to the declared repo.
+
+Build the delivery image on the home machine from the reviewed dotfiles checkout.
+
+```bash
+image="dotfiles-openshell-delivery:$(git rev-parse --short HEAD)"
+git archive --format=tar HEAD | docker build --platform linux/amd64 \
+  --file src/openshell/images/shared/Dockerfile --target github-delivery --tag "$image" -
+```
+
+Start one guest with the repo policy, the chosen provider, and `--no-auto-providers`.
+Upload a task declaration from the dispatcher to `/tmp/task.json`.
+Use a full reviewed base SHA, an open Beads issue, and a distinct actor for each dispatch.
+
+```json
+{
+  "repo": "mkobit/chezmoi-skills",
+  "base": "4c3b36dcf84463e3d85f55c6c27c600cfc09de2a",
+  "issue": "cz-skl-n00",
+  "actor": "openshell-n00-example",
+  "checks": ["validate"]
+}
+```
+
+Run `openshell-delivery --task /tmp/task.json checkout` inside the guest.
+Install the project's pinned tools in the guest.
+For chezmoi-skills, run `mise trust` and `mise install` in `/tmp/openshell-delivery/code`.
+Use the writable mise paths from the [pilot setup script](../src/openshell/pilots/chezmoi-skills/setup.sh).
+Pass the path from `mise which bd` with the runner's `--bd` option if Beads is outside `PATH`.
+
+Run `openshell-delivery --task /tmp/task.json claim` to claim and sync the issue before editing.
+Do the work in `/tmp/openshell-delivery/code` and run the project's checks.
+Use the [dedicated signer](#6-review-and-sign-a-guest-commit) for one commit on the declared base.
+Use `publish --title TITLE --body-file /tmp/pr.md` with the same task declaration to push the signed branch and open a draft PR.
+The runner records the PR in Beads and syncs the update.
+
+For an authorized merge, add the exact PR number as `merge_pr` in the task declaration.
+Render the same profile with `--merge-pr NUMBER` and update it with the exported `--resource-version`.
+Use this temporary profile change only when no other guest uses that provider.
+Start a guest with the updated profile or recreate the task guest after publication.
+Run `merge --head SHA` with the same task declaration and the exact signed PR head.
+The runner checks the head and CI, marks the PR ready, squash-merges it, and closes and syncs the issue.
+Remove the guest and restore the base profile with its current resource version.
+Keep the repo provider for the next task.
+
 ## 5. Run the chezmoi-skills pilot
 
 Run the launcher from the repository root after you build or load the pilot image `dotfiles-openshell-sandbox:8a19efcd`.
