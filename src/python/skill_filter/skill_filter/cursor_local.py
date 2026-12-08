@@ -148,8 +148,6 @@ def reconcile(destination: Path, packages: Optional[dict[str, str]]) -> None:
             if not NAME.fullmatch(name):
                 raise ValueError(f"Invalid Cursor plugin name {name!r}")
             relative = Path(package)
-            if relative.parts[:1] == ("plugins",):
-                relative = MARKETPLACE / relative  # Legacy bridge inputs.
             if PACKAGE_PARENT not in relative.parents:
                 raise ValueError(
                     f"Cursor package must be under {PACKAGE_PARENT}: {package}"

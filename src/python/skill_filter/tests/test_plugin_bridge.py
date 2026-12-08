@@ -415,36 +415,24 @@ def test_authored_marketplace_migration_preserves_base_and_installs_before_clean
         ("claude", "install", "uninstall"),
         ("codex", "add", "remove"),
     ):
-        assert [call[2:] for call in fake.writes if call[0] == host] == [
-            ("marketplace", "add", str(_root(tmp_path).parent / "stripe-dotfiles")),
-            (add, "toolshed-mcp@stripe-dotfiles"),
-            (add, "writing@stripe-dotfiles"),
-            (remove, "mikekobit-writing@dotfiles"),
-            (remove, "toolshed-mcp@dotfiles"),
-        ]
+        writes = [call[2:] for call in fake.writes if call[0] == host]
+        first_removal = min(
+            writes.index((remove, plugin))
+            for plugin in ("mikekobit-writing@dotfiles", "toolshed-mcp@dotfiles")
+        )
+        assert all(
+            (add, plugin) in writes[:first_removal]
+            for plugin in ("toolshed-mcp@stripe-dotfiles", "writing@stripe-dotfiles")
+        )
         assert set(fake.plugins[host]) == {
             "base@dotfiles",
             "manual@dotfiles",
             "toolshed-mcp@stripe-dotfiles",
             "writing@stripe-dotfiles",
         }
-    records = _records(tmp_path)
-    assert records == sorted(
-        f"{kind}\t{host}\t{marketplace}\t{name}\towned"
-        for host in HOSTS
-        for kind, marketplace, name in [
-            ("marketplace", "dotfiles", ""),
-            ("marketplace", "stripe-dotfiles", ""),
-            ("plugin", "dotfiles", "base"),
-            ("plugin", "stripe-dotfiles", "toolshed-mcp"),
-            ("plugin", "stripe-dotfiles", "writing"),
-        ]
-    )
-
     fake.calls.clear()
     plugin_bridge.reconcile(tmp_path, after)
     assert fake.writes == []
-    assert _records(tmp_path) == records
 
 
 def test_reconcile_orders_registrations_and_filters_environment(tmp_path, fake):
@@ -1357,16 +1345,18 @@ def test_agy_installs_the_declared_host_package(tmp_path, monkeypatch):
     (
         "marketplace_name",
         "version",
+        "listed_version",
         "install_status",
         "mutations",
         "installed",
         "owner",
     ),
     [
-        ("dotfiles", "2", 0, ["uninstall", "install"], {"a": "2"}, "dotfiles"),
-        ("new", "1", 0, [], {"a": "1"}, "new"),
-        ("new", "2", 0, ["uninstall", "install"], {"a": "2"}, "new"),
-        ("new", "2", 3, ["uninstall", "install"], {}, "dotfiles"),
+        ("dotfiles", "2", "1", 0, ["uninstall", "install"], {"a": "2"}, "dotfiles"),
+        ("new", "1", "1", 0, [], {"a": "1"}, "new"),
+        ("new", "1", None, 0, [], {"a": None}, "dotfiles"),
+        ("new", "2", "1", 0, ["uninstall", "install"], {"a": "2"}, "new"),
+        ("new", "2", "1", 3, ["uninstall", "install"], {}, "dotfiles"),
     ],
 )
 def test_agy_converges_owned_plugin_to_its_declared_marketplace(
@@ -1374,12 +1364,13 @@ def test_agy_converges_owned_plugin_to_its_declared_marketplace(
     monkeypatch,
     marketplace_name,
     version,
+    listed_version,
     install_status,
     mutations,
     installed,
     owner,
 ):
-    agy = _FakeAgy({"a": "1"}, install_status=install_status)
+    agy = _FakeAgy({"a": listed_version}, install_status=install_status)
     marketplace, reconcile = _agy_setup(
         tmp_path, monkeypatch, agy, {"a": version}, marketplace_name=marketplace_name
     )

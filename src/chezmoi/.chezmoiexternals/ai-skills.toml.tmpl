@@ -32,7 +32,6 @@
 {{-   $shared := joinPath "plugins" $targetPlugin -}}
 {{-   $packages := dig "packages" (dict) $plugin -}}
 {{-   range $skillName, $state := dig "skills" (dict) $source -}}
-{{-     if eq (dig "exceptions" $skillName "present" $plugin) "absent" -}}{{- continue -}}{{- end -}}
 {{-     if or (eq $state "present") (has $state $pluginHosts) (eq $state "antigravity") -}}
 {{-       if hasKey $selectedSkills $skillName -}}
 {{-         fail (printf "duplicate capability skill %q from ai.skills.external.%s and ai.skills.external.%s" $skillName (index $selectedSkills $skillName) $sourceName) -}}

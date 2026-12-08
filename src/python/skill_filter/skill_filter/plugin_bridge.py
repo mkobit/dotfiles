@@ -784,7 +784,9 @@ def _converge_agy(
             listed_version = installed[name]
             if name not in owned_names:
                 continue
-            if listed_version is None or version is None or listed_version == version:
+            if listed_version is None or version is None:
+                continue
+            if listed_version == version:
                 own.claim(record)
                 continue
             if not _agy_mutate(name, "uninstall", name):

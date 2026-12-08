@@ -13,7 +13,6 @@
 {{- range $source := dig "ai" "skills" "external" (dict) .root -}}
 {{-   if eq (dig "plugin" "" $source) $.name -}}
 {{-     range $skill, $state := dig "skills" (dict) $source -}}
-{{-       if eq (dig "exceptions" $skill "present" $plugin) "absent" -}}{{- continue -}}{{- end -}}
 {{-       if eq $state "present" -}}
 {{-         $skills = append $skills $skill -}}
 {{-         $roots = append $roots "./skills" -}}

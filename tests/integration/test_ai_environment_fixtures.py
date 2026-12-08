@@ -286,10 +286,7 @@ hosts = ["claude", "codex"]
 
 @pytest.mark.parametrize("ignore_layer", ["base", "overlay"])
 def test_egm_archive_preserves_files_and_removes_stale_files(tmp_path, ignore_layer):
-    overlay_source = next(
-        (parent / "src/chezmoi" for parent in REPOSITORY_ROOT.parents if (parent / "bin/assemble").is_file()),
-        REPOSITORY_ROOT.parent.parent / "src/chezmoi",
-    )
+    overlay_source = REPOSITORY_ROOT.parent.parent / "src/chezmoi"
     if ignore_layer == "overlay" and not (overlay_source / ".chezmoiignore.tmpl").is_file():
         pytest.skip("the overlay ignore policy is not available in this checkout")
     source, destination, config = _egm_fixture(

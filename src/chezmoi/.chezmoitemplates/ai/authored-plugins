@@ -118,7 +118,7 @@
 {{-         end -}}
 {{-       end -}}
 {{-     end -}}
-{{-     $_ := set $plugins $name (dict "marketplace" $marketplace "target" $target "identity" $identity "exceptions" $exceptions "source" $source "enabled" $enabled "hosts" $hosts "packages" $packages "skills" $skills "host_skill_roots" $hostSkillRoots "deselected" $deselected "remove_manifests" $removeManifests) -}}
+{{-     $_ := set $plugins $name (dict "marketplace" $marketplace "target" $target "identity" $identity "source" $source "enabled" $enabled "hosts" $hosts "packages" $packages "skills" $skills "host_skill_roots" $hostSkillRoots "deselected" $deselected "remove_manifests" $removeManifests) -}}
 {{-   end -}}
 {{- end -}}
 {{- end -}}
