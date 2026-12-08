@@ -57,9 +57,6 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
         cli.apply(exclude=("scripts",)).run(check=True)
 
         assert (plugins / "code-writing/skills/black-box-testing/SKILL.md").exists()
-        catalog = json.loads(
-            cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}').run(check=True).stdout
-        )
         expected_packages = {
             "agent-workflows",
             "beads-workflows",
@@ -72,7 +69,7 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
             "socrates",
             "writing-guidelines",
         }
-        assert {package.name for package in plugins.iterdir()} == set(catalog) == expected_packages
+        assert {package.name for package in plugins.iterdir()} == expected_packages
         for package in plugins.iterdir():
             assert not (package / ".gitkeep").exists()
             assert {host for host, path in MANIFESTS.items() if (package / path).is_file()} == hosts, package.name
@@ -109,9 +106,6 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
         ".chezmoiscripts/run_once_before_00-agent-cursor-adopt.sh.tmpl",
         ".chezmoiscripts/run_after_agent-plugin-cursor-local.sh.tmpl",
         ".chezmoitemplates/python/filter-interpreter",
-        "dot_local/share/agent-plugins/marketplace/dot_claude-plugin/marketplace.json.tmpl",
-        "dot_local/share/agent-plugins/marketplace/dot_agents/plugins/marketplace.json.tmpl",
-        "dot_local/share/agent-plugins/marketplace/dot_cursor-plugin/marketplace.json.tmpl",
     )
     shutil.copytree(SOURCE_ROOT / ".chezmoitemplates/ai", source / ".chezmoitemplates/ai")
     for relative in ("resolve-interpreter.sh", "skill_filter/cursor_local.py"):
@@ -176,8 +170,79 @@ def _json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _sources(destination: Path, manifest: str) -> dict[str, Any]:
-    return {entry["name"]: entry["source"] for entry in _json(destination / MARKETPLACE / manifest)["plugins"]}
+def _sources(destination: Path, manifest: str, marketplace: Path = MARKETPLACE) -> dict[str, Any]:
+    return {entry["name"]: entry["source"] for entry in _json(destination / marketplace / manifest)["plugins"]}
+
+
+SECOND_MARKETPLACE = Path(".local/share/agent-plugins/marketplaces/fixture")
+
+
+def _add_marketplace(source: Path, plugin: str) -> None:
+    data = source / ".chezmoidata/ai/fixture-marketplace.toml"
+    data.write_text(
+        "[ai.plugin_bridge.marketplaces.fixture]\n"
+        "authored = true\n"
+        'source_type = "generated"\n'
+        f'source_locator = "{SECOND_MARKETPLACE.as_posix()}"\n'
+        'hosts = ["claude", "cursor"]\n'
+        f"[ai.authored_plugins.fixture.{plugin}]\n"
+        'description = "Plugin for the second marketplace."\n',
+        encoding="utf-8",
+    )
+    skill = (
+        source
+        / "dot_local/share/agent-plugins/marketplaces/fixture/exact_plugins"
+        / f"exact_{plugin}/exact_skills/exact_fixture/SKILL.md"
+    )
+    skill.parent.mkdir(parents=True)
+    skill.write_text("# Fixture skill\n", encoding="utf-8")
+
+
+def test_authored_marketplaces_install_only_their_own_plugins(tmp_path):
+    source, destination, config = _fixture(tmp_path)
+    _add_marketplace(source, "gamma")
+    _config(config)
+    cli = _chezmoi(source, destination, config)
+    cli.apply().run(check=True)
+
+    assert {path.name for path in (destination / MARKETPLACE / "plugins").iterdir()} == {"alpha", "beta"}
+    assert {path.name for path in (destination / SECOND_MARKETPLACE / "plugins").iterdir()} == {"gamma"}
+    assert _sources(destination, ".claude-plugin/marketplace.json") == {
+        "alpha": "./plugins/alpha",
+        "beta": "./plugins/beta/claude",
+    }
+    assert {name: ref["path"] for name, ref in _sources(destination, ".agents/plugins/marketplace.json").items()} == {
+        "alpha": "./plugins/alpha",
+        "beta": "./plugins/beta/codex",
+    }
+    assert _sources(destination, ".cursor-plugin/marketplace.json") == {"alpha": "./plugins/alpha"}
+
+    for manifest in (".claude-plugin/marketplace.json", ".cursor-plugin/marketplace.json"):
+        assert _json(destination / SECOND_MARKETPLACE / manifest)["name"] == "fixture"
+        assert _sources(destination, manifest, SECOND_MARKETPLACE) == {"gamma": "./plugins/gamma"}
+    assert not (destination / SECOND_MARKETPLACE / ".agents/plugins/marketplace.json").exists()
+    gamma = destination / SECOND_MARKETPLACE / "plugins/gamma"
+    assert {host for host, path in MANIFESTS.items() if (gamma / path).is_file()} == {"claude", "cursor"}
+    assert _json(gamma / MANIFESTS["claude"])["name"] == "gamma"
+    local = destination / ".cursor/plugins/local"
+    assert _json(local / "gamma" / MANIFESTS["cursor"])["name"] == "gamma"
+    assert (local / "gamma/skills/fixture/SKILL.md").read_text(encoding="utf-8") == "# Fixture skill\n"
+    assert _json(local / "alpha" / MANIFESTS["cursor"])["name"] == "alpha"
+
+    cli.apply().run(check=True)
+    assert cli.diff(exclude=("scripts",)).run(check=True).stdout == ""
+
+
+def test_duplicate_authored_folder_names_are_rejected_before_apply(tmp_path):
+    source, destination, config = _fixture(tmp_path)
+    _add_marketplace(source, "alpha")
+    _config(config)
+
+    result = _chezmoi(source, destination, config).apply().run()
+
+    assert result.returncode != 0
+    assert all(value in result.stderr.lower() for value in ("duplicate", "alpha", "fixture", "dotfiles"))
+    assert list(destination.iterdir()) == []
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
 # Identity of the openshell plugin.
-[ai.plugins.openshell]
+[ai.authored_plugins.dotfiles.openshell]
 description = "NVIDIA OpenShell CLI, policy, and troubleshooting skills."
 author = "NVIDIA"

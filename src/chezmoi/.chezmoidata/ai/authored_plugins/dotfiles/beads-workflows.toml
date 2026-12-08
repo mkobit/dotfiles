@@ -1,4 +1,4 @@
 # Identity of the authored beads-workflows plugin.
-[ai.plugins.beads-workflows]
+[ai.authored_plugins.dotfiles.beads-workflows]
 description = "Delegated lifecycle and team workflow skills for Beads (bd)."
 author = "mkobit"

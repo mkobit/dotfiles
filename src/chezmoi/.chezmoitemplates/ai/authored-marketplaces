@@ -1,0 +1,15 @@
+{{- /* Resolve destination-relative roots for generated authored marketplaces. */ -}}
+{{- $roots := dict -}}
+{{- range $name, $market := dig "ai" "plugin_bridge" "marketplaces" (dict) . -}}
+{{-   if dig "authored" false $market -}}
+{{-     $path := dig "source_locator" "" $market -}}
+{{-     if or (ne (dig "source_type" "" $market) "generated") (not (regexMatch "^\\.local/share/agent-plugins/[a-z0-9-]+(/[a-z0-9-]+)*$" $path)) -}}
+{{-       fail (printf "authored marketplace %q needs a generated source under .local/share/agent-plugins: %q" $name $path) -}}
+{{-     end -}}
+{{-     if has $path (values $roots) -}}
+{{-       fail (printf "duplicate authored marketplace root %q" $path) -}}
+{{-     end -}}
+{{-     $_ := set $roots $name $path -}}
+{{-   end -}}
+{{- end -}}
+{{- toJson $roots -}}

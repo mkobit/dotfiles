@@ -1,5 +1,6 @@
 # Keyed declarations are the generic input to the bridge planner.
 [ai.plugin_bridge.marketplaces.dotfiles]
+authored = true
 source_type = "generated"
 source_locator = ".local/share/agent-plugins/marketplace"
 owner = "mkobit"

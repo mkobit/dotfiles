@@ -12,7 +12,7 @@
 {{- if not $plugin -}}
 {{-   $plugin = index (includeTemplate "ai/authored-plugins" $root | fromJson) .name -}}
 {{- end -}}
-{{- $identity := dig "ai" "plugins" .name (dict) $root -}}
+{{- $identity := $plugin.identity -}}
 {{- $agyManifest := "plugin.json.tmpl" -}}
 {{- with dig "host_dirs" "antigravity" "" $identity -}}
 {{-   $agyManifest = joinPath (printf "exact_%s" .) "plugin.json.tmpl" -}}

@@ -1,4 +1,4 @@
 # Identity of the authored code-writing plugin.
-[ai.plugins.code-writing]
+[ai.authored_plugins.dotfiles.code-writing]
 description = "Code authoring and black-box testing guidance."
 author = "mkobit"

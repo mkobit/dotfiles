@@ -1,4 +1,4 @@
 # Identity of the socrates plugin.
-[ai.plugins.socrates]
+[ai.authored_plugins.dotfiles.socrates]
 description = "Socratic teaching method skill."
 author = "bevibing"

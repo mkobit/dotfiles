@@ -20,7 +20,6 @@
 {{- $script := joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/main.py" -}}
 {{- $config := dict -}}
 {{- $selectedSkills := dict -}}
-{{- $marketplace := ".local/share/agent-plugins/marketplace" -}}
 {{- $pluginHosts := list "claude" "codex" "cursor" -}}
 {{- $antigravityEnabled := ne (dig "local" "bin" "agy" "installation_method" "none" $) "none" -}}
 {{- range $sourceName, $source := $cfg.external -}}
@@ -29,9 +28,11 @@
 {{-   if not (dig "enabled" true $plugin) -}}
 {{-     continue -}}
 {{-   end -}}
+{{-   $marketplace := dig "target" ".local/share/agent-plugins/marketplace" $plugin -}}
 {{-   $shared := joinPath "plugins" $targetPlugin -}}
 {{-   $packages := dig "packages" (dict) $plugin -}}
 {{-   range $skillName, $state := dig "skills" (dict) $source -}}
+{{-     if eq (dig "exceptions" $skillName "present" $plugin) "absent" -}}{{- continue -}}{{- end -}}
 {{-     if or (eq $state "present") (has $state $pluginHosts) (eq $state "antigravity") -}}
 {{-       if hasKey $selectedSkills $skillName -}}
 {{-         fail (printf "duplicate capability skill %q from ai.skills.external.%s and ai.skills.external.%s" $skillName (index $selectedSkills $skillName) $sourceName) -}}

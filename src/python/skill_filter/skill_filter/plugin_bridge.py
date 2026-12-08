@@ -397,6 +397,8 @@ def _ensure_marketplace(
     source_type: str,
     locator: str,
     refresh: bool,
+    *,
+    authored: bool,
 ) -> bool:
     """Register the marketplace; return True when ``refresh`` updated an owned one."""
     record = _Record("marketplace", host.name, name, "")
@@ -415,6 +417,12 @@ def _ensure_marketplace(
             raise BridgeError(
                 f"plugin host returned no local source for marketplace: {name} ({host.name})"
             )
+        if authored and registered and not own.owns(record):
+            if current is None or current.resolve() != expected:
+                raise BridgeError(
+                    f"unmanaged marketplace has a different source: {name} ({host.name})"
+                )
+            return False
         if current is None or current.resolve() != expected:
             if registered:
                 host.run("plugin", "marketplace", "remove", name)
@@ -695,9 +703,11 @@ def _desired_agy_plugins(
             definition.get("source_locator")
             or destination / ".local/share/agent-plugins/marketplace"
         )
-        # Keep discovery for generated marketplaces that supply undeclared directories.
+        # Authored catalogs are authoritative even if an old package still exists.
         packages = {
-            path.name: path for path in (root / "plugins").glob("*") if path.is_dir()
+            path.name: path
+            for path in (root / "plugins").glob("*")
+            if not definition.get("authored") and path.is_dir()
         }
         for (plugin_marketplace, name), plugin in (declarations or {}).items():
             if plugin_marketplace != marketplace:
@@ -769,31 +779,29 @@ def _converge_agy(
     }
     owned_names = {record.plugin for record in owned}
     for name, (marketplace, plugin_dir, version) in sorted(desired.items()):
+        record = _Record("plugin", _AGY_HOST, marketplace, name)
         if name in installed:
             listed_version = installed[name]
-            if (
-                name not in owned_names
-                or listed_version is None
-                or version is None
-                or listed_version == version
-            ):
+            if name not in owned_names:
+                continue
+            if listed_version is None or version is None or listed_version == version:
+                own.claim(record)
                 continue
             if not _agy_mutate(name, "uninstall", name):
                 continue
         if _agy_mutate(name, "install", str(plugin_dir)):
-            own.claim(_Record("plugin", _AGY_HOST, marketplace, name))
+            own.claim(record)
     for record in sorted(owned):
         if retire_only is not None and record.marketplace not in retire_only:
             continue
         name = record.plugin
         if desired.get(name, ("",))[0] == record.marketplace:
             continue  # still desired: keep the record
-        # A name desired from another marketplace keeps its install; only the record goes.
-        if (
-            name in desired
-            or name not in installed
-            or _agy_mutate(name, "uninstall", name)
-        ):
+        if name in desired:
+            # Keep the previous record until ownership of the replacement is confirmed.
+            if own.owns(_Record("plugin", _AGY_HOST, desired[name][0], name)):
+                own.drop(record)
+        elif name not in installed or _agy_mutate(name, "uninstall", name):
             own.drop(record)
 
 
@@ -812,6 +820,7 @@ class _HostPlan:
     source_types: Mapping[str, str]
     marketplace_roots: Mapping[str, Path]  # generated marketplaces only
     retired_marketplaces: frozenset[str]
+    authored_marketplaces: frozenset[str]
 
 
 def _converge_host(
@@ -831,6 +840,10 @@ def _converge_host(
             (name, locator)
             for name, source_type, locator in plan.marketplaces
             if source_type == "generated"
+            and (
+                name not in plan.authored_marketplaces
+                or own.owns(_Record("marketplace", host.name, name, ""))
+            )
         )
         if sources:
             _repair_missing_codex_marketplaces(host, sources)
@@ -838,7 +851,15 @@ def _converge_host(
     unavailable: set[str] = set()
     for name, source_type, locator in plan.marketplaces:
         try:
-            if _ensure_marketplace(host, own, name, source_type, locator, refresh):
+            if _ensure_marketplace(
+                host,
+                own,
+                name,
+                source_type,
+                locator,
+                refresh,
+                authored=name in plan.authored_marketplaces,
+            ):
                 refreshed.add(name)
         except MarketplaceUnavailableError:
             logger.info(
@@ -851,6 +872,12 @@ def _converge_host(
         expected = f"{row.name}@{row.marketplace}"
         source_type = plan.source_types[row.marketplace]
         record = _Record("plugin", host.name, row.marketplace, row.name)
+        if (
+            row.marketplace in plan.authored_marketplaces
+            and expected in host.plugins
+            and not own.owns(record)
+        ):
+            continue
         if source_type != "generated":
             # A disabled host-provided Codex plugin stays disabled: the host wrapper owns it.
             installed = _ensure_external_plugin(
@@ -965,6 +992,11 @@ def reconcile(
                 if root_host == host.name
             },
             retired_marketplaces=retired_marketplaces,
+            authored_marketplaces=frozenset(
+                name
+                for name, definition in marketplaces.items()
+                if definition.get("authored")
+            ),
         )
         try:
             _converge_host(host, own, plan, refresh=refresh)
