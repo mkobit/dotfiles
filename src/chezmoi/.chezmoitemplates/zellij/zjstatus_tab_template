@@ -3,16 +3,41 @@ default_tab_template {
         // zjstatus requires RunCommands even when no command widget is configured.
         // Send only short, printable status text from trusted tools.
         plugin location="file:{{ .chezmoi.destDir }}/.config/zellij/plugins/zjstatus.wasm" {
-            format_left "#[bold]{session}  {tabs}"
-            format_right "{mode} {pipe_work}"
+            format_left  "{mode}#[fg=blue,bg=black,bold] {session} #[bg=black]{tabs}"
+            format_right "#[bg=black]{pipe_work}"
+            format_space "#[bg=black]"
+
+            format_hide_on_overlength "true"
+            format_precedence         "lrc"
+
             border_enabled "false"
-            mode_normal "#[fg=green,bold] Normal "
-            mode_locked "#[fg=yellow,bold] Locked "
-            tab_normal " {index} {name} "
-            tab_active "#[fg=cyan,bold] {index} {name} "
-            tab_separator " │ "
+
+            mode_normal          "#[bg=green,fg=black,bold] {name} #[fg=green,bg=black]"
+            mode_locked          "#[bg=red,fg=black,bold] {name} #[fg=red,bg=black]"
+            mode_pane            "#[bg=cyan,fg=black,bold] {name} #[fg=cyan,bg=black]"
+            mode_tab             "#[bg=magenta,fg=black,bold] {name} #[fg=magenta,bg=black]"
+            mode_resize          "#[bg=yellow,fg=black,bold] {name} #[fg=yellow,bg=black]"
+            mode_scroll          "#[bg=blue,fg=black,bold] {name} #[fg=blue,bg=black]"
+            mode_search          "#[bg=blue,fg=black,bold] {name} #[fg=blue,bg=black]"
+            mode_enter_search    "#[bg=blue,fg=black,bold] {name} #[fg=blue,bg=black]"
+            mode_rename_tab      "#[bg=magenta,fg=black,bold] {name} #[fg=magenta,bg=black]"
+            mode_rename_pane     "#[bg=cyan,fg=black,bold] {name} #[fg=cyan,bg=black]"
+            mode_session         "#[bg=yellow,fg=black,bold] {name} #[fg=yellow,bg=black]"
+            mode_move            "#[bg=yellow,fg=black,bold] {name} #[fg=yellow,bg=black]"
+            mode_prompt          "#[bg=yellow,fg=black,bold] {name} #[fg=yellow,bg=black]"
+            mode_tmux            "#[bg=yellow,fg=black,bold] {name} #[fg=yellow,bg=black]"
+            mode_default_to_mode "normal"
+
+            tab_normal               "#[fg=black,bg=bright_black] #[fg=white,bg=bright_black]{index} {name} {fullscreen_indicator}{sync_indicator}{floating_indicator}#[fg=bright_black,bg=black]"
+            tab_active               "#[fg=black,bg=cyan] #[fg=black,bg=cyan,bold]{index} {name} {fullscreen_indicator}{sync_indicator}{floating_indicator}#[fg=cyan,bg=black]"
+            tab_rename               "#[fg=black,bg=magenta] #[fg=black,bg=magenta,bold]{index} {name} {fullscreen_indicator}{sync_indicator}{floating_indicator}#[fg=magenta,bg=black]"
+            tab_separator            ""
+            tab_fullscreen_indicator "[] "
+            tab_sync_indicator       "<> "
+            tab_floating_indicator   "⬚ "
+
             // Set work status: zellij pipe 'zjstatus::pipe::pipe_work::Example'
-            pipe_work_format "{output}"
+            pipe_work_format     "#[fg=cyan,bg=black] {output} "
             pipe_work_rendermode "static"
         }
     }
