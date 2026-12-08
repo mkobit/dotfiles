@@ -244,7 +244,7 @@ function M.register(title, action)
 end
 
 -- Put the cursor in the target field before opening the menu.
--- Capture that field and stop if focus cannot be restored.
+-- Check focus after the menu closes. macOS may hide the focused element while the menu is open.
 function M.startMenu(api)
     api = api or hs
     if not api.menubar then return nil end
@@ -262,16 +262,19 @@ function M.startMenu(api)
         for _, entry in ipairs(M.actions) do
             items[#items + 1] = {
                 title = entry.title,
-                disabled = not app or not element,
                 fn = function()
                     local function fail() api.alert.show("Cannot restore the macro text field") end
-                    if not app or not element or app:activate() == false then fail(); return end
+                    if not app then fail(); return end
                     if not waitFor(api, function()
-                        if api.application.frontmostApplication() == app
-                            and system:attributeValue("AXFocusedUIElement") == element then return "ready" end
+                        if api.application.frontmostApplication() == app then
+                            local focused = system:attributeValue("AXFocusedUIElement")
+                            if focused and (not element or focused == element) then return "ready" end
+                        end
                         return "wait"
                     end, function()
-                        entry.action(api)
+                        if entry.action(api) == false then
+                            api.alert.show("Cannot run this action in the focused field")
+                        end
                         return true
                     end, fail) then fail() end
                 end,

@@ -28,13 +28,3 @@ dofile(hs.configdir .. "/config.lua")
 -- Keep a reference so Lua does not collect and stop the watcher.
 _G.DotfilesConfigWatcher = hs.pathwatcher.new(hs.configdir, reloadConfig):start()
 hs.alert.show("Hammerspoon config loaded")
-
--- Load the Rectangle Pro API
-local RectanglePro = require("rectangle-pro")
-
--- Load the Window Manager if enabled in config
-if _G.DotfilesConfig and _G.DotfilesConfig.window_manager and _G.DotfilesConfig.window_manager.enabled then
-    local WindowManager = require("window-manager")
-    WindowManager.start()
-end
-
