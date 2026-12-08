@@ -1,13 +1,19 @@
-{{- /* Render authored manifests as local file externals alongside native skill files. */ -}}
+{{- /* Render authored marketplace indexes and manifests as local file externals alongside native skill files. */ -}}
 {{- $paths := includeTemplate "ai/plugin-manifest-paths" . | fromJson -}}
 {{- $externals := dict -}}
+{{- range $name, $target := includeTemplate "ai/authored-marketplaces" . | fromJson -}}
+{{-   $market := dig "ai" "plugin_bridge" "marketplaces" $name (dict) $ -}}
+{{-   range $host, $path := dict "claude" ".claude-plugin/marketplace.json" "codex" ".agents/plugins/marketplace.json" "cursor" ".cursor-plugin/marketplace.json" -}}
+{{-     if has $host (dig "hosts" (list) $market) -}}
+{{-       $index := includeTemplate "ai/marketplace" (dict "root" $ "name" $name "host" $host) -}}
+{{-       $_ := set $externals (joinPath $target $path) (dict "type" "file" "url" "file:///dev/null" "filter" (dict "command" "/usr/bin/printf" "args" (list "%s" $index))) -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
 {{- range $name, $plugin := includeTemplate "ai/authored-plugins" . | fromJson -}}
 {{-   if $plugin.enabled -}}
 {{-     range $host, $package := $plugin.packages -}}
 {{-       $path := dig $host "" $paths -}}
-{{-       if not $path -}}
-{{-         fail (printf "authored plugin %s: unknown manifest host %q" $name $host) -}}
-{{-       end -}}
 {{-       $packageSource := $plugin.source -}}
 {{-       if ne $package (joinPath "plugins" $name) -}}
 {{-         $packageSource = joinPath $packageSource (printf "exact_%s" (base $package)) -}}
@@ -15,7 +21,7 @@
 {{-       if includeTemplate "ai/plugin-native-manifest" (dict "packageSource" $packageSource "path" $path) -}}
 {{-         continue -}}
 {{-       end -}}
-{{-       $target := joinPath ".local/share/agent-plugins/marketplace" $package $path -}}
+{{-       $target := joinPath $plugin.target $package $path -}}
 {{-       if hasKey $externals $target -}}
 {{-         fail (printf "authored plugin %s: duplicate manifest target %q" $name $target) -}}
 {{-       end -}}

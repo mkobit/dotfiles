@@ -6,8 +6,10 @@
   A plugin README.md is source documentation and is not deployed (ai/plugin-version skips it).
   Python bytecode caches are ignored too, so an exact_ folder keeps what skill scripts create when they run.
 */ -}}
-.local/share/agent-plugins/marketplace/plugins/*/README.md
-.local/share/agent-plugins/marketplace/plugins/*/.gitkeep
+{{- range $target := includeTemplate "ai/authored-marketplaces" . | fromJson }}
+{{ $target }}/plugins/*/README.md
+{{ $target }}/plugins/*/.gitkeep
+{{- end }}
 {{- range $name, $plugin := includeTemplate "ai/authored-plugins" . | fromJson -}}
 {{-   range $path := $plugin.deselected }}
 {{ $path }}

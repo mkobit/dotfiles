@@ -17,11 +17,6 @@ from skill_filter import plugin_bridge
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
-MARKETPLACE_TEMPLATES = (
-    Path("dot_local/share/agent-plugins/marketplace/dot_claude-plugin/marketplace.json.tmpl"),
-    Path("dot_local/share/agent-plugins/marketplace/dot_agents/plugins/marketplace.json.tmpl"),
-    Path("dot_local/share/agent-plugins/marketplace/dot_cursor-plugin/marketplace.json.tmpl"),
-)
 EGM_ARCHIVE_CONTENTS = {
     ".claude-plugin/plugin.json": b'{"name":"egm","version":"0.1.1"}\n',
     ".codex-plugin/plugin.json": b'{"name":"egm","version":"0.1.1","skills":"./skills/"}\n',
@@ -64,7 +59,6 @@ def _egm_fixture(
     destination.mkdir()
     config = tmp_path / "chezmoi.toml"
     files = (
-        *MARKETPLACE_TEMPLATES,
         Path(".chezmoidata/ai/plugin-bridge.toml"),
         Path(".chezmoidata/ai/skills/superpowers.toml"),
         Path(".chezmoiexternals/ai-upstream-plugins.toml.tmpl"),

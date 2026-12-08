@@ -9,11 +9,11 @@
 {{- $host := dig "host" "" . -}}
 {{- if not $name -}}
 {{-   $sourceFile := trimPrefix (printf "%s/" $root.chezmoi.sourceDir) $root.chezmoi.sourceFile -}}
-{{-   $pluginPrefix := "dot_local/share/agent-plugins/marketplace/exact_plugins/exact_" -}}
-{{-   if not (hasPrefix $pluginPrefix $sourceFile) -}}
+{{-   $sourceParts := splitList "/exact_plugins/exact_" $sourceFile -}}
+{{-   if or (ne (len $sourceParts) 2) (not (hasPrefix "dot_local/share/agent-plugins/" $sourceFile)) -}}
 {{-     fail (printf "ai/plugin-manifest: cannot infer plugin from %q" $sourceFile) -}}
 {{-   end -}}
-{{-   $name = first (splitList "/" (trimPrefix $pluginPrefix $sourceFile)) -}}
+{{-   $name = first (splitList "/" (last $sourceParts)) -}}
 {{-   $hostDirs := dict "exact_dot_claude-plugin" "claude" "exact_dot_codex-plugin" "codex" "exact_dot_cursor-plugin" "cursor" -}}
 {{-   $host = dig (base (dir $sourceFile)) "antigravity" $hostDirs -}}
 {{- end -}}
@@ -25,7 +25,7 @@
 {{-   fail (printf "ai/plugin-manifest: no authored plugin folder for %q" $name) -}}
 {{- end -}}
 {{- if and $plugin.enabled (has $host $plugin.hosts) -}}
-{{-   $identity := dig "ai" "plugins" $name (dict) $root -}}
+{{-   $identity := $plugin.identity -}}
 {{-   $extra := dig "extra" (dict) . -}}
 {{-   $selected := includeTemplate "ai/plugin-skills" (dict "root" $root "name" $name "host" $host "plugin" $plugin) | fromJson -}}
 {{-   $version := includeTemplate "ai/plugin-version" (dict "root" $root "name" $name "extra" $extra "plugin" $plugin) -}}

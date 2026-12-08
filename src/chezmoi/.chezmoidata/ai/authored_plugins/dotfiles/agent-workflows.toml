@@ -1,4 +1,4 @@
 # Identity of the authored agent-workflows plugin.
-[ai.plugins.agent-workflows]
+[ai.authored_plugins.dotfiles.agent-workflows]
 description = "Guidance for task delegation, sandbox setup, and worker handoff."
 author = "mkobit"

@@ -3,14 +3,15 @@
 {{- $declared := dig "capabilities" (dict) $bridge -}}
 {{- $capabilities := dict -}}
 {{- /*
-  Enabled authored plugin folders register in the dotfiles marketplace; data of the same
+  Enabled authored plugin folders register in their owning marketplace; data of the same
   name adds keys. A disabled plugin is left out, so the bridge uninstalls it if it owns it.
 */ -}}
 {{- $authored := includeTemplate "ai/authored-plugins" . | fromJson -}}
 {{- range $name, $plugin := $authored -}}
 {{-   if $plugin.enabled -}}
-{{-     $capability := dict "description" (dig "ai" "plugins" $name "description" "" $) "marketplace" "dotfiles" -}}
+{{-     $capability := dict "description" (dig "description" "" $plugin.identity) -}}
 {{-     $capability = mergeOverwrite $capability (deepCopy (dig $name (dict) $declared)) -}}
+{{-     $_ := set $capability "marketplace" $plugin.marketplace -}}
 {{-     $_ := set $capability "hosts" $plugin.hosts -}}
 {{-     $_ := set $capability "host_paths" $plugin.packages -}}
 {{-     $_ := set $capabilities $name $capability -}}

@@ -2,8 +2,8 @@
   Discover authored plugin folders and apply the machine decisions from the init template.
   Input: the root context. Output: a JSON object keyed by plugin name.
 
-  A plugin is a source folder dot_local/share/agent-plugins/marketplace/exact_plugins/exact_<name>/.
-  Identity: ai.plugins.<name> (description, optional author, optional host_dirs).
+  Discover exact_plugins/exact_<name> under each authored marketplace source root.
+  Identity: ai.authored_plugins.<marketplace>.<name>, with legacy dotfiles entries accepted.
   Decisions: ai.plugin_bridge.default_hosts, and ai.plugin_bridge.capabilities.<name>
   with optional enabled (default true), hosts, environments, and skills.<skill> = "absent".
 
@@ -21,21 +21,37 @@
 {{- $bridge := dig "ai" "plugin_bridge" (dict) . -}}
 {{- $environment := dig "environment" "default" $bridge -}}
 {{- $defaultHosts := dig "default_hosts" (list "claude" "codex" "cursor" "antigravity") $bridge -}}
-{{- $sourceRoot := joinPath .chezmoi.sourceDir "dot_local/share/agent-plugins/marketplace/exact_plugins" -}}
-{{- $targetRoot := ".local/share/agent-plugins/marketplace/plugins" -}}
 {{- $manifestPaths := includeTemplate "ai/plugin-manifest-paths" . | fromJson -}}
 {{- $plugins := dict -}}
+{{- range $marketplace, $target := includeTemplate "ai/authored-marketplaces" . | fromJson -}}
+{{- $market := dig "marketplaces" $marketplace (dict) $bridge -}}
+{{- $sourceRoot := joinPath $.chezmoi.sourceDir (printf "dot_%s" (trimPrefix "." $target)) "exact_plugins" -}}
+{{- $targetRoot := joinPath $target "plugins" -}}
 {{- range $source := glob (joinPath $sourceRoot "exact_*") | sortAlpha -}}
 {{-   if (stat $source).isDir -}}
 {{-     $name := base $source | trimPrefix "exact_" -}}
 {{-     if not (regexMatch "^[a-z0-9][a-z0-9-]*$" $name) -}}
 {{-       fail (printf "authored plugin folder name must match [a-z0-9-]: %s" $source) -}}
 {{-     end -}}
-{{-     $identity := dig "ai" "plugins" $name (dict) $ -}}
+{{-     if hasKey $plugins $name -}}
+{{-       fail (printf "duplicate authored plugin %q in marketplaces %q and %q" $name (index $plugins $name).marketplace $marketplace) -}}
+{{-     end -}}
+{{-     $identity := dig "ai" "authored_plugins" $marketplace $name (dict) $ -}}
+{{-     if eq $marketplace "dotfiles" -}}
+{{-       $identity = mergeOverwrite (deepCopy (dig "ai" "plugins" $name (dict) $)) (deepCopy $identity) -}}
+{{-     end -}}
 {{-     $decision := dig "capabilities" $name (dict) $bridge -}}
 {{-     $environments := dig "environments" nil $decision -}}
 {{-     $enabled := and (dig "enabled" true $decision) (or (eq $environments nil) (has $environment $environments)) -}}
-{{-     $hosts := dig "hosts" $defaultHosts $decision -}}
+{{-     $hosts := list -}}
+{{-     range $host := dig "hosts" $defaultHosts $decision -}}
+{{-       if not (hasKey $manifestPaths $host) -}}
+{{-         fail (printf "authored plugin %s: unknown manifest host %q" $name $host) -}}
+{{-       end -}}
+{{-       if has $host (dig "hosts" $defaultHosts $market) -}}
+{{-         $hosts = append $hosts $host -}}
+{{-       end -}}
+{{-     end -}}
 {{-     $exceptions := dig "skills" (dict) $decision -}}
 {{-     range $host, $dir := dig "host_dirs" (dict) $identity -}}
 {{-       if not (regexMatch "^[a-z0-9][a-z0-9-]*$" (toString $dir)) -}}
@@ -80,7 +96,7 @@
 {{-             fail (printf "authored skill folder name must match [a-z0-9-]: %s" $skill) -}}
 {{-           end -}}
 {{-           if eq (dig $skillName "present" $exceptions) "absent" -}}
-{{-             $path := joinPath ".local/share/agent-plugins/marketplace" $package "skills" $skillName -}}
+{{-             $path := joinPath $target $package "skills" $skillName -}}
 {{-             if and $enabled (not (has $path $deselected)) -}}
 {{-               $deselected = append $deselected $path -}}
 {{-             end -}}
@@ -97,12 +113,13 @@
 {{-           if includeTemplate "ai/plugin-native-manifest" (dict "packageSource" $source "path" $path) -}}
 {{-             $deselected = append $deselected (joinPath $targetRoot $name $path) -}}
 {{-           else -}}
-{{-             $removeManifests = append $removeManifests (joinPath "marketplace/plugins" $name $path) -}}
+{{-             $removeManifests = append $removeManifests (trimPrefix ".local/share/agent-plugins/" (joinPath $targetRoot $name $path)) -}}
 {{-           end -}}
 {{-         end -}}
 {{-       end -}}
 {{-     end -}}
-{{-     $_ := set $plugins $name (dict "source" $source "enabled" $enabled "hosts" $hosts "packages" $packages "skills" $skills "host_skill_roots" $hostSkillRoots "deselected" $deselected "remove_manifests" $removeManifests) -}}
+{{-     $_ := set $plugins $name (dict "marketplace" $marketplace "target" $target "identity" $identity "source" $source "enabled" $enabled "hosts" $hosts "packages" $packages "skills" $skills "host_skill_roots" $hostSkillRoots "deselected" $deselected "remove_manifests" $removeManifests) -}}
 {{-   end -}}
+{{- end -}}
 {{- end -}}
 {{- toJson $plugins -}}

@@ -1,4 +1,4 @@
 # Identity of the shell-scripting plugin.
-[ai.plugins.shell-scripting]
+[ai.authored_plugins.dotfiles.shell-scripting]
 description = "Selected shell scripting and testing skills from wshobson/agents."
 author = "wshobson"

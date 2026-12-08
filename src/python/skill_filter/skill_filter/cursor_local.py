@@ -13,7 +13,8 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-MARKETPLACE = Path(".local/share/agent-plugins/marketplace")
+PACKAGE_PARENT = Path(".local/share/agent-plugins")
+MARKETPLACE = PACKAGE_PARENT / "marketplace"
 MARKER = ".dotfiles-cursor-local"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 
@@ -140,14 +141,18 @@ def reconcile(destination: Path, packages: Optional[dict[str, str]]) -> None:
     lock = os.open(local, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        marketplace = _checked_path(destination, MARKETPLACE)
         if packages is None:
-            _adopt(marketplace, local)
+            _adopt(_checked_path(destination, MARKETPLACE), local)
             return
         for name, package in packages.items():
             if not NAME.fullmatch(name):
                 raise ValueError(f"Invalid Cursor plugin name {name!r}")
-            source = _checked_path(marketplace, Path(package))
+            relative = Path(package)
+            if PACKAGE_PARENT not in relative.parents:
+                raise ValueError(
+                    f"Cursor package must be under {PACKAGE_PARENT}: {package}"
+                )
+            source = _checked_path(destination, relative)
             _install(source, local / name)
         for target in local.iterdir():
             if (

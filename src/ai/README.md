@@ -7,9 +7,13 @@ The repository generates local plugins and marketplaces, selects third-party cap
 
 [Plugin source folders](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/) contain the shared skills and resources for each authored plugin.
 A plugin that gets all its skills from upstream archives uses a tracked `.gitkeep` to preserve its source folder.
-The [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/) stores plugin descriptions and authors.
+The [authored catalog](../chezmoi/.chezmoidata/ai/authored_plugins/) stores descriptions and authors under `ai.authored_plugins.<marketplace>.<plugin>`.
+Each plugin name can occur in only one authored marketplace.
+An overlay can declare a generated marketplace with `authored = true` and its own `source_locator`.
+Put each package under `exact_plugins/` in that marketplace's source folder.
+The `dotfiles` marketplace also accepts identity data from `ai.plugins.<plugin>` for older overlays.
 The [authored plugin template](../chezmoi/.chezmoitemplates/ai/authored-plugins) resolves the hosts, package directories, and selected skills.
-The [manifest external](../chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl) writes each host's JSON manifest from local data during `chezmoi apply`.
+The [manifest external](../chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl) writes the marketplace indexes and plugin manifests from local data during `chezmoi apply`.
 The marketplace and client installers use the same package paths.
 
 The desktop config selects Claude Code, Codex, Cursor, and Antigravity by default.
