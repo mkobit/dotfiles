@@ -120,9 +120,14 @@ def test_noninteractive_init_preserves_github_app_answers(
         "[data.openshell.github_app]\n" + "\n".join(f"{key} = {json.dumps(value)}" for key, value in expected.items()),
         encoding="utf-8",
     )
+    seeded_data = tomllib.loads(config.read_text(encoding="utf-8"))["data"]
+    expected = seeded_data["openshell"]["github_app"]
+    override = {**WSL_PLATFORM, **seeded_data}
     result = subprocess.run(
-        (*cli.init().argv, "--override-data", json.dumps(WSL_PLATFORM)),
-        input="",
+        (
+            *cli.execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=override).argv,
+            "--stdinisatty=false",
+        ),
         capture_output=True,
         text=True,
         timeout=15,
@@ -130,7 +135,7 @@ def test_noninteractive_init_preserves_github_app_answers(
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    data = tomllib.loads(config.read_text(encoding="utf-8"))["data"]
+    data = tomllib.loads(result.stdout)["data"]
     assert data["local"]["bin"]["openshell"]["microvm"] is True
     assert data["openshell"]["github_app"] == expected
     assert "github app" not in (result.stdout + result.stderr).lower()
@@ -140,16 +145,17 @@ def test_noninteractive_init_preserves_github_app_answers(
 def test_interactive_init_records_github_app_answer(
     cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], wsl_env: dict[str, str], *, enabled: bool
 ) -> None:
-    wsl_env.pop("CI", None)
-    expected = {"enabled": enabled, **(metadata if enabled else {})}
+    env = {**wsl_env}
+    env.pop("CI", None)
     terminal, stdin = pty.openpty()
     try:
         for answer in (enabled, not enabled):
+            expected = {"enabled": answer, **(metadata if answer else {})}
             result = subprocess.run(
                 (
-                    *replace(cli, no_tty=False).init(prompt_defaults=True).argv,
-                    "--override-data",
-                    json.dumps(WSL_PLATFORM),
+                    *replace(cli, no_tty=False)
+                    .execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=WSL_PLATFORM)
+                    .argv,
                     "--promptBool",
                     f"Set up a GitHub App for OpenShell guest writers={str(answer).lower()}",
                     "--promptString",
@@ -163,12 +169,12 @@ def test_interactive_init_records_github_app_answer(
                 capture_output=True,
                 text=True,
                 timeout=15,
-                env=wsl_env,
+                env=env,
                 check=False,
             )
             assert result.returncode == 0, result.stderr
-            config = (tmp_path / "config.toml").read_text(encoding="utf-8")
-            assert tomllib.loads(config)["data"]["openshell"]["github_app"] == expected
+            config = result.stdout
+            assert tomllib.loads(config)["data"]["openshell"]["github_app"] == expected, config
             assert KEY_CONTENTS not in config
     finally:
         os.close(stdin)

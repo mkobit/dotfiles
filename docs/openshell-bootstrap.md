@@ -71,7 +71,10 @@ Use `--key-file /path/to/key.pem` to enroll from a different private file.
 Use `--rotate` to replace the key for the same installation.
 Each repository writer references the shared key with `--material-secret private_key=github-app-key`.
 An ordinary `chezmoi apply` only manages the configuration.
-[OpenShell workspace secrets](https://docs.nvidia.com/openshell/v0.1.10/how-it-works/providers/overview#shared-secret-material)
+
+An overlay inherits the disabled default when it leaves out `data.openshell.github_app`.
+An overlay that needs GitHub App enrollment supplies the settings in its own init template.
+Keep the private key outside the source tree. [OpenShell workspace secrets](https://docs.nvidia.com/openshell/v0.1.10/how-it-works/providers/overview#shared-secret-material)
 
 ## 2. Run the stock guest smoke test
 
