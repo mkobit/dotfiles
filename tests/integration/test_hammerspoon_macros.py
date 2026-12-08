@@ -40,7 +40,6 @@ def test_rendered_hammerspoon_config_loads():
             ChezmoiCli(source=target, destination=target, config="/dev/null", config_format="toml")
             .execute_template(
                 file=SOURCE / "config.lua.tmpl",
-                override_data={"hammerspoon": {"window_manager": {"enabled": False}}},
             )
             .run_async()
         )

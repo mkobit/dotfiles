@@ -3,10 +3,6 @@
 
 -- Global Configuration Table
 _G.DotfilesConfig = {
-    cache_dir = "{{ .chezmoi.destDir }}/.cache",
-    window_manager = {
-        enabled = {{ .hammerspoon.window_manager.enabled | default "false" }}
-    },
     chrome = {
         hotkeys = {
             {{- with dig "hammerspoon" "chrome" "hotkeys" "vertical_tabs" nil . }}
@@ -20,7 +16,7 @@ _G.DotfilesConfig = {
 dofile("{{ .chezmoi.destDir }}/.dotfiles/hammerspoon/snippets/init.lua")
 _G.DotfilesActions = dofile("{{ .chezmoi.destDir }}/.dotfiles/hammerspoon/snippets/macros.lua")
 
-{{ range (dig "chrome" "features" (list) .hammerspoon) -}}
+{{ range (dig "hammerspoon" "chrome" "features" (list) .) -}}
 dofile("{{ $.chezmoi.destDir }}/.dotfiles/hammerspoon/snippets/chrome-{{ . }}.lua")
 {{ end -}}
 
