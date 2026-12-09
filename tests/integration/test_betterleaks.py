@@ -1,6 +1,17 @@
+import shutil
 import subprocess
+import tomllib
+from pathlib import Path
 
 import pytest
+
+from chezmoi_cli import ChezmoiCli
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CHEZMOI_SOURCE = REPO_ROOT / "src" / "chezmoi"
+BETTERLEAKS_TEMPLATE = CHEZMOI_SOURCE / "dot_config/betterleaks/betterleaks.toml.tmpl"
+GIT_CONFIG_TEMPLATE = CHEZMOI_SOURCE / "dot_dotfiles/git/config.tmpl"
+PRE_COMMIT_TEMPLATE = CHEZMOI_SOURCE / "dot_dotfiles/git/hooks/executable_pre-commit.tmpl"
 
 BETTERLEAKS_BIN = ".local/bin/betterleaks"
 CONFIG_REL = ".config/betterleaks/betterleaks.toml"
@@ -73,3 +84,96 @@ def test_scan_blocks_staged_secret(scan_staged):
 def test_scan_passes_clean_content(scan_staged):
     """Clean staged content passes the scan (zero exit)."""
     assert scan_staged("just a normal line of config\n") == 0
+
+
+def _render_template(destination: Path, template: Path, override_data: dict[str, object] | None = None) -> str:
+    chezmoi = shutil.which("chezmoi")
+    assert chezmoi is not None
+    cli = ChezmoiCli(
+        executable=chezmoi,
+        config="/dev/null",
+        config_format="toml",
+        source=REPO_ROOT,
+        no_tty=True,
+        destination=destination,
+    )
+    result = cli.execute_template(file=template, override_data=override_data).run(timeout=15)
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_git_config_hooks_scope_default_and_override(tmp_path):
+    """Hook inclusion is unconditional by default and scoped via git_hooks.pre_commit.scopes."""
+    hook_path = f"{tmp_path}/.dotfiles/git/snippets/hooks.gitconfig"
+
+    default_rendered = _render_template(tmp_path, GIT_CONFIG_TEMPLATE)
+    assert f"[include]\n  path = {hook_path}" in default_rendered
+
+    scoped_rendered = _render_template(
+        tmp_path,
+        GIT_CONFIG_TEMPLATE,
+        override_data={
+            "git_hooks": {
+                "pre_commit": {
+                    "scopes": {
+                        "work": "gitdir:~/work/",
+                        "personal": "hasconfig:remote.*.url:git@github.com:mkobit/**",
+                    }
+                }
+            }
+        },
+    )
+    assert f"[include]\n  path = {hook_path}" not in scoped_rendered
+    assert f'[includeIf "gitdir:~/work/"]\n  path = {hook_path}' in scoped_rendered
+    assert f'[includeIf "hasconfig:remote.*.url:git@github.com:mkobit/**"]\n  path = {hook_path}' in scoped_rendered
+
+
+def test_betterleaks_config_overlay_allowlists_and_disabled_rules(tmp_path):
+    """Overlay allowlists and disabled_rules render deterministically and pass config check."""
+    rendered = _render_template(
+        tmp_path,
+        BETTERLEAKS_TEMPLATE,
+        override_data={
+            "local": {"bin": {"betterleaks": {"installation_method": "chezmoi"}}},
+            "betterleaks": {
+                "config": {
+                    "disabled_rules": ["generic-api-key"],
+                    "allowlists": {
+                        "beta": {"description": "beta rules", "paths": ["^vendor/"]},
+                        "alpha": {"regexes": ["FOO_[0-9]+"], "stopwords": ["example"]},
+                    },
+                }
+            },
+        },
+    )
+    parsed = tomllib.loads(rendered)
+    assert parsed["extend"]["disabledRules"] == ["generic-api-key"]
+    assert parsed["allowlists"] == [
+        {"description": "alpha", "regexes": ["FOO_[0-9]+"], "stopwords": ["example"]},
+        {"description": "beta rules", "paths": ["^vendor/"]},
+    ]
+
+    binary = shutil.which("betterleaks")
+    if binary is not None:
+        config_path = tmp_path / "betterleaks.toml"
+        config_path.write_text(rendered, encoding="utf-8")
+        result = subprocess.run([binary, "config", "check", "-c", str(config_path)], check=False)
+        assert result.returncode == 0
+
+
+def test_pre_commit_hook_extra_args(tmp_path):
+    """Extra args from git_hooks.pre_commit.extra_args are appended to the scanner command."""
+    rendered = _render_template(
+        tmp_path,
+        PRE_COMMIT_TEMPLATE,
+        override_data={
+            "local": {"bin": {"betterleaks": {"installation_method": "chezmoi"}}},
+            "git_hooks": {
+                "pre_commit": {
+                    "installation_method": "chezmoi",
+                    "extra_args": ["--verbose", "--max-target-megabytes=5"],
+                }
+            },
+        },
+    )
+    assert 'args=(git --staged --redact --no-banner "--verbose" "--max-target-megabytes=5")' in rendered

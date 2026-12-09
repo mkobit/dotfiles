@@ -14,13 +14,10 @@ from chezmoi_cli.cli import (
     Init,
     Managed,
     PathStyle,
-    RawCommand,
     RefreshExternals,
     SourcePath,
     Status,
     TargetPath,
-    build_argv,
-    format_command,
 )
 
 __all__ = [
@@ -37,11 +34,8 @@ __all__ = [
     "Init",
     "Managed",
     "PathStyle",
-    "RawCommand",
     "RefreshExternals",
     "SourcePath",
     "Status",
     "TargetPath",
-    "build_argv",
-    "format_command",
 ]

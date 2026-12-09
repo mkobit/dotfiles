@@ -1,0 +1,4 @@
+# Identity of the llm-finetuning plugin.
+[ai.authored_plugins.dotfiles.llm-finetuning]
+description = "Selected LLM fine-tuning skills from wshobson/agents."
+author = "wshobson"

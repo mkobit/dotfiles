@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import string
 import tomllib
 from pathlib import Path
 from stat import S_IMODE
@@ -14,38 +15,37 @@ from chezmoi_cli import ChezmoiCli
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHEZMOI_SOURCE = REPO_ROOT / "src" / "chezmoi"
 BINS_EXTERNAL_TEMPLATE = CHEZMOI_SOURCE / "dot_local/bin/.chezmoiexternals/bins.toml.tmpl"
+OPENSHELL_DATA = CHEZMOI_SOURCE / ".chezmoidata/bin/openshell.toml"
 MICROVM_TARGETS = {
     ".config/openshell/microvm-gateway.toml",
     ".config/systemd/user/openshell-microvm.service",
 }
-MICROVM_BINARIES = {
-    "openshell-gateway": "c32085d64ccef037121c0e87bee1a57d6e886d77f77bb8b260cb08f0a6cce6a3",
-    "openshell-driver-vm": "87bd26e5f49acdc4c6165aa463ad3964c40d5ef066125f99956f7e8eea0a0f65",
-}
+MICROVM_BINARY_NAMES = ("openshell-gateway", "openshell-driver-vm")
 WSL_KERNEL = "5.15.0-microsoft-standard-WSL2"
 LINUX_KERNEL = "6.12.0-generic"
 
 
-def _chezmoi(
+def _chezmoi_cli(
     destination: Path,
-    *args: str,
+    *,
     source: Path = REPO_ROOT,
-    path: str = os.defpath,
-) -> str:
+    persistent_state: Path | None = None,
+) -> ChezmoiCli:
     chezmoi = shutil.which("chezmoi")
     assert chezmoi is not None
-    result = (
-        ChezmoiCli(
-            executable=chezmoi,
-            config="/dev/null",
-            config_format="toml",
-            source=source,
-            no_tty=True,
-            destination=destination,
-        )
-        .raw(*args)
-        .run(env={**os.environ, "CI": "1", "PATH": path}, timeout=15)
+    return ChezmoiCli(
+        executable=chezmoi,
+        config="/dev/null",
+        config_format="toml",
+        source=source,
+        no_tty=True,
+        destination=destination,
+        persistent_state=persistent_state,
     )
+
+
+def _run_chezmoi(invocation, *, path: str = os.defpath) -> str:
+    result = invocation.run(env={**os.environ, "CI": "1", "PATH": path}, timeout=15)
     assert result.returncode == 0, result.stderr
     return result.stdout
 
@@ -76,14 +76,12 @@ def test_init_selects_microvm_on_wsl2_amd64(
         stub.write_text(f"#!/bin/sh\nprintf '%s\\n' '{output}'\n", encoding="utf-8")
         stub.chmod(0o755)
 
-    rendered = _chezmoi(
-        tmp_path,
-        "execute-template",
-        "--init",
-        "--override-data",
-        json.dumps({"chezmoi": _platform(system, arch, osrelease)}),
-        "--file",
-        str(CHEZMOI_SOURCE / ".chezmoi.toml.tmpl"),
+    rendered = _run_chezmoi(
+        _chezmoi_cli(tmp_path).execute_template(
+            file=CHEZMOI_SOURCE / ".chezmoi.toml.tmpl",
+            init=True,
+            override_data={"chezmoi": _platform(system, arch, osrelease)},
+        ),
         path=str(tmp_path),
     )
     assert tomllib.loads(rendered)["data"]["local"]["bin"]["openshell"].get("microvm", False) is enabled
@@ -129,29 +127,33 @@ def microvm_case(request: pytest.FixtureRequest) -> tuple[str, bool]:
     return override, enabled
 
 
+def _load_microvm_catalog() -> tuple[str, dict[str, str]]:
+    data = tomllib.loads(OPENSHELL_DATA.read_text(encoding="utf-8"))
+    microvm = data["bin"]["openshell"]["microvm"]
+    version = microvm["version"]
+    checksums = {name: microvm["releases"][name]["checksums"]["linux_amd64"] for name in MICROVM_BINARY_NAMES}
+    return version, checksums
+
+
 def test_microvm_binary_downloads(
     tmp_path: Path,
     microvm_case: tuple[str, bool],
 ) -> None:
     override, enabled = microvm_case
+    version, microvm_binaries = _load_microvm_catalog()
     externals = tomllib.loads(
-        _chezmoi(
-            tmp_path,
-            "execute-template",
-            "--override-data",
-            override,
-            "--file",
-            str(BINS_EXTERNAL_TEMPLATE),
-        )
+        _run_chezmoi(_chezmoi_cli(tmp_path).execute_template(file=BINS_EXTERNAL_TEMPLATE, override_data=override))
     )
-    assert MICROVM_BINARIES.keys() & externals.keys() == (MICROVM_BINARIES.keys() if enabled else set())
+    assert microvm_binaries.keys() & externals.keys() == (microvm_binaries.keys() if enabled else set())
     if enabled:
-        for name, checksum in MICROVM_BINARIES.items():
+        for name, checksum in microvm_binaries.items():
+            assert len(checksum) == 64
+            assert all(ch in string.hexdigits for ch in checksum)
             entry = externals[name]
             assert entry["type"] == "archive-file"
             assert entry["executable"] is True
             assert entry["path"] == name
-            assert entry["url"].endswith(f"/v0.1.9/{name}-x86_64-unknown-linux-gnu.tar.gz")
+            assert entry["url"].endswith(f"/v{version}/{name}-x86_64-unknown-linux-gnu.tar.gz")
             assert entry["checksum"]["sha256"] == checksum
 
 
@@ -160,7 +162,8 @@ def test_microvm_managed_targets(tmp_path: Path, microvm_case: tuple[str, bool])
     source = tmp_path / "source"
     # Keep the local source entries and skip unrelated external downloads.
     shutil.copytree(CHEZMOI_SOURCE, source, ignore=shutil.ignore_patterns(".chezmoiexternals"))
-    managed = _chezmoi(tmp_path, "managed", "--override-data", override, source=source).splitlines()
+    cli = _chezmoi_cli(tmp_path, source=source, persistent_state=tmp_path / "chezmoistate.boltdb")
+    managed = _run_chezmoi(cli.managed(override_data=override)).splitlines()
     assert MICROVM_TARGETS.intersection(managed) == (MICROVM_TARGETS if enabled else set())
 
     config_dir = tmp_path / ".config/openshell"
@@ -168,31 +171,13 @@ def test_microvm_managed_targets(tmp_path: Path, microvm_case: tuple[str, bool])
     gateway = config_dir / "gateways" / "test-gateway"
     gateway.parent.mkdir()
     gateway.write_text("OpenShell gateway state", encoding="utf-8")
-    _chezmoi(
-        tmp_path,
-        "apply",
-        "--persistent-state",
-        str(tmp_path / "chezmoistate.boltdb"),
-        "--exclude",
-        "scripts",
-        "--override-data",
-        override,
-        str(config_dir),
-        source=source,
-    )
+    _run_chezmoi(cli.apply(config_dir, exclude="scripts", override_data=override))
     assert S_IMODE(config_dir.stat().st_mode) == 0o700
     assert gateway.read_text(encoding="utf-8") == "OpenShell gateway state"
 
     if enabled:
         config = tomllib.loads(
-            _chezmoi(
-                tmp_path,
-                "cat",
-                "--override-data",
-                override,
-                str(tmp_path / ".config/openshell/microvm-gateway.toml"),
-                source=source,
-            )
+            _run_chezmoi(cli.cat(tmp_path / ".config/openshell/microvm-gateway.toml", override_data=override))
         )["openshell"]
         state_dir = tmp_path / ".local/state/openshell-microvm"
         assert config["gateway"]["bind_address"] == "127.0.0.1:17671"
@@ -211,18 +196,14 @@ def test_microvm_service_uses_quoted_destination_paths(tmp_path: Path) -> None:
     shutil.copytree(CHEZMOI_SOURCE, source, ignore=shutil.ignore_patterns(".chezmoiexternals"))
     destination = tmp_path / "home with 100%"
     destination.mkdir()
-    unit = _chezmoi(
-        destination,
-        "cat",
-        "--override-data",
-        json.dumps(
-            {
+    unit = _run_chezmoi(
+        _chezmoi_cli(destination, source=source).cat(
+            destination / ".config/systemd/user/openshell-microvm.service",
+            override_data={
                 "chezmoi": _platform("linux", "amd64", WSL_KERNEL),
                 "local": {"bin": {"openshell": {"installation_method": "github_releases", "microvm": True}}},
-            }
-        ),
-        str(destination / ".config/systemd/user/openshell-microvm.service"),
-        source=source,
+            },
+        )
     ).splitlines()
     home = tmp_path / "home with 100%%"
     gateway = f'":{home}/.local/bin/openshell-gateway"'

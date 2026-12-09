@@ -1,0 +1,3 @@
+#!/bin/sh
+# Check legacy copies before deselection or replacement of the deployed marketplace.
+exec {{ includeTemplate "python/filter-interpreter" . | shellQuote }} -S {{ joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/cursor_local.py" | shellQuote }} {{ .chezmoi.destDir | shellQuote }} --adopt

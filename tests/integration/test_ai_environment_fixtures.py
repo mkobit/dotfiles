@@ -17,11 +17,6 @@ from skill_filter import plugin_bridge
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
-MARKETPLACE_TEMPLATES = (
-    Path("dot_local/share/agent-plugins/marketplace/dot_claude-plugin/marketplace.json.tmpl"),
-    Path("dot_local/share/agent-plugins/marketplace/dot_agents/plugins/marketplace.json.tmpl"),
-    Path("dot_local/share/agent-plugins/marketplace/dot_cursor-plugin/marketplace.json.tmpl"),
-)
 EGM_ARCHIVE_CONTENTS = {
     ".claude-plugin/plugin.json": b'{"name":"egm","version":"0.1.1"}\n',
     ".codex-plugin/plugin.json": b'{"name":"egm","version":"0.1.1","skills":"./skills/"}\n',
@@ -64,10 +59,11 @@ def _egm_fixture(
     destination.mkdir()
     config = tmp_path / "chezmoi.toml"
     files = (
-        *MARKETPLACE_TEMPLATES,
         Path(".chezmoidata/ai/plugin-bridge.toml"),
         Path(".chezmoidata/ai/skills/superpowers.toml"),
         Path(".chezmoiexternals/ai-upstream-plugins.toml.tmpl"),
+        Path(".chezmoiexternals/ai-plugin-manifests.toml.tmpl"),
+        Path(".chezmoidata/ai/plugin-manifest-paths.toml"),
         Path("dot_local/share/agent-plugins/marketplace/bridge-provenance.json.tmpl"),
         Path("dot_local/share/agent-plugins/.chezmoiremove.tmpl"),
         Path("dot_claude/.chezmoiremove.tmpl"),
@@ -181,6 +177,29 @@ def test_egm_disabled_after_install_removes_package(tmp_path, method):
     assert sentinel.read_text() == "keep\n"
 
 
+def test_disabled_catalog_package_is_removed_while_its_sibling_stays(tmp_path):
+    source, destination, config = _egm_fixture(tmp_path, None)
+    relative = Path(".local/share/agent-plugins/marketplaces/fixture/plugins/fixture")
+    (source / ".chezmoidata/ai/plugins/fixture.toml").write_text(
+        f'[ai.plugins.fixture]\npath = "{relative.as_posix()}"\n', encoding="utf-8"
+    )
+    with config.open("a", encoding="utf-8") as stream:
+        stream.write('\n[data.ai.plugins.fixture]\ninstallation_method = "none"\n')
+    package = destination / relative
+    package.mkdir(parents=True)
+    (package / "plugin.json").write_text('{"name":"fixture","version":"1"}\n', encoding="utf-8")
+    sibling = package.with_name("manual") / "plugin.json"
+    sibling.parent.mkdir()
+    sibling_manifest = '{"name":"manual","version":"1"}\n'
+    sibling.write_text(sibling_manifest, encoding="utf-8")
+
+    result = _apply(source, destination, config)
+
+    assert result.returncode == 0, result.stderr
+    assert not package.exists()
+    assert sibling.read_text(encoding="utf-8") == sibling_manifest
+
+
 def test_base_init_selects_upstream_plugins(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
@@ -215,23 +234,16 @@ external_source = "superpowers"
 hosts = ["claude", "codex"]
 """)
 
-    def chezmoi(*args: str) -> str:
-        result = (
-            ChezmoiCli(
-                source=source,
-                destination=destination,
-                config=config,
-                cache=tmp_path / "cache",
-                persistent_state=tmp_path / "state.boltdb",
-            )
-            .raw(*args)
-            .run()
-        )
-        assert result.returncode == 0, result.stderr
-        return result.stdout
+    cli = ChezmoiCli(
+        source=source,
+        destination=destination,
+        config=config,
+        cache=tmp_path / "cache",
+        persistent_state=tmp_path / "state.boltdb",
+    )
 
     externals = source / ".chezmoiexternals/ai-upstream-plugins.toml.tmpl"
-    assert tomllib.loads(chezmoi("execute-template", externals.read_text())) == {}
+    assert tomllib.loads(cli.execute_template(externals.read_text()).run(check=True).stdout) == {}
 
     marketplace = Path(".local/share/agent-plugins/marketplaces/superpowers-marketplace")
     retired_paths = (
@@ -247,16 +259,16 @@ hosts = ["claude", "codex"]
     for path in (*retired_paths, *other_paths):
         (destination / path).mkdir(parents=True)
         (destination / path / "sentinel").touch()
-    removed = set(chezmoi("status", "--include=remove").splitlines())
+    removed = set(cli.status(include="remove").run(check=True).stdout.splitlines())
     assert {f" D {path}" for path in retired_paths} <= removed
     assert all(f" D {path}" not in removed for path in other_paths)
 
     for manifest in (".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json"):
-        rendered = json.loads(chezmoi("cat", str(destination / marketplace / manifest)))
+        rendered = json.loads(cli.cat(destination / marketplace / manifest).run(check=True).stdout)
         assert rendered["name"] == "superpowers-marketplace"
         assert rendered["plugins"] == []
 
-    bridge = json.loads(chezmoi("execute-template", '{{ includeTemplate "ai/plugin-bridge" . }}'))
+    bridge = json.loads(cli.execute_template('{{ includeTemplate "ai/plugin-bridge" . }}').run(check=True).stdout)
     assert "superpowers" not in bridge["capabilities"]
     retired = bridge["marketplaces"]["superpowers-marketplace"]
     assert retired["source_type"] == "generated"

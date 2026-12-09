@@ -10,10 +10,12 @@ dependencies = [
     "httpx2>=2.16.0",
     "tomlkit>=0.13.0",
     "packaging>=24.0",
+    "tenacity>=9.2.1",
 ]
 
 [project.scripts]
 bin-updater = "bin_updater.main:app"
+bin-updater-publish = "bin_updater.publisher:app"
 
 [build-system]
 requires = ["hatchling"]

@@ -370,6 +370,71 @@ def test_no_change_reconcile_reads_each_host_once_and_writes_nothing(tmp_path, f
 # --- ordering and host handling ---
 
 
+def test_authored_marketplace_migration_preserves_base_and_installs_before_cleanup(
+    tmp_path, fake
+):
+    def declare(catalogs):
+        marketplaces, capabilities = {}, {}
+        for marketplace, names in catalogs.items():
+            root = _root(tmp_path)
+            if marketplace != "dotfiles":
+                root = root.parent / marketplace
+            marketplaces[marketplace] = {
+                **_generated(),
+                "authored": True,
+                "source_locator": str(root),
+            }
+            fake.sources[str(root)] = marketplace
+            entries = []
+            for name in names:
+                package = root / "plugins" / name
+                entries.append({"name": name, "source": f"./plugins/{name}"})
+                for host in HOSTS:
+                    manifest = package / f".{host}-plugin/plugin.json"
+                    manifest.parent.mkdir(parents=True, exist_ok=True)
+                    manifest.write_text(json.dumps({"name": name, "version": "1"}))
+                fake.paths[f"{name}@{marketplace}"] = package
+                capabilities[name] = {"marketplace": marketplace}
+            index = root / ".claude-plugin/marketplace.json"
+            index.parent.mkdir(parents=True, exist_ok=True)
+            index.write_text(json.dumps({"plugins": entries}))
+        return _declaration(marketplaces, capabilities=capabilities)
+
+    before = declare({"dotfiles": ["base", "toolshed-mcp", "mikekobit-writing"]})
+    plugin_bridge.reconcile(tmp_path, before)
+    for host in HOSTS:
+        fake.add_plugin(host, "manual@dotfiles")
+    fake.calls.clear()
+
+    after = declare(
+        {"dotfiles": ["base"], "stripe-dotfiles": ["toolshed-mcp", "writing"]}
+    )
+    plugin_bridge.reconcile(tmp_path, after)
+
+    for host, add, remove in (
+        ("claude", "install", "uninstall"),
+        ("codex", "add", "remove"),
+    ):
+        writes = [call[2:] for call in fake.writes if call[0] == host]
+        first_removal = min(
+            writes.index((remove, plugin))
+            for plugin in ("mikekobit-writing@dotfiles", "toolshed-mcp@dotfiles")
+        )
+        assert all(
+            (add, plugin) in writes[:first_removal]
+            for plugin in ("toolshed-mcp@stripe-dotfiles", "writing@stripe-dotfiles")
+        )
+        assert set(fake.plugins[host]) == {
+            "base@dotfiles",
+            "manual@dotfiles",
+            "toolshed-mcp@stripe-dotfiles",
+            "writing@stripe-dotfiles",
+        }
+    fake.calls.clear()
+    plugin_bridge.reconcile(tmp_path, after)
+    assert fake.writes == []
+
+
 def test_reconcile_orders_registrations_and_filters_environment(tmp_path, fake):
     for locator, name in (("/z", "z"), ("/a", "a")):
         fake.sources[locator] = name
@@ -756,17 +821,32 @@ def publish(tmp_path: Path, version: str) -> None:
 
 
 @pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("source_type", ["public", "internal", "host-provided"])
+@pytest.mark.parametrize(
+    "source_type", ["public", "internal", "host-provided", "authored"]
+)
 def test_manual_plugin_is_never_recorded_or_removed(
     tmp_path, external, host, source_type
 ):
-    external.marketplaces[host]["market"] = "https://example.test/m.git"
     external.add_plugin(host, "demo@market")
 
-    plugin_bridge.reconcile(tmp_path, _external(source_type, host))
-    plugin_bridge.reconcile(tmp_path, _external(source_type, host, plugin=False))
+    if source_type == "authored":
+        external.marketplaces[host]["market"] = str(_root(tmp_path))
+        marketplaces = {"market": {**_generated(host), "authored": True}}
+        declarations = (
+            _declaration(marketplaces, plugins={"demo": {"marketplace": "market"}}),
+            _declaration(marketplaces),
+        )
+    else:
+        external.marketplaces[host]["market"] = "https://example.test/m.git"
+        declarations = (
+            _external(source_type, host),
+            _external(source_type, host, plugin=False),
+        )
+    for declaration in declarations:
+        plugin_bridge.reconcile(tmp_path, declaration)
 
     assert external.writes == []
+    assert "demo@market" in external.plugins[host]
     assert _records(tmp_path) == []
 
 
@@ -1160,7 +1240,9 @@ class _FakeAgy:
         return [c for c in self.commands if c[2] in {"install", "uninstall"}]
 
 
-def _agy_setup(tmp_path, monkeypatch, fake_agy, plugins):
+def _agy_setup(
+    tmp_path, monkeypatch, fake_agy, plugins, *, marketplace_name="dotfiles"
+):
     """Generate plugin dirs (name -> version) and reconcile with agy as the only CLI host."""
     marketplace = tmp_path / "m"
     for name, version in plugins.items():
@@ -1176,7 +1258,7 @@ def _agy_setup(tmp_path, monkeypatch, fake_agy, plugins):
             tmp_path,
             _declaration(
                 {
-                    "dotfiles": {
+                    marketplace_name: {
                         "source_type": "generated",
                         "source_locator": str(marketplace),
                         "hosts": ["antigravity"],
@@ -1222,15 +1304,105 @@ def test_agy_installs_missing_plugins_records_ownership_and_settles(
     assert len(agy.mutations()) == 3
 
 
-def test_agy_reinstalls_when_the_listed_version_differs(tmp_path, monkeypatch):
-    agy = _FakeAgy({"a": "1"})
-    marketplace, reconcile = _agy_setup(tmp_path, monkeypatch, agy, {"a": "2"})
+def test_agy_installs_the_declared_host_package(tmp_path, monkeypatch):
+    agy = _FakeAgy({})
+    marketplace, _ = _agy_setup(tmp_path, monkeypatch, agy, {"demo": "1"})
+    package = marketplace / "plugins/demo/agy"
+    package.mkdir()
+    (package / "plugin.json").write_text(json.dumps({"name": "demo", "version": "2"}))
+    declaration = _declaration(
+        {
+            "dotfiles": {
+                "source_type": "generated",
+                "source_locator": str(marketplace),
+                "hosts": ["antigravity"],
+            },
+            "other": {
+                "source_type": "public",
+                "source_locator": "owner/repo",
+                "hosts": [],
+            },
+        },
+        plugins={"demo": {"marketplace": "other"}},
+        capabilities={
+            "demo": {
+                "marketplace": "dotfiles",
+                "hosts": ["antigravity"],
+                "host_paths": {"antigravity": "plugins/demo/agy"},
+            },
+        },
+        cli_hosts=["antigravity"],
+    )
+
+    plugin_bridge.reconcile(tmp_path, declaration)
+
+    assert agy.installed == {"demo": "2"}
+    assert _records(tmp_path) == [_agy_record("demo")]
+    assert agy.mutations() == [("agy", "plugin", "install", str(package))]
+
+
+@pytest.mark.parametrize(
+    (
+        "marketplace_name",
+        "version",
+        "listed_version",
+        "install_status",
+        "mutations",
+        "installed",
+        "owner",
+    ),
+    [
+        ("dotfiles", "2", "1", 0, ["uninstall", "install"], {"a": "2"}, "dotfiles"),
+        ("new", "1", "1", 0, [], {"a": "1"}, "new"),
+        ("new", "1", None, 0, [], {"a": None}, "dotfiles"),
+        ("new", "2", "1", 0, ["uninstall", "install"], {"a": "2"}, "new"),
+        ("new", "2", "1", 3, ["uninstall", "install"], {}, "dotfiles"),
+    ],
+)
+def test_agy_converges_owned_plugin_to_its_declared_marketplace(
+    tmp_path,
+    monkeypatch,
+    marketplace_name,
+    version,
+    listed_version,
+    install_status,
+    mutations,
+    installed,
+    owner,
+):
+    agy = _FakeAgy({"a": listed_version}, install_status=install_status)
+    marketplace, reconcile = _agy_setup(
+        tmp_path, monkeypatch, agy, {"a": version}, marketplace_name=marketplace_name
+    )
+    _write_records(tmp_path, _agy_record("a"))
     reconcile()
     assert agy.mutations() == [
-        ("agy", "plugin", "uninstall", "a"),
-        ("agy", "plugin", "install", str(marketplace / "plugins" / "a")),
+        (
+            "agy",
+            "plugin",
+            action,
+            "a" if action == "uninstall" else str(marketplace / "plugins/a"),
+        )
+        for action in mutations
     ]
-    assert agy.installed == {"a": "2"}
+    assert agy.installed == installed
+    assert _records(tmp_path) == [f"plugin\tantigravity\t{owner}\ta\towned"]
+    if not install_status:
+        agy.commands.clear()
+        reconcile()
+        assert agy.mutations() == []
+
+
+def test_agy_keeps_a_manual_install_when_the_listed_version_differs(
+    tmp_path, monkeypatch
+):
+    agy = _FakeAgy({"a": "1"})
+    _, reconcile = _agy_setup(tmp_path, monkeypatch, agy, {"a": "2"})
+
+    reconcile()
+
+    assert agy.installed == {"a": "1"}
+    assert _records(tmp_path) == []
 
 
 def test_agy_uninstalls_owned_undesired_plugins_only(tmp_path, monkeypatch):

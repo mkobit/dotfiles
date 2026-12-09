@@ -5,10 +5,21 @@ The repository generates local plugins and marketplaces, selects third-party cap
 
 ## Authored capabilities
 
-[Plugin source folders](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/) contain authored skills and other plugin files.
-Each plugin has an identity in the [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/).
-Chezmoi renders host manifests and a local marketplace from these sources using the [AI templates](../chezmoi/.chezmoitemplates/ai/).
-Overlays can add plugins and change which capabilities and hosts are enabled.
+[Plugin source folders](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/) contain the shared skills and resources for each authored plugin.
+A plugin that gets all its skills from upstream archives uses a tracked `.gitkeep` to preserve its source folder.
+The [authored catalog](../chezmoi/.chezmoidata/ai/authored_plugins/) stores descriptions and authors under `ai.authored_plugins.<marketplace>.<plugin>`.
+Each plugin name can occur in only one authored marketplace.
+An overlay can declare a generated marketplace with `authored = true` and its own `source_locator`.
+Put each package under `exact_plugins/` in that marketplace's source folder.
+The `dotfiles` marketplace also accepts identity data from `ai.plugins.<plugin>` for older overlays.
+The [authored plugin template](../chezmoi/.chezmoitemplates/ai/authored-plugins) resolves the hosts, package directories, and selected skills.
+The [manifest external](../chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl) writes the marketplace indexes and plugin manifests from local data during `chezmoi apply`.
+The marketplace and client installers use the same package paths.
+
+The desktop config selects Claude Code, Codex, Cursor, and Antigravity by default.
+The [OpenShell image config](../openshell/images/shared/sandbox-chezmoi.toml) selects Claude Code, Codex, and Antigravity.
+Antigravity registration also requires an enabled `agy` installation method.
+Overlays can replace the host list per plugin and supply a native manifest for a host that needs extra fields.
 
 ## Third-party capabilities
 
@@ -18,14 +29,17 @@ Complete upstream plugin archives are pinned and retain their upstream files, in
 See the [plugin external](../chezmoi/.chezmoiexternals/ai-upstream-plugins.toml.tmpl) and [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/).
 
 The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) selects individual upstream skills from archives pinned by commit and checksum.
-Selected skills currently enter the `mkobit-dotfiles` plugin.
+Each source declares a target `plugin` (required when selecting non-Antigravity skills).
+Portable skills enter each selected package for that plugin.
+Host-specific skills follow the selected host package, except Antigravity-specific skills, which use its direct skill directory.
 The [agent catalog](../chezmoi/.chezmoidata/ai/agents.toml) selects upstream agents separately.
 Review upstream skills and agents at their pinned commit before adding them.
 
 ## Tool delivery
 
 The [plugin bridge](../python/skill_filter/skill_filter/plugin_bridge.py) registers marketplaces and plugins through the Claude Code and Codex CLIs.
-Cursor receives local plugin copies.
+Cursor receives the selected authored packages as local copies.
+The installer updates and removes copies it owns and adopts matching copies from earlier versions.
 Antigravity uses `agy` to install plugin directories and can also receive selected skills directly.
 Selected upstream agents are delivered as native agents for Claude Code, native roles for Codex, or skills for Cursor and Antigravity.
 The [agent external](../chezmoi/.chezmoiexternals/ai-agents.toml.tmpl) defines these transformations.

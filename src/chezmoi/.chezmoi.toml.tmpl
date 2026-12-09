@@ -10,7 +10,7 @@ installation_method = "chezmoi_external"
 # Hosts that each authored plugin targets unless ai.plugin_bridge.capabilities.<name>.hosts is set.
 # Per-plugin environments and skills.<skill> = "absent" exceptions also go under that key.
 [data.ai.plugin_bridge]
-default_hosts = ["claude", "codex", "cursor"]
+default_hosts = ["claude", "codex", "cursor", "antigravity"]
 
 # Overlays can select "absent" to remove installed copies.
 [data.ai.skills.external.openshell.skills]
@@ -137,7 +137,41 @@ installation_method = {{ $sbxMethod | quote }}
 {{-   $openshellMethod = "github_releases" -}}
 {{- end }}
 installation_method = {{ $openshellMethod | quote }}
-microvm = {{ and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") (contains "microsoft-standard-wsl2" (get (default dict .chezmoi.kernel) "osrelease" | default "" | lower)) (not (empty (lookPath "wslpath"))) }}
+{{- $openshellMicrovm := and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") (contains "microsoft-standard-wsl2" (get (default dict .chezmoi.kernel) "osrelease" | default "" | lower)) (not (empty (lookPath "wslpath"))) }}
+microvm = {{ $openshellMicrovm }}
+
+{{- $githubApp := dig "openshell" "github_app" (dict) . }}
+{{- $askGithubApp := and $openshellMicrovm (not (env "CI")) stdinIsATTY }}
+{{- $githubAppEnabled := dig "enabled" false $githubApp }}
+{{- if $askGithubApp }}
+{{-   $githubAppEnabled = promptBoolOnce . "openshell.github_app.enabled" "Set up a GitHub App for OpenShell guest writers" false }}
+{{- end }}
+{{- if or $askGithubApp (hasKey $githubApp "enabled") }}
+[data.openshell.github_app]
+enabled = {{ $githubAppEnabled }}
+{{-   if $githubAppEnabled }}
+{{-     $clientID := dig "client_id" "" $githubApp }}
+{{-     $installationID := dig "installation_id" "" $githubApp }}
+{{-     $keyFile := dig "key_file" (printf "%s/.config/openshell/github-app.pem" .chezmoi.destDir) $githubApp }}
+{{-     if $askGithubApp }}
+{{-       if not (dig "enabled" false $githubApp) }}
+{{-         warnf "Register and install your GitHub App at https://github.com/settings/apps/new before entering its IDs." }}
+{{-       end }}
+{{-       $clientID = promptStringOnce . "openshell.github_app.client_id" "GitHub App client ID" "" | trim }}
+{{-       $installationID = promptStringOnce . "openshell.github_app.installation_id" "GitHub App installation ID" "" | trim }}
+{{-       $keyFile = promptStringOnce . "openshell.github_app.key_file" "Absolute path to the GitHub App private key file" $keyFile }}
+{{-       if not (and (regexMatch "^[A-Za-z0-9._-]+$" $clientID) (regexMatch "^[1-9][0-9]*$" $installationID) (hasPrefix "/" $keyFile)) }}
+{{-         fail "Enter a client ID, a positive installation ID, and an absolute key file path." }}
+{{-       end }}
+{{-       if not (dig "enabled" false $githubApp) }}
+{{-         warnf "After apply, restart openshell-microvm.service and run openshell-enroll-github-app." }}
+{{-       end }}
+{{-     end }}
+client_id = {{ $clientID | quote }}
+installation_id = {{ $installationID | quote }}
+key_file = {{ $keyFile | quote }}
+{{-   end }}
+{{- end }}
 
 [data.local.bin.agy]
 installation_method = "github_releases"

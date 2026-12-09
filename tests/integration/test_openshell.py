@@ -35,20 +35,21 @@ OPENSHELL_SKILL_DIR = (
     / "agent-plugins"
     / "marketplace"
     / "exact_plugins"
-    / "exact_mkobit-dotfiles"
+    / "exact_agent-workflows"
     / "exact_skills"
     / "exact_openshell-sandboxes"
 )
 OPENSHELL_BOOTSTRAP_DOC = REPO_ROOT / "docs" / "openshell-bootstrap.md"
 
 
-def test_openshell_release_catalog_pins_v0_1_9_with_verified_checksums() -> None:
-    """Keep the OpenShell release archive pinned to the verified v0.1.9 assets."""
+def test_openshell_release_catalog_shape_and_checksums() -> None:
+    """Keep the OpenShell release archive catalog well-formed with SHA256 checksums."""
     with OPENSHELL_CATALOG.open("rb") as catalog_file:
         catalog = tomllib.load(catalog_file)
 
     openshell = catalog["bin"]["openshell"]
-    assert openshell["version"] == "0.1.9"
+    assert isinstance(openshell["version"], str)
+    assert openshell["version"]
     gr = openshell["github_releases"]
     assert gr["repo"] == "NVIDIA/OpenShell"
     assert gr["external_type"] == "archive-file"
@@ -63,11 +64,10 @@ def test_openshell_release_catalog_pins_v0_1_9_with_verified_checksums() -> None
         "linux_amd64": "x86_64-unknown-linux-musl",
         "linux_arm64": "aarch64-unknown-linux-musl",
     }
-    assert gr["checksums"] == {
-        "darwin_arm64": "355bf612159eaa0c5375facd8f27536d9cb54e5af030328ea839a927a7901da5",
-        "linux_amd64": "3856ac7b6b2e33d6c8ab72a1036444156516e7303da85a9b13f661a2aa63bd2d",
-        "linux_arm64": "cb923d08703b966f7e0e6b1483ed4ba6ed77bc10812c5502bcc1fb6ee0f6ad59",
-    }
+    assert set(gr["checksums"]) == set(gr["platforms"])
+    for checksum in gr["checksums"].values():
+        assert isinstance(checksum, str)
+        assert re.fullmatch(r"[0-9a-f]{64}", checksum)
 
 
 def test_openshell_bin_updates_policy_declares_10d_cooldown() -> None:
@@ -130,13 +130,18 @@ def test_openshell_init_selects_supported_installation(
         return result.stdout
 
     if expected_method == "github_releases":
+        with OPENSHELL_CATALOG.open("rb") as catalog_file:
+            catalog = tomllib.load(catalog_file)
+        version = catalog["bin"]["openshell"]["version"]
+        checksums = catalog["bin"]["openshell"]["github_releases"]["checksums"]
         externals = tomllib.loads(render(BINS_EXTERNAL_TEMPLATE))
         assert "openshell" in externals
         entry = externals["openshell"]
         assert entry["type"] == "archive-file"
         assert entry["executable"] is True
         assert entry["path"] == "openshell"
-        assert entry["url"].endswith(f"/v0.1.9/openshell-{expected_target}.tar.gz")
+        assert entry["url"].endswith(f"/v{version}/openshell-{expected_target}.tar.gz")
+        assert entry["checksum"]["sha256"] == checksums[f"{system}_{arch}"]
         disabled_externals = tomllib.loads(
             render(
                 BINS_EXTERNAL_TEMPLATE,
@@ -343,7 +348,7 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
     assert data["claude_code"]["installation_method"] == "direct_release"
     assert data["ai"]["plugins"]["egm"]["installation_method"] == "chezmoi_external"
     assert "superpowers" not in data["ai"]["plugins"]
-    assert data["ai"]["plugin_bridge"]["default_hosts"] == ["claude", "codex"]
+    assert data["ai"]["plugin_bridge"]["default_hosts"] == ["claude", "codex", "antigravity"]
     assert data["git"]["personal"]["enabled"] is True
     assert data["git_hooks"]["backend"] == "config"
     assert data["git_hooks"]["pre_commit"]["installation_method"] == "none"
@@ -380,7 +385,9 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
 def test_sandbox_dockerfile_defines_isolated_sandbox_layer() -> None:
     dockerfile = SANDBOX_DOCKERFILE.read_text(encoding="utf-8")
     base, build_stages = dockerfile.split("\nFROM base AS builder\n", maxsplit=1)
-    builder, final = build_stages.split("\nFROM base\n", maxsplit=1)
+    builder, remaining = build_stages.split("\nFROM base AS shared\n", maxsplit=1)
+    shared, remaining = remaining.split("\nFROM shared AS github-delivery\n", maxsplit=1)
+    delivery, default = remaining.split("\nFROM shared AS default\n", maxsplit=1)
     assert re.match(r"# syntax=docker/dockerfile:1@sha256:[0-9a-f]{64}\n", base)
     assert re.search(r"^FROM debian:bookworm-slim@sha256:[0-9a-f]{64} AS base$", base, re.MULTILINE)
     assert "ARG SANDBOX_UID=1000" in base
@@ -392,11 +399,16 @@ def test_sandbox_dockerfile_defines_isolated_sandbox_layer() -> None:
     assert "--source /tmp/dotfiles" in builder
     assert f"--config /tmp/dotfiles/{SANDBOX_CHEZMOI_CONFIG.relative_to(REPO_ROOT).as_posix()}" in builder
     assert "--destination /sandbox" in builder
-    assert final.splitlines() == [
+    assert shared.splitlines() == [
         "COPY --from=builder /usr/local/bin/chezmoi /usr/local/bin/chezmoi",
         "COPY --from=builder --chown=${SANDBOX_UID}:${SANDBOX_GID} /sandbox /sandbox",
         "WORKDIR /sandbox",
     ]
+    assert delivery.splitlines() == [
+        "COPY --chmod=755 src/openshell/guest/github-delivery/github-askpass /usr/local/libexec/openshell/github-askpass",
+        "COPY --chmod=755 src/openshell/guest/github-delivery/delivery.py /usr/local/bin/openshell-delivery",
+    ]
+    assert not default.strip()
 
 
 @pytest.mark.parametrize(

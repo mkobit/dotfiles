@@ -1,11 +1,6 @@
-[ai.plugin_bridge.marketplace]
-name = "dotfiles"
-owner = "mkobit"
-source = "local"
-trust_class = "owned"
-
 # Keyed declarations are the generic input to the bridge planner.
 [ai.plugin_bridge.marketplaces.dotfiles]
+authored = true
 source_type = "generated"
 source_locator = ".local/share/agent-plugins/marketplace"
 owner = "mkobit"
@@ -21,6 +16,3 @@ source_type = "generated"
 source_locator = ".local/share/agent-plugins/marketplaces/superpowers-marketplace"
 retired = true
 
-# The authored mkobit-dotfiles plugin also receives the upstream skills of .chezmoidata/ai/skills/.
-[ai.plugin_bridge.capabilities.mkobit-dotfiles]
-acquisition_destination = true

@@ -1,0 +1,4 @@
+# Identity of the diataxis plugin.
+[ai.authored_plugins.dotfiles.diataxis]
+description = "Diataxis documentation governance skill."
+author = "keithpatton"

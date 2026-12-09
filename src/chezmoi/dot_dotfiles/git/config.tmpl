@@ -23,13 +23,21 @@
 [includeIf "hasconfig:remote.*.url:git@github.com:*/**"]
   path = {{ .chezmoi.destDir }}/.dotfiles/git/snippets/prune.gitconfig
 
-# Pre-commit secret + Antigravity-artifact guard — personal (mkobit) remotes only.
-# The snippet renders empty (→ removed by chezmoi) unless betterleaks is installed,
-# and git ignores include paths that do not exist, so this is a no-op when disabled.
-[includeIf "hasconfig:remote.*.url:git@github.com:mkobit/**"]
+# Pre-commit secret guard — unconditional on the base layer so all local repos
+# (including fresh `git init` repos without remotes) are covered by default.
+# Overlays restrict by defining [git_hooks.pre_commit.scopes] in chezmoi data.
+# The snippet renders empty (→ removed by chezmoi) unless enabled and betterleaks
+# is installed, and git ignores include paths that do not exist.
+{{- $hookScopes := dig "git_hooks" "pre_commit" "scopes" (dict) . }}
+{{- if $hookScopes }}
+{{-   range $name, $condition := $hookScopes }}
+[includeIf "{{ $condition }}"]
+  path = {{ $.chezmoi.destDir }}/.dotfiles/git/snippets/hooks.gitconfig
+{{-   end }}
+{{- else }}
+[include]
   path = {{ .chezmoi.destDir }}/.dotfiles/git/snippets/hooks.gitconfig
-[includeIf "hasconfig:remote.*.url:https://github.com/mkobit/**"]
-  path = {{ .chezmoi.destDir }}/.dotfiles/git/snippets/hooks.gitconfig
+{{- end }}
 
 # Personal configuration — unconditional on the base layer so fresh `git init`
 # repos (no remote yet, any directory) still get user.name/email/signing.

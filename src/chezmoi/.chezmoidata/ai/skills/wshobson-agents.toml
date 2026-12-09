@@ -2,71 +2,77 @@
 # wshobson-agents source comment for scope/exclusions).
 # Each plugin remains a separate external source because skills_root is per-source.
 [ai.skills.external.wshobson-llm-application-dev]
+plugin = "llm-application-dev"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/llm-application-dev/skills"
 
 [ai.skills.external.wshobson-llm-application-dev.skills]
-embedding-strategies = "present"
-hybrid-search-implementation = "present"
-langchain-architecture = "present"
-llm-evaluation = "present"
-prompt-engineering-patterns = "present"
-rag-implementation = "present"
-similarity-search-patterns = "present"
-vector-index-tuning = "present"
+embedding-strategies = "absent"
+hybrid-search-implementation = "absent"
+langchain-architecture = "absent"
+llm-evaluation = "absent"
+prompt-engineering-patterns = "absent"
+rag-implementation = "absent"
+similarity-search-patterns = "absent"
+vector-index-tuning = "absent"
 
 [ai.skills.external.wshobson-llm-finetuning]
+plugin = "llm-finetuning"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/llm-finetuning/skills"
 
 [ai.skills.external.wshobson-llm-finetuning.skills]
-checkpoint-promotion = "present"
-dataset-curation = "present"
+checkpoint-promotion = "absent"
+dataset-curation = "absent"
 eval-harness-first = "present"
-finetuning-method-selection = "present"
-grpo-rlvr-training = "present"
-lora-qlora-recipes = "present"
-preference-optimization = "present"
-quantized-export = "present"
-trace-to-training-data = "present"
-vision-sft = "present"
+finetuning-method-selection = "absent"
+grpo-rlvr-training = "absent"
+lora-qlora-recipes = "absent"
+preference-optimization = "absent"
+quantized-export = "absent"
+trace-to-training-data = "absent"
+vision-sft = "absent"
 
 [ai.skills.external.wshobson-machine-learning-ops]
+plugin = "machine-learning-ops"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/machine-learning-ops/skills"
 
 [ai.skills.external.wshobson-machine-learning-ops.skills]
-ml-pipeline-workflow = "present"
+ml-pipeline-workflow = "absent"
 # Rejected 2026-07-20: pulls unaudited third-party content via `npx skills add` at agent-invocation time.
 recsys-pipeline-architect = "absent"
 
 [ai.skills.external.wshobson-dotnet-contribution]
+plugin = "dotnet-contribution"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/dotnet-contribution/skills"
 
 [ai.skills.external.wshobson-dotnet-contribution.skills]
-dotnet-backend-patterns = "present"
+dotnet-backend-patterns = "absent"
 
 [ai.skills.external.wshobson-systems-programming]
+plugin = "systems-programming"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/systems-programming/skills"
 
 [ai.skills.external.wshobson-systems-programming.skills]
-go-concurrency-patterns = "present"
-memory-safety-patterns = "present"
-rust-async-patterns = "present"
+go-concurrency-patterns = "absent"
+memory-safety-patterns = "absent"
+rust-async-patterns = "absent"
 
 [ai.skills.external.wshobson-shell-scripting]
+plugin = "shell-scripting"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
@@ -86,10 +92,11 @@ shellcheck-configuration = "present"
 # sql-optimization-patterns, turborepo-caching) not reviewed — revisit
 # before selecting any.
 [ai.skills.external.wshobson-developer-essentials]
+plugin = "developer-essentials"
 repo = "wshobson/agents"
 ref = "c4b82b0ad771190355eb8e204b1329732a18449a" # 2026-07-18
 sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/developer-essentials/skills"
 
 [ai.skills.external.wshobson-developer-essentials.skills]
-bazel-build-optimization = "present"
+bazel-build-optimization = "absent"

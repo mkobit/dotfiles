@@ -10,8 +10,6 @@ from chezmoi_cli import (
     Cat,
     ChezmoiCli,
     ExecuteTemplate,
-    build_argv,
-    format_command,
 )
 
 
@@ -51,23 +49,16 @@ def test_global_options_order_and_serialization(tmp_path: Path) -> None:
     )
 
 
-def test_with_options_returns_new_instance() -> None:
-    base = ChezmoiCli(source=Path("/src"), config="/dev/null", config_format="toml")
-    updated = base.with_options(destination=Path("/dest"), no_tty=True)
-
-    assert base.destination is None
-    assert base.no_tty is False
-    assert updated.source == Path("/src")
-    assert updated.config == "/dev/null"
-    assert updated.config_format == "toml"
-    assert updated.destination == Path("/dest")
-    assert updated.no_tty is True
-
-
 def test_subcommands_build_expected_argv(tmp_path: Path) -> None:
     cli = ChezmoiCli(source=tmp_path)
 
-    assert cli.apply("~/.bashrc", force=True, exclude=("scripts", "externals"), refresh_externals="never").argv == (
+    assert cli.apply(
+        "~/.bashrc",
+        force=True,
+        exclude=("scripts", "externals"),
+        refresh_externals="never",
+        override_data={"a": 1},
+    ).argv == (
         "chezmoi",
         "--source",
         str(tmp_path),
@@ -75,15 +66,27 @@ def test_subcommands_build_expected_argv(tmp_path: Path) -> None:
         "--force",
         "--exclude=scripts,externals",
         "--refresh-externals=never",
+        "--override-data",
+        '{"a": 1}',
         "~/.bashrc",
     )
-    assert cli.cat("a", Path("b")).argv == ("chezmoi", "--source", str(tmp_path), "cat", "a", "b")
-    assert cli.diff("a", exclude="scripts").argv == (
+    assert cli.cat("a", Path("b"), override_data={"b": 2}).argv == (
+        "chezmoi",
+        "--source",
+        str(tmp_path),
+        "cat",
+        "--override-data",
+        '{"b": 2}',
+        "a",
+        "b",
+    )
+    assert cli.diff("a", exclude="scripts", recursive=True).argv == (
         "chezmoi",
         "--source",
         str(tmp_path),
         "diff",
         "--exclude=scripts",
+        "--recursive",
         "a",
     )
     assert cli.init(apply=True, config_path=tmp_path / "cfg.toml", prompt_defaults=True, no_tty=True).argv == (
@@ -117,13 +120,6 @@ def test_subcommands_build_expected_argv(tmp_path: Path) -> None:
         "x",
     )
     assert cli.target_path("x").argv == ("chezmoi", "--source", str(tmp_path), "target-path", "x")
-    assert cli.raw("doctor", "--no-network").argv == (
-        "chezmoi",
-        "--source",
-        str(tmp_path),
-        "doctor",
-        "--no-network",
-    )
 
 
 def test_execute_template_variants(tmp_path: Path) -> None:
@@ -167,12 +163,11 @@ def test_validation_errors() -> None:
         ExecuteTemplate(template="{{ . }}", file=Path("a.tmpl"))
 
 
-def test_functional_helpers_and_shell_formatting() -> None:
+def test_shell_formatting() -> None:
     cli = ChezmoiCli(source=Path("/my dir/src"))
     sub = Apply(targets=(Path("/my dir/file"),))
 
-    assert build_argv(cli, sub) == ("chezmoi", "--source", "/my dir/src", "apply", "/my dir/file")
-    assert format_command(cli, sub) == "chezmoi --source '/my dir/src' apply '/my dir/file'"
+    assert cli.command(sub).argv == ("chezmoi", "--source", "/my dir/src", "apply", "/my dir/file")
     assert cli.command(sub).shell == "chezmoi --source '/my dir/src' apply '/my dir/file'"
 
 

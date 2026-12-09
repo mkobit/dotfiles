@@ -74,17 +74,14 @@ class ExtensionCase:
             assert Path(self.env[key]).resolve().is_relative_to(self.root.resolve())
         return subprocess.run(command, env=self.env, capture_output=True, text=True, check=False, timeout=30, **kwargs)
 
-    def cm(self, *args):
-        return self.run(
-            ChezmoiCli(
-                source=self.source,
-                destination=self.destination,
-                config=self.config,
-                cache=self.cache,
-                persistent_state=self.state,
-            )
-            .raw(*args)
-            .argv
+    @property
+    def cli(self) -> ChezmoiCli:
+        return ChezmoiCli(
+            source=self.source,
+            destination=self.destination,
+            config=self.config,
+            cache=self.cache,
+            persistent_state=self.state,
         )
 
     def gh(self, *args, **kwargs):
@@ -97,13 +94,7 @@ class ExtensionCase:
         self.config.write_text(json.dumps({"data": data}))
 
     def render(self, relative, override=None):
-        result = self.cm(
-            "execute-template",
-            "--override-data",
-            json.dumps(override or {}),
-            "--file",
-            str(self.source / relative),
-        )
+        result = self.run(self.cli.execute_template(file=self.source / relative, override_data=override or {}).argv)
         assert result.returncode == 0, result.stderr
         return result.stdout
 
@@ -160,7 +151,7 @@ def local_releases(case):
 
 
 def _apply(case):
-    result = case.cm("apply", "--force")
+    result = case.run(case.cli.apply(force=True).argv)
     assert result.returncode == 0, result.stderr
 
 
@@ -197,7 +188,7 @@ def test_platform_catalogs_select_verified_release_assets(render_case, platform)
 def test_init_choices_are_separate_from_generic_binaries(render_case):
     shutil.copy2(SOURCE / ".chezmoi.toml.tmpl", render_case.source / ".chezmoi.toml.tmpl")
     generated = render_case.root / "init.toml"
-    result = render_case.cm("init", "--config-path", str(generated), "--promptDefaults")
+    result = render_case.run(render_case.cli.init(config_path=generated, prompt_defaults=True).argv)
     assert result.returncode == 0, result.stderr
     data = tomllib.loads(generated.read_text())["data"]
     for name in NAMES:
@@ -209,13 +200,12 @@ def test_init_choices_are_separate_from_generic_binaries(render_case):
 def test_unsupported_platform_disables_extension_choices(render_case):
     relative = Path(".chezmoi.toml.tmpl")
     shutil.copy2(SOURCE / relative, render_case.source / relative)
-    result = render_case.cm(
-        "execute-template",
-        "--init",
-        "--override-data",
-        json.dumps({"chezmoi": {"os": "freebsd", "arch": "amd64"}}),
-        "--file",
-        str(render_case.source / relative),
+    result = render_case.run(
+        render_case.cli.execute_template(
+            file=render_case.source / relative,
+            init=True,
+            override_data={"chezmoi": {"os": "freebsd", "arch": "amd64"}},
+        ).argv
     )
     assert result.returncode == 0, result.stderr
     data = tomllib.loads(result.stdout)["data"]
@@ -255,7 +245,7 @@ def test_apply_reconciles_upgrades_downgrades_and_missing_registration(case, loc
     result = case.gh("stack", "--version")
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == f"{name} {version}"
-    diff = case.cm("diff", "--exclude=scripts")
+    diff = case.run(case.cli.diff(exclude="scripts").argv)
     assert diff.returncode == 0, diff.stderr
     assert not diff.stdout.strip()
 
@@ -356,7 +346,7 @@ def test_unavailable_gh_preserves_registration_and_retries(case, local_releases,
     elif availability == "directory":
         case.gh_binary.mkdir()
 
-    result = case.cm("apply", "--force")
+    result = case.run(case.cli.apply(force=True).argv)
     assert case.registration(name).is_symlink(), result.stderr
     assert case.registration(name).readlink() == target
     assert (target / name).read_bytes() == content
@@ -385,7 +375,7 @@ def test_checksum_rejection_preserves_existing_registration(case, local_releases
     source = case.catalog[name]["github_releases"]
     source["checksums"] = dict.fromkeys(source["platforms"], "0" * 64)
     case.write_config()
-    result = case.cm("apply", "--force")
+    result = case.run(case.cli.apply(force=True).argv)
     assert result.returncode != 0
     assert name in result.stderr
     assert case.registration(name).readlink() == old
@@ -423,7 +413,7 @@ def test_registration_failure_is_reported_and_next_apply_retries(case, local_rel
     registry = case.registration(name).parent
     registry.parent.mkdir(parents=True, exist_ok=True)
     registry.write_text("blocked registry\n")
-    result = case.cm("apply", "--force")
+    result = case.run(case.cli.apply(force=True).argv)
     assert result.returncode != 0
     assert name in result.stderr
     assert "install" in result.stderr
@@ -445,7 +435,7 @@ def test_conflicting_data_home_preserves_inherited_registration_and_state(case, 
     state.write_text("inherited update state\n")
     case.env["XDG_DATA_HOME"] = str(sentinel.parents[2])
     case.env["XDG_STATE_HOME"] = str(state.parents[2])
-    result = case.cm("apply", "--force")
+    result = case.run(case.cli.apply(force=True).argv)
     assert result.returncode != 0
     assert "XDG_DATA_HOME" in result.stderr
     assert (sentinel / "keep").read_text() == "inherited registration\n"

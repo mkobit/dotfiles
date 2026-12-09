@@ -1,9 +1,9 @@
 # OpenShell repository files
 
-Use the runbook to build an image, start a sandbox, and deliver a reviewed commit from the host.
+Use the runbook to build an image, start a sandbox, and deliver a reviewed commit.
 Docker and OpenShell read the files here from the checkout.
 Chezmoi applies the separate source tree under `src/chezmoi/`.
-Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance. [Runbook](../../docs/openshell-bootstrap.md) · [Local skill](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_mkobit-dotfiles/exact_skills/exact_openshell-sandboxes/SKILL.md)
+Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance. [Runbook](../../docs/openshell-bootstrap.md) · [Local skill](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_openshell-sandboxes/SKILL.md)
 
 ## Files in this repository
 
@@ -13,6 +13,9 @@ Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance
   The chezmoi-skills pilot and Antigravity CLI use their own policies. [Read-only policy](policies/dotfiles/github-read-only.yaml) · [Read-only launch](../../docs/openshell-bootstrap.md#4-start-normal-work-without-github-credentials) · [Push policy](policies/dotfiles/github-push.yaml) · [Pilot policy](policies/chezmoi-skills/task.yaml) · [Antigravity policy](policies/agents/agy.yaml) · [Sandbox policies](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/policies/overview)
 - `provider-profiles/` contains the Codex and Antigravity CLI endpoint and credential slot definitions. [Codex provider profile](provider-profiles/codex-dispatch.json) · [Antigravity provider profile](provider-profiles/agy-dispatch.json) · [Provider profiles](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/profiles)
 - `pilots/chezmoi-skills/` contains the pilot launcher and guest setup script. [Pilot launcher](pilots/chezmoi-skills/run.py) · [Pilot setup](pilots/chezmoi-skills/setup.sh)
+- `tools/sidekick.py` starts a scoped guest from a local checkout and returns a verified patch to the host. [Private checkout](../../docs/openshell-bootstrap.md#start-and-collect-a-private-checkout-with-sidekick)
+- `tools/github-delivery-profile.py` renders a GitHub profile for one repository.
+  The `github-delivery` image stage installs `openshell-delivery` for Git and Beads publication from the guest. [Guest delivery](../../docs/openshell-bootstrap.md#deliver-a-public-repository-task-from-a-guest)
 - `tools/` contains the host signer, which checks the approved commit before it signs it with a host key. [Signer](tools/sign-commit.py) · [Review and signing](../../docs/openshell-bootstrap.md#6-review-and-sign-a-guest-commit)
 
 Keep project-specific image recipes, setup commands, and network requirements in the project that uses them.
@@ -20,6 +23,8 @@ Chezmoi installs the WSL MicroVM Gateway configuration and systemd unit from its
 The host approval catalog controls which OpenShell CLI commands coding agents can run without approval. [Gateway configuration](../chezmoi/dot_config/private_openshell/microvm-gateway.toml.tmpl) · [Systemd unit](../chezmoi/dot_config/systemd/user/openshell-microvm.service.tmpl) · [Host command policy](../chezmoi/.chezmoidata/ai/command_policy/openshell.toml)
 
 ## Gateway resources
+
+Use `tools/github-check.py` when a task should fetch a reviewed GitHub commit directly in a disposable guest. [Scoped GitHub checkout](../../docs/openshell-bootstrap.md#run-a-github-check-with-a-scoped-credential)
 
 Track reusable build files, policies, provider profiles, and launch instructions in Git.
 Create providers, sandbox templates, and services on the Gateway.

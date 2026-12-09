@@ -1,15 +1,17 @@
 import json
-import runpy
+import shutil
 import subprocess
-import sys
 import tomllib
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
+
+from bin_updater import publisher
+from bin_updater.publisher import approved_catalog
 
 ROOT = Path(__file__).resolve().parents[4]
-PUBLISHER = runpy.run_path(str(ROOT / ".github/scripts/publish-bin-updates.py"))
-approved_catalog = PUBLISHER["approved_catalog"]
+runner = CliRunner()
 BASE = """[bin.bkt]
 version = "0.8.2"
 minimum_release_age = "60d"
@@ -30,7 +32,7 @@ NEW = BASE.replace("0.8.2", "0.8.3").replace("a" * 64, "b" * 64)
 def stub_chezmoi_policy(monkeypatch: pytest.MonkeyPatch) -> None:
     source = ROOT / "src/chezmoi/.chezmoidata/bin-updates.toml"
     policy = tomllib.loads(source.read_text(encoding="utf-8"))["bin_updates"]
-    monkeypatch.setitem(approved_catalog.__globals__, "update_policy", lambda: policy)
+    monkeypatch.setattr(publisher, "update_policy", lambda: policy)
 
 
 def test_publisher_uses_trusted_catalog_bytes() -> None:
@@ -63,7 +65,7 @@ def test_publisher_checks_remote_lease(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "fixture@example.com")
     monkeypatch.setenv("GIT_COMMITTER_NAME", "Fixture")
     monkeypatch.setenv("GIT_COMMITTER_EMAIL", "fixture@example.com")
-    command = PUBLISHER["command"]
+    command = publisher.command
     catalog = Path("src/chezmoi/.chezmoidata/bin/bkt.toml")
     catalog.parent.mkdir(parents=True)
     catalog.write_text(BASE, encoding="utf-8")
@@ -81,11 +83,10 @@ def test_publisher_checks_remote_lease(tmp_path: Path, monkeypatch: pytest.Monke
             command("git", "push", "origin", f"{base}:{ref}")
         return command(*args, **kwargs)
 
-    update_branch = PUBLISHER["update_branch"]
-    monkeypatch.setitem(update_branch.__globals__, "command", concurrent_push)
+    monkeypatch.setattr(publisher, "command", concurrent_push)
     with pytest.raises(subprocess.CalledProcessError):
-        update_branch("bkt", catalog, NEW, "chore(deps): bump bkt from 0.8.2 to 0.8.3", base, directory)
-    assert PUBLISHER["remote_tip"](ref) == base
+        publisher.update_branch("bkt", catalog, NEW, "chore(deps): bump bkt from 0.8.2 to 0.8.3", base, directory)
+    assert publisher.remote_tip(ref) == base
 
 
 MISE_BASE = """[mise.global_tools.java]
@@ -158,9 +159,8 @@ version = "3.14.10"
             )
         return json.dumps(rows)
 
-    generate_mise_updates = PUBLISHER["generate_mise_updates"]
-    monkeypatch.setitem(generate_mise_updates.__globals__, "command", command)
-    generate_mise_updates(tmp_path, "all")
+    monkeypatch.setattr(publisher, "command", command)
+    publisher.generate_mise_updates(tmp_path, "all")
 
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         "failures.txt",
@@ -207,7 +207,7 @@ def test_publisher_accepts_ollama_major_update() -> None:
 def test_publisher_does_not_send_mentions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool, case: str
 ) -> None:
-    publish = PUBLISHER["publish"]
+    publish = publisher.publish
     publication = publish.__globals__
     name, old, new, original, updated = "bkt", "0.8.2", "0.8.3", BASE, NEW
     upstream = "https://github.com/example/bkt/releases"
@@ -298,29 +298,47 @@ def test_publisher_does_not_send_mentions(
 
 @pytest.mark.parametrize("report_size", [600_000, 8 * 1024 * 1024 + 1])
 def test_publisher_checks_the_report_transfer_limit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], report_size: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, report_size: int
 ) -> None:
-    main = PUBLISHER["main"]
-    publication = main.__globals__
     base = "a" * 40
-    monkeypatch.setattr(sys, "argv", ["publish-bin-updates.py", str(tmp_path)])
     monkeypatch.setenv("GITHUB_REPOSITORY", "example/repo")
     monkeypatch.setenv("GITHUB_SHA", base)
     monkeypatch.setenv("GH_TOKEN", "test-token")
-    monkeypatch.setitem(publication, "command", lambda *_: base)
-    monkeypatch.setitem(publication, "remote_tip", lambda *_: base)
-    sent = []
-    monkeypatch.setitem(publication, "publish", lambda name, *_: sent.append(name))
+    monkeypatch.setattr(publisher, "command", lambda *_: base)
+    monkeypatch.setattr(publisher, "remote_tip", lambda *_: base)
+    sent: list[str] = []
+    monkeypatch.setattr(publisher, "publish", lambda name, *_: sent.append(name))
     (tmp_path / "bkt.toml").write_text(NEW, encoding="utf-8")
     with (tmp_path / "bkt.json").open("wb") as report:
         report.truncate(report_size)
 
+    result = runner.invoke(publisher.app, [str(tmp_path)])
     if report_size == 600_000:
-        assert main() == 0
+        assert result.exit_code == 0, result.output
         assert sent == ["bkt"]
     else:
-        with pytest.raises(SystemExit) as error:
-            main()
-        assert error.value.code == 2
-        assert "bkt.json exceeds the 8,388,608-byte transfer limit" in capsys.readouterr().err
+        assert result.exit_code == 2
+        assert "bkt.json exceeds the 8,388,608-byte transfer limit" in result.output
         assert not sent
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["bin-updater", "--help"],
+        ["bin-updater-publish", "--help"],
+        ["python", ".github/scripts/publish-bin-updates.py", "--help"],
+    ],
+)
+def test_bin_updater_package_runs_isolated(command: list[str]) -> None:
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv is not on PATH")
+    result = subprocess.run(
+        [uv, "run", "--frozen", "--offline", "--isolated", "--no-dev", "--package", "bin-updater", *command],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

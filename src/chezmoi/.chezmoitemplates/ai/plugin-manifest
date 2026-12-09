@@ -1,0 +1,50 @@
+{{- /*
+  Render one authored plugin manifest. Pass root and, for explicit calls, name and host.
+  Pass an optional resolved plugin to reuse catalog lookup. Extra keys override the result.
+  Native manifest templates infer name and host
+  from the source path, which is also available during execute-template --file.
+*/ -}}
+{{- $root := .root -}}
+{{- $name := dig "name" "" . -}}
+{{- $host := dig "host" "" . -}}
+{{- if not $name -}}
+{{-   $sourceFile := trimPrefix (printf "%s/" $root.chezmoi.sourceDir) $root.chezmoi.sourceFile -}}
+{{-   $sourceParts := splitList "/exact_plugins/exact_" $sourceFile -}}
+{{-   if or (ne (len $sourceParts) 2) (not (hasPrefix "dot_local/share/agent-plugins/" $sourceFile)) -}}
+{{-     fail (printf "ai/plugin-manifest: cannot infer plugin from %q" $sourceFile) -}}
+{{-   end -}}
+{{-   $name = first (splitList "/" (last $sourceParts)) -}}
+{{-   $hostDirs := dict "exact_dot_claude-plugin" "claude" "exact_dot_codex-plugin" "codex" "exact_dot_cursor-plugin" "cursor" -}}
+{{-   $host = dig (base (dir $sourceFile)) "antigravity" $hostDirs -}}
+{{- end -}}
+{{- $plugin := dig "plugin" nil . -}}
+{{- if not $plugin -}}
+{{-   $plugin = dig $name nil (includeTemplate "ai/authored-plugins" $root | fromJson) -}}
+{{- end -}}
+{{- if not $plugin -}}
+{{-   fail (printf "ai/plugin-manifest: no authored plugin folder for %q" $name) -}}
+{{- end -}}
+{{- if and $plugin.enabled (has $host $plugin.hosts) -}}
+{{-   $identity := $plugin.identity -}}
+{{-   $extra := dig "extra" (dict) . -}}
+{{-   $selected := includeTemplate "ai/plugin-skills" (dict "root" $root "name" $name "host" $host "plugin" $plugin) | fromJson -}}
+{{-   $version := includeTemplate "ai/plugin-version" (dict "root" $root "name" $name "extra" $extra "plugin" $plugin) -}}
+{{-   $manifest := dict "name" $name "version" $version "description" (dig "description" "" $identity) "author" (dict "name" (dig "author" $root.chezmoi.username $identity)) -}}
+{{-   if eq $host "antigravity" -}}
+{{-     if $selected.skills -}}
+{{-       $_ := set $manifest "skills" (list "./skills") -}}
+{{-     end -}}
+{{-   else if eq (len $selected.roots) 1 -}}
+{{-     $_ := set $manifest "skills" (first $selected.roots) -}}
+{{-   else if $selected.roots -}}
+{{-     $_ := set $manifest "skills" $selected.roots -}}
+{{-   end -}}
+{{-   if eq $host "codex" -}}
+{{-     $interface := dict "displayName" $name "shortDescription" $manifest.description "developerName" $manifest.author.name "category" "Productivity" -}}
+{{-     if $selected.skills -}}
+{{-       $_ := set $interface "capabilities" $selected.skills -}}
+{{-     end -}}
+{{-     $_ := set $manifest "interface" $interface -}}
+{{-   end -}}
+{{-   mergeOverwrite $manifest (deepCopy $extra) | toPrettyJson -}}
+{{- end -}}

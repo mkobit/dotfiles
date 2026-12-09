@@ -9,25 +9,30 @@
   that bare file directly rather than a subtree.
   The filter must stay stdlib-only because uv and mise are not installed until
   after apply; python/filter-interpreter resolves which interpreter runs it.
-  A "present" skill goes to skills/ of the authored mkobit-dotfiles plugin, which
-  Claude, Codex, Cursor, and Antigravity read. A host state such as "claude" goes to
-  the plugin's claude/skills/, which only that host manifest lists. Antigravity
-  also keeps its existing flattened global skill copies. Overlays deselect
-  skills via "absent" states rather than disabling a target.
+  A "present" skill goes to skills/ of each selected package of its plugin.
+  A host state goes to that host's package and skill root. Antigravity-specific
+  skills still go to its direct skill directory.
 */ -}}
 {{- $cfg := .ai.skills -}}
-{{- $bundle := ".local/share/agent-plugins/marketplace/plugins/mkobit-dotfiles" -}}
-{{- $tools := dict "claude" (printf "%s/claude/skills" $bundle) "codex" (printf "%s/codex/skills" $bundle) "cursor" (printf "%s/cursor/skills" $bundle) -}}
-{{- $portable := printf "%s/skills" $bundle -}}
+{{- $authored := includeTemplate "ai/authored-plugins" . | fromJson -}}
 {{- $antigravity := ".gemini/antigravity-cli/skills" -}}
 {{- $python := includeTemplate "python/filter-interpreter" . -}}
 {{- $script := joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/main.py" -}}
 {{- $config := dict -}}
 {{- $selectedSkills := dict -}}
+{{- $pluginHosts := list "claude" "codex" "cursor" -}}
 {{- $antigravityEnabled := ne (dig "local" "bin" "agy" "installation_method" "none" $) "none" -}}
 {{- range $sourceName, $source := $cfg.external -}}
+{{-   $targetPlugin := dig "plugin" "" $source -}}
+{{-   $plugin := dig $targetPlugin (dict) $authored -}}
+{{-   if not (dig "enabled" true $plugin) -}}
+{{-     continue -}}
+{{-   end -}}
+{{-   $marketplace := dig "target" ".local/share/agent-plugins/marketplace" $plugin -}}
+{{-   $shared := joinPath "plugins" $targetPlugin -}}
+{{-   $packages := dig "packages" (dict) $plugin -}}
 {{-   range $skillName, $state := dig "skills" (dict) $source -}}
-{{-     if or (eq $state "present") (hasKey $tools $state) (eq $state "antigravity") -}}
+{{-     if or (eq $state "present") (has $state $pluginHosts) (eq $state "antigravity") -}}
 {{-       if hasKey $selectedSkills $skillName -}}
 {{-         fail (printf "duplicate capability skill %q from ai.skills.external.%s and ai.skills.external.%s" $skillName (index $selectedSkills $skillName) $sourceName) -}}
 {{-       end -}}
@@ -59,18 +64,27 @@
                   "command" $python
                   "args" (list "-S" $script "--cache-key" $source.sha256 "--select" $selectArg))
 -}}
+{{-       if and (not $targetPlugin) (ne $state "antigravity") -}}
+{{-         fail (printf "ai.skills.external.%s.skills.%s: plugin is required when state is %q" $sourceName $skillName $state) -}}
+{{-       end -}}
 {{-       if eq $state "present" -}}
-{{-         $_ := set $config (printf "%s/%s" $portable $skillName) $entry -}}
-{{-         if $antigravityEnabled -}}
-{{-           $_ := set $config (printf "%s/%s" $antigravity $skillName) $entry -}}
+{{-         $portable := values $packages | uniq -}}
+{{-         if not $plugin -}}{{- $portable = list $shared -}}{{- end -}}
+{{-         range $package := $portable -}}
+{{-           $_ := set $config (joinPath $marketplace $package "skills" $skillName) $entry -}}
 {{-         end -}}
-{{-       else if hasKey $tools $state -}}
-{{-         $_ := set $config (printf "%s/%s" (index $tools $state) $skillName) $entry -}}
+{{-       else if has $state $pluginHosts -}}
+{{-         $package := dig $state "" $packages -}}
+{{-         if not $plugin -}}{{- $package = $shared -}}{{- end -}}
+{{-         if $package -}}
+{{-           $skillRoot := dig "host_skill_roots" $state (joinPath $state "skills") $plugin -}}
+{{-           $_ := set $config (joinPath $marketplace $package $skillRoot $skillName) $entry -}}
+{{-         end -}}
 {{-       else if and (eq $state "antigravity") $antigravityEnabled -}}
 {{-         $_ := set $config (printf "%s/%s" $antigravity $skillName) $entry -}}
 {{-       end -}}
 {{-     else if ne $state "absent" -}}
-{{-       fail (printf "ai.skills.external.%s.skills.%s: state must be \"present\", \"absent\", or a tool name (%s), got %q" $sourceName $skillName (concat (keys $tools) (list "antigravity") | sortAlpha | join ", ") $state) -}}
+{{-       fail (printf "ai.skills.external.%s.skills.%s: state must be \"present\", \"absent\", or a tool name (%s), got %q" $sourceName $skillName (append $pluginHosts "antigravity" | sortAlpha | join ", ") $state) -}}
 {{-     end -}}
 {{-   end -}}
 {{- end -}}

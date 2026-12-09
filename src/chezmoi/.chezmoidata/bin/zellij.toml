@@ -1,6 +1,6 @@
 [bin.zellij]
 # version already includes "v" prefix — tag_format uses {version} directly
-version = "v0.46.0"
+version = "v0.46.1"
 
 [bin.zellij.github_releases]
 repo            = "zellij-org/zellij"
@@ -19,10 +19,10 @@ linux_amd64  = "x86_64-unknown-linux-musl"
 linux_arm64  = "aarch64-unknown-linux-musl"
 
 [bin.zellij.github_releases.checksums]
-darwin_arm64 = "716a1c7887be83cc813900012a156a4d8e0ee1468ac56c58a299c9d8898cdc90"
-darwin_amd64 = "e3b6197af04b286f74f7a9f5f519e5a8cf048be65f0371a32b0d60abac97384a"
-linux_amd64  = "a8ee599eb357b6142443c91506a4ece3aa8811cb75dcf2b28d194bd66853c79d"
-linux_arm64  = "c416b3d29ec9c71baf8754fe66663afe4f615395895e3f9b8b6e3bd0f7042427"
+darwin_arm64 = "97ace8e179b98576debd963870424cf208e1ef4fc9bd6180e3c73ff1d798087d"
+darwin_amd64 = "39230d4f8306643c6051e76884bb5b1f038e0d41291862da62c9b1830c9a1504"
+linux_amd64  = "1633211357c236053b51d1ae6415c23f7ff71aaae8e087315e499ceca1b17fa4"
+linux_arm64  = "5371af1eae34a22da0fdc0a2d4c4bff648e3e75345adb341f14d93d678487c5c"
 
 [bin.zellij.homebrew]
 name = "zellij"

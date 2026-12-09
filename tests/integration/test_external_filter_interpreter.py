@@ -8,11 +8,12 @@ apply into roughly two minutes of pure process startup. It also meant the
 filter ran on whatever version the shim's own config named, which is state
 this repo never declared.
 
-Every external template is rendered and checked, so a newly added one that
-reintroduces a bare name or a shim fails here without anyone wiring it up.
+Every external template is rendered and checked, so a newly added interpreter
+that resolves through a shim fails here.
 """
 
 import functools
+import json
 import re
 import subprocess
 import tomllib
@@ -79,12 +80,12 @@ def _problems(template_name, target, command, chezmoi_executable):
 
 
 @pytest.mark.integration
-def test_external_filter_commands_are_pinned_real_interpreters(chezmoi_source_root, host, chezmoi_command):
-    """Every rendered external's filter.command must be an absolute, non-shim, supported interpreter."""
+def test_external_filter_commands_are_pinned_real_interpreters(chezmoi_source_root, host, deployed_chezmoi):
+    """Check pinned interpreters and the system command that writes plugin manifests."""
     templates = sorted((chezmoi_source_root / ".chezmoiexternals").glob("*.tmpl"))
     assert templates, f"no external templates found under {chezmoi_source_root / '.chezmoiexternals'}"
 
-    executable = host.run(chezmoi_command("execute-template", "{{ .chezmoi.executable }}"))
+    executable = host.run(deployed_chezmoi.execute_template("{{ .chezmoi.executable }}").shell)
     assert executable.rc == 0, f"failed to resolve chezmoi executable:\n{executable.stderr}"
     chezmoi_executable = executable.stdout.strip()
 
@@ -92,7 +93,7 @@ def test_external_filter_commands_are_pinned_real_interpreters(chezmoi_source_ro
     filters_checked = 0
 
     for template in templates:
-        render = host.run(chezmoi_command("execute-template", "-f", str(template)))
+        render = host.run(deployed_chezmoi.execute_template(file=template).shell)
         assert render.rc == 0, f"{template.name} failed to render:\n{render.stderr}"
         if not render.stdout.strip():
             continue
@@ -104,10 +105,16 @@ def test_external_filter_commands_are_pinned_real_interpreters(chezmoi_source_ro
             command = filter_spec.get("command")
             if command is None:
                 continue
+            args = filter_spec.get("args", [])
+            if template.name == "ai-plugin-manifests.toml.tmpl":
+                assert entry.get("type") == "file" and entry.get("url") == "file:///dev/null", target
+                assert command == "/usr/bin/printf" and len(args) == 2 and args[0] == "%s", target
+                assert isinstance(json.loads(args[1]), dict), target
+                continue
             filters_checked += 1
             problems.extend(_problems(template.name, target, command, chezmoi_executable))
             if command != chezmoi_executable:
-                problems.extend(_argument_problems(template.name, target, filter_spec.get("args", [])))
+                problems.extend(_argument_problems(template.name, target, args))
 
     assert filters_checked, "no externals declared a filter.command; this guard would silently pass"
     assert not problems, "unsafe external filter interpreters:\n" + "\n".join(problems)

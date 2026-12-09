@@ -3,31 +3,28 @@
 import json
 from pathlib import Path
 
+from test_ai_plugin_folders import copy_authored_marketplace
+
 from chezmoi_cli import ChezmoiCli
 from skill_filter import plugin_bridge
 
-SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src/chezmoi"
 AGENT_PLUGINS = ".local/share/agent-plugins"
 AGY_MANIFESTS = ("plugin.json", ".antigravity-plugin/plugin.json")
 
 
-def _chezmoi(tmp_path: Path, *args: str) -> str:
+def _chezmoi_cli(tmp_path: Path) -> ChezmoiCli:
     destination = tmp_path / "destination"
     destination.mkdir(exist_ok=True)
-    result = (
-        ChezmoiCli(
-            config=tmp_path / "chezmoi.json",
-            source=SOURCE_ROOT,
-            destination=destination,
-            cache=tmp_path / "cache",
-            persistent_state=tmp_path / "state.boltdb",
-            no_tty=True,
-        )
-        .raw(*args)
-        .run()
+    source = tmp_path / "source"
+    copy_authored_marketplace(source)
+    return ChezmoiCli(
+        config=tmp_path / "chezmoi.json",
+        source=source,
+        destination=destination,
+        cache=tmp_path / "cache",
+        persistent_state=tmp_path / "state.boltdb",
+        no_tty=True,
     )
-    assert result.returncode == 0, result.stderr
-    return result.stdout
 
 
 def _agy_manifest(plugin_dir: Path) -> dict:
@@ -45,19 +42,24 @@ def test_agy_desired_set_matches_the_rendered_plugins(tmp_path):
     destination = tmp_path / "destination"
     (destination / AGENT_PLUGINS).mkdir(parents=True)
 
-    # Scripts and externals are excluded: the test needs only the authored plugin manifests that the bridge reads.
-    _chezmoi(tmp_path, "apply", "--exclude=scripts,externals", str(destination / AGENT_PLUGINS))
+    cli = _chezmoi_cli(tmp_path)
 
-    authored = json.loads(_chezmoi(tmp_path, "execute-template", '{{ includeTemplate "ai/authored-plugins" . }}'))
+    cli.apply(destination / AGENT_PLUGINS, exclude=("scripts",)).run(check=True)
+
+    authored = json.loads(cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}').run(check=True).stdout)
     expected = {name for name, plugin in authored.items() if plugin["enabled"]}
     marketplace_plugins = destination / AGENT_PLUGINS / "marketplace/plugins"
     for name in expected:
         assert _agy_manifest(marketplace_plugins / name)["name"] == name
     assert expected, "no authored plugin is enabled"
 
-    bridge = json.loads(_chezmoi(tmp_path, "execute-template", '{{ includeTemplate "ai/plugin-bridge" . }}'))
+    bridge = json.loads(cli.execute_template('{{ includeTemplate "ai/plugin-bridge" . }}').run(check=True).stdout)
     assert bridge["cli_hosts"] == ["antigravity"]
-    desired = plugin_bridge._desired_agy_plugins(bridge["marketplaces"], destination)
+    desired = plugin_bridge._desired_agy_plugins(
+        bridge["marketplaces"],
+        destination,
+        {(plugin["marketplace"], name): plugin for name, plugin in bridge["capabilities"].items()},
+    )
     assert set(desired) == expected
     for name, (_, plugin_dir, version) in desired.items():
         assert version == _agy_manifest(plugin_dir)["version"], name

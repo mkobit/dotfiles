@@ -1,0 +1,69 @@
+#!/usr/bin/python3
+"""Load the GitHub App key into the local OpenShell Gateway."""
+
+import argparse
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+CONFIG = Path({{ printf "%s/.config/openshell/github-app.json" .chezmoi.destDir | toJson }})
+OPENSHELL = {{ printf "%s/.local/bin/openshell" .chezmoi.destDir | toJson }}
+
+
+def main() -> int:
+    """Enroll the shared key or rotate an existing enrollment."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rotate", action="store_true", help="Replace the key for the same installation")
+    parser.add_argument("--key-file", type=Path, help="Use a different local private key file")
+    args = parser.parse_args()
+
+    try:
+        config = json.loads(CONFIG.read_text())
+        installation_id = config["installation_id"]
+        if not re.fullmatch(r"[1-9][0-9]*", installation_id):
+            raise ValueError("Set a positive GitHub App installation ID in chezmoi.")
+
+        key_file = args.key_file if args.key_file is not None else Path(config["key_file"])
+        if not key_file.is_absolute():
+            raise ValueError("Use an absolute path to the GitHub App private key.")
+        key_info = key_file.stat()
+        if not stat.S_ISREG(key_info.st_mode) or key_info.st_uid != os.getuid() or key_info.st_mode & 0o077:
+            raise ValueError("Use a regular key file that you own with owner-only permissions.")
+
+        name = config["secret_name"]
+        endpoint = f"https://api.github.com/app/installations/{installation_id}/access_tokens"
+        environment = dict(os.environ)
+        environment.pop("OPENSHELL_GATEWAY_ENDPOINT", None)
+        environment.pop("OPENSHELL_GATEWAY_INSECURE", None)
+        response = subprocess.check_output([OPENSHELL, "gateway", "list", "-o", "json"], env=environment, timeout=30)
+        gateway_name = "openshell-microvm"
+        gateway = next((item for item in json.loads(response) if item["name"] == gateway_name), {})
+        address = urlsplit(gateway.get("endpoint", ""))
+        if gateway.get("type") != "local" or gateway.get("auth") != "mtls":
+            raise ValueError("Register the local MicroVM Gateway with mTLS before enrolling the key.")
+        if address.scheme != "https" or address.hostname not in {"127.0.0.1", "::1"}:
+            raise ValueError("Use a loopback HTTPS endpoint for the MicroVM Gateway.")
+
+        command = [OPENSHELL, "secret", "-g", gateway_name, "--workspace", "default"]
+        if args.rotate:
+            response = subprocess.check_output([*command, "get", name, "-o", "json"], env=environment, timeout=30)
+            refresh = json.loads(response).get("refresh_use") or {}
+            if refresh.get("allowed_endpoints") != [endpoint]:
+                raise ValueError("The existing secret belongs to a different token endpoint.")
+            operation = [*command, "update", name, "--value-file", str(key_file)]
+        else:
+            operation = [*command, "create", name, "--value-file", str(key_file), "--allowed-endpoint", endpoint]
+        subprocess.run(operation, check=True, env=environment, timeout=30)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print(f"OpenShell App enrollment: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

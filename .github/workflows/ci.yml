@@ -51,6 +51,9 @@ jobs:
             uv-${{ runner.os }}-${{ runner.arch }}-
       - name: Lint, format, type check, and test Python packages
         run: "mise run python:lint ::: python:format ::: python:typecheck ::: python:test"
+      - uses: $/.github/actions/setup-chezmoi
+      - name: Check rendered skills
+        run: mise run check:skill-content
       - name: Minimize uv cache
         run: uv cache prune --ci
 
@@ -235,7 +238,7 @@ jobs:
 
       - name: Publish test results and durations
         if: ${{ !cancelled() }}
-        uses: mikepenz/action-junit-report@v6.7.0
+        uses: mikepenz/action-junit-report@v6.7.1
         with:
           report_paths: ${{ runner.temp }}/integration-reports/*.xml
           skip_annotations: true

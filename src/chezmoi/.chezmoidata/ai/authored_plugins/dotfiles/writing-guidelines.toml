@@ -1,0 +1,4 @@
+# Identity of the authored writing-guidelines plugin.
+[ai.authored_plugins.dotfiles.writing-guidelines]
+description = "Technical writing guidelines, Simplified Technical English, and documentation structure."
+author = "mkobit"

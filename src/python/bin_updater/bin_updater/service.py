@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -135,7 +136,13 @@ def update_tool(
 ) -> ToolUpdateResult:
     """Update a single tool catalog if a newer mature release is available."""
     cooldown = parse_cooldown_to_seconds(catalog.minimum_release_age)
-    releases = client.list_releases(catalog.repo)
+    current_version = Version(catalog.version)
+
+    def _stop_when(release: Mapping[str, Any]) -> bool:
+        stable = _stable_version(release, catalog.tag_format)
+        return stable is not None and stable <= current_version
+
+    releases = client.list_releases(catalog.repo, stop_when=_stop_when)
     stable_releases = [r for r in releases if _stable_version(r, catalog.tag_format) is not None]
     release = select_mature_release(stable_releases, cooldown)
     if release is None:
@@ -163,10 +170,17 @@ def update_tool(
     )
 
 
+DEFAULT_TOOL_DELAY_SECONDS = 1.0
+
+
 def run_updates(
-    catalogs: Sequence[ToolCatalog], client: ReleaseClient, dry_run: bool = False
+    catalogs: Sequence[ToolCatalog],
+    client: ReleaseClient,
+    dry_run: bool = False,
+    *,
+    tool_delay: float = DEFAULT_TOOL_DELAY_SECONDS,
 ) -> Sequence[ToolUpdateResult]:
-    """Execute updates across catalogs isolating exceptions per tool."""
+    """Execute updates across catalogs sequentially with inter-tool pacing."""
 
     def _safe_update(catalog: ToolCatalog) -> ToolUpdateResult:
         try:
@@ -180,7 +194,9 @@ def run_updates(
                 error=str(exc),
             )
 
-    if len(catalogs) <= 1:
-        return [_safe_update(c) for c in catalogs]
-    with ThreadPoolExecutor(max_workers=min(len(catalogs), 8)) as executor:
-        return list(executor.map(_safe_update, catalogs))
+    results: list[ToolUpdateResult] = []
+    for idx, catalog in enumerate(catalogs):
+        if idx > 0 and tool_delay > 0:
+            asyncio.run(asyncio.sleep(tool_delay))
+        results.append(_safe_update(catalog))
+    return results

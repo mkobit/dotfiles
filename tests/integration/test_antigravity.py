@@ -297,10 +297,18 @@ def test_antigravity_plugins_json_preserves_stdin_byte_for_byte_without_old_entr
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("template_name", ["ai-skills.toml.tmpl", "ai-agents.toml.tmpl"])
-def test_antigravity_externals_are_omitted_when_agy_is_disabled(template_name: str) -> None:
-    enabled = _render_antigravity_externals(template_name, "preinstalled")
-    disabled = _render_antigravity_externals(template_name, "none")
+def test_antigravity_skills_are_not_copied_globally() -> None:
+    enabled = _render_antigravity_externals("ai-skills.toml.tmpl", "preinstalled")
+    disabled = _render_antigravity_externals("ai-skills.toml.tmpl", "none")
+    antigravity_prefix = ".gemini/antigravity-cli/skills/"
+    assert not any(path.startswith(antigravity_prefix) for path in enabled)
+    assert enabled == disabled
+
+
+@pytest.mark.integration
+def test_antigravity_externals_are_omitted_when_agy_is_disabled() -> None:
+    enabled = _render_antigravity_externals("ai-agents.toml.tmpl", "preinstalled")
+    disabled = _render_antigravity_externals("ai-agents.toml.tmpl", "none")
     antigravity_prefix = ".gemini/antigravity-cli/skills/"
     assert any(path.startswith(antigravity_prefix) for path in enabled)
     assert not any(path.startswith(antigravity_prefix) for path in disabled)

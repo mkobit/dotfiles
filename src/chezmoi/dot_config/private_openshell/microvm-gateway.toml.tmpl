@@ -7,6 +7,9 @@ version = 2
 bind_address   = "127.0.0.1:17671"
 compute_driver = "vm"
 guest_tls_ca   = {{ printf "%s/tls/ca.crt" $stateDir | quote }}
+{{- if dig "openshell" "github_app" "enabled" false . }}
+enable_workspace_secrets = true
+{{- end }}
 
 [openshell.drivers.vm]
 state_dir       = {{ printf "%s/vm" $stateDir | quote }}

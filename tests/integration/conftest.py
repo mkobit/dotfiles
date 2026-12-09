@@ -2,7 +2,7 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from functools import cache
 from heapq import nlargest
 from html import escape
@@ -14,7 +14,7 @@ from chezmoi_test_data import required_installation_method
 from testinfra.host import Host
 from testinfra.modules.user import User
 
-from chezmoi_cli import ChezmoiCli, ChezmoiSubcommand, Data, RawCommand, TargetPath
+from chezmoi_cli import ChezmoiCli
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -106,11 +106,6 @@ def _deployed_chezmoi() -> ChezmoiCli:
     )
 
 
-def _chezmoi_command(*args: str, subcommand: ChezmoiSubcommand | None = None) -> str:
-    cli = _deployed_chezmoi()
-    return cli.command(subcommand if subcommand is not None else RawCommand(args=args)).shell
-
-
 # chezmoi's documented attribute order for regular/create files is
 # (encrypted_)?(private_)?(readonly_)?(empty_)?(executable_)?(dot_) — executable_
 # doesn't have to lead, so a plain startswith("executable_") misses e.g.
@@ -185,7 +180,7 @@ def chezmoi_data(host: Host) -> dict[str, object]:
     """Return rendered chezmoi data from the initialized test environment.
     Module-scoped: the underlying `host` fixture (pytest-testinfra) is itself
     module-scoped, so session scope would raise a ScopeMismatch."""
-    result = host.run(_chezmoi_command(subcommand=Data(format="json")))
+    result = host.run(_deployed_chezmoi().data(format="json").shell)
     assert result.rc == 0, f"chezmoi data failed.\nstderr: {result.stderr}\nstdout: {result.stdout}"
     return json.loads(result.stdout)
 
@@ -206,7 +201,7 @@ def repo_root(chezmoi_source_root: Path) -> Path:
 def chezmoi_dest(host: Host) -> Path:
     """Return the absolute path to the chezmoi destination (usually $HOME).
     Module-scoped to match `host`'s scope; see chezmoi_data for why."""
-    result = host.run(_chezmoi_command(subcommand=TargetPath()))
+    result = host.run(_deployed_chezmoi().target_path().shell)
     if result.rc == 0:
         return Path(result.stdout.strip())
     # Testinfra's dynamic module loader types host.user() as the base Module.
@@ -214,8 +209,8 @@ def chezmoi_dest(host: Host) -> Path:
 
 
 @pytest.fixture
-def chezmoi_command() -> Callable[..., str]:
-    return _chezmoi_command
+def deployed_chezmoi() -> ChezmoiCli:
+    return _deployed_chezmoi()
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:

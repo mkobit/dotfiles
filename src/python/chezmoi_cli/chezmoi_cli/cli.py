@@ -8,7 +8,7 @@ import shlex
 import subprocess
 from collections.abc import Mapping
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -53,6 +53,7 @@ class Apply:
     force: bool = False
     exclude: tuple[str, ...] | str | None = None
     refresh_externals: RefreshExternals | None = None
+    override_data: OverrideData | None = None
 
     def to_args(self) -> tuple[str, ...]:
         """Serialize this subcommand to CLI arguments."""
@@ -61,6 +62,7 @@ class Apply:
             *_optional_flag("--force", enabled=self.force),
             *_comma_option("--exclude", self.exclude),
             *_optional_equals("--refresh-externals", self.refresh_externals),
+            *_override_data_args(self.override_data),
             *(str(target) for target in self.targets),
         )
 
@@ -70,6 +72,7 @@ class Cat:
     """Model for ``chezmoi cat``."""
 
     targets: tuple[Path | str, ...]
+    override_data: OverrideData | None = None
 
     def __post_init__(self) -> None:
         if not self.targets:
@@ -77,7 +80,7 @@ class Cat:
 
     def to_args(self) -> tuple[str, ...]:
         """Serialize this subcommand to CLI arguments."""
-        return ("cat", *(str(target) for target in self.targets))
+        return ("cat", *_override_data_args(self.override_data), *(str(target) for target in self.targets))
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,12 +100,14 @@ class Diff:
 
     targets: tuple[Path | str, ...] = ()
     exclude: tuple[str, ...] | str | None = None
+    recursive: bool = False
 
     def to_args(self) -> tuple[str, ...]:
         """Serialize this subcommand to CLI arguments."""
         return (
             "diff",
             *_comma_option("--exclude", self.exclude),
+            *_optional_flag("--recursive", enabled=self.recursive),
             *(str(target) for target in self.targets),
         )
 
@@ -216,20 +221,7 @@ class TargetPath:
         return ("target-path", *(str(target) for target in self.targets))
 
 
-@dataclass(frozen=True, slots=True)
-class RawCommand:
-    """Fallback model for arbitrary chezmoi subcommand arguments."""
-
-    args: tuple[str, ...]
-
-    def to_args(self) -> tuple[str, ...]:
-        """Serialize this subcommand to CLI arguments."""
-        return self.args
-
-
-type ChezmoiSubcommand = (
-    Apply | Cat | Data | Diff | ExecuteTemplate | Init | Managed | SourcePath | Status | TargetPath | RawCommand
-)
+type ChezmoiSubcommand = Apply | Cat | Data | Diff | ExecuteTemplate | Init | Managed | SourcePath | Status | TargetPath
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,44 +254,6 @@ class ChezmoiCli:
             *_optional_equals("--refresh-externals", self.refresh_externals),
         )
 
-    def with_options(
-        self,
-        *,
-        executable: Path | str | None = None,
-        source: Path | str | None = None,
-        cache: Path | str | None = None,
-        config: Path | str | None = None,
-        config_format: ConfigFormat | None = None,
-        destination: Path | str | None = None,
-        persistent_state: Path | str | None = None,
-        no_tty: bool | None = None,
-        force: bool | None = None,
-        refresh_externals: RefreshExternals | None = None,
-    ) -> ChezmoiCli:
-        """Return a new ChezmoiCli with specified fields updated."""
-        updates: dict[str, object] = {}
-        if executable is not None:
-            updates["executable"] = executable
-        if source is not None:
-            updates["source"] = source
-        if cache is not None:
-            updates["cache"] = cache
-        if config is not None:
-            updates["config"] = config
-        if config_format is not None:
-            updates["config_format"] = config_format
-        if destination is not None:
-            updates["destination"] = destination
-        if persistent_state is not None:
-            updates["persistent_state"] = persistent_state
-        if no_tty is not None:
-            updates["no_tty"] = no_tty
-        if force is not None:
-            updates["force"] = force
-        if refresh_externals is not None:
-            updates["refresh_externals"] = refresh_externals
-        return replace(self, **updates)  # type: ignore[arg-type]
-
     def command(self, subcommand: ChezmoiSubcommand) -> ChezmoiInvocation:
         """Bind a subcommand to this CLI configuration."""
         return ChezmoiInvocation(cli=self, subcommand=subcommand)
@@ -310,13 +264,26 @@ class ChezmoiCli:
         force: bool = False,
         exclude: tuple[str, ...] | str | None = None,
         refresh_externals: RefreshExternals | None = None,
+        override_data: OverrideData | None = None,
     ) -> ChezmoiInvocation:
         """Build an ``apply`` invocation."""
-        return self.command(Apply(targets=targets, force=force, exclude=exclude, refresh_externals=refresh_externals))
+        return self.command(
+            Apply(
+                targets=targets,
+                force=force,
+                exclude=exclude,
+                refresh_externals=refresh_externals,
+                override_data=override_data,
+            )
+        )
 
-    def cat(self, *targets: Path | str) -> ChezmoiInvocation:
+    def cat(
+        self,
+        *targets: Path | str,
+        override_data: OverrideData | None = None,
+    ) -> ChezmoiInvocation:
         """Build a ``cat`` invocation."""
-        return self.command(Cat(targets=targets))
+        return self.command(Cat(targets=targets, override_data=override_data))
 
     def data(self, *, format: DataFormat | None = None) -> ChezmoiInvocation:
         """Build a ``data`` invocation."""
@@ -326,9 +293,10 @@ class ChezmoiCli:
         self,
         *targets: Path | str,
         exclude: tuple[str, ...] | str | None = None,
+        recursive: bool = False,
     ) -> ChezmoiInvocation:
         """Build a ``diff`` invocation."""
-        return self.command(Diff(targets=targets, exclude=exclude))
+        return self.command(Diff(targets=targets, exclude=exclude, recursive=recursive))
 
     def execute_template(
         self,
@@ -404,10 +372,6 @@ class ChezmoiCli:
         """Build a ``target-path`` invocation."""
         return self.command(TargetPath(targets=targets))
 
-    def raw(self, *args: str) -> ChezmoiInvocation:
-        """Build a raw subcommand invocation."""
-        return self.command(RawCommand(args=args))
-
 
 @dataclass(frozen=True, slots=True)
 class ChezmoiInvocation:
@@ -419,12 +383,12 @@ class ChezmoiInvocation:
     @property
     def argv(self) -> tuple[str, ...]:
         """Return the complete argument vector."""
-        return build_argv(self.cli, self.subcommand)
+        return (*self.cli.global_args(), *self.subcommand.to_args())
 
     @property
     def shell(self) -> str:
         """Return the shell-quoted command string."""
-        return format_command(self.cli, self.subcommand)
+        return shlex.join(self.argv)
 
     def run(
         self,
@@ -478,13 +442,3 @@ class ChezmoiInvocation:
             stdout.decode(errors="replace"),
             stderr.decode(errors="replace"),
         )
-
-
-def build_argv(cli: ChezmoiCli, subcommand: ChezmoiSubcommand) -> tuple[str, ...]:
-    """Build the complete argument vector for a chezmoi CLI invocation."""
-    return (*cli.global_args(), *subcommand.to_args())
-
-
-def format_command(cli: ChezmoiCli, subcommand: ChezmoiSubcommand) -> str:
-    """Format a chezmoi CLI invocation as a shell-escaped string."""
-    return shlex.join(build_argv(cli, subcommand))
