@@ -42,7 +42,14 @@
 # Authored plugin content that the init decisions deselect.
 {{ includeTemplate "ai/plugin-ignore" . }}
 
-{{- if not (and (eq (dig "local" "bin" "openshell" "microvm" false .) true) (includeTemplate "openshell/microvm-enabled" .)) }}
+{{- $microvmEnabled := and (eq (dig "local" "bin" "openshell" "microvm" false .) true) (includeTemplate "openshell/microvm-enabled" .) }}
+# The GitHub App key stays in private local storage.
+.config/openshell/github-app.pem
+{{- if not $microvmEnabled }}
 .config/openshell/microvm-gateway.toml
 .config/systemd/user/openshell-microvm.service
+{{- end }}
+{{- if not (and $microvmEnabled (dig "openshell" "github_app" "enabled" false .)) }}
+.config/openshell/github-app.json
+.local/bin/openshell-enroll-github-app
 {{- end }}

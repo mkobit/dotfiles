@@ -1,0 +1,2 @@
+{{- $app := dig "openshell" "github_app" (dict) . -}}
+{{- dict "client_id" (dig "client_id" "" $app) "installation_id" (dig "installation_id" "" $app) "key_file" (dig "key_file" "" $app) "secret_name" "github-app-key" | toPrettyJson -}}

@@ -43,6 +43,39 @@ systemctl --user restart openshell-microvm.service
 journalctl --user -u openshell-microvm.service
 ```
 
+### Enroll a GitHub App key
+
+Register a private GitHub App and install it on the repositories that need guest write access.
+Grant Contents write, Pull requests write, and Checks read.
+Find the client ID in the App settings and the installation ID at the end of the installation settings URL.
+Generate a private key for the App. [GitHub App settings](https://github.com/settings/apps) · [Install your App](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app)
+
+On the WSL MicroVM host, run `chezmoi init` in a terminal and opt in to GitHub App setup.
+Enter the client ID, installation ID, and the absolute path to the key file.
+The default key path is `~/.config/openshell/github-app.pem`.
+Keep the key file readable only by your user.
+Chezmoi remembers the opt-in answer and the identifiers on later init runs.
+Keep the PEM in a private local file or export it from your password manager for enrollment.
+The managed `~/.config/openshell/github-app.json` contains only setup metadata.
+
+```bash
+chezmoi diff ~/.config/openshell/microvm-gateway.toml
+chezmoi apply ~/.config/openshell ~/.local/bin/openshell-enroll-github-app
+systemctl --user restart openshell-microvm.service
+openshell-enroll-github-app
+```
+
+The enrollment command stores `github-app-key` in the Gateway's `default` workspace.
+It limits use of the key to the GitHub token endpoint for that installation.
+Use `--key-file /path/to/key.pem` to enroll from a different private file.
+Use `--rotate` to replace the key for the same installation.
+Each repository writer references the shared key with `--material-secret private_key=github-app-key`.
+An ordinary `chezmoi apply` only manages the configuration.
+
+An overlay inherits the disabled default when it leaves out `data.openshell.github_app`.
+An overlay that needs GitHub App enrollment supplies the settings in its own init template.
+Keep the private key outside the source tree. [OpenShell workspace secrets](https://docs.nvidia.com/openshell/v0.1.10/how-it-works/providers/overview#shared-secret-material)
+
 ## 2. Run the stock guest smoke test
 
 Use the default Ubuntu guest and policy first, with no providers and no host mounts.
