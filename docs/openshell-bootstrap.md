@@ -276,6 +276,7 @@ Add a separate model provider when the task needs inference.
 Render the profile once and import it into the local Gateway.
 Use the repo-scoped token from a host secret store to create the provider.
 Reuse the existing `chezmoi-skills-pilot` provider when it already matches the task. [Provider setup](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/overview)
+For multiple repositories, use the [GitHub App setup](#provision-a-github-app-writer).
 
 ```bash
 python3 src/openshell/tools/github-delivery-profile.py \
@@ -326,12 +327,48 @@ The runner records the PR in Beads and syncs the update.
 
 For an authorized merge, add the exact PR number as `merge_pr` in the task declaration.
 Render the same profile with `--merge-pr NUMBER` and update it with the exported `--resource-version`.
+Include `--github-app` again if the provider uses installation tokens.
 Use this temporary profile change only when no other guest uses that provider.
 Start a guest with the updated profile or recreate the task guest after publication.
 Run `merge --head SHA` with the same task declaration and the exact signed PR head.
 The runner checks the head and CI, marks the PR ready, squash-merges it, and closes and syncs the issue.
 Remove the guest and restore the base profile with its current resource version.
 Keep the repo provider for the next task.
+
+#### Provision a GitHub App writer
+
+Install a GitHub App on the repositories that need guest write access.
+Grant the app write access to contents and pull requests, and read access to checks.
+Set up one writer provider for each repository.
+The Gateway mints a short-lived token for the one repository ID and the permissions on that provider.
+The guest receives a token placeholder. [OpenShell GitHub App setup](https://docs.nvidia.com/openshell/v0.1.10/how-it-works/providers/profiles#github-app-installation-tokens)
+
+Set `app_client_id`, `app_installation_id`, and `app_key_file` during provider setup.
+Set `app_key_file` to the local path of the App private key.
+The dispatcher uses the provider name when it starts a guest.
+
+```bash
+repo="mkobit/chezmoi-skills"
+provider="chezmoi-skills-writer"
+repo_id=$(gh api "repos/$repo" --jq .id)
+python3 src/openshell/tools/github-delivery-profile.py \
+  --repo "$repo" --id "$provider" --github-app > profile.json
+openshell profile import -g openshell-microvm --file profile.json
+openshell provider create -g openshell-microvm \
+  --name "$provider" --type "$provider" --runtime-credentials
+GITHUB_APP_PRIVATE_KEY="$(cat "$app_key_file")" \
+  openshell provider refresh configure -g openshell-microvm "$provider" \
+    --credential-key GITHUB_TOKEN --strategy github-app-installation \
+    --material "client_id=$app_client_id" --material "installation_id=$app_installation_id" \
+    --material "repository_ids=[$repo_id]" \
+    --material 'permissions={"checks":"read","contents":"write","pull_requests":"write"}' \
+    --secret-material-env private_key=GITHUB_APP_PRIVATE_KEY
+openshell provider refresh rotate -g openshell-microvm "$provider" --credential-key GITHUB_TOKEN
+openshell provider refresh status -g openshell-microvm "$provider"
+```
+
+After a successful mint, attach the named writer to a guest for the same repository.
+For the same GitHub credential slot, attach only one writer to a guest.
 
 ## 5. Run the chezmoi-skills pilot
 

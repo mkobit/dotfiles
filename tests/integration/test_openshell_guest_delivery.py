@@ -66,6 +66,49 @@ def test_profile_limits_writes_to_the_repo_and_optional_pr(merge_pr: int | None)
     assert rest_writes(profile) == expected_writes
 
 
+@pytest.mark.parametrize("flags", [(), ("--merge-pr", "172", "--resource-version", "7")], ids=["draft", "merge"])
+def test_github_app_refresh_preserves_repository_scope(flags: tuple[str, ...]) -> None:
+    token_result = render_profile(*flags)
+    app_result = render_profile(*flags, "--github-app")
+    assert token_result.returncode == 0, token_result.stderr
+    assert app_result.returncode == 0, app_result.stderr
+
+    token_profile = json.loads(token_result.stdout)
+    app_profile = json.loads(app_result.stdout)
+    assert app_profile["endpoints"] == token_profile["endpoints"]
+
+    credential = {
+        "name": "api_token",
+        "env_vars": ["GITHUB_TOKEN"],
+        "required": True,
+        "auth_style": "bearer",
+        "header_name": "Authorization",
+    }
+    assert token_profile["credentials"] == [credential]
+    [app_credential] = app_profile["credentials"]
+    refresh = app_credential.pop("refresh")
+    assert app_credential == credential
+    material = refresh.pop("material")
+    assert refresh == {
+        "strategy": "github_app_installation",
+        "token_url": "https://api.github.com/app/installations/{installation_id}/access_tokens",
+        "refresh_before": "300s",
+        "max_lifetime": "3600s",
+    }
+    assert len(material) == 5
+    assert {entry["name"] for entry in material} == {
+        "client_id",
+        "installation_id",
+        "private_key",
+        "repository_ids",
+        "permissions",
+    }
+    for entry in material:
+        assert entry["required"] is True
+        assert entry.get("secret", False) is (entry["name"] == "private_key")
+        assert entry.keys() <= {"name", "required", "secret"}
+
+
 @pytest.mark.parametrize(
     ("repo", "flags"),
     [

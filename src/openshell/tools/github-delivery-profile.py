@@ -19,7 +19,9 @@ def rest_endpoint(host: str, routes: list[tuple[str, str]]) -> dict:
     }
 
 
-def provider_profile(repo: str, profile_id: str, merge_pr: int | None, resource_version: int | None) -> dict:
+def provider_profile(
+    repo: str, profile_id: str, merge_pr: int | None, resource_version: int | None, *, github_app: bool = False
+) -> dict:
     git = f"/{repo}.git"
     api = f"/repos/{repo}"
     git_routes = [
@@ -57,19 +59,33 @@ def provider_profile(repo: str, profile_id: str, merge_pr: int | None, resource_
             }
         )
 
+    credential: dict[str, object] = {
+        "name": "api_token",
+        "env_vars": ["GITHUB_TOKEN"],
+        "required": True,
+        "auth_style": "bearer",
+        "header_name": "Authorization",
+    }
+    if github_app:
+        credential["refresh"] = {
+            "strategy": "github_app_installation",
+            "token_url": "https://api.github.com/app/installations/{installation_id}/access_tokens",
+            "refresh_before": "300s",
+            "max_lifetime": "3600s",
+            "material": [
+                {"name": "client_id", "required": True},
+                {"name": "installation_id", "required": True},
+                {"name": "private_key", "required": True, "secret": True},
+                {"name": "repository_ids", "required": True},
+                {"name": "permissions", "required": True},
+            ],
+        }
+
     profile = {
         "id": profile_id,
         "display_name": f"GitHub delivery for {repo}",
         "category": "source_control",
-        "credentials": [
-            {
-                "name": "api_token",
-                "env_vars": ["GITHUB_TOKEN"],
-                "required": True,
-                "auth_style": "bearer",
-                "header_name": "Authorization",
-            }
-        ],
+        "credentials": [credential],
         "endpoints": endpoints,
         "binaries": ["/usr/bin/git", "/usr/bin/curl"],
     }
@@ -82,6 +98,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="GitHub OWNER/REPO")
     parser.add_argument("--id", required=True, help="OpenShell profile ID")
+    parser.add_argument("--github-app", action="store_true", help="Use Gateway-managed GitHub App installation tokens")
     parser.add_argument("--merge-pr", type=int, help="Allow readying a draft and merging this PR number")
     parser.add_argument("--resource-version", type=int, help="Current profile version for an update")
     args = parser.parse_args()
@@ -93,7 +110,8 @@ def main() -> None:
         parser.error("--merge-pr must be positive")
     if args.resource_version is not None and args.resource_version <= 0:
         parser.error("--resource-version must be positive")
-    print(json.dumps(provider_profile(args.repo, args.id, args.merge_pr, args.resource_version), indent=2))
+    profile = provider_profile(args.repo, args.id, args.merge_pr, args.resource_version, github_app=args.github_app)
+    print(json.dumps(profile, indent=2))
 
 
 if __name__ == "__main__":
