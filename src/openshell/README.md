@@ -8,10 +8,10 @@ Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance
 ## Files in this repository
 
 - `images/shared/` contains the Dockerfile and guest chezmoi configuration for the shared image. [Dockerfile](images/shared/Dockerfile) · [Guest configuration](images/shared/sandbox-chezmoi.toml)
-- `policies/` groups policies by repository. The normal dotfiles launch uses the read-only policy.
+- `policies/` groups policies by repository and agent. The normal dotfiles launch uses the read-only policy.
   Use the push policy only for an explicitly approved guest push.
-  The chezmoi-skills pilot uses its own policy. [Read-only policy](policies/dotfiles/github-read-only.yaml) · [Read-only launch](../../docs/openshell-bootstrap.md#4-start-normal-work-without-github-credentials) · [Push policy](policies/dotfiles/github-push.yaml) · [Pilot policy](policies/chezmoi-skills/task.yaml) · [Sandbox policies](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/policies/overview)
-- `provider-profiles/` contains the Codex endpoint and credential slot definitions. [Codex provider profile](provider-profiles/codex-dispatch.json) · [Provider profiles](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/profiles)
+  The chezmoi-skills pilot and Antigravity CLI use their own policies. [Read-only policy](policies/dotfiles/github-read-only.yaml) · [Read-only launch](../../docs/openshell-bootstrap.md#4-start-normal-work-without-github-credentials) · [Push policy](policies/dotfiles/github-push.yaml) · [Pilot policy](policies/chezmoi-skills/task.yaml) · [Antigravity policy](policies/agents/agy.yaml) · [Sandbox policies](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/policies/overview)
+- `provider-profiles/` contains the Codex and Antigravity CLI endpoint and credential slot definitions. [Codex provider profile](provider-profiles/codex-dispatch.json) · [Antigravity provider profile](provider-profiles/agy-dispatch.json) · [Provider profiles](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/profiles)
 - `pilots/chezmoi-skills/` contains the pilot launcher and guest setup script. [Pilot launcher](pilots/chezmoi-skills/run.py) · [Pilot setup](pilots/chezmoi-skills/setup.sh)
 - `tools/sidekick.py` starts a scoped guest from a local checkout and returns a verified patch to the host. [Private checkout](../../docs/openshell-bootstrap.md#start-and-collect-a-private-checkout-with-sidekick)
 - `tools/github-delivery-profile.py` renders a GitHub profile for one repository.

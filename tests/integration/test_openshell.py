@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -25,6 +26,8 @@ SANDBOX_CHEZMOI_CONFIG = OPENSHELL_ROOT / "images" / "shared" / "sandbox-chezmoi
 SANDBOX_DOCKERFILE = OPENSHELL_ROOT / "images" / "shared" / "Dockerfile"
 GITHUB_READ_ONLY_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-read-only.yaml"
 GITHUB_PUSH_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-push.yaml"
+AGY_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "agy.yaml"
+AGY_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "agy-dispatch.json"
 OPENSHELL_SKILL_DIR = (
     CHEZMOI_SOURCE
     / "dot_local"
@@ -444,6 +447,47 @@ def test_github_policy_limits_access_to_git_transport(policy_path: Path, expecte
     assert endpoint["protocol"] == "rest"
     assert endpoint["enforcement"] == "enforce"
     assert {(rule["allow"]["method"], rule["allow"]["path"]) for rule in endpoint["rules"]} == expected_rules
+
+
+def test_agy_policy_and_provider_profile_limit_access_to_observed_endpoints() -> None:
+    policy = yaml.safe_load(AGY_POLICY.read_text(encoding="utf-8"))
+    assert set(policy["filesystem_policy"]["read_write"]) == {"/sandbox/.gemini", "/tmp", "/dev/null"}
+    assert "/sandbox" in policy["filesystem_policy"]["read_only"]
+    assert policy["landlock"]["compatibility"] == "hard_requirement"
+
+    expected_endpoints = {
+        "www.googleapis.com": {("GET", "/oauth2/v2/userinfo")},
+        "daily-cloudcode-pa.googleapis.com": {("POST", "/v1internal:*"), ("GET", "/v1internal/**")},
+    }
+    observed_policy_endpoints = {}
+    for network_policy in policy["network_policies"].values():
+        assert network_policy["binaries"] == [{"path": "/sandbox/.local/bin/agy"}]
+        for endpoint in network_policy["endpoints"]:
+            assert endpoint["port"] == 443
+            assert endpoint["protocol"] == "rest"
+            assert endpoint["enforcement"] == "enforce"
+            observed_policy_endpoints[endpoint["host"]] = {
+                (rule["allow"]["method"], rule["allow"]["path"]) for rule in endpoint["rules"]
+            }
+    assert observed_policy_endpoints == expected_endpoints
+
+    profile = json.loads(AGY_PROVIDER_PROFILE.read_text(encoding="utf-8"))
+    assert profile["id"] == "agy-dispatch"
+    assert profile["binaries"] == ["/sandbox/.local/bin/agy"]
+    assert profile["credentials"] == [
+        {
+            "name": "access_token",
+            "env_vars": ["AGY_AUTH_ACCESS_TOKEN"],
+            "required": True,
+            "auth_style": "bearer",
+            "header_name": "authorization",
+        }
+    ]
+    observed_profile_endpoints = {
+        endpoint["host"]: {(rule["allow"]["method"], rule["allow"]["path"]) for rule in endpoint["rules"]}
+        for endpoint in profile["endpoints"]
+    }
+    assert observed_profile_endpoints == expected_endpoints
 
 
 def test_openshell_skill_and_bootstrap_docs_exist_and_follow_metadata_contract() -> None:

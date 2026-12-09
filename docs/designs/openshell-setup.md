@@ -86,7 +86,7 @@ The host fetched each result bundle into a separate review repository and verifi
   Shell commands failed when `agy` tried to open `/dev/ptmx`.
   The successful trial used native file tools for the edit and review, and the host ran the Git checks.
   The guest used a placeholder login file with a short-lived token in a temporary provider.
-  [Antigravity provider and policy PR](https://github.com/mkobit/dotfiles/pull/1220)
+  [Antigravity provider profile](../../src/openshell/provider-profiles/agy-dispatch.json) · [Antigravity policy](../../src/openshell/policies/agents/agy.yaml) · [Antigravity provider and policy PR](https://github.com/mkobit/dotfiles/pull/1220)
 
 - **Private dependency update.** A disposable guest updated one Python dependency under the repository's 14-day release age rule.
   The guest ran 385 tests and returned a lockfile diff against the reviewed base.
