@@ -343,32 +343,64 @@ Set up one writer provider for each repository.
 The Gateway mints a short-lived token for the one repository ID and the permissions on that provider.
 The guest receives a token placeholder. [OpenShell GitHub App setup](https://docs.nvidia.com/openshell/v0.1.10/how-it-works/providers/profiles#github-app-installation-tokens)
 
-Set `app_client_id`, `app_installation_id`, and `app_key_file` during provider setup.
-Set `app_key_file` to the local path of the App private key.
+Complete [App key enrollment](#enroll-a-github-app-key) first.
+Read the IDs from the local metadata file.
 The dispatcher uses the provider name when it starts a guest.
 
 ```bash
 repo="mkobit/chezmoi-skills"
 provider="chezmoi-skills-writer"
+app_config=~/.config/openshell/github-app.json
+app_client_id=$(jq -er .client_id "$app_config")
+app_installation_id=$(jq -er .installation_id "$app_config")
 repo_id=$(gh api "repos/$repo" --jq .id)
 python3 src/openshell/tools/github-delivery-profile.py \
   --repo "$repo" --id "$provider" --github-app > profile.json
 openshell profile import -g openshell-microvm --file profile.json
 openshell provider create -g openshell-microvm \
   --name "$provider" --type "$provider" --runtime-credentials
-GITHUB_APP_PRIVATE_KEY="$(cat "$app_key_file")" \
-  openshell provider refresh configure -g openshell-microvm "$provider" \
-    --credential-key GITHUB_TOKEN --strategy github-app-installation \
-    --material "client_id=$app_client_id" --material "installation_id=$app_installation_id" \
-    --material "repository_ids=[$repo_id]" \
-    --material 'permissions={"checks":"read","contents":"write","pull_requests":"write"}' \
-    --secret-material-env private_key=GITHUB_APP_PRIVATE_KEY
+openshell provider refresh configure -g openshell-microvm "$provider" \
+  --credential-key GITHUB_TOKEN --strategy github-app-installation \
+  --material "client_id=$app_client_id" --material "installation_id=$app_installation_id" \
+  --material "repository_ids=[$repo_id]" \
+  --material 'permissions={"checks":"read","contents":"write","pull_requests":"write"}' \
+  --material-secret private_key=github-app-key
 openshell provider refresh rotate -g openshell-microvm "$provider" --credential-key GITHUB_TOKEN
 openshell provider refresh status -g openshell-microvm "$provider"
 ```
 
 After a successful mint, attach the named writer to a guest for the same repository.
 For the same GitHub credential slot, attach only one writer to a guest.
+
+#### Check or rotate the writer
+
+Use these commands to inspect the shared secret endpoint, repository policy, and last token refresh.
+The commands report metadata and policy.
+
+```bash
+openshell secret get -g openshell-microvm github-app-key -o json
+openshell profile export -g openshell-microvm chezmoi-skills-writer -o json
+openshell provider refresh status -g openshell-microvm chezmoi-skills-writer
+```
+
+Check that the App installation includes only approved repositories.
+Keep the App key in a password manager or an owner-only file.
+Remove extra plaintext copies after you verify secure storage.
+The key can mint tokens for the App installation, so protect it even when each writer has a narrower scope.
+Keep a writer's merge route disabled until a specific pull request has approval.
+
+To replace the key, generate a new PEM in GitHub and import it with `openshell-enroll-github-app --rotate --key-file /path/to/new.pem`.
+Run `openshell provider refresh rotate` for each writer and confirm the refresh succeeds.
+Revoke the old key in GitHub after the new key works. [GitHub App key management](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)
+
+#### Pilot evidence
+
+On 2026-12-08, the local Gateway minted a token for `chezmoi-skills-writer` using the shared workspace key.
+A disposable guest read GitHub checks and passed a dry-run push to `mkobit/chezmoi-skills`.
+The Gateway denied an API request to `mkobit/dotfiles`.
+The remote test branch was absent after the dry run, and the guest was removed.
+A signed push and pull request with the App-backed writer remain to be tested.
+[Gateway upgrade](https://github.com/mkobit/dotfiles/pull/1274) · [Delivery runner](https://github.com/mkobit/dotfiles/pull/1272) · [Writer profiles](https://github.com/mkobit/dotfiles/pull/1275) · [Enrollment](https://github.com/mkobit/dotfiles/pull/1277)
 
 ## 5. Run the chezmoi-skills pilot
 
