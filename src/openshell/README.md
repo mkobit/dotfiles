@@ -1,6 +1,6 @@
 # OpenShell repository files
 
-Use the runbook to build an image, start a sandbox, and deliver a reviewed commit from the host.
+Use the runbook to build an image, start a sandbox, and deliver a reviewed commit.
 Docker and OpenShell read the files here from the checkout.
 Chezmoi applies the separate source tree under `src/chezmoi/`.
 Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance. [Runbook](../../docs/openshell-bootstrap.md) · [Local skill](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_openshell-sandboxes/SKILL.md)
@@ -14,6 +14,8 @@ Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance
 - `provider-profiles/` contains the Codex endpoint and credential slot definitions. [Codex provider profile](provider-profiles/codex-dispatch.json) · [Provider profiles](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/profiles)
 - `pilots/chezmoi-skills/` contains the pilot launcher and guest setup script. [Pilot launcher](pilots/chezmoi-skills/run.py) · [Pilot setup](pilots/chezmoi-skills/setup.sh)
 - `tools/sidekick.py` starts a scoped guest from a local checkout and returns a verified patch to the host. [Private checkout](../../docs/openshell-bootstrap.md#start-and-collect-a-private-checkout-with-sidekick)
+- `tools/github-delivery-profile.py` renders a GitHub profile for one repository.
+  The `github-delivery` image stage installs `openshell-delivery` for Git and Beads publication from the guest. [Guest delivery](../../docs/openshell-bootstrap.md#deliver-a-public-repository-task-from-a-guest)
 - `tools/` contains the host signer, which checks the approved commit before it signs it with a host key. [Signer](tools/sign-commit.py) · [Review and signing](../../docs/openshell-bootstrap.md#6-review-and-sign-a-guest-commit)
 
 Keep project-specific image recipes, setup commands, and network requirements in the project that uses them.

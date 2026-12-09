@@ -382,7 +382,9 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
 def test_sandbox_dockerfile_defines_isolated_sandbox_layer() -> None:
     dockerfile = SANDBOX_DOCKERFILE.read_text(encoding="utf-8")
     base, build_stages = dockerfile.split("\nFROM base AS builder\n", maxsplit=1)
-    builder, final = build_stages.split("\nFROM base\n", maxsplit=1)
+    builder, remaining = build_stages.split("\nFROM base AS shared\n", maxsplit=1)
+    shared, remaining = remaining.split("\nFROM shared AS github-delivery\n", maxsplit=1)
+    delivery, default = remaining.split("\nFROM shared AS default\n", maxsplit=1)
     assert re.match(r"# syntax=docker/dockerfile:1@sha256:[0-9a-f]{64}\n", base)
     assert re.search(r"^FROM debian:bookworm-slim@sha256:[0-9a-f]{64} AS base$", base, re.MULTILINE)
     assert "ARG SANDBOX_UID=1000" in base
@@ -394,11 +396,16 @@ def test_sandbox_dockerfile_defines_isolated_sandbox_layer() -> None:
     assert "--source /tmp/dotfiles" in builder
     assert f"--config /tmp/dotfiles/{SANDBOX_CHEZMOI_CONFIG.relative_to(REPO_ROOT).as_posix()}" in builder
     assert "--destination /sandbox" in builder
-    assert final.splitlines() == [
+    assert shared.splitlines() == [
         "COPY --from=builder /usr/local/bin/chezmoi /usr/local/bin/chezmoi",
         "COPY --from=builder --chown=${SANDBOX_UID}:${SANDBOX_GID} /sandbox /sandbox",
         "WORKDIR /sandbox",
     ]
+    assert delivery.splitlines() == [
+        "COPY --chmod=755 src/openshell/guest/github-delivery/github-askpass /usr/local/libexec/openshell/github-askpass",
+        "COPY --chmod=755 src/openshell/guest/github-delivery/delivery.py /usr/local/bin/openshell-delivery",
+    ]
+    assert not default.strip()
 
 
 @pytest.mark.parametrize(
