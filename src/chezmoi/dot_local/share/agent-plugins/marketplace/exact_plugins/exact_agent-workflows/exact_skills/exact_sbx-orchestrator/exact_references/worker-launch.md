@@ -1,44 +1,16 @@
 # Worker launch
 
-Choose the coding harness that the repository tracks and validates.
-Verify its installed guest executable and help for unattended execution, noninteractive permissions, sessions, resume, and result output.
-Use only capabilities that this installed harness supports; do not invent Claude or AGY flags.
-Codex below is one tested example, not a required harness.
-Keep command text separate from task data and pass prompts as literal arguments.
-For an existing environment with unchanged configuration, reuse verified guest context without repeated setup.
-If evidence is missing, configuration changed, or execution fails, use installed help and read-only guest probes.
-Verify the absolute guest workdir, the guest executable path, and required tool versions.
-Report missing tools or an incompatible workspace to the repository configuration owner.
-Do not install replacement tools outside the tracked kit.
-
-The host supervisor uses host tools to run `sbx env exec` or `sbx exec`.
-This starts a separate coding process in the guest; it does not relocate the host subagent or its tools.
-For host SBX help, use `sbx help env exec` or `sbx help exec` to avoid execution-prefix approval prompts.
-Execution still requires its assigned approval.
-The guest runs repository commands directly and must not launch nested SBX.
-For CLI selection, read [CLI automation](../../sbx-sandboxes/references/cli-automation.md).
-For missing environments or changed configuration, use [repository setup](../../sbx-sandboxes/references/repository-setup.md).
-Use approved task authority for needed task-specific setup without a separate setup confirmation.
-Keep actual host platform permissions and do not add unrelated lifecycle actions, credential changes, or publication.
-Save the complete prompt, baseline, and launch context in the [durable host record](recovery.md) before launch.
+Use the repository's tracked harness. Confirm the absolute guest workdir and executable path in the guest. Use the verified absolute executable if the guest's `PATH` does not resolve it.
+Host `sbx env exec` or `sbx exec` starts the coding process inside the guest; it does not move the supervisor or its tools.
+Use [CLI automation](../../sbx-sandboxes/references/cli-automation.md) to choose the command. Save the [run record](recovery.md#durable-host-task-record) before launch.
 
 ## Codex launcher
 
-Run this launcher on the host, not in the guest.
-Set the environment path, guest executable, and absolute workdir from verified evidence.
-If `PATH` does not resolve the agent binary, pass the verified absolute path rather than diagnosing a missing tool.
-Set `SBX_SANDBOX_NAME` to the recorded effective sandbox name, including any override used for parallel workers.
-Use that same name on every environment command rather than falling back to the configured or derived default.
-Set the selected model and the complete [guest task prompt](subagent-task.md).
-Set task thinking effort through a supported guest harness setting before launch.
-For these Codex examples, verify the effective guest `model_reasoning_effort` configuration and record its source and value.
-Show the operation, effective environment name, model, and thinking value beside each launch or resume command.
-If the effective setting cannot be verified, stop before launch.
-Use the [shared limits](host-supervisor.md#shared-limits) record for model selection.
-For edit/check tasks, use the verified [read-only task context](subagent-task.md#read-only-task-context) route when a task ID is supplied.
-Set `SBX_TASK_LOG` to a host log path whose parent exists.
-The guest report path is separate; a host log path is not a guest mount unless verified.
-These examples require a private clone with valid guest Git metadata.
+This host example requires a private clone with valid guest Git metadata.
+Before launch, verify and record the effective guest `model_reasoning_effort` and its source. Show the effective environment name, model, and thinking setting for launch or resume. Stop if the setting cannot be verified.
+Use the same recorded `SBX_SANDBOX_NAME` for each environment command, including any override.
+Set `SBX_TASK_LOG` to a host path with an existing parent; a host log path is not a guest mount.
+For an edit and check task with a tracker ID, use [read-only task context](subagent-task.md#read-only-task-context).
 
 ```sh
 environment="${SBX_ENVIRONMENT:?Set SBX_ENVIRONMENT to the selected environment path}"

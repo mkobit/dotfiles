@@ -1,36 +1,6 @@
-# Streams and gatherers
+# Streams and Gatherers
 
-Replace imperative loops with a stream pipeline.
-For stateful operations a plain stream cannot express — windowing, fold, scan — use a Gatherer ([JEP 485](https://openjdk.org/jeps/485), stable since JDK 24).
-
-## Before/after: manual windowing
-
-Imperative, with a hand-rolled accumulator and nested loop:
-
-```java
-List<Double> movingAverages = new ArrayList<>();
-for (int i = 0; i <= readings.size() - windowSize; i++) {
-    double sum = 0;
-    for (int j = i; j < i + windowSize; j++) {
-        sum += readings.get(j);
-    }
-    movingAverages.add(sum / windowSize);
-}
-```
-
-With Gatherers (JDK 24 and later):
-
-```java
-List<Double> movingAverages = readings.stream()
-    .gather(Gatherers.windowSliding(windowSize))
-    .map(window -> window.stream().mapToDouble(Double::doubleValue).average().orElseThrow())
-    .toList();
-```
-
-## Quick reference
-
-| Imperative shape | Stream/Gatherer replacement | Min JDK |
-|---|---|---|
-| Nested `if` filtering into a mutable list | `.filter(...).map(...).toList()` | 16 (`.filter`/`.map` are JDK 8; `.toList()` is JDK 16) |
-| Manual sliding/fixed window accumulation | `Gatherers.windowSliding` / `Gatherers.windowFixed` | 24 |
-| Manual running-total accumulation | `Gatherers.fold` | 24 |
+[JEP 485](https://openjdk.org/jeps/485) made `Stream.gather` stable in JDK 24.
+Use `Gatherers.windowSliding` or `windowFixed` for windows and `fold` or `scan` for stateful accumulation.
+Check partial-window behavior when replacing a manual loop. `windowFixed` can emit a short final window.
+`Stream.toList()` returns an unmodifiable list. Preserve mutability if callers need it.

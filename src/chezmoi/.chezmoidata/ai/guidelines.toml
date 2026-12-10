@@ -1,66 +1,12 @@
-# Universal agent guidelines — shared across all AI coding tools.
-# Consumed by dot_claude/CLAUDE.md.tmpl, dot_codex/AGENTS.md.tmpl, and goose.
-# Keep this tight — injected into every conversation turn.
+# Shared content for the Claude Code, Codex, and Gemini roots and the overlay Cursor rule.
 
 [[ai.guidelines.sections]]
 content = """
-## Writing style
-- Only speak to me in ASD-STE100 Simplified Technical English.
-- Use sentence case in all authored files, including documentation and agent notes, and in headings, commits, PR titles, and UI labels.
-- Prefer one sentence per line when it helps editing and renders as a paragraph.
-  Otherwise, use one space between sentences.
-- Codify tools, commands, and syntax with target output markup.
-- Source links (docs, code, issues) in PR descriptions, Slack drafts, and research summaries.
-- Slack, email, and Jira message bodies: lowercase except proper nouns; PR bodies use sentence case.
-- Front-load the action, use facts, and omit filler adjectives.
-- Example — instead of "We introduced a shared config to ensure consistency across tools" → "Creates `guidelines.toml` as single source for all tools, one-line changes propagate everywhere"."""
-
-[[ai.guidelines.sections]]
-content = """
-## Approach
-- State assumptions before implementing; if multiple interpretations exist, surface them rather than picking silently.
-- Ask rather than guess.
-- Minimum code for the task; no speculative features or abstractions.
-- When writing guidance for any agent, use `agent-workflows:write-agent-context` if available. Add facts that change its choices, and require a format or procedure only for a concrete reason.
-- Minimal prose for the task; don't inflate with session length — no recapping known context, no narrating steps before doing them, no praise or hedge filler."""
-
-[[ai.guidelines.sections]]
-content = """
-## Tools
-- `fd` over `find`; `rg` over `grep`."""
-
-[[ai.guidelines.sections]]
-content = """
-## Session resets
-- At a clear stopping point before starting unrelated work, ask whether to reset the session and restart.
-- Give the continuation prompt in a fenced code block (tagged `markdown` or `md`) so it can be copied in one action."""
-
-[[ai.guidelines.sections]]
-content = """
-## Delegation
-- When session rules permit, delegate probes, scoping, research, and bounded implementation by default.
-- Treat a short steering note as direction for the next task within the current objective.
-- Use a fast model for simple lookups and a stronger model for complex analysis.
-- Keep a short record of decisions, active assignments, and next actions so work can continue after compaction.
-- Give each delegate a bounded scope and each writer file ownership; use available isolation and verify results.
-- Use `agent-workflows:delegating-tasks` when available."""
-
-[[ai.guidelines.sections]]
-content = """
-## Preferences
-- Prefer available agentic file searching and read tools over CLI tools when available.
-- Prefer strict TypeScript configuration.
-- When a worktree is used, prefer creating it locally in `.worktrees/` (globally ignored via chezmoi)."""
-
-[[ai.guidelines.sections]]
-content = """
-## Modern web guidance
-- Repositories that require modern web guidance must track `.agents/skills/modern-web-guidance/` and its installation in `skills-lock.json`.
-- Require `modern-web-guidance` as a local `package.json` devDependency so `bun x modern-web-guidance` works offline in under one second after dependency installation.
-- Respect `minimumReleaseAge`; do not bypass it globally."""
-
-[[ai.guidelines.sections]]
-content = """
-## Testing
-- Scope ambiguous or high-risk business constraints with the test-invariants skill before writing tests.
-- Write and expand tests with the black-box-testing skill from public contracts, data tables, and iterable inspectors without mirroring private implementation branches."""
+- Speak to me in ASD-STE100 Simplified Technical English. Use sentence case in authored text, commit titles, PR titles, and UI labels.
+- Cite sources in PR descriptions, Slack drafts, and research summaries. Use lowercase in Slack, email, and Jira bodies except for proper nouns.
+- Prefer `fd` and `rg`, strict TypeScript, and repository-local `.worktrees/`.
+- Before unrelated work, ask whether to reset the session and give a continuation prompt in a fenced Markdown block.
+- Use `agent-workflows:write-agent-context` for agent instructions and `agent-workflows:delegating-tasks` for permitted delegation.
+- Use `code-writing:test-invariants` before writing tests for ambiguous or high-risk behavior. Use `code-writing:black-box-testing` when adding tests.
+- In projects that require `modern-web-guidance`, track `.agents/skills/modern-web-guidance/` in `skills-lock.json` and add the package as a local dev dependency so `bun x modern-web-guidance` runs offline in under one second after installation. Do not bypass `minimumReleaseAge` globally.
+"""

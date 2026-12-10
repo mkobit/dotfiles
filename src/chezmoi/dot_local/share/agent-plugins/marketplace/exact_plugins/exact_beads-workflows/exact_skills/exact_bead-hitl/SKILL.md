@@ -18,35 +18,18 @@ allowed-tools:
 
 # Human decisions in Beads
 
-If Beads context is not loaded, run `bd prime`.
+Stop work on the issue and attach a `human` gate or the `needs-decision` label if an in-scope decision meets one of these conditions:
 
-## Escalation thresholds
+- A breaking API, schema, or data migration outside the issue spec.
+- A security, authentication, credential, or permission change.
+- Ambiguous acceptance criteria with multiple valid designs.
+- Repeated check failures after bounded retries.
+For an out-of-scope decision, file a `discovered-from` issue with the `human` label.
+Use `gh:run` or `gh:pr` gates for CI or PR waits.
 
-Autonomous agents must stop and attach a `human` gate (or label `needs-decision`) when encountering:
+Find decisions with `bd gate list --json`, `bd blocked --json`, and `bd list --json`.
+Give the gate or issue ID with the choice it blocks. Keep separate gates on one issue distinct.
 
-- Breaking public API, schema, or data-migration changes not covered by the bead spec.
-- Security, authentication, credential, or permission-boundary changes.
-- Ambiguous acceptance criteria where multiple valid designs exist.
-- Repeated check failures after bounded retries within the bead scope.
-
-When an out-of-scope decision appears, file a `discovered-from` bead labeled `human` instead of blocking the current bead.
-For CI or PR waits, use `gh:run` or `gh:pr` gates rather than polling.
-
-## Review pending decisions
-
-Use `bd gate list --json`, `bd blocked --json`, and `bd list --json` to find open `human` gates, blocked issues, and issues labeled `human` or `needs-decision`.
-Combine results for the same decision.
-Keep distinct gates on the same issue separate.
-Give each question with its gate or issue ID, the work it blocks, and the available choices.
-
-## Applying replies
-
-Apply only explicit user decisions.
-Use the gate or issue ID to identify the item.
-If the item or choice is unclear, ask the user before changing it.
-
-- Re-read the item and verify that the decision is still pending.
-- Record the decision on the affected issue before resolving an approved gate with `bd gate resolve <gate-id>`.
-  For a label-only decision, clear the decision label when the reply authorizes work to resume.
-- Defer or close an issue when the reply requests that action.
-- Report newly unblocked beads from `bd ready --json`.
+Apply only an explicit decision that identifies the issue and choice.
+Confirm that it is still pending and record the decision on the issue before running `bd gate resolve <gate-id>`.
+For a label-only decision, clear the label when the reply authorizes work to resume.

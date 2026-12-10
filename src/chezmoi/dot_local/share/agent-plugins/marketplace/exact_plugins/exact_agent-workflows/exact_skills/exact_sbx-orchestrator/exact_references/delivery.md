@@ -1,3 +1,5 @@
 # Host delivery context
 
-Give the pilot guest explicit delivery authority and all prerequisites in the [host contract](host-supervisor.md). The guest follows the [canonical delivery procedure](../../worker-handoff/references/delivery.md). The host retains the run record, session, and logs, and handles blockers outside the assignment. Do not add a routine host review or acceptance pause. Normal edit/check tasks return a patch for host delivery.
+For a private-clone pilot, supply the [host contract](host-supervisor.md) and use the [guest delivery procedure](../../worker-handoff/references/delivery.md).
+The host retains the run record, session, and logs, and handles issues outside the assignment.
+Explicit guest delivery authority does not require a routine host review pause.

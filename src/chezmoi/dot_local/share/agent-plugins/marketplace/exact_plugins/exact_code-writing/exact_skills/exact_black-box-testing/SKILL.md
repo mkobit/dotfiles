@@ -5,14 +5,10 @@ description: Write or extend automated tests that verify observable behavior fro
 
 # Black-box testing
 
-Derive expected values from public signatures, documented behavior, and business invariants.
-Use literal expectations, parameterized cases, and collection inspectors where they make the expected behavior clear.
-Use real collaborators by default and mock slow or external boundaries when needed.
-Assert on observable outcomes and contract guarantees.
+Use literal expected values derived from the public contract.
+See [data tables and inspectors](references/data-tables-and-inspectors.md) for cases that compare collections or check several inputs.
 
-Use a fresh-context test author for new contracts, new modules, or business invariants with multiple cases when delegation is permitted.
-Follow the [handoff and isolation protocol](references/handoff-and-isolation.md) to share public evidence, restrict reads, and verify coverage without exposing implementation bodies.
-If fresh context is unavailable, report the limit and do not claim independent verification.
-Extend established public-contract tests inline when their assertions and inputs already show how to cover the new case.
-
-See [data tables and inspectors](references/data-tables-and-inspectors.md) for examples and mutation checks.
+When delegation is permitted, use a fresh context for a new contract, a new module, or an invariant with multiple cases.
+See [test isolation](references/handoff-and-isolation.md) for how to share declarations without sharing implementation.
+If fresh context is unavailable, report the limit on independent verification.
+Extend existing public-contract tests directly when they already establish the contract.
