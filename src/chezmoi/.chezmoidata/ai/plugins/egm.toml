@@ -1,10 +1,10 @@
 [ai.plugins.egm]
-version = "0.1.1"
+version = "0.2.0"
 repo = "google/elephant-goldfish-model"
-# Skills, reviewer personas, standards, and host adapters reviewed at v0.1.1.
-# https://github.com/google/elephant-goldfish-model/releases/tag/v0.1.1
-ref = "dea7761de06ce5b51c177ebb9bba0469f24af5a4"
-sha256 = "6dc5a9386e31cc427896ad694ecab7f98d977195e7faf23138e7fadb8d4cd3c8"
+# Skills, reviewer personas, standards, and host adapters reviewed at v0.2.0.
+# https://github.com/google/elephant-goldfish-model/releases/tag/v0.2.0
+ref = "95a088f4348798a1e0053d026d27d9b4b81ec613"
+sha256 = "fcc620d79a68ba8f2bdc49844451d8096621ba3679e9c8cadd3a229fbe2eae02"
 host = "github"
 path = ".local/share/agent-plugins/marketplaces/egm/plugins/egm"
 
