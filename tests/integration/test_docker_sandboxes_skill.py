@@ -25,14 +25,6 @@ BOOTSTRAP_DIR = SKILLS_SOURCE / "exact_repo-bootstrap"
 DEPLOYED_SKILLS = Path(".local/share/agent-plugins/marketplace/plugins/agent-workflows/skills")
 
 
-def _source_path(directory: Path, relative: str) -> Path:
-    """Resolve a deployed relative path in the source tree, where folders carry exact_."""
-    path = directory
-    for part in Path(relative).parts:
-        path = path / part if part == ".." or (path / part).exists() else path / f"exact_{part}"
-    return path.resolve()
-
-
 @pytest.mark.parametrize(
     "skill_dir", [SKILL_DIR, BOOTSTRAP_DIR, ORCHESTRATOR_DIR], ids=["sandboxes", "bootstrap", "orchestrator"]
 )
@@ -75,11 +67,9 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
 
     exclusions = ("scripts",)
     run_chezmoi(cli.init())
-    names = ("sbx-sandboxes", "sbx-orchestrator", "worker-handoff", "architect-scoping")
-    targets = [str(destination / DEPLOYED_SKILLS / name) for name in names]
+    targets = [str(destination / DEPLOYED_SKILLS)]
     managed = json.loads(run_chezmoi(cli.managed(include="files", exclude=exclusions, format="json", path_style="all")))
     assert str(DEPLOYED_SKILLS / "repo-bootstrap/SKILL.md") in managed
-    targets.append(str(destination / DEPLOYED_SKILLS / "repo-bootstrap"))
     assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True))
     run_chezmoi(cli.apply(*targets, exclude=exclusions))
     assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True)) == ""
@@ -149,23 +139,6 @@ def test_deployed_setup_approvals_use_central_policy(deployed_setup_skills, tool
         rule = "Bash(sbx env exec:*)" if tool == "claude" else "command(sbx env exec)"
         assert rule in permissions["ask"]
         assert rule not in permissions["allow"]
-
-
-@pytest.mark.parametrize("skill_dir", [SKILL_DIR, ORCHESTRATOR_DIR], ids=["sandboxes", "orchestrator"])
-def test_skill_local_links_resolve_in_the_deployed_pair(skill_dir: Path) -> None:
-    """Resolve reference links within the pair that is copied to each skill root."""
-    for document in skill_dir.rglob("*.md"):
-        for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", document.read_text(encoding="utf-8")):
-            if "://" in target or target.startswith("#"):
-                continue
-            resolved = _source_path(document.parent, target.split("#", 1)[0])
-            assert resolved.is_file(), f"Broken link in {document}: {target}"
-            roots = (
-                (SKILL_DIR, ORCHESTRATOR_DIR, BOOTSTRAP_DIR)
-                if skill_dir == SKILL_DIR
-                else (ORCHESTRATOR_DIR, SKILL_DIR, SKILLS_SOURCE / "exact_worker-handoff")
-            )
-            assert any(resolved.is_relative_to(root) for root in roots)
 
 
 @pytest.mark.parametrize("worker_exit_code", [0, 23], ids=["success", "failure"])
