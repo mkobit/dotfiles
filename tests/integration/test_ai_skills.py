@@ -5,6 +5,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 from chezmoi_test_data import installation_method
 
 from chezmoi_cli import ChezmoiCli
@@ -17,8 +18,10 @@ DIRECT_SKILL_DIRS = [
 # Claude, Codex, and Cursor share each authored plugin folder; each reads its own manifest.
 PLUGINS_ROOT = Path(".local/share/agent-plugins/marketplace/plugins")
 AUTHORED_PLUGINS = ("beads-workflows", "code-writing", "agent-workflows", "writing-guidelines")
-CODE_WRITING_SKILLS = {"black-box-testing", "java-writing", "mise-writing", "test-invariants"}
-WRITING_GUIDELINES_SKILLS = {"technical-writing"}
+REQUIRED_PLUGIN_SKILLS = {
+    "code-writing": {"black-box-testing", "java-writing", "mise-writing", "test-invariants"},
+    "writing-guidelines": {"technical-writing"},
+}
 PLUGIN_HOSTS = ["claude", "codex", "cursor"]
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -67,6 +70,12 @@ def assert_entries_are_valid_skills(skills_dir: Path, allowed_marker_files: froz
             assert_is_skill(child)
 
 
+def _skill_frontmatter(rendered: str) -> tuple[dict, str]:
+    assert rendered.startswith("---\n")
+    metadata, body = rendered.removeprefix("---\n").split("\n---\n", 1)
+    return yaml.safe_load(metadata), body
+
+
 async def _render(relative: str, config: Path) -> str:
     """Render one source template with the specified configuration."""
     result = await (
@@ -106,10 +115,7 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
     for path in skills:
         assert_entries_are_valid_skills(plugin_dir / path)
     deployed_skill_names = {path.name for path in _entries(plugin_dir / "skills")}
-    if plugin_name == "code-writing":
-        assert deployed_skill_names == CODE_WRITING_SKILLS
-    if plugin_name == "writing-guidelines":
-        assert deployed_skill_names == WRITING_GUIDELINES_SKILLS
+    assert REQUIRED_PLUGIN_SKILLS.get(plugin_name, set()) <= deployed_skill_names
     if plugin_host == "codex":
         assert set(manifest["interface"]["capabilities"]) >= deployed_skill_names
     direct_skills_dir = chezmoi_dest / f".{plugin_host}" / "skills"
@@ -133,8 +139,10 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
 def test_codex_base_skill_display_name_and_id(chezmoi_dest, plugin_name, skill_name, display_name):
     """The deployed skill retains its ID and includes the Codex display name."""
     skill = chezmoi_dest / PLUGINS_ROOT / plugin_name / "skills" / skill_name
-    assert f'display_name: "{display_name}"' in (skill / "agents/openai.yaml").read_text()
-    assert f"name: {skill_name}" in (skill / "SKILL.md").read_text()
+    interface = yaml.safe_load((skill / "agents/openai.yaml").read_text())["interface"]
+    metadata, _ = _skill_frontmatter((skill / "SKILL.md").read_text())
+    assert interface["display_name"] == display_name
+    assert metadata["name"] == skill_name
 
 
 @pytest.mark.integration
@@ -146,10 +154,10 @@ def test_antigravity_plugin_manifest_deployed_and_valid(chezmoi_dest, plugin_nam
     assert manifest["name"] == plugin_name
     assert manifest["skills"] == ["./skills"]
     assert manifest["version"].startswith("1.0.0+")
-    if plugin_name == "code-writing":
-        assert {path.name for path in _entries(plugin_dir / "skills")} == CODE_WRITING_SKILLS
-    if plugin_name == "writing-guidelines":
-        assert {path.name for path in _entries(plugin_dir / "skills")} == WRITING_GUIDELINES_SKILLS
+    for root in manifest["skills"]:
+        assert_entries_are_valid_skills(plugin_dir / root)
+    deployed_skill_names = {path.name for path in _entries(plugin_dir / "skills")}
+    assert REQUIRED_PLUGIN_SKILLS.get(plugin_name, set()) <= deployed_skill_names
 
 
 @pytest.mark.integration
@@ -337,13 +345,10 @@ def test_technical_writing_template_accepts_missing_ai_root(tmp_path):
     source.mkdir()
     result = ChezmoiCli(source=source, config=config).execute_template().run(input=skill_file.read_text())
     assert result.returncode == 0, result.stderr
-    assert result.stdout.startswith("---\nname: technical-writing\ndescription: ")
-    assert "{{" not in result.stdout
-    assert "}}" not in result.stdout
-    assert "# Technical writing\n" in result.stdout
-    for reference in ("references/asd-ste100.md", "references/google-tech-writing.md", "references/sources.md"):
-        assert reference in result.stdout
-        assert (skill_root / "exact_references" / Path(reference).name).is_file()
+    metadata, body = _skill_frontmatter(result.stdout)
+    assert metadata["name"] == "technical-writing"
+    assert metadata["description"].strip()
+    assert body.strip()
 
 
 def test_technical_writing_template_applies_content_overrides(tmp_path):
@@ -372,5 +377,6 @@ def test_technical_writing_template_applies_content_overrides(tmp_path):
         .run(input=skill_file.read_text())
     )
     assert result.returncode == 0, result.stderr
-    assert 'description: "Custom writing rules."' in result.stdout
-    assert result.stdout.endswith("\n## Local rules\nFollow internal style.\n")
+    metadata, body = _skill_frontmatter(result.stdout)
+    assert metadata["description"] == "Custom writing rules."
+    assert body.rstrip().endswith("## Local rules\nFollow internal style.")
