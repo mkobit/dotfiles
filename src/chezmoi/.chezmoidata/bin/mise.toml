@@ -52,7 +52,7 @@ package_manager = "bun"
   version = "temurin-21.0.13+9.0.LTS"
 
   [mise.global_tools.bun]
-  version = "1.4.4"
+  version = "1.4.5"
 
   [mise.global_tools.node]
   version = "22.23.5"
