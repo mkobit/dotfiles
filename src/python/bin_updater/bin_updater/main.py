@@ -8,6 +8,7 @@ import typer
 
 from bin_updater.catalog import NonGitHubReleaseError, ToolCatalog, discover_catalogs, load_catalog
 from bin_updater.client import HttpxReleaseClient
+from bin_updater.plugins import NAME_PREFIX, PluginPin, load_plugin_pins, update_plugin
 from bin_updater.policy import DEFAULT_SOURCE, load_policy
 from bin_updater.service import ToolUpdateResult, run_updates
 
@@ -38,6 +39,9 @@ def main(
     catalog_dir: Annotated[Path, typer.Option("--catalog-dir", help="Directory containing tool catalogs")] = Path(
         "src/chezmoi/.chezmoidata/bin"
     ),
+    plugin_dir: Annotated[
+        Path | None, typer.Option("--plugin-dir", help="Directory containing AI plugin pins (default: ../ai/plugins)")
+    ] = None,
 ) -> None:
     """Automate chezmoi binary tools upgrades."""
     if not all_tools and tool is None:
@@ -46,30 +50,44 @@ def main(
 
     auth_token = token or environ.get("GITHUB_TOKEN")
 
-    if tool is not None:
-        path = Path(tool) if Path(tool).suffix == ".toml" else catalog_dir / f"{tool}.toml"
-        if not path.is_file():
-            typer.echo(f"Error: Catalog file not found: {path}", err=True)
-            raise typer.Exit(code=1)
-        try:
-            catalogs = [load_catalog(path, load_policy(chezmoi_source))]
-        except NonGitHubReleaseError as exc:
-            typer.echo(f"Skipping {path.stem}: {exc}")
-            raise typer.Exit(code=0) from None
-        except ValueError as exc:
-            typer.echo(f"Error: {exc}", err=True)
-            raise typer.Exit(code=1) from None
-    else:
-        try:
-            catalogs = discover_catalogs(catalog_dir, load_policy(chezmoi_source))
-        except ValueError as exc:
-            typer.echo(f"Error: {exc}", err=True)
-            raise typer.Exit(code=1) from None
+    plugins_path = plugin_dir if plugin_dir is not None else catalog_dir.parent / "ai" / "plugins"
+    pins: Sequence[PluginPin] = []
+    try:
+        policy = load_policy(chezmoi_source)
+        if tool is not None and tool.startswith(NAME_PREFIX):
+            path = plugins_path / f"{tool.removeprefix(NAME_PREFIX)}.toml"
+            if not path.is_file():
+                typer.echo(f"Error: Plugin pin file not found: {path}", err=True)
+                raise typer.Exit(code=1)
+            pins = [pin for pin in load_plugin_pins(plugins_path, policy) if pin.path == path]
+            if not pins:
+                typer.echo(f"Skipping {tool}: no updatable plugin pin in {path}")
+                raise typer.Exit(code=0)
+            catalogs: Sequence[ToolCatalog] = []
+        elif tool is not None:
+            path = Path(tool) if Path(tool).suffix == ".toml" else catalog_dir / f"{tool}.toml"
+            if not path.is_file():
+                typer.echo(f"Error: Catalog file not found: {path}", err=True)
+                raise typer.Exit(code=1)
+            try:
+                catalogs = [load_catalog(path, policy)]
+            except NonGitHubReleaseError as exc:
+                typer.echo(f"Skipping {path.stem}: {exc}")
+                raise typer.Exit(code=0) from None
+        else:
+            catalogs = discover_catalogs(catalog_dir, policy)
+            pins = load_plugin_pins(plugins_path, policy) if plugins_path.is_dir() else []
+    except ValueError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from None
 
     with HttpxReleaseClient(token=auth_token) as client:
-        results = run_updates(catalogs, client, dry_run=dry_run)
+        results = [
+            *run_updates(catalogs, client, dry_run=dry_run),
+            *(run_updates(pins, client, dry_run=dry_run, update=update_plugin) if pins else []),
+        ]
     if handoff_dir is not None:
-        _write_handoff_dir(handoff_dir, catalogs, results, dry_run=dry_run)
+        _write_handoff_dir(handoff_dir, [*catalogs, *pins], results, dry_run=dry_run)
     for result in results:
         _print_result(result)
 

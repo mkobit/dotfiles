@@ -61,6 +61,15 @@ It passes only catalog and report data to a fresh publication runner.
 The publication job obtains `BIN_UPDATER_TOKEN` from the `binary-updater` environment.
 It opens or refreshes PRs. Required builds start automatically and merge is manual.
 
+### AI plugin pin updates
+
+The same workflow updates `ai.plugins.*` pins in [the plugin data](../../src/chezmoi/.chezmoidata/ai/plugins), one PR per plugin named `ai-plugin-<name>`.
+It skips plugins that have `retired` set or no `version`.
+The updater selects the latest mature stable GitHub release, dereferences its tag to a commit, and hashes the `codeload.github.com` archive.
+It rewrites `version`, `ref`, `sha256`, and the version in the review and release comments.
+The publisher accepts only a forward version change with a commit and SHA-256 in those fields.
+Cooldowns come from the same update policy, keyed by `ai-plugin-<name>`.
+
 ### Claude native updates
 
 Claude keeps its native vendor download URLs.

@@ -15,6 +15,7 @@ from urllib.parse import quote
 import typer
 
 from bin_updater.cooldown import is_release_mature, parse_cooldown_to_seconds
+from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX, retag_comments
 from bin_updater.policy import configured_age, load_policy
 from bin_updater.pr_summary import update_table, update_title
 
@@ -68,6 +69,13 @@ def version_key(version: object) -> tuple[int, ...]:
     return parts + (0,) * (6 - len(parts))
 
 
+def catalog_path(name: str) -> Path:
+    if name.startswith(NAME_PREFIX):
+        return DEFAULT_PLUGIN_DIR / f"{name.removeprefix(NAME_PREFIX)}.toml"
+    tool = name.removeprefix("mise-")
+    return CATALOGS / f"{'mise' if name.startswith('mise-') and tool in mise_tools() else name}.toml"
+
+
 def catalog_fields(document: dict[str, Any], name: str) -> tuple[dict[str, Any], str, dict[str, Any]]:
     tool = document["bin"][name]
     source = "direct_release" if tool.get("updater", {}).get("source") == "claude" else "github_releases"
@@ -75,6 +83,8 @@ def catalog_fields(document: dict[str, Any], name: str) -> tuple[dict[str, Any],
 
 
 def upstream_notes(original: str, name: str, new: str) -> str:
+    if name.startswith(NAME_PREFIX):
+        return f"https://github.com/{quote(plugin_fields(tomllib.loads(original), name)['repo'], safe='/')}/releases"
     if name.startswith("mise-") and (tool := name.removeprefix("mise-")) in mise_tools():
         return str(mise_tools()[tool]["release_notes_url"]).format(version=new)
     fields, source, release = catalog_fields(tomllib.loads(original), name)
@@ -110,7 +120,37 @@ def approved_catalog(base: str, candidate: str, name: str) -> tuple[str, str, st
         if original != proposed:
             raise ValueError("Catalog edit exceeds the selected mise version field")
         return rebuild_catalog(base, original, replacements), old, new
+    if name.startswith(NAME_PREFIX):
+        return approved_plugin_catalog(base, original, proposed, name)
     return approved_binary_catalog(base, original, proposed, name)
+
+
+def plugin_fields(document: dict[str, Any], name: str) -> dict[str, Any]:
+    return dict(document["ai"]["plugins"][name.removeprefix(NAME_PREFIX)])
+
+
+def approved_plugin_catalog(
+    base: str, original: dict[str, Any], proposed: dict[str, Any], name: str
+) -> tuple[str, str, str]:
+    key = name.removeprefix(NAME_PREFIX)
+    old = original["ai"]["plugins"][key]
+    new = proposed["ai"]["plugins"][key]
+    old_version, new_version = old["version"], new["version"]
+    if (
+        version_key(new_version) <= version_key(old_version)
+        or old_version.startswith("v") != new_version.startswith("v")
+        or not isinstance(new["ref"], str)
+        or not OID.fullmatch(new["ref"])
+        or not isinstance(new["sha256"], str)
+        or not CHECKSUM.fullmatch(new["sha256"])
+    ):
+        raise ValueError("Expected a forward version with a commit and SHA-256 checksum")
+    old.update(version=new_version, ref=new["ref"], sha256=new["sha256"])
+    if original != proposed:
+        raise ValueError("Catalog edit exceeds version, ref, and checksum fields")
+    replacements = {f"ai.plugins.{key}": {field: new[field] for field in ("version", "ref", "sha256")}}
+    text = retag_comments(base, old_version, new_version)
+    return rebuild_catalog(text, original, replacements), old_version, new_version
 
 
 def approved_binary_catalog(
@@ -266,9 +306,7 @@ def open_pr(repo: str, branch: str) -> dict[str, Any] | None:
 
 
 def publish(name: str, artifact: Path, base: str, repo: str) -> None:
-    tool = name.removeprefix("mise-")
-    catalog_name = "mise" if name.startswith("mise-") and tool in mise_tools() else name
-    catalog = CATALOGS / f"{catalog_name}.toml"
+    catalog = catalog_path(name)
     original = command("git", "show", f"{base}:{catalog}")
     updated = (artifact / f"{name}.toml").read_text(encoding="utf-8")
     approved, old, new = approved_catalog(original, updated, name)

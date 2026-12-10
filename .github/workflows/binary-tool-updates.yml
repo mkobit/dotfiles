@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tool:
-        description: 'Catalog tool name, mise tool with the mise- prefix, or all'
+        description: 'Catalog tool name, mise tool with the mise- prefix, AI plugin with the ai-plugin- prefix, or all'
         default: 'all'
 
 permissions:
@@ -53,6 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           catalog_dir=src/chezmoi/.chezmoidata/bin
+          plugin_dir=src/chezmoi/.chezmoidata/ai/plugins
           handoff="$RUNNER_TEMP/binary-updates"
           mkdir -- "$handoff"
           if [[ "$TARGET_TOOL" == mise-* ]]; then
@@ -66,7 +67,7 @@ jobs:
               exit "$status"
             fi
             python3 .github/scripts/publish-bin-updates.py "$handoff" --generate-mise all
-          elif [[ "$TARGET_TOOL" =~ ^[a-zA-Z0-9_-]+$ ]] && [[ -f "$catalog_dir/$TARGET_TOOL.toml" ]]; then
+          elif [[ "$TARGET_TOOL" =~ ^[a-zA-Z0-9_-]+$ ]] && [[ -f "$catalog_dir/$TARGET_TOOL.toml" || ( "$TARGET_TOOL" == ai-plugin-* && -f "$plugin_dir/${TARGET_TOOL#ai-plugin-}.toml" ) ]]; then
             status=0
             uv run --frozen --no-sync --package bin-updater bin-updater --tool "$TARGET_TOOL" --handoff-dir "$handoff" || status=$?
             if [[ "$status" -ne 0 && ! -f "$handoff/failures.txt" ]]; then

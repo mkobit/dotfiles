@@ -1,9 +1,9 @@
 import asyncio
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 from packaging.version import InvalidVersion, Version
@@ -129,12 +129,15 @@ def _claude_checksums(catalog: ToolCatalog, version: str, client: ReleaseClient)
     return {platform: checksum(target) for platform, target in catalog.platforms.items()}
 
 
-def update_tool(
-    catalog: ToolCatalog,
-    client: ReleaseClient,
-    dry_run: bool = False,
-) -> ToolUpdateResult:
-    """Update a single tool catalog if a newer mature release is available."""
+class SelectedRelease(NamedTuple):
+    releases: Sequence[Mapping[str, Any]]
+    release: Mapping[str, Any]
+    version: str
+    cooldown: int
+
+
+def select_update(catalog: ToolCatalog, client: ReleaseClient) -> SelectedRelease | None:
+    """Select the newest mature stable release that is newer than the catalog version."""
     cooldown = parse_cooldown_to_seconds(catalog.minimum_release_age)
     current_version = Version(catalog.version)
 
@@ -146,14 +149,29 @@ def update_tool(
     stable_releases = [r for r in releases if _stable_version(r, catalog.tag_format) is not None]
     release = select_mature_release(stable_releases, cooldown)
     if release is None:
-        return ToolUpdateResult(
-            tool_name=catalog.name, changed=False, old_version=catalog.version, new_version=catalog.version
-        )
+        return None
     target_version = extract_version_from_tag(str(release.get("tag_name", "")), catalog.tag_format)
-    if Version(target_version) <= Version(catalog.version):
-        return ToolUpdateResult(
-            tool_name=catalog.name, changed=False, old_version=catalog.version, new_version=catalog.version
-        )
+    if Version(target_version) <= current_version:
+        return None
+    return SelectedRelease(releases, release, target_version, cooldown)
+
+
+def unchanged_result(catalog: ToolCatalog) -> ToolUpdateResult:
+    return ToolUpdateResult(
+        tool_name=catalog.name, changed=False, old_version=catalog.version, new_version=catalog.version
+    )
+
+
+def update_tool(
+    catalog: ToolCatalog,
+    client: ReleaseClient,
+    dry_run: bool = False,
+) -> ToolUpdateResult:
+    """Update a single tool catalog if a newer mature release is available."""
+    selected = select_update(catalog, client)
+    if selected is None:
+        return unchanged_result(catalog)
+    releases, release, target_version, cooldown = selected
     pr_body = _release_notes(catalog, releases, target_version, str(release["published_at"]), cooldown)
     new_checksums = _resolve_platform_checksums(catalog, target_version, release, client)
     if not dry_run:
@@ -173,17 +191,20 @@ def update_tool(
 DEFAULT_TOOL_DELAY_SECONDS = 1.0
 
 
-def run_updates(
-    catalogs: Sequence[ToolCatalog],
+def run_updates[C: ToolCatalog](
+    catalogs: Sequence[C],
     client: ReleaseClient,
     dry_run: bool = False,
     *,
     tool_delay: float = DEFAULT_TOOL_DELAY_SECONDS,
+    update: Callable[[C, ReleaseClient, bool], ToolUpdateResult] | None = None,
 ) -> Sequence[ToolUpdateResult]:
     """Execute updates across catalogs sequentially with inter-tool pacing."""
 
-    def _safe_update(catalog: ToolCatalog) -> ToolUpdateResult:
+    def _safe_update(catalog: C) -> ToolUpdateResult:
         try:
+            if update is not None:
+                return update(catalog, client, dry_run)
             return update_tool(catalog, client, dry_run=dry_run)
         except Exception as exc:
             return ToolUpdateResult(
