@@ -79,6 +79,9 @@ installation_method = "github_releases"
 [data.local.bin.bkt]
 installation_method = {{ if and (has .chezmoi.os (list "linux" "darwin")) (has .chezmoi.arch (list "amd64" "arm64")) }}"github_releases"{{ else }}"none"{{ end }}
 
+[data.local.bin.watchexec]
+installation_method = {{ if and (has .chezmoi.os (list "linux" "darwin")) (has .chezmoi.arch (list "amd64" "arm64")) }}"github_releases"{{ else }}"none"{{ end }}
+
 [data.local.bin.delta]
 installation_method = "github_releases"
 
@@ -193,9 +196,6 @@ installation_method = "mise"
 installation_method = "mise"
 
 [data.local.mise.global_tools.node]
-installation_method = "mise"
-
-[data.local.mise.global_tools.watchexec]
 installation_method = "mise"
 
 [data.local.mise.global_tools.ollama]
