@@ -342,3 +342,37 @@ def test_bin_updater_package_runs_isolated(command: list[str]) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+PLUGIN_BASE = f"""[ai.plugins.demo]
+version = "1.0.0"
+repo = "example/demo"
+# Skills reviewed at v1.0.0.
+ref = "{"a" * 40}"
+sha256 = "{"1" * 64}"
+"""
+PLUGIN_NEW = PLUGIN_BASE.replace('"1.0.0"', '"1.1.0"').replace("a" * 40, "b" * 40).replace("1" * 64, "2" * 64)
+
+
+def test_publisher_approves_plugin_pin_with_trusted_bytes() -> None:
+    approved = PLUGIN_NEW.replace("v1.0.0", "v1.1.0")
+    assert approved_catalog(PLUGIN_BASE, PLUGIN_NEW + "# injected\n", "ai-plugin-demo") == (approved, "1.0.0", "1.1.0")
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        PLUGIN_NEW.replace("example/demo", "other/demo"),
+        PLUGIN_NEW.replace('"1.1.0"', '"0.9.0"'),
+        PLUGIN_NEW.replace("b" * 40, "not-a-commit"),
+        PLUGIN_NEW.replace("2" * 64, "not a checksum"),
+        PLUGIN_NEW + 'path = "elsewhere"\n',
+    ],
+)
+def test_publisher_rejects_disallowed_plugin_edit(candidate: str) -> None:
+    with pytest.raises(ValueError):
+        approved_catalog(PLUGIN_BASE, candidate, "ai-plugin-demo")
+
+
+def test_publisher_maps_plugin_name_to_data_file() -> None:
+    assert publisher.catalog_path("ai-plugin-egm") == Path("src/chezmoi/.chezmoidata/ai/plugins/egm.toml")
