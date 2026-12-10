@@ -1,5 +1,5 @@
 [bin.claude]
-version = "2.1.333"
+version = "2.1.334"
 
 [bin.claude.updater]
 source = "claude"
@@ -20,7 +20,7 @@ linux_arm64 = "linux-arm64"
 linux_amd64 = "linux-x64"
 
 [bin.claude.direct_release.checksums]
-darwin_arm64 = "f6e6e83714cb7d73c65e2235e1df6a008f44e4668b3cfecc1dea9631c8159d12"
-darwin_amd64 = "af29ea4396d01a149c6ac30353f7921a6768615c9193f0ece89cf43238334d0b"
-linux_arm64 = "98fbb6645712107686cffc5813b1cf9048611ebf5b7dcc2fe843cebf95ff75b2"
-linux_amd64 = "d8b4eb85b7df544a72d690779048ec5eff60c1475f00cdd4f73d0c473634967b"
+darwin_arm64 = "99400f510692e6ff7ce1a5b816c2e88ad5ac8f67e4aac6dfca57d3ac6f6a127d"
+darwin_amd64 = "43556d67d6755a222191954ea4f76c8059a0f39b18b62b80f556da469c4809a1"
+linux_arm64 = "a15c00ae43f61525d9820ba3b7c723093228dcb5ed26c1285ca9760f7c95adf9"
+linux_amd64 = "38f89b5acce0c658cd0145adb53b27bcd26fa046f068d858f2df98c9f0467b05"
