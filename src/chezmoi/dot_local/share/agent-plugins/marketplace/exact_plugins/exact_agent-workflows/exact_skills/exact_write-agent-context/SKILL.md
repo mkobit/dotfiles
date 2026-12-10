@@ -1,6 +1,6 @@
 ---
 name: write-agent-context
-description: Write, review, or trim instructions for agents.
+description: Write, review, or revise instructions for agents, including skills, AGENTS.md files, and handoff prompts. Use to decide whether a new skill or a change based on repeated work or feedback is needed.
 ---
 
 # Write agent context
@@ -11,7 +11,7 @@ That includes local rules, business practices, lasting user preferences, and non
 Delete a rule if it changes no decision, repeats a control the harness already enforces, or tells the model how to do work it can do on its own.
 If nothing qualifies for a skill, do not create it.
 
-Give each rule one owner. Keep a rule in the root only if an agent needs it before it knows which skill to load.
+Give each rule one owner. Keep a rule in the root only if narrower guidance cannot reach every task that needs it in time.
 Put task rules in the relevant skill and rare details in a linked reference.
 Keep a procedure only where an order, tool, or format protects a requirement the agent cannot infer. Give the reason next to the rule.
 When you move a rule, verify that the sessions that need it can still reach it.
@@ -26,3 +26,7 @@ Remove a workaround when the model or harness handles it reliably. Keep actual p
 
 Apply new user feedback to the current task. When the user establishes a durable preference or constraint, update its existing owner if the edit is in scope. Keep one-time directions in the task.
 Repeated friction is a reason to check the rule and its delivery before you add more text.
+
+## Review durable guidance
+
+Use [authoring and independent review](references/author-and-review.md) when deciding whether to add a skill or when reviewing or changing instructions in a skill or repository `AGENTS.md`.
