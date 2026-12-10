@@ -1,5 +1,5 @@
 [bin.zoxide]
-version = "0.10.0"
+version = "0.11.0"
 
 [bin.zoxide.github_releases]
 repo            = "ajeetdsouza/zoxide"
@@ -18,10 +18,10 @@ linux_amd64  = "x86_64-unknown-linux-musl"
 linux_arm64  = "aarch64-unknown-linux-musl"
 
 [bin.zoxide.github_releases.checksums]
-darwin_arm64 = "b55ae6f2f5f23d0a6ccb3bd4eeb2af9c7e0a6556e5255c82100e40305129bbb0"
-darwin_amd64 = "18ab7ae2633ad6e2ab79a4e665cbba1e95b7c872d44523326efb793202451dad"
-linux_amd64  = "2d93385b99f3e82cf2701609a1bffcad863fbeb75aa3fe7eb6be4d29be68b1ae"
-linux_arm64  = "f1f16c5d6298d63dee467eedea1cdcd8490e43e493bea43acd416dc9033ef641"
+darwin_arm64 = "9839424d03dd917b1042f5a2382d23f8681d190542a3983c81a653265db3b1a8"
+darwin_amd64 = "e14c3f17aa93ff5b4478c96ed46fe364b3723a342c8cb2d9255c94b02f75ed76"
+linux_amd64  = "566b8401ac2bf1bb8e3c7f823fc7061624b86ad330862ba99bcebd478dce19b0"
+linux_arm64  = "e45793bd38b9ef8aedfda080180a8e34a34ff09a66b0c01f4c610d7ef0ee1bf5"
 
 [bin.zoxide.homebrew]
 name = "zoxide"
