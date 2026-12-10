@@ -21,6 +21,7 @@ content = """
 - State assumptions before implementing; if multiple interpretations exist, surface them rather than picking silently.
 - Ask rather than guess.
 - Minimum code for the task; no speculative features or abstractions.
+- In skills and other agent context, add guidance that changes the model's choices. Require a format or procedure only when a real constraint depends on it.
 - Minimal prose for the task; don't inflate with session length — no recapping known context, no narrating steps before doing them, no praise or hedge filler."""
 
 [[ai.guidelines.sections]]

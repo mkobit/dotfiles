@@ -14,9 +14,10 @@ Put skills in the plugin that owns their domain, such as `agent-workflows`, `bea
 
 ## Organize the files
 
+Use `agent-workflows:write-agent-context` for the guidance itself.
 Under the plugin, add or edit `exact_skills/exact_<skill-name>/`.
 Keep the frontmatter `name` equal to the rendered folder name and use `description` to identify which requests should load the skill.
-Put shared steps and decisions in `SKILL.md`.
+Keep the purpose, local knowledge, and necessary constraints in `SKILL.md`.
 Put detail for specific cases in `exact_references/` and link to it in `SKILL.md` with the rendered path `references/<file>.md`.
 Add helpers or assets when a step uses them, and refer to each by its rendered path.
 Use relative Markdown links for files shipped with the plugin.

@@ -2,18 +2,18 @@
 {{- $instructions := dig "ai" "skills" "content" "technical-writing" "instructions" "" . -}}
 ---
 name: technical-writing
-description: {{ if $description }}{{ $description | quote }}{{ else }}Use when writing, editing, or reviewing standalone documentation (Markdown, AsciiDoc, READMEs, design docs, guides) for ventilated prose, sentence-case headings, ASD-STE100 Simplified Technical English, and clear technical writing. Not for code comments or docstrings.{{ end }}
+description: {{ if $description }}{{ $description | quote }}{{ else }}Use when writing or reviewing standalone documentation for clear prose, sentence-case headings, and ASD-STE100 Simplified Technical English.{{ end }}
 ---
 
 # Technical writing
 
-Apply these rules when you write or edit standalone documentation.
-For agent context files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`), also follow `write-agent-context`.
+Use these conventions for standalone documentation.
+Use `agent-workflows:write-agent-context` for the content and scope of agent instructions.
 For quadrant classification (`tutorial`, `how-to`, `reference`, `explanation`), follow `diataxis`.
 
 ## Core rules
 
-- **Ventilated prose**: Write one sentence per line, break lines at sentence-ending periods, and do not wrap paragraphs.
+- **Line breaks**: Prefer one sentence per line where it helps editing.
 - **Sentence case**: Capitalize only the first word, proper nouns, and acronyms in all titles and headings.
 - **ASD-STE100**: Use active voice, strong verbs, one term per concept, and short sentences.
 - **Sentence limits**: Limit instructions to 20 words and descriptive sentences to 25 words.
