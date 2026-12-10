@@ -13,7 +13,9 @@ Store identity in `.chezmoidata/ai/authored_plugins/<marketplace>/<name>.toml` u
 Generate marketplace indexes and native manifests with `.chezmoiexternals/ai-plugin-manifests.toml.tmpl` from the authored plugin catalog.
 Keep the three layers apart: generation templates write files only, externals bring third-party content, and the `run_after` bridge installs through host CLIs without writing package files.
 Upstream agents follow the same model via `.chezmoidata/ai/agents.toml`.
-Claude Code receives native agent files, Codex receives TOML roles, and Antigravity and Cursor receive skills from the `skill_filter` `agent-skill` transform.
+Claude Code receives native agent files, and Codex receives TOML roles.
+Antigravity and Grok Build receive skills from the `skill_filter` `agent-skill` transform.
+Keep the `cursor` host ID and `~/.cursor/` paths for compatibility.
 Review all upstream skills and agents at the pinned ref before adding them.
 `src/python/skill_filter` must stay stdlib-only — it runs via system python3 at apply time, before uv/mise exist.
 Guide: `README.md` in this directory.

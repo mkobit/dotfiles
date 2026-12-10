@@ -3,7 +3,7 @@
 # Agents are single .md files selected from pinned upstream archives by
 # .chezmoiexternals/ai-agents.toml.tmpl. Claude Code receives the native
 # format flat under ~/.claude/agents/<source>/ (the upstream agency-agents
-# frontmatter is native Claude Code subagent format). Antigravity and cursor
+# frontmatter is native Claude Code subagent format). Antigravity and Grok Build
 # consume agents as skills: each agent is rewritten to SKILL.md form by the
 # skill_filter agent-skill transform (skill name = file basename, description
 # carried over, body unchanged) and placed in the tool's skills directory.
@@ -13,7 +13,7 @@
 # without the .md suffix to a state, mirroring the skills vocabulary:
 # "present" (all tools), "absent", or a single tool name ("claude",
 # "antigravity", "cursor", "codex"). The Claude Code and Codex externals
-# remove deselected agents from each source directory. Antigravity and Cursor
+# remove deselected agents from each source directory. Antigravity and Grok Build
 # use the dot_gemini/ and dot_cursor/ .chezmoiremove.tmpl files.
 # Keep keys when deselecting agents. If you remove all entries for a source,
 # remove its directories under ~/.claude/agents/ and ~/.codex/agents/ manually.
