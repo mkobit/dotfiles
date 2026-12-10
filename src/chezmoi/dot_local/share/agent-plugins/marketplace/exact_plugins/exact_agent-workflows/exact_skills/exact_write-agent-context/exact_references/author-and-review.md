@@ -27,6 +27,8 @@ Give the reviewer the task requirements and resolved paths to the draft package 
 If there is no draft, give the reviewer the current guidance.
 Exclude the authoring conversation, traces, notes, conclusions, and prior findings so the reviewer can judge the draft on its own.
 Ask which decisions the text changes, whether the facts are correct and available in time, and whether they belong at that scope.
+For a skill, ask the reviewer which details needed for only one case can move to a linked reference.
+Ask which decision and facts must stay in `SKILL.md` so the agent opens the reference in time.
 Ask for findings with source references and the smallest revision that fixes each issue.
 If the request authorizes edits, the reviewer can revise only the named draft files after the author gives up ownership.
 Wait for the reviewer's result before you mark the review complete.
