@@ -16,7 +16,9 @@ The [authored plugin template](../chezmoi/.chezmoitemplates/ai/authored-plugins)
 The [manifest external](../chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl) writes the marketplace indexes and plugin manifests from local data during `chezmoi apply`.
 The marketplace and client installers use the same package paths.
 
-The desktop config selects Claude Code, Codex, Cursor, and Antigravity by default.
+The desktop config selects Claude Code, Codex, Grok Build, and Antigravity by default.
+[Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build).
+The dotfiles still use the `cursor` host ID and the `~/.cursor/` directory.
 The [OpenShell image config](../openshell/images/shared/sandbox-chezmoi.toml) selects Claude Code, Codex, and Antigravity.
 Antigravity registration also requires an enabled `agy` installation method.
 Overlays can replace the host list per plugin and supply a native manifest for a host that needs extra fields.
@@ -39,10 +41,10 @@ Review upstream skills and agents at their pinned commit before adding them.
 ## Tool delivery
 
 The [plugin bridge](../python/skill_filter/skill_filter/plugin_bridge.py) registers marketplaces and plugins through the Claude Code and Codex CLIs.
-Cursor receives the selected authored packages as local copies.
+Grok Build receives the selected authored packages as local copies.
 The installer updates and removes copies it owns and adopts matching copies from earlier versions.
 Antigravity uses `agy` to install plugin directories and can also receive selected skills directly.
-Selected upstream agents are delivered as native agents for Claude Code, native roles for Codex, or skills for Cursor and Antigravity.
+Selected upstream agents are delivered as native agents for Claude Code, native roles for Codex, or skills for Grok Build and Antigravity.
 The [agent external](../chezmoi/.chezmoiexternals/ai-agents.toml.tmpl) defines these transformations.
 
 See [AI checks](TEST.md) for validation and tests.
