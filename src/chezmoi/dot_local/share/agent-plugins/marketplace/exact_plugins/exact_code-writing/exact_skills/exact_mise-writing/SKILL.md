@@ -1,17 +1,15 @@
 ---
 name: mise-writing
-description: Write, change, review, or troubleshoot mise project configuration and tasks. Use for mise.toml, the .mise directory, task layout and execution, tool versions and lockfiles, environment overlays, hooks, and monorepo tasks.
+description: Configure and troubleshoot mise projects, including task layout and execution, tool versions, lockfiles, environment overlays, hooks, and monorepos.
 ---
 
 # Mise writing
 
-Check the repository's mise version, configuration files, and task names before making changes.
-Use the existing layout for small edits.
-For new layouts and requested migrations, prefer `.mise/config.toml` for shared settings and `.mise/conf.d/<group>.toml` for groups of short tasks.
-Use an executable file in `.mise/tasks/<group>/<task>` for tasks with more than about ten lines of commands or with branches, loops, or cleanup.
-Keep existing task names and arguments during a move unless the user requests a change.
+For new layouts and migrations, consider `.mise/config.toml` for shared settings and `.mise/conf.d/<group>.toml` for groups of short tasks.
+An executable file in `.mise/tasks/<group>/<task>` can make branching, loops, and cleanup easier to read and maintain.
+Preserve task names and arguments during a move unless the user requests an interface change.
 
-Read only the references for the work:
+References:
 
 - [Task layout](references/tasks/layout.md) for TOML tasks, file tasks, names, and discovery.
 - [Task execution](references/tasks/execution.md) for arguments, dependencies, caching, and monorepos.

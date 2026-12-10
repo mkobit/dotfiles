@@ -1,7 +1,7 @@
 ---
 name: bead-autopilot
 description: >-
-  Execute a batch of ready Beads issues or ready issues under an epic when the user requests autonomous execution.
+  Run a batch of ready Beads issues when the user requests autonomous execution, optionally scoped to an epic.
 allowed-tools:
   - Bash(bd prime:*)
   - Bash(bd gate:*)
@@ -24,7 +24,6 @@ allowed-tools:
 
 # Autonomous Beads loop
 
-Drain ready, agent-actionable beads sequentially or in parallel until a stop condition triggers.
 If Beads context is not loaded, run `bd prime`.
 
 ## Loop setup
@@ -36,7 +35,6 @@ If Beads context is not loaded, run `bd prime`.
   On resume, use `bd kv get <run-key>` and reconcile each recorded issue with its current state before selecting more work.
   Include the key in the report if the same run can resume.
   Clear the key with `bd kv clear <run-key>` when the run ends.
-- Follow `agent-workflows:delegating-tasks` (or `agent-workflows:sbx-orchestrator` for sandboxed workers) for general subagent orchestration.
 
 ## Execution cycle
 
@@ -56,15 +54,9 @@ If Beads context is not loaded, run `bd prime`.
 Stop the loop and report immediately when any condition occurs:
 
 - The scoped queue has no unattempted, agent-actionable issues.
-- The `<max-beads>` budget or time/turn limit is reached.
+- The issue limit or a time or turn limit is reached.
 - All remaining work needs a human decision.
   Use `bead-hitl` to report those decisions.
 - A critical repository or CI invariant fails across multiple beads.
 
-## Mobile batch summary
-
-End with a compact roll-up:
-
-- List completed issue IDs and PR links.
-- List blocked issue IDs, failed attempts, and issues ready for review.
-- List follow-up issue IDs and the remaining ready count in scope.
+Report issue outcomes and PR links, follow-up issue IDs, and the remaining ready count in scope.

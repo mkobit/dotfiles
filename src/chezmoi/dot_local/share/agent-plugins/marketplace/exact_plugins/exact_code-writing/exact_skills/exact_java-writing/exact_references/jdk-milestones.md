@@ -10,7 +10,7 @@ Status: not available, preview (`--enable-preview`, API not guaranteed stable), 
 | Pattern matching for `switch`, record patterns (JEP 441, JEP 440) | Not available | Stable | Stable |
 | Sequenced collections (JEP 431) | Not available | Stable | Stable |
 | Virtual threads (JEP 444) | Not available | Stable | Stable |
-| Stream Gatherers (JEP 485, GA'd in JDK 24) | Not available | Not available | Stable |
+| Stream Gatherers ([JEP 485](https://openjdk.org/jeps/485), stable since JDK 24) | Not available | Not available | Stable |
 | Scoped values (JEP 506) | Not available | Preview | Stable |
 | Structured concurrency (JEP 505, fifth preview) | Not available | Preview | Preview |
 | String templates (JEP 430, JEP 459) | Not available | Preview | Withdrawn |

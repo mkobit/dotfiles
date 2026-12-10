@@ -1,7 +1,7 @@
 ---
 name: bead-hitl
 description: >-
-  Review pending human gates and decision issues in Beads, or apply explicit user decisions to those items.
+  Review Beads issues that need a human decision, or record and apply explicit decisions about those issues.
 allowed-tools:
   - Bash(bd prime:*)
   - Bash(bd gate:*)
@@ -16,9 +16,8 @@ allowed-tools:
   - Bash(bd dep:*)
 ---
 
-# Human-in-the-loop Beads triage
+# Human decisions in Beads
 
-Batch pending human decisions into one scannable digest so downstream work unblocks in a single reply.
 If Beads context is not loaded, run `bd prime`.
 
 ## Escalation thresholds
@@ -33,22 +32,18 @@ Autonomous agents must stop and attach a `human` gate (or label `needs-decision`
 When an out-of-scope decision appears, file a `discovered-from` bead labeled `human` instead of blocking the current bead.
 For CI or PR waits, use `gh:run` or `gh:pr` gates rather than polling.
 
-## Digest generation
+## Review pending decisions
 
-1. Query open `human` gates, blocked issues, and issues labeled `human` or `needs-decision` with `bd gate list --json`, `bd blocked --json`, and `bd list --json`.
-   Group duplicate results for the same decision.
-   Keep distinct gates on the same issue separate.
-2. Group items by impact (highest downstream unblocked count first).
-3. Present one mobile digest with:
-   - **Item**: `<gate ID or issue ID>` and the question
-   - **Unblocks**: `<downstream bead IDs or epic>`
-   - **Options**: `<2-3 concise choices>`
-   - **Recommendation**: `<suggested choice and reason>`
+Use `bd gate list --json`, `bd blocked --json`, and `bd list --json` to find open `human` gates, blocked issues, and issues labeled `human` or `needs-decision`.
+Combine results for the same decision.
+Keep distinct gates on the same issue separate.
+Give each question with its gate or issue ID, the work it blocks, and the available choices.
 
 ## Applying replies
 
-Use the stable ID in the reply, such as `"bd-abc: option A"`.
-If the target or option is unclear, ask the user before changing it.
+Apply only explicit user decisions.
+Use the gate or issue ID to identify the item.
+If the item or choice is unclear, ask the user before changing it.
 
 - Re-read the item and verify that the decision is still pending.
 - Record the decision on the affected issue before resolving an approved gate with `bd gate resolve <gate-id>`.

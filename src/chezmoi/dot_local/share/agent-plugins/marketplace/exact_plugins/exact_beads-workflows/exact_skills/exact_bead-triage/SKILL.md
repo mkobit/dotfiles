@@ -14,31 +14,19 @@ allowed-tools:
   - Bash(bd dep:*)
   - Bash(bd update:*)
   - Bash(bd defer:*)
-  - Bash(bd formula:*)
-  - Bash(bd cook:*)
-  - Bash(bd mol:*)
 ---
 
 # Beads backlog triage
 
-Keep the `bd ready` frontier clean, deduplicated, and aligned with the project's taxonomy.
-If Beads context is not loaded, run `bd prime`.
+Review requests are read-only.
+Change issues or dependencies only when the user requests cleanup, and stay within the requested scope.
 
-## Hygiene pass
+Use `bd prime` if Beads context is missing.
+Use `bd doctor` or `bd lint` to investigate structural or metadata problems.
+Treat `bd find-duplicates` results as candidates.
+Compare scope and dependency links before recommending or using `bd supersede`.
+Check `bd ready` for work that can start too early because a prerequisite is missing.
+Confirm which issue waits for the other before adding a dependency.
+Use `bead-taxonomy` when a proposed split or label depends on the project's issue taxonomy.
 
-1. Run `bd doctor` and `bd lint` to find structural or metadata issues.
-2. Use `bd find-duplicates` to find candidates.
-   Compare their scope and dependencies before recommending `bd supersede`.
-3. Review open discoveries for missing dependency links, outdated priority, and unclear ownership.
-   Use `bead-taxonomy` to recommend labels and to identify oversized issues that need smaller leaves.
-4. For a review, report the proposed changes with issue IDs and reasons.
-   When the user requests cleanup, apply the requested changes and report the results.
-
-## Formulas and wisps
-
-- When the same multi-bead pattern repeats across tasks (for example, release cuts, dependency upgrades, or new module scaffolding), recommend capturing it as a `bd formula` instantiated via `bd cook` / `bd mol`.
-- Route one-off investigations or transient CI-fix hypotheses into ephemeral wisps rather than cluttering the main backlog.
-
-## Output
-
-Report the proposed or applied changes with issue IDs and the reason for each change.
+Report proposed or applied changes with issue IDs and reasons.

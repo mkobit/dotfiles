@@ -1,29 +1,18 @@
 ---
 name: black-box-testing
-description: Use when writing or expanding automated tests from public API contracts, types, and invariant tables without mirroring private implementation branches.
+description: Write or extend automated tests that verify observable behavior from public contracts without copying private implementation logic.
 ---
 
 # Black-box testing
 
-Authors contract-driven tests in epistemic isolation from private implementation bodies.
+Derive expected values from public signatures, documented behavior, and business invariants.
+Use literal expectations, parameterized cases, and collection inspectors where they make the expected behavior clear.
+Use real collaborators by default and mock slow or external boundaries when needed.
+Assert on observable outcomes and contract guarantees.
 
-## Core mandate
+Use a fresh-context test author for new contracts, new modules, or business invariants with multiple cases when delegation is permitted.
+Follow the [handoff and isolation protocol](references/handoff-and-isolation.md) to share public evidence, restrict reads, and verify coverage without exposing implementation bodies.
+If fresh context is unavailable, report the limit and do not claim independent verification.
+Extend established public-contract tests inline when their assertions and inputs already show how to cover the new case.
 
-Test observable business constraints through public contracts using hand-derived literal expectations, table-driven parameterization, and iterable or collection inspectors.
-Exercise real units and collaborators by default, mocking only slow or external boundaries.
-Never mirror internal control flow or assert on a mock itself.
-
-## Dispatch threshold
-
-Spawn a fresh-context subagent when testing a new contract, new module, or multi-branch business invariant.
-Edit inline only when appending rows to an existing parameterized test table where the contract signature and assertion structure are already established.
-
-## Subagent isolation and failure-handling protocol
-
-The parent extracts public signatures (`path#L<start>-L<end>`) and sends a **Contract Handoff Payload** containing extracted signatures, the **Contract & Invariant Table**, allowed read slices, and forbidden implementation ranges (or `none (pre-implementation stub)` for contract-first tests).
-The subagent runs tests with concise traceback flags, fixes compile or import errors using only allowed read slices, never reads forbidden ranges or weakens assertions when a contract assertion fails, applies a mental mutation check, runs the project's test suite, and returns an **Isolation & Coverage Audit**.
-
-## References
-
-- [handoff-and-isolation.md](references/handoff-and-isolation.md) — Contract Handoff Payload template, read-slice rules, failure-handling protocol, and Isolation & Coverage Audit schema.
-- [data-tables-and-inspectors.md](references/data-tables-and-inspectors.md) — Multi-language data tables, collection inspectors, boundary-only mocking, and mutation checks.
+See [data tables and inspectors](references/data-tables-and-inspectors.md) for examples and mutation checks.

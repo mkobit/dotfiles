@@ -1,7 +1,7 @@
 # Streams and gatherers
 
 Replace imperative loops with a stream pipeline.
-For stateful operations a plain stream cannot express — windowing, fold, scan — use a Gatherer (JEP 485, stable since JDK 24).
+For stateful operations a plain stream cannot express — windowing, fold, scan — use a Gatherer ([JEP 485](https://openjdk.org/jeps/485), stable since JDK 24).
 
 ## Before/after: manual windowing
 
@@ -18,7 +18,7 @@ for (int i = 0; i <= readings.size() - windowSize; i++) {
 }
 ```
 
-Modern, JDK 25 (Gatherers stable; needs JDK 24+):
+With Gatherers (JDK 24 and later):
 
 ```java
 List<Double> movingAverages = readings.stream()
@@ -32,5 +32,5 @@ List<Double> movingAverages = readings.stream()
 | Imperative shape | Stream/Gatherer replacement | Min JDK |
 |---|---|---|
 | Nested `if` filtering into a mutable list | `.filter(...).map(...).toList()` | 16 (`.filter`/`.map` are JDK 8; `.toList()` is JDK 16) |
-| Manual sliding/fixed window accumulation | `Gatherers.windowSliding` / `Gatherers.windowFixed` | 24 (stable at 25) |
-| Manual running-total accumulation | `Gatherers.fold` | 24 (stable at 25) |
+| Manual sliding/fixed window accumulation | `Gatherers.windowSliding` / `Gatherers.windowFixed` | 24 |
+| Manual running-total accumulation | `Gatherers.fold` | 24 |

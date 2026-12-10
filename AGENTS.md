@@ -44,6 +44,9 @@ Use `agent-workflows:delegating-tasks` when available.
 
 ## Editing Claude Code / AI-tool configuration
 
+Use `agent-workflows:write-agent-context` when writing or reviewing guidance for any agent.
+Add facts that change the agent's choices and require a format or procedure only for a concrete reason.
+
 When a request in this repo mentions editing Claude settings, `CLAUDE.md`, agent definitions, skills, or other AI-tool config, it means editing the chezmoi source and running `chezmoi apply` — **never** editing the deployed file directly.
 Deployed copies under `~/.claude/`, `~/.codex/`, `~/.gemini/`, `~/.cursor/`, etc. (or the equivalent under `.chezmoi.destDir` during testing) are chezmoi-managed targets; direct edits there are silently overwritten on the next `chezmoi apply`.
 This applies to every dotfile-managed target, not just Claude's — the same mistake applies to any tool whose config chezmoi owns.

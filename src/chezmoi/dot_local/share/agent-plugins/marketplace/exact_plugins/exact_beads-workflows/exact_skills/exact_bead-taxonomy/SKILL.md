@@ -1,8 +1,8 @@
 ---
 name: bead-taxonomy
 description: >-
-  Define or review Beads issue types, labels, and agent ownership for a project.
-  Use to decompose an epic into Beads issues in a repository that uses Beads.
+  Define or review Beads issue types, labels, and ownership rules.
+  Use when setting up a project's Beads taxonomy or splitting an epic into linked issues.
 allowed-tools:
   - Bash(bd prime:*)
   - Bash(bd stats:*)
@@ -17,37 +17,24 @@ allowed-tools:
 
 # Beads taxonomy and scoping
 
-Standardize how main agents and subagents classify, size, and route work through `bd`.
-If Beads context is not loaded, run `bd prime`.
+## Use the project's conventions
 
-## Inspecting current usage
+Run `bd prime` if Beads context is missing.
+Check `AGENTS.md`, `.beads/` configuration, and existing issues for local types, labels, and ownership rules.
+Use `bd stats --json`, `bd list --json`, `bd types`, or `bd statuses` when you need to check current usage.
+Reuse established labels and prefixes.
 
-Before proposing or changing a project's taxonomy, inspect existing usage:
+If the project needs a new label, choose one that changes how work is selected or routed.
+For example, a project might use `agent-ready` for work an agent can verify without human input, `needs-decision` for a human gate, or `blocked-external` for an outside dependency.
 
-- Run `bd stats --json`, `bd list --json`, `bd types`, and `bd statuses` to see active types, labels, and conventions.
-- Check the repository `AGENTS.md` or `.beads/` configuration for existing taxonomy rules.
-- Preserve established project labels and prefixes instead of inventing parallel ones.
+## Split an epic into issues
 
-## Core portable vocabulary
+- Use `parent-child` links to group issues under the epic.
+  Add a `blocks` link only when one issue must finish before another can start.
+- Give each leaf issue a clear result, a bounded scope, and a way to verify completion.
+  Link final verification or human approval when it gates the milestone.
+- Use `discovered-from` to link a new follow-up issue to the issue where it was found.
+  Use a wisp for short-lived investigation work that does not belong in the durable backlog.
 
-Use a minimal cross-project label set and extend it per repo only where needed:
-
-- `agent-ready`: Scoped, unblocked, and verifiable without human input.
-- `human` / `needs-decision`: Requires human judgment, approval, or credentials.
-- `discovery`: Filed via `discovered-from` during execution of another bead.
-- `blocked-external`: Waiting on an outside dependency or gate (`gh:pr`, `gh:run`, timer).
-
-## Main-agent and subagent routing
-
-- Keep all task state, blockers, and follow-up discoveries in `bd` rather than markdown TODO lists or ad-hoc notes.
-- Require the main agent to claim (`bd update --claim`) and close (`bd close`) beads; subagents report findings, changed paths, check results, and out-of-scope discoveries back to the coordinator (or file `discovered-from` beads when explicitly authorized).
-- Store durable cross-compaction workflow notes with `bd remember` rather than ephemeral prose.
-
-## Epic-to-leaf scoping
-
-When decomposing a feature or design doc into Beads:
-
-1. Create a parent `epic` bead for the milestone and attach a final verification or `human` gate if release approval is needed.
-2. Split work into leaf beads linked with `parent-child` and `blocks` edges.
-3. Size each leaf bead to fit one `bead-delegate` run: named target files or modules, explicit acceptance criteria, and a single commit or PR scope.
-4. Route exploratory spikes or transient debug hypotheses into ephemeral wisps rather than permanent backlog issues.
+Follow local rules for who can claim, close, or create issues.
+If a delegate cannot create a follow-up, give the coordinator the source issue ID and the finding.
