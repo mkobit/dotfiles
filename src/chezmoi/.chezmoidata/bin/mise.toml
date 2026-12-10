@@ -60,6 +60,9 @@ package_manager = "bun"
   [mise.global_tools.uv]
   version = "0.12.10"
 
+  [mise.global_tools.watchexec]
+  version = "2.8.0"
+
   # CLI for the Windows-side ollama server (reachable via mirrored networking).
   # No WSL-side server — Windows install is canonical.
   [mise.global_tools.ollama]
