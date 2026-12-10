@@ -18,15 +18,8 @@ allowed-tools:
 
 # Beads backlog triage
 
-Review requests are read-only.
-Change issues or dependencies only when the user requests cleanup, and stay within the requested scope.
+Review requests are read-only. Change issues or dependencies only within a cleanup request.
 
-Use `bd prime` if Beads context is missing.
-Use `bd doctor` or `bd lint` to investigate structural or metadata problems.
-Treat `bd find-duplicates` results as candidates.
-Compare scope and dependency links before recommending or using `bd supersede`.
-Check `bd ready` for work that can start too early because a prerequisite is missing.
-Confirm which issue waits for the other before adding a dependency.
-Use `bead-taxonomy` when a proposed split or label depends on the project's issue taxonomy.
-
-Report proposed or applied changes with issue IDs and reasons.
+`bd find-duplicates` returns candidates. Compare scope and dependency links before using `bd supersede`.
+Check `bd ready` for issues that can start before a prerequisite.
+Use `bead-taxonomy` for project-specific splits or label changes.

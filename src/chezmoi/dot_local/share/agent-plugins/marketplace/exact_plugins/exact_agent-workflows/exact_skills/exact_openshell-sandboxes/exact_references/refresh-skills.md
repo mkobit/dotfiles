@@ -1,9 +1,6 @@
 # Refresh sandbox skills
 
-Build and use images on the home machine.
-Use the same local image during development and upload draft skills to the guest checkout.
-Use a new image tag when reviewed changes must be part of new guests.
-Keep registry publication and new CI deferred for the home-machine rollout.
+Upload drafts to a writable guest checkout. Use a new image for reviewed changes in new guests.
 
 ## Try a draft in a running guest
 
@@ -57,45 +54,17 @@ network_policies: {}
 ```
 Start Codex with `SQLITE_TMPDIR=/tmp TMPDIR=/tmp` if SQLite cannot create temporary files under a restricted guest policy.
 Do not change the live Gateway policy to test a draft.
-In the trial, OpenShell uploaded one file in 0.21 seconds and a fresh Codex process found it through `skills/list` in about four seconds.
 
 ## Deploy a reviewed change
 
-Edit authored skills in the chezmoi source under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/`.
-For skills from an upstream archive, update the reviewed Git ref and verified archive SHA-256 in the corresponding entry under `src/chezmoi/.chezmoidata/ai/skills/`.
-Preview host changes with `chezmoi diff`, then use `chezmoi apply` and start a new agent session.
-The plugin bridge reconciles the agent registrations.
-For a scoped apply, apply the skill directory and generated manifests first.
-Then run the bridge from the same source and verify the installed plugin version.
-If you select the script and files together as explicit targets, the script can run before the new files reach the target.
-Use the source and bridge for changes to installed skills.
+Update the chezmoi source. For upstream skills, update the reviewed ref and verified archive SHA-256.
+Preview host changes with `chezmoi diff`, apply from the correct source, and start a fresh agent session.
+For a scoped apply, apply the skill and manifests before running the plugin bridge. With all three as explicit targets, the bridge can run before the files arrive.
 
-Build the shared guest image from the reviewed commit on the host, in the Docker engine used by the local Gateway.
-From the reviewed dotfiles checkout, run the normal build.
+Build from the reviewed commit using the Docker engine for the home machine Gateway. See [the shared image runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#3-build-the-sandbox-image-from-tracked-files).
+Use the new tag with `--from`; existing guests keep their installed plugin versions. Check the new guest's plugin list and installed skill checksum.
 
-```bash
-tag="dotfiles-openshell-sandbox:$(git rev-parse --short HEAD)"
-git archive --format=tar HEAD | docker build --platform linux/amd64 \
-  -f src/openshell/images/shared/Dockerfile -t "$tag" -
-```
-
-Pass `--from "$tag"` on the next guest creation.
-Running guests keep their installed plugin versions.
-Verify the skill in a fresh guest, with the agent's plugin list and the checksum of the expected skill in its installed cache.
-Use the full build for changes to upstream pins, skill selection, plugin additions or removals, tools, and system packages. [Shared image runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#3-build-the-sandbox-image-from-tracked-files)
-
-## What the small layer trial proved
-
-An offline build on top of an image from the same base commit applied a one-file edit to an existing authored skill.
-The trial used a temporary tracked-source archive with the `.chezmoiexternals` directories omitted.
-It used `chezmoi apply --exclude=scripts` for the changed skill, its plugin manifests, and the marketplace manifests and provenance file.
-It rendered and ran `.chezmoiscripts/run_after_agent-plugin-bridge.sh.tmpl` from the same source to update the native registrations.
-It ran both steps as UID and GID 1000, the guest user, to preserve access to the agent configuration and caches.
-Chezmoi still tried to fetch externals when the test used only `--exclude=externals`.
-
-The layer built in 16 seconds, compared with about six minutes for one warm full build during concurrent guest work.
-Starting and checking the first guest from the new image took 92 seconds because OpenShell prepared the VM disk.
-A fresh guest with a cached disk started in a few seconds.
-The checks confirmed the updated cache files for Codex, Claude, and Antigravity and the enabled Codex plugin registration.
-Use the small layer result as evidence for existing authored skill text edits.
-The normal source build is the supported process for changes that need full convergence.
+For an offline layer that changes only existing authored skill text, omit `.chezmoiexternals` from the temporary source copy. `--exclude=externals` alone can still trigger downloads.
+Apply the skill and its plugin and marketplace manifests with scripts excluded. Run the plugin bridge from the same source after apply.
+Run both as the guest user (UID and GID 1000 for the shared image) so the guest can use the config and cache.
+Use the full build for changes to pins, selected skills, plugin registrations, tools, or system packages.

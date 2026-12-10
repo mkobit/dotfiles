@@ -116,11 +116,9 @@ allowed-tools:
 
 # Beads
 
-Use `bd ready`, `bd list`, and `bd show ID` to inspect work.
+Run `bd prime` if Beads context is missing.
 Check `bd <command> --help` for flags supported by the installed version, especially for sync.
 See the [Beads documentation](https://github.com/gastownhall/beads/tree/main/docs).
 
-The tool grants include destructive commands and remote writes such as `bd dolt push`.
-Run those commands only within the scope the user authorized.
-Commands outside the grants follow the host approval policy.
+The tool grants include destructive operations and remote writes such as `bd dolt push`. Use them only within the user's authorization.
 Claude and Antigravity deny `bd upgrade`.

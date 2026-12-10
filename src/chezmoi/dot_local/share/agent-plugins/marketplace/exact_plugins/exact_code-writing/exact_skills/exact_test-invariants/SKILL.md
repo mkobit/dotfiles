@@ -5,16 +5,8 @@ description: Agree on observable test outcomes before writing tests for ambiguou
 
 # Test invariants
 
-Use public signatures, data types, and domain documentation to define expected behavior.
-A public signature can be a stub.
-Derive literal expected outcomes from the contract and identify the production failure each case detects.
+Use the public contract, including a stub if implementation is pending, to propose concrete inputs and expected observable outcomes.
+Name the production failure that each case can detect.
+Get the user's approval of unresolved contract choices and the proposed outcomes before writing tests. Pass the approved outcomes to `black-box-testing`.
 
-Present a draft contract and invariant table:
-
-| Case / input | Expected observable outcome | Collection / state inspector | Excluded tautology or internal detail |
-| --- | --- | --- | --- |
-
-Mark unresolved outcomes and ask the user for decisions or edits.
-Get the user's approval before writing tests, then pass the approved table to the `black-box-testing` skill.
-
-See [the invariant checklist and examples](references/invariant-checklist-and-examples.md) for cases to consider.
+See [invariant examples](references/invariant-checklist-and-examples.md) for boundary cases and state transitions.

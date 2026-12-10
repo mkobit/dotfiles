@@ -2,14 +2,9 @@
 
 ## Workspace ownership
 
-The guest works only in its assigned workspace. Do not launch nested sandboxes. For normal edit/check mode, define patch or artifact transport before launch, including binary files, untracked files, and deletions. The host verifies the base and conflicts, reviews changes, and owns delivery and tracker updates.
+Use one writer per workspace. Do not launch nested sandboxes.
+For direct mounts, use a dedicated worktree because guest writes appear on the host. For a private clone, keep Git metadata and dependencies in the guest.
+For normal edit and check work, choose patch or artifact transport before launch. Include binary files, untracked files, and deletions. The host checks the base and the returned changes before delivery.
+For an authorized private-clone pilot, signed pushed commits and the PR are the return path. Use [host delivery](delivery.md).
 
-For an explicitly assigned pilot, use a private clone with valid Git metadata. Signed pushed commits and the PR are the change return path. Record the branch, PR, final head, merge, and guest tracker closure in the host record. Follow [delivery](delivery.md).
-
-## Required final handoff
-
-Report completion and acceptance evidence, changed files, exact checks and exit codes, failures and skips, blockers, active processes, session identity, logs, workspace and base, and recovery pointers. Report unrun checks and preserve failed results. Do not claim completion from process exit alone.
-
-## Task delivery
-
-For normal edit/check mode, the host reviews the returned patch and performs authorized delivery and tracker changes. For explicitly assigned pilot delivery, the guest follows the [canonical procedure](../../worker-handoff/references/delivery.md) without a routine host acceptance pause. Preserve evidence before any authorized cleanup.
+Return the changes, acceptance evidence, check results, blockers, and any active work. Keep the [run record](recovery.md#durable-host-task-record) available for recovery. A process exit does not prove task completion.

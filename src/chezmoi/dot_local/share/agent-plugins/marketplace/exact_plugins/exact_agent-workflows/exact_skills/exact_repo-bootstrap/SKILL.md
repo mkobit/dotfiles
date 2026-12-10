@@ -1,16 +1,11 @@
 ---
 name: repo-bootstrap
-description: Prepare a repository for a native SBX task and verify that the guest is ready before task work starts.
+description: Prepare a repository and verify guest readiness for a Docker Sandbox task.
 ---
 
 # Repository bootstrap
 
-Accept the same assignment from a person or an agent.
-Record the task scope and exclusions, branch and base commit, required checks, action authority, and return location.
-The default permits edits and checks; the host retains delivery, signing, and tracker changes.
-An explicit private clone assignment can grant specific additional actions.
-
-Follow [repository setup](../sbx-sandboxes/references/repository-setup.md) to create or reuse the guest with the repository's tracked SBX environment and kit.
-Before work starts, verify that the guest matches the assignment and can run the project checks with the required tools, trusted configuration, and frozen dependencies.
-If the kit leaves the guest unready, repair the kit within the assigned scope or report the setup defect and stop.
-Do not run manual tool or dependency setup to bypass a kit defect.
+Use the [assignment contract](../worker-handoff/references/assignment.md) for work from a person or an agent.
+Follow [repository setup](../sbx-sandboxes/references/repository-setup.md) to create or reuse the guest.
+The tracked kit must install and trust the required tools and prepare frozen dependencies before task work.
+If readiness requires manual setup, fix the kit within scope or report the defect and stop.

@@ -21,40 +21,21 @@ allowed-tools:
   - Agent
 ---
 
-# Delegate a bead
+# Delegate a Beads issue
 
-Run `bd prime` if Beads context is missing.
+If Beads context is missing, run `bd prime`.
+Use the supplied ID or select the highest-priority eligible issue from `bd ready --json --exclude-type epic,gate --exclude-label human,needs-decision`.
+Check readiness even when the user supplies an ID. Skip issues that are not ready, have a pending gate, are assigned to a human, or match the excluded types or labels.
+Use `bd show <id> --json` and `bd gate list <id> --json` to inspect the issue and its gates.
 
-## Select and claim
+Claim with `bd update <id> --claim` before creating a worktree. If the claim fails, stop work on the issue.
+Check for an existing branch or PR before starting new work.
+Use a dedicated worktree with a branch named for the issue ID, subject to repository naming rules.
+Use `agent-workflows:delegating-tasks`. The coordinator owns publication, PR creation, and closure unless the repository gives that authority to the worker.
+Link out-of-scope work with `discovered-from` and use `bead-hitl` for decisions.
 
-Use the supplied issue ID.
-If none is supplied, select the highest-priority issue that an agent can handle from `bd ready --json --exclude-type epic,gate --exclude-label human,needs-decision`.
-Read the issue and its dependencies with `bd show <id> --json` and check its gates with `bd gate list <id> --json`.
-Skip issues that are not ready, have a pending gate, are assigned to a human, or have the `human` or `needs-decision` label.
-
-Claim the issue with `bd update <id> --claim` before creating a worktree.
-If the claim fails, read the issue again and stop work on it.
-Check for a recorded branch or PR so you can resume delivery or verify that delivery is complete.
-
-## Delegate
-
-Create a dedicated worktree on a branch named for the issue ID.
-Follow the repository's convention or use `bd worktree create`.
-Follow `agent-workflows:delegating-tasks` when available and give one subagent the issue scope, acceptance criteria, worktree path, and relevant repository rules.
-The coordinator owns branch publishing, PR creation, and issue closure unless repository rules grant that authority to the worker.
-
-File work outside the issue's scope as separate beads with `discovered-from` links.
-Use `human` or `needs-decision` for follow-ups that require human action.
-
-## Deliver
-
-Verify the acceptance criteria and complete the required delivery within repository authority before running `bd close <id> --reason "<summary>"`.
-If a required review or merge is pending, leave the issue open and record the delivery link and pending condition.
-Use a `gh:pr` gate for a required PR merge or a `human` gate for a required human decision.
-Reuse an existing gate for the same condition.
-
-For incomplete work, record the blocker, check results, and where to resume before you release your own claim with `bd unclaim <id>`.
-Use the repository's recovery procedure for a stale claim.
-Remove the worktree only after you preserve its changes on a branch and confirm that it is clean.
-
-Report the issue ID, outcome, checks, delivery, and any follow-up issues.
+Run `bd close <id> --reason "<summary>"` only after verification and required delivery.
+If delivery is pending, leave the issue open and attach the delivery link and condition.
+Reuse an existing gate, or use `gh:pr` for a required merge and `human` for a required decision.
+Before releasing your own claim with `bd unclaim <id>`, record the blocker and where to resume. Use the repository's procedure for stale claims.
+Remove the worktree only after its changes are on a branch and it is clean.

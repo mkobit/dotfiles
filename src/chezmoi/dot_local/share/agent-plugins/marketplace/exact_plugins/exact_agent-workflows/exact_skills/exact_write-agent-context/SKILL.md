@@ -1,19 +1,28 @@
 ---
 name: write-agent-context
-description: Write or review agent guidance to capture facts and constraints that change the agent's decisions.
+description: Write, review, or trim instructions for agents.
 ---
 
 # Write agent context
 
-Apply this guidance to all agent-authored instructions, including skills, repository context, workspace and system prompts, and orchestrator and handoff prompts.
+Let the model reason and choose how to work. Let the harness run its workflow and enforce its controls.
+**Write only what the agent needs to know and cannot reliably discover before it acts.**
+That includes local rules, business practices, lasting user preferences, and non-obvious tool or access limits. A pointer to the source of truth can be enough.
+Delete a rule if it changes no decision, repeats a control the harness already enforces, or tells the model how to do work it can do on its own.
+If nothing qualifies for a skill, do not create it.
 
-Assume the agent can reason, inspect files, and choose an approach.
-Add facts that change a decision and that the agent cannot easily infer, such as local conventions, where to find the source of truth, and tool limits.
-Remove generic advice and rules that another source already enforces.
+Give each rule one owner. Keep a rule in the root only if an agent needs it before it knows which skill to load.
+Put task rules in the relevant skill and rare details in a linked reference.
+Keep a procedure only where an order, tool, or format protects a requirement the agent cannot infer. Give the reason next to the rule.
+When you move a rule, verify that the sessions that need it can still reach it.
+Use skill descriptions to say when to load the skill. Keep discovery and grouping in supported metadata.
 
-Require a format, tool, or step order only when a specific contract, user requirement, safety limit, or known failure makes it necessary.
-State the reason near the requirement.
+## Recheck what earns a place
 
-Use a skill's description to say what it does and when it applies.
-Put optional tags or grouping in metadata that the host supports, outside the model-facing description.
-Keep existing host metadata unless there is a specific reason to change it.
+When you revisit guidance after a model or tool change, a failure, or user feedback, ask what decision would change without the rule.
+For a workaround, check the current target host with a representative request or a small safe probe when possible. State what you could not verify.
+Scope the workaround to the affected host or version if the evidence supports that scope. Keep the symptom or reason that will tell a future editor when to retest it.
+Remove a workaround when the model or harness handles it reliably. Keep actual policies and approval gates available where they change the decision.
+
+Apply new user feedback to the current task. When the user establishes a durable preference or constraint, update its existing owner if the edit is in scope. Keep one-time directions in the task.
+Repeated friction is a reason to check the rule and its delivery before you add more text.

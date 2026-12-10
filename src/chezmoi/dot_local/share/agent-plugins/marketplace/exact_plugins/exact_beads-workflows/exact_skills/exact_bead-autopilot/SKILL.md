@@ -24,39 +24,19 @@ allowed-tools:
 
 # Autonomous Beads loop
 
-If Beads context is not loaded, run `bd prime`.
+Use a limit of three issues unless the user specifies a limit.
+Save the epic, limit, and each attempted issue ID under a unique `bd kv` run key before starting the issue.
+On resume, reconcile those IDs with current issue state before selecting more work.
+Count distinct attempts, including failures and blocked issues, against the limit.
+Return the run key if the user can resume the run. Clear it when the run ends.
 
-## Loop setup
+Use the ready filter and claim rules in `bead-delegate`. Add `--parent <epic-id>` for epic scope.
+Inspect individual gates with `bd gate list <id> --json`; `bd gate check` can close gates across the database.
+Resolve an external gate only when the run authorizes it and its condition is verified.
 
-- Accept an optional epic ID and issue limit.
-  Use a limit of three issues when the user gives no limit.
-- Use `bd kv set <run-key> <state>` to record the epic, limit, and attempted issue IDs under a key unique to the run.
-  Save the issue ID before starting its lifecycle.
-  On resume, use `bd kv get <run-key>` and reconcile each recorded issue with its current state before selecting more work.
-  Include the key in the report if the same run can resume.
-  Clear the key with `bd kv clear <run-key>` when the run ends.
+Use `bead-delegate` for each issue. Do not retry an attempted issue unless resuming work the run still owns.
+Run issues in parallel only when their target files do not overlap.
+Acquire `bd merge-slot` for each authorized rebase or merge and release the slot afterward.
 
-## Execution cycle
-
-1. If an issue in scope is waiting on a gate, inspect it with `bd gate list <issue-id> --json`.
-   Resolve an external gate only when the run authorizes it and you have verified its condition.
-   `bd gate check` can close gates across the database.
-2. Query `bd ready --json --exclude-type epic,gate --exclude-label human,needs-decision`.
-   Add `--parent <epic-id>` for an epic and skip issues assigned to a human.
-3. Execute each selected issue with the `bead-delegate` lifecycle.
-   Count each distinct attempted issue against the limit, including blocked work and failures.
-   Skip issues already attempted during this run unless resuming work that the run still owns.
-4. Run independent issues in parallel only when their target files do not overlap.
-   When authorized to rebase or merge, acquire `bd merge-slot` before the operation and release it when the operation ends.
-
-## Stop conditions
-
-Stop the loop and report immediately when any condition occurs:
-
-- The scoped queue has no unattempted, agent-actionable issues.
-- The issue limit or a time or turn limit is reached.
-- All remaining work needs a human decision.
-  Use `bead-hitl` to report those decisions.
-- A critical repository or CI invariant fails across multiple beads.
-
-Report issue outcomes and PR links, follow-up issue IDs, and the remaining ready count in scope.
+Stop when the limit is reached, no unattempted work is eligible, or the same critical repository or CI check fails across multiple issues.
+Use `bead-hitl` when the remaining work needs human decisions.

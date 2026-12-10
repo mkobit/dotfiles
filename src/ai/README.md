@@ -33,6 +33,7 @@ See the [plugin external](../chezmoi/.chezmoiexternals/ai-upstream-plugins.toml.
 The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) selects individual upstream skills from archives pinned by commit and checksum.
 Each source declares a target `plugin` (required when selecting non-Antigravity skills).
 Portable skills enter each selected package for that plugin.
+Set a deselected skill to `"absent"` first so the host removal templates prune old direct copies. Delete the entry after machines have had time to apply; later machines need manual cleanup.
 Host-specific skills follow the selected host package, except Antigravity-specific skills, which use its direct skill directory.
 The [agent catalog](../chezmoi/.chezmoidata/ai/agents.toml) selects upstream agents separately.
 Review upstream skills and agents at their pinned commit before adding them.
