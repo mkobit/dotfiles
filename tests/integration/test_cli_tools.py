@@ -28,6 +28,18 @@ def test_cli_tool_available(host, binary, shell_cmd):
 
 
 @pytest.mark.integration
+@pytest.mark.chezmoi_installation("local.bin.watchexec", methods={"github_releases"})
+@pytest.mark.parametrize("shell_cmd", ["bash -l -c", "zsh -l -c"])
+def test_watchexec_help(host, shell_cmd):
+    """Verify the chezmoi-installed watchexec runs in bash and zsh."""
+    result = host.run(
+        f"""{shell_cmd} 'test "$(command -v watchexec)" = "$HOME/.local/bin/watchexec" && watchexec --help'"""
+    )
+    assert result.rc == 0, f"'watchexec --help' failed via {shell_cmd!r}.\nstderr: {result.stderr}"
+    assert "Usage: watchexec" in result.stdout
+
+
+@pytest.mark.integration
 @pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases"})
 @pytest.mark.parametrize("shell_cmd", ["bash -l -c", "zsh -l -c"])
 def test_sbx_available(host, shell_cmd):
