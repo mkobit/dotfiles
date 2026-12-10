@@ -1,0 +1,24 @@
+[bin.watchexec]
+version = "2.8.0"
+
+[bin.watchexec.github_releases]
+repo            = "watchexec/watchexec"
+external_type   = "archive-file"
+executable      = true
+checksum_type   = "sha256"
+tag_format      = "v{version}"
+filename_format = "watchexec-{version}-{target}.tar.xz"
+path_format     = "watchexec-{version}-{target}/watchexec"
+url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
+
+[bin.watchexec.github_releases.platforms]
+darwin_arm64 = "aarch64-apple-darwin"
+darwin_amd64 = "x86_64-apple-darwin"
+linux_amd64  = "x86_64-unknown-linux-musl"
+linux_arm64  = "aarch64-unknown-linux-musl"
+
+[bin.watchexec.github_releases.checksums]
+darwin_arm64 = "8da8bdbfb8568138616a082c05a87224e08d5cb2994feb956426291cf0c6fe10"
+darwin_amd64 = "b7f694ad19c1cf168388f3295a5e825425f7dac5cd27cffd2d89a51ed4ab0f22"
+linux_amd64  = "35ea667cbe4bc96c23ba2a1f46c94c46bc385b67165e3bf621c0e7e4959aa99b"
+linux_arm64  = "3961878b21e3c1729279322f4007dd5bbf0032110fbcb5e7b983946a9ceb3bf6"
