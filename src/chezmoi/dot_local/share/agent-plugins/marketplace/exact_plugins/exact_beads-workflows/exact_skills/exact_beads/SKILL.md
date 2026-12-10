@@ -116,11 +116,11 @@ allowed-tools:
 
 # Beads
 
-Beads (`bd`) is a local issue tracker with dependencies and version history.
-See the [official documentation](https://github.com/gastownhall/beads/tree/main/docs).
-Use `bd version`, `bd --help`, and `bd <command> --help` to check the installed version and available commands.
 Use `bd ready`, `bd list`, and `bd show ID` to inspect work.
-Check the installed version's help for sync flags.
-The command grants cover the local issue lifecycle and `bd dolt push`.
-Other commands use the host approval policy.
+Check `bd <command> --help` for flags supported by the installed version, especially for sync.
+See the [Beads documentation](https://github.com/gastownhall/beads/tree/main/docs).
+
+The tool grants include destructive commands and remote writes such as `bd dolt push`.
+Run those commands only within the scope the user authorized.
+Commands outside the grants follow the host approval policy.
 Claude and Antigravity deny `bd upgrade`.

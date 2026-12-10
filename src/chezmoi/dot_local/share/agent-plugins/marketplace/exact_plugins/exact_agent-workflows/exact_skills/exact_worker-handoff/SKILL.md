@@ -1,13 +1,22 @@
 ---
 name: worker-handoff
-description: >-
-  Use when accepting a bounded worker assignment, selecting one authorized queue item, and returning resumable evidence.
+description: Accept a bounded worker assignment, select one eligible item when authorized to work a queue, and return evidence that lets the coordinator resume.
 ---
 
 # Worker handoff
 
-Accept the [assignment](references/assignment.md) before acting. Read the project's instructions and latest state, and use [repository bootstrap](../repo-bootstrap/SKILL.md) for readiness. A project may supply a prompt or issue instead of a tracker; Beads is not mandatory.
+Confirm the [assignment](references/assignment.md) and reconcile the project's latest state before acting.
+Use [repository bootstrap](../repo-bootstrap/SKILL.md) to check guest readiness.
 
-For an explicitly authorized queue task, select and work on one eligible unit in one active guest. The guest owns only the tracker operations explicitly assigned to it; general edit/check work retains host delivery by default. Use the project's native tracker procedure, including the [Beads replica guidance](../sbx-orchestrator/references/tracker.md) when applicable. Never infer tracker, delivery, signing, or remote-write authority from tool access.
+For an authorized queue task, select one eligible unit in one active guest.
+Use the project's native tracker procedure, including the [Beads replica guidance](../sbx-orchestrator/references/tracker.md) when applicable.
+A prompt or issue can define the work without a tracker.
 
-Assess the unit with [architect scoping](../architect-scoping/SKILL.md). Use actual available native subagent capabilities, with one implementation writer and a separate reviewer; do not invent tools or launch nested sandboxes. Preserve progress and resume pointers using project mechanisms. For an explicitly assigned delivery, follow the [delivery procedure](references/delivery.md). Otherwise return the requested evidence and defer delivery or expanded work.
+The host owns delivery and tracker changes for normal edit and check tasks.
+Perform only the tracker, signing, and delivery operations that the assignment explicitly grants.
+Tool or credential access does not grant authority.
+
+Use [architect scoping](../architect-scoping/SKILL.md) to assess the unit.
+Use native subagents for any permitted delegation; do not start nested sandboxes.
+For explicitly assigned guest delivery, follow the [delivery procedure](references/delivery.md), which requires a separate reviewer.
+Otherwise, record progress and next steps in the project's existing records, and return the requested evidence.

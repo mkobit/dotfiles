@@ -2,24 +2,17 @@
 {{- $instructions := dig "ai" "skills" "content" "technical-writing" "instructions" "" . -}}
 ---
 name: technical-writing
-description: {{ if $description }}{{ $description | quote }}{{ else }}Use when writing, editing, or reviewing standalone documentation (Markdown, AsciiDoc, READMEs, design docs, guides) for ventilated prose, sentence-case headings, ASD-STE100 Simplified Technical English, and clear technical writing. Not for code comments or docstrings.{{ end }}
+description: {{ if $description }}{{ $description | quote }}{{ else }}Write, edit, or review standalone documentation using ASD-STE100 Simplified Technical English.{{ end }}
 ---
 
 # Technical writing
 
-Apply these rules when you write or edit standalone documentation.
-For agent context files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`), also follow `write-agent-context`.
-For quadrant classification (`tutorial`, `how-to`, `reference`, `explanation`), follow `diataxis`.
+Use `agent-workflows:write-agent-context` for the content and scope of agent instructions.
+Use `diataxis` to classify and structure documentation by reader need.
 
-## Core rules
-
-- **Ventilated prose**: Write one sentence per line, break lines at sentence-ending periods, and do not wrap paragraphs.
-- **Sentence case**: Capitalize only the first word, proper nouns, and acronyms in all titles and headings.
-- **ASD-STE100**: Use active voice, strong verbs, one term per concept, and short sentences.
-- **Sentence limits**: Limit instructions to 20 words and descriptive sentences to 25 words.
-- **Clear structure**: Open each paragraph with its topic sentence, keep list items parallel, and tie pronouns to clear nouns.
-- **Examples and visuals**: Keep sample code minimal, and focus each diagram on one point with a clear caption.
-- **Target markup**: Format tools, commands, file paths, and syntax with the target document's markup.
+Use ASD-STE100 Simplified Technical English and sentence case for titles and headings.
+Prefer one sentence per line where it helps editing.
+Use the target document's markup for tools, commands, file paths, and syntax.
 
 ## References
 

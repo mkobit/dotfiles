@@ -21,6 +21,7 @@ content = """
 - State assumptions before implementing; if multiple interpretations exist, surface them rather than picking silently.
 - Ask rather than guess.
 - Minimum code for the task; no speculative features or abstractions.
+- When writing guidance for any agent, use `agent-workflows:write-agent-context` if available. Add facts that change its choices, and require a format or procedure only for a concrete reason.
 - Minimal prose for the task; don't inflate with session length — no recapping known context, no narrating steps before doing them, no praise or hedge filler."""
 
 [[ai.guidelines.sections]]

@@ -1,22 +1,18 @@
 ---
 name: zellij-remote
-description: Set up or troubleshoot private remote access to Zellij sessions from a phone or another terminal.
+description: Use for private access to existing Zellij sessions through Tailscale Serve or SSH, including mobile input and connection troubleshooting.
 ---
 
 # Remote Zellij access
 
-Use the existing host, session, and access method the user selects.
-Inspect the installed Zellij and Tailscale versions and their help before proposing commands: `zellij --version`, `zellij web --help`, and `tailscale serve --help`.
-
 ## Browser over a private tailnet
 
-1. Check that the host and phone are connected to the same tailnet and that tailnet policy permits access.
-   Check the Zellij web server, listener, existing sessions, and sharing settings before making changes.
+1. Check the local listener and session sharing.
    The web server defaults to `127.0.0.1:8082`; `web_server` starts the server, while `web_sharing` controls whether new sessions are shared and defaults to `off`.
    Use the share plugin to opt in the intended existing session; the default shortcut is `Ctrl o`, then `s`.
 2. Start the web server if needed and authorized, using `zellij web` or the share plugin.
    Create a login token with `zellij web --create-token`, or use the share plugin.
-   Check local help before combining token flags: Zellij 0.46 rejects `--create-token` with `--token-name`.
+   Zellij 0.46 rejects `--create-token` with `--token-name`; check `zellij web --help` for the installed version.
    Tokens appear only once; transfer and store them securely, and use a read-only token when input is not needed.
    An interactive token grants terminal access as the host user.
 3. Keep the backend on loopback and use Tailscale Serve for private HTTPS, after checking existing Serve configuration with `tailscale serve status`.
@@ -24,9 +20,10 @@ Inspect the installed Zellij and Tailscale versions and their help before propos
    Serve is tailnet-only subject to access policy; Funnel exposes a service to the public internet.
    Serve certificate issuance publishes the full DNS name in certificate transparency logs.
    Do not enable Funnel or broaden the listener to a LAN interface for this workflow.
-4. On the phone, open the Serve HTTPS URL, authenticate, and attach to the intended shared session.
-   Test on cellular data with Wi-Fi off and confirm a harmless input and response in the live agent prompt when the user permits it.
-   Avoid entering secrets into the terminal or recording the token in logs or notes.
+4. Open the Serve HTTPS URL from a device on the same tailnet and attach to the intended session.
+   To verify access from outside the local network, test with Wi-Fi off.
+   Get permission before sending input to a live agent prompt.
+   Keep tokens out of logs and notes.
 
 If Tailscale runs on Windows and Zellij runs in WSL, first check that Windows can reach the WSL loopback listener from Windows; WSL localhost forwarding depends on its networking configuration.
 Run Serve on the Windows host only when this path works.
@@ -43,7 +40,7 @@ These actions need not kill the running Zellij session; do not use session-kill 
 ## SSH alternative
 
 If the user prefers a terminal and the host already accepts SSH, Termux can attach with a pseudo-terminal, for example `ssh -t <user>@<host> 'zellij attach <session>'`.
-Verify host identity and SSH authorization, and use an existing session name to avoid creating or resurrecting an unintended session.
+Use the exact name of an existing session to avoid attaching to or resurrecting another session.
 
 ## Mobile keyboard input
 

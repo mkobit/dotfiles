@@ -1,26 +1,22 @@
 ---
 name: java-writing
-description: Write and modernize Java 17/21/25+ code using records, sealed types, pattern matching, virtual threads, streams/Gatherers, sequenced collections, and Guava/AutoValue when already a dependency. Replaces imperative instanceof/cast chains, null-check ladders, hand-rolled POJOs and defensive copies, manual ExecutorService/Future, index-based collection access, and mutable-accumulator loops. Not for Spring or framework conventions; not for codebases below JDK 17.
+description: Write or modernize core Java for JDK 17 and later. Use for records, sealed types, pattern matching, virtual threads, streams and Gatherers, sequenced collections, or value types with existing Guava or AutoValue dependencies.
 ---
 
 # Java writing
 
-Guides writing new Java 17/21/25+ code and modernizing imperative Java symptoms, gated by minimum JDK version.
+Check the project's target release (for example, `--release` in the build) before selecting an API or language feature.
+Use stable features for that release by default.
+Check the exact target release and its preview settings before using a preview API. Its signature can change between releases.
+Keep existing code when a newer feature does not improve the requested change.
 
-## Quick reference
+| Task | Feature and first stable JDK | Reference |
+|---|---|---|
+| Filter or transform data | Streams (8); stream Gatherers for stateful or windowed operations (24) | [Streams and Gatherers](references/streams-and-gatherers.md) |
+| Model variants or match types | Pattern matching for `instanceof` (16); sealed types (17); pattern matching for `switch` and record patterns (21) | [Pattern matching and records](references/pattern-matching-and-records.md) |
+| Model value types | Records (16); Guava `Immutable*` or `@AutoValue` if the project already uses the relevant dependency | [Immutability and value types](references/immutability-and-value-types.md) |
+| Run concurrent tasks | Virtual threads (21); scoped values (25); structured concurrency (still preview in 25) | [Virtual threads and structured concurrency](references/virtual-threads-and-structured-concurrency.md) |
+| Access the first or last item, or reverse encounter order | `SequencedCollection` or `SequencedMap` (21) | [Sequenced collections](references/sequenced-collections.md) |
 
-| Symptom | Modern feature | Min stable JDK | Reference |
-|---|---|---|---|
-| Loops with `continue`/`break`, nested `if` filtering, manual accumulation | Stream pipelines; Gatherers for stateful/windowed cases | 8 (streams); 25 (Gatherers) | [streams-and-gatherers.md](references/streams-and-gatherers.md) |
-| `instanceof`-and-cast chains, type-switch ladders | Sealed types + pattern matching for `instanceof`/`switch`, record patterns | 17 (`instanceof`); 21 (`switch`, record patterns) | [pattern-matching-and-records.md](references/pattern-matching-and-records.md) |
-| Hand-rolled POJOs, defensive copies, manual builders | Records; Guava `Immutable*`/`@AutoValue` when already a dependency | 17 | [immutability-and-value-types.md](references/immutability-and-value-types.md) |
-| Manual `ExecutorService`/`Future`/shutdown management | Virtual threads (stable); structured concurrency (preview) | 21 (virtual threads); preview at 25 (structured concurrency) | [virtual-threads-and-structured-concurrency.md](references/virtual-threads-and-structured-concurrency.md) |
-| Index-based first/last element access, manual reversal | `SequencedCollection`/`SequencedMap` | 21 | [sequenced-collections.md](references/sequenced-collections.md) |
-
-See [jdk-milestones.md](references/jdk-milestones.md) for the full version-safety table, including features this skill explicitly excludes.
-
-## Boundaries
-
-Not for Spring Boot or other application frameworks — core JDK and the two named libraries (Guava, AutoValue) only.
-Not for codebases pinned below JDK 17.
-Never recommend string templates: previewed in JDK 21/22, withdrawn, never reached general availability.
+See [JDK milestones](references/jdk-milestones.md) for the status at JDK 17, 21, and 25.
+String templates were withdrawn after JDK 22 and never became stable.

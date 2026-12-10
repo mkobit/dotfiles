@@ -1,22 +1,20 @@
 ---
 name: test-invariants
-description: Use when business constraints, edge cases, or observable outcomes are ambiguous, underspecified, high-risk, or requested for review before writing tests.
+description: Agree on observable test outcomes before writing tests for ambiguous or high-risk behavior, or when the user requests a review of test cases.
 ---
 
 # Test invariants
 
-Aligns domain invariants with the user in one interactive turn before writing contract tests.
+Use public signatures, data types, and domain documentation to define expected behavior.
+A public signature can be a stub.
+Derive literal expected outcomes from the contract and identify the production failure each case detects.
 
-## When to use
+Present a draft contract and invariant table:
 
-Use this skill before writing tests for underspecified, stateful, or high-risk domain behavior, or when the user asks to review test cases first.
+| Case / input | Expected observable outcome | Collection / state inspector | Excluded tautology or internal detail |
+| --- | --- | --- | --- |
 
-## Workflow
+Mark unresolved outcomes and ask the user for decisions or edits.
+Get the user's approval before writing tests, then pass the approved table to the `black-box-testing` skill.
 
-1. Inspect only public signatures, data types, and domain documentation for the target unit, supporting both pre-implementation signature stubs and existing modules.
-2. Draft a four-column **Contract & Invariant Table** (`| Case / input | Expected observable outcome | Collection / state inspector | Excluded tautology or internal detail |`).
-   Every row must name the real production break it catches and state hand-derived literal outcomes rather than change detectors.
-3. Present the draft table to the user in a single confirmation turn for approval or inline edits instead of asking open-ended blank-slate questions.
-4. Pass the approved table directly to the `black-box-testing` skill.
-
-See [invariant-checklist-and-examples.md](references/invariant-checklist-and-examples.md) for the discovery checklist, "name the break" gate, and table examples.
+See [the invariant checklist and examples](references/invariant-checklist-and-examples.md) for cases to consider.
