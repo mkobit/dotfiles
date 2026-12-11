@@ -9,12 +9,13 @@ on:
 
 permissions:
   actions: write
+  checks: read
   contents: read
 
 jobs:
   retry-unallocated:
     name: Retry unallocated runner timeouts
-    if: ${{ github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 4 }}
+    if: ${{ (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') && github.event.workflow_run.run_attempt < 4 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -23,11 +24,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
 
           if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
             echo "Fork pull request ($HEAD_REPO); skipping auto-rerun."
@@ -42,28 +44,35 @@ jobs:
             fi
           fi
 
-          jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")"
-
-          has_failure="$(printf '%s' "$jobs_json" | jq '[.jobs[] | select(.conclusion == "failure")] | length')"
-          if [[ "$has_failure" -gt 0 ]]; then
-            echo "Run has failed jobs; skipping auto-rerun."
+          run_url="repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
+          jobs="$(gh api --paginate --slurp "${run_url}/attempts/${RUN_ATTEMPT}/jobs?per_page=100")"
+          # Rerun failed jobs only when every job that did not pass or skip is an allocation timeout.
+          retry_ids="$(jq -r '
+            [.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | select(all(.[]; .conclusion == "cancelled" and .runner_id == 0 and .steps == []))
+            | .[].id
+          ' <<< "$jobs")"
+          if [[ -z "$retry_ids" ]]; then
+            echo "No eligible set of unallocated jobs; skipping rerun."
             exit 0
           fi
 
-          timed_out_jobs="$(
-            printf '%s' "$jobs_json" | jq -r '
-              .jobs[]
-              | select(.conclusion == "cancelled" and ((.steps | length) == 0))
-              | select(((.completed_at | fromdateiso8601) - ((.started_at // .created_at) | fromdateiso8601)) >= 600)
-              | .name
-            '
-          )"
+          while IFS= read -r job_id; do
+            # A cancelled job with no runner can also come from a user or a newer run.
+            timeout="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/check-runs/${job_id}/annotations?per_page=100" |
+              jq 'any(.[][]; .annotation_level == "failure" and
+                .message == "The job was not acquired by Runner of type hosted even after multiple attempts")')"
+            if [[ "$timeout" != true ]]; then
+              printf 'Job %s has no runner allocation timeout annotation; skipping rerun.\n' "$job_id"
+              exit 0
+            fi
+          done <<< "$retry_ids"
 
-          if [[ -z "$timed_out_jobs" ]]; then
-            echo "No unallocated runner timeout jobs found; skipping rerun."
+          current="$(gh api "$run_url" --jq '[.status, .run_attempt] | @tsv')"
+          if [[ "$current" != $'completed\t'"$RUN_ATTEMPT" ]]; then
+            echo "A newer attempt has started; skipping rerun."
             exit 0
           fi
 
-          echo "Rerunning failed/cancelled jobs for run ${RUN_ID} due to unallocated runner timeout:"
-          printf '%s\n' "$timed_out_jobs"
+          printf 'Retrying runner allocation for run %s, attempt %s, jobs:\n%s\n' "$RUN_ID" "$RUN_ATTEMPT" "$retry_ids"
           gh run rerun "$RUN_ID" --failed
