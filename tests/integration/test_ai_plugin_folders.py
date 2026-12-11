@@ -60,7 +60,6 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
         expected_packages = {
             "agent-workflows",
             "beads-workflows",
-            "chezmoi-skills",
             "code-writing",
             "diataxis",
             "llm-finetuning",

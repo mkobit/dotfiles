@@ -1,0 +1,26 @@
+[ai.plugins.chezmoi]
+version = "0.0.1"
+repo = "mkobit/chezmoi-skills"
+# Pin a commit until the upstream repository publishes its first release.
+ref = "93029bee6ac1b912019fced0a30598a51f2f8ecd"
+sha256 = "fbc052688fbbf10567bb8a9222406f779596e7fb07e091db58114e5c40da8b52"
+host = "github"
+path = ".local/share/agent-plugins/marketplaces/chezmoi-skills/plugins/chezmoi"
+
+[ai.plugin_bridge.marketplaces.chezmoi-skills]
+source_type = "generated"
+external_source = "chezmoi"
+source_locator = ".local/share/agent-plugins/marketplaces/chezmoi-skills"
+owner = "mkobit"
+source = "local"
+display_name = "Chezmoi skills"
+trust_class = "upstream"
+hosts = ["claude", "codex", "antigravity"]
+order = 130
+
+[ai.plugin_bridge.capabilities.chezmoi]
+description = "Upstream reference skills for managing dotfiles with chezmoi."
+marketplace = "chezmoi-skills"
+hosts = ["claude", "codex", "antigravity"]
+external_source = "chezmoi"
+package_path = "./plugins/chezmoi"
