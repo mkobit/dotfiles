@@ -11,6 +11,9 @@ That includes local rules, business practices, lasting user preferences, and non
 Delete a rule if it changes no decision, repeats a control the harness already enforces, or tells the model how to do work it can do on its own.
 If nothing qualifies for a skill, do not create it.
 
+Use the request, session evidence, and current sources to make routine decisions.
+Ask the user only if a missing answer would change what the guidance requires or when it applies, or if the next action still needs approval.
+
 Give each rule one owner. Keep a rule in the root only if narrower guidance cannot reach every task that needs it in time.
 Put task rules in the relevant skill.
 When you write or revise a skill, move details needed only in specific cases to linked references.
