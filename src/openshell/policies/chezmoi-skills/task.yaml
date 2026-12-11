@@ -45,7 +45,7 @@ network_policies:
         protocol: rest
         enforcement: enforce
         rules:
-          - allow: {method: GET, path: "/oven-sh/bun/releases/download/bun-v1.4.4/**"}
+          - allow: {method: GET, path: "/oven-sh/bun/releases/download/bun-v1.4.5/**"}
           - allow: {method: GET, path: "/gastownhall/beads/releases/download/v1.3.2/**"}
       - host: api.github.com
         port: 443
@@ -68,4 +68,4 @@ network_policies:
           - allow: {method: GET, path: "/**"}
     binaries:
       - path: /sandbox/.local/bin/mise
-      - path: /tmp/project-mise/installs/bun/1.4.4/bin/bun
+      - path: /tmp/project-mise/installs/bun/1.4.5/bin/bun
