@@ -4,7 +4,7 @@ argument-hint: "[optional initial context]"
 ---
 
 Use [Claude Code skills](https://code.claude.com/docs/en/skills) for new slash commands.
-For dotfiles, use `agent-workflows:write-dotfiles-skill`; use `agent-workflows:write-agent-context` for the instructions.
+Use `agent-workflows:write-agent-context` for the instructions. For skills managed by dotfiles, follow the owning repository's plugin rules.
 
 For a legacy command update, preserve the command name and argument interface.
 Use `.claude/commands/` for project commands and `src/chezmoi/dot_claude/commands/` for commands managed by these dotfiles.

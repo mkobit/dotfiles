@@ -1,6 +1,6 @@
 ---
 name: write-agent-context
-description: Write, review, or revise instructions for agents, including skills, AGENTS.md files, and handoff prompts. Use to decide whether a new skill or a change based on repeated work or feedback is needed.
+description: Write or review skills, AGENTS.md files, and reusable subagent or handoff prompts. Also use when asked to draft or review a specific agent prompt or assess whether new guidance is needed.
 ---
 
 # Write agent context
@@ -20,7 +20,11 @@ When you write or revise a skill, move details needed only in specific cases to 
 In `SKILL.md`, keep each link, the condition for opening the reference, and any facts the agent needs before opening it.
 Keep a procedure only where an order, tool, or format protects a requirement the agent cannot infer. Give the reason next to the rule.
 When you move a rule, verify that the sessions that need it can still reach it.
+Reuse an existing skill when the same requests should load it.
 Use skill descriptions to say when to load the skill. Keep discovery and grouping in supported metadata.
+
+For a routine assignment, use [task delegation](../delegating-tasks/SKILL.md). Give the worker the instructions it needs for the task.
+Include this writing skill in the assignment only when the worker is writing or reviewing agent guidance.
 
 ## Recheck what earns a place
 

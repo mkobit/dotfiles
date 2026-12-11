@@ -1,6 +1,6 @@
 # Guest task prompt
 
-Write the prompt with [write-agent-context](../../write-agent-context/SKILL.md). Give the guest the [assignment contract](../../worker-handoff/references/assignment.md), project instructions, and known guest capabilities.
+Give the guest the [assignment contract](../../worker-handoff/references/assignment.md), project instructions, and known guest capabilities.
 For the private-clone pilot, include the existing tracker and its [sync procedure](tracker.md), eligible scope, explicit publication and tracker authority, and assigned signing-subkey identity.
 
 ## Read-only task context
