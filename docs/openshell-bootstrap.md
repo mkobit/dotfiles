@@ -161,8 +161,9 @@ GitHub HTTPS access and SSH commit signing are separate.
 Use the existing host signer when a guest change needs a signature for delivery.
 The SSH signing key stays on the host.
 This helper runs a check with read access.
-The [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest) lets the guest push, open a pull request, and merge when the OpenShell policy and GitHub repository rules permit those actions.
-Until then, use [host review and signing](#6-review-and-sign-a-guest-commit) and [verified publication](#7-verify-and-publish-from-the-host) for changes.
+The host launches native Codex or AGY in the guest with one prompt/task declaration naming the repository, reviewed base SHA, Bead, required checks, and authorized delivery actions.
+The guest checks out the repository, claims and performs the task, runs checks, and completes only the authorized delivery lifecycle. Keep its native session resumable across waits and interruptions.
+The host launches the session, signs the reviewed guest commit, and makes approval decisions. See the [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest).
 
 ## 4. Start normal work without GitHub credentials
 
@@ -264,7 +265,8 @@ Keep the reviewed base commit ID with the lockfile diff and the check results.
 
 Apply the reviewed diff to a host feature branch and use the [host publication steps](#7-verify-and-publish-from-the-host).
 Keep GitHub write credentials on the host when GitHub cannot enforce branch rules.
-When GitHub auto-merge is unavailable, check that CI passed on the reviewed head and squash merge only after approval.
+For private repositories without authorized guest delivery, keep the checkout and credentials on the host, use a source-only snapshot for guest work when appropriate, then review and publish the result from the host.
+If auto-merge is unavailable, check that CI passed on the reviewed head and squash merge only after approval.
 
 ### Deliver a public repository task from a guest
 
@@ -300,8 +302,8 @@ git archive --format=tar HEAD | docker build --platform linux/amd64 \
 ```
 
 Start one guest with the repo policy, the chosen provider, and `--no-auto-providers`.
-Upload a task declaration from the dispatcher to `/tmp/task.json`.
-Use a full reviewed base SHA, an open Beads issue, and a distinct actor for each dispatch.
+The host launches native Codex or AGY in that guest with one prompt/task declaration containing the repository, full reviewed base SHA, open Beads issue, required checks, and delivery authorization. Use a distinct actor for each dispatch. The guest performs checkout and the authorized lifecycle, and keeps its native session resumable across waits.
+The runner task file carries the repository, base, issue, and checks. Include `merge_pr` only when that exact PR's merge is explicitly authorized.
 
 ```json
 {
@@ -325,13 +327,12 @@ Use the [dedicated signer](#6-review-and-sign-a-guest-commit) for one commit on 
 Use `publish --title TITLE --body-file /tmp/pr.md` with the same task declaration to push the signed branch and open a draft PR.
 The runner records the PR in Beads and syncs the update.
 
-For an authorized merge, add the exact PR number as `merge_pr` in the task declaration.
+Per-PR auto-merge is an opt-in that queues that PR until required checks pass; repository support and settings vary. For an authorized merge through this guest runner, add the exact PR number as `merge_pr` in the task declaration. The ordinary profile has no merge API route; temporarily enable a route for only that PR, then restore the base profile. Do not grant broad merge access.
 Render the same profile with `--merge-pr NUMBER` and update it with the exported `--resource-version`.
 Include `--github-app` again if the provider uses installation tokens.
 Use this temporary profile change only when no other guest uses that provider.
 Start a guest with the updated profile or recreate the task guest after publication.
-Run `merge --head SHA` with the same task declaration and the exact signed PR head.
-The runner checks the head and CI, marks the PR ready, squash-merges it, and closes and syncs the issue.
+Run `merge --head SHA` with the same task declaration and the exact signed PR head. `delivery.py` verifies that SHA is the PR head on the declared branch and repository, confirms its GitHub signature verification and all declared check runs passed, and sends the same SHA in the squash-merge request. Any changed head requires fresh verification and authorization. The runner then reads back the merge and closes and syncs the issue.
 Remove the guest and restore the base profile with its current resource version.
 Keep the repo provider for the next task.
 
