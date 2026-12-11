@@ -1,6 +1,6 @@
 # mise version already includes "v" prefix — tag_format = "{version}" (no added v)
 [bin.mise]
-version = "v2026.11.10"
+version = "v2026.11.11"
 
 [bin.mise.github_releases]
 repo            = "jdx/mise"
@@ -18,10 +18,10 @@ linux_amd64  = "linux-x64"
 linux_arm64  = "linux-arm64"
 
 [bin.mise.github_releases.checksums]
-darwin_arm64 = "3f4ba9d21c6f2170048d0870fd98ab287e04730b76a6fc8e83964d59c80eb704"
-darwin_amd64 = "7eab8054d301b75dcbd93440ff184bee6864d95799cfdc4a00ce858313b68783"
-linux_amd64  = "b603a4f48563fc379a794d9ea2cf9f709ed276c9141068604cb0c59fa3e674a9"
-linux_arm64  = "86ef275d541c5243cd20b1c0fcd16810e5f3601113d8db09278d0608617a3833"
+darwin_arm64 = "09c2ad7631f8691454b66e24e645af9e48b27d7e7b320e5e12d2b98c392557e4"
+darwin_amd64 = "83fc4bdf61817e72beb4f664633c712c426539b79c9c59e6669e953a82783883"
+linux_amd64  = "be6f46a4cc3d5532acf359f163cf7ce80ceb43e5718d7b9049165a340fb02e2d"
+linux_arm64  = "2fd4b495e19d8a10dcfc0e0badea539fd745bd697473b59d18acc2ee8ef8c815"
 
 [mise]
 
