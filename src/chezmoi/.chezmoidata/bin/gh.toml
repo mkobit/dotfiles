@@ -1,5 +1,5 @@
 [bin.gh]
-version = "2.106.0"
+version = "2.106.1"
 
 # gh uses OS-capitalized platform strings (macOS vs linux) and zip on darwin
 [bin.gh.github_releases]
@@ -25,10 +25,10 @@ linux_amd64  = "tar.gz"
 linux_arm64  = "tar.gz"
 
 [bin.gh.github_releases.checksums]
-darwin_arm64 = "22b2b723dfbc69b6022b1b08604ff51c0db5aa8b6774b4ced1a47b8413a995d6"
-darwin_amd64 = "f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3"
-linux_amd64  = "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033"
-linux_arm64  = "5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67"
+darwin_arm64 = "629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1"
+darwin_amd64 = "58e9120d5a62718d5e9f467478e58177fe27a5764c421181742bcd10d961a5ba"
+linux_amd64  = "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
+linux_arm64  = "b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024"
 
 [bin.gh.homebrew]
 name = "gh"
