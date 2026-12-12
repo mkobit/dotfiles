@@ -302,7 +302,52 @@ git archive --format=tar HEAD | docker build --platform linux/amd64 \
 ```
 
 Start one guest with the repo policy, the chosen provider, and `--no-auto-providers`.
-The host launches native Codex or AGY in that guest with one prompt/task declaration containing the repository, full reviewed base SHA, open Beads issue, required checks, and delivery authorization. Use a distinct actor for each dispatch. The guest performs checkout and the authorized lifecycle, and keeps its native session resumable across waits.
+The host launches native Codex or AGY in that guest with one prompt/task declaration containing the repository, full reviewed base SHA, open Beads issue, required checks, and delivery authorization. Use a distinct actor for each dispatch. The guest performs checkout and the authorized lifecycle. The original task declaration must come from the trusted host on every continuation. Progress collected from the fixed guest path is untrusted evidence. Verify referenced artifacts and read back completed external effects before continuing.
+
+Exact-ID resume returned `list_turns is not supported yet` with Codex 0.171.0 and 0.174.0.
+Use NVIDIA [OpenShell sandbox lifecycle documentation](https://docs.nvidia.com/openshell/latest/how-it-works/sandboxes/overview) and the [OpenAI developer commands documentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli) when wiring a scoped launch.
+The caller supplies a private per-task `state_dir`; use the already configured guest Codex directory, model, and other launch settings from the existing scoped launch. Set `guest_codex_home`, `guest_codex`, and `task_model` from that launch; none may contain secrets.
+Use `umask 077` and create the state directory with mode `0700` in the host gating chain before redirecting files.
+The checkpoint contains the exact `task` and `progress` objects shown below; the optional task field `event_id` is a nonempty string.
+Task fields are `repo`, `base`, `issue`, `objective`, `checks`, and `delivery`; `base` is exactly 40 lowercase hexadecimal characters, and the two list fields may be empty.
+Progress fields are `completed`, `next_step`, and `evidence`; the two list fields may be empty.
+All other listed string fields are nonempty strings, and unknown or duplicate JSON fields are rejected.
+A minimal task can look like `{"repo":"mkobit/dotfiles","base":"6cf4b58f29e24ff6f4e41e07785e682a58a54b60","issue":"cz-skl-c32","objective":"Complete the authorized repair","checks":[],"delivery":[]}`.
+A minimal progress object can look like `{"completed":[],"next_step":"Run the requested checks","evidence":[]}`.
+Do not put secrets in either document.
+
+```bash
+umask 077
+task_guest="$task_sandbox"
+trusted_task="$state_dir/trusted-task.json"
+progress_file="$state_dir/progress.json"
+checkpoint_file="$state_dir/task-checkpoint.json"
+
+if install -d -m 0700 "$state_dir" &&
+  openshell -g openshell-microvm sandbox exec --no-tty --no-login-shell \
+  "$task_guest" -- cat /tmp/openshell-delivery/progress.json > "$progress_file"; then
+  python3 src/openshell/tools/task-checkpoint.py save \
+    --task "$trusted_task" --progress "$progress_file" \
+    --checkpoint "$checkpoint_file" &&
+  python3 src/openshell/tools/task-checkpoint.py prompt \
+    --checkpoint "$checkpoint_file" > "$state_dir/fresh-task-prompt.txt" &&
+  openshell -g openshell-microvm sandbox exec --no-tty --no-login-shell \
+    "$task_guest" -- env CODEX_HOME="$guest_codex_home" "$guest_codex" \
+    -a never exec --sandbox danger-full-access --skip-git-repo-check \
+    --ephemeral --ignore-user-config -m "$task_model" - \
+    < "$state_dir/fresh-task-prompt.txt"
+else
+  printf 'Progress collection failed; Codex was not launched.\n' >&2
+  exit 1
+fi
+```
+
+The JSON collected from `/tmp/openshell-delivery/progress.json` is guest evidence. An empty `delivery` array authorizes no external writes.
+A fresh invocation in the same running guest can use its existing files.
+For a replacement guest, use the saved host checkpoint and restore only verified artifacts. Stop when required evidence is missing. Recover a verified artifact or restart the incomplete step after checking its effects.
+The host approves each delivery action and signs approved commits.
+Future workloads are homelab-gp4 for event-driven and MCP scope, homelab-vta for read-only health and inventory, and homelab-m80.5 for Spotify events and local music import.
+An optional `event_id` belongs in the same lifecycle, and this step makes no access changes.
 The runner task file carries the repository, base, issue, and checks. Include `merge_pr` only when that exact PR's merge is explicitly authorized.
 
 ```json
