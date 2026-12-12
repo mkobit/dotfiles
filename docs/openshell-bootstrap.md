@@ -1,6 +1,6 @@
 # OpenShell host bootstrap and sandbox workflow
 
-This guide covers OpenShell 0.1.10 on WSL 2, public repository work, and guest commit signing with a host-held key.
+This guide covers OpenShell 0.1.12 on WSL 2, public repository work, and guest commit signing with a host-held key.
 Use anonymous GitHub access in the guest and publish from the host after verification.
 
 ## 1. Enable and install OpenShell
@@ -35,8 +35,10 @@ openshell-doctor
 ```
 
 Pass `-g openshell-microvm` to Gateway-specific commands when more than one Gateway is registered.
-Restart the service after a Gateway or driver update.
-Start a guest to check that the VM driver refreshes its embedded supervisor.
+Checkpoint active tasks before you stop the service. Review adjacent `gateway.d` configuration files, which the gateway now loads automatically.
+Install matching gateway and VM driver binaries. Restart the service and start a fresh guest to verify the embedded supervisor. [OpenShell 0.1.12 release](https://github.com/ai-openshell/openshell/releases/tag/v0.1.12)
+
+Regenerate saved sandbox SSH configuration when you upgrade from a CLI release earlier than 0.1.11. [OpenShell 0.1.11 release](https://github.com/ai-openshell/openshell/releases/tag/v0.1.11)
 
 ```bash
 systemctl --user restart openshell-microvm.service

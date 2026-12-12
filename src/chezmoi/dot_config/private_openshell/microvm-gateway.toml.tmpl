@@ -7,12 +7,12 @@ version = 2
 bind_address   = "127.0.0.1:17671"
 compute_driver = "vm"
 guest_tls_ca   = {{ printf "%s/tls/ca.crt" $stateDir | quote }}
+driver_dir     = {{ printf "%s/.local/bin" .chezmoi.destDir | quote }}
 {{- if dig "openshell" "github_app" "enabled" false . }}
 enable_workspace_secrets = true
 {{- end }}
 
 [openshell.drivers.vm]
 state_dir       = {{ printf "%s/vm" $stateDir | quote }}
-driver_dir      = {{ printf "%s/.local/bin" .chezmoi.destDir | quote }}
 default_image   = {{ $stockImage | quote }}
 bootstrap_image = {{ $stockImage | quote }}
