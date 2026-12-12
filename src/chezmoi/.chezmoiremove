@@ -36,3 +36,7 @@
 
 # The Obsidian Skills plugin supplies Bases guidance.
 .claude/commands/obsidian/base.md
+
+# Retired vault-specific Claude Code commands.
+.claude/commands/obsidian/organize.md
+.claude/commands/obsidian/transform.md
