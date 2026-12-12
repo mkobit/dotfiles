@@ -1,6 +1,9 @@
 marketplace/plugins/chezmoi-skills
 marketplace/plugins/superpowers
 marketplaces/superpowers-marketplace/plugins/superpowers
+{{- if ne (dig "ai" "plugins" "obsidian" "installation_method" "none" .) "chezmoi_external" }}
+marketplaces/obsidian-skills
+{{- end }}
 {{- /* Remove deselected upstream packages from the dotfiles marketplace directory. */ -}}
 {{- range $plugin := dig "ai" "plugins" (dict) . -}}
 {{-   $target := dig "path" "" $plugin -}}
