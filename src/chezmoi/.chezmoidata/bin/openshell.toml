@@ -1,5 +1,5 @@
 [bin.openshell]
-version = "0.1.11"
+version = "0.1.12"
 
 [bin.openshell.github_releases]
 repo            = "NVIDIA/OpenShell"
@@ -17,13 +17,13 @@ linux_amd64  = "x86_64-unknown-linux-musl"
 linux_arm64  = "aarch64-unknown-linux-musl"
 
 [bin.openshell.github_releases.checksums]
-darwin_arm64 = "084df6eccc025af3ff73e9cb8adad6f8e0af87d2e5fb27756fe8595b70a0fcb8"
-linux_amd64  = "2e967c253b3dcd1a2e8a46d1fba87204e47959c3afa4bea5bd53d48e57481c00"
-linux_arm64  = "d1aa7dc4c729ca40eece0491405120c545bc3e23150623a76c53ac3711e007b8"
+darwin_arm64 = "d0d13a5a7b8e7b6d9d2a51ea626325c5fbb4f061b01b822d45310346c2677041"
+linux_amd64  = "c7a405a031cd2900d04a6489980a01653b6adac003b821dba0d5cc0e46240b5d"
+linux_arm64  = "8eb74835466f39ca82d053462441680704b858410eacc42a9d5d9b735ea9f6bd"
 
 # The standalone Gateway and VM driver must use the same release.
 [bin.openshell.microvm]
-version = "0.1.10"
+version = "0.1.12"
 
 [bin.openshell.microvm.releases.openshell-gateway]
 repo            = "ai-openshell/openshell"
@@ -35,7 +35,7 @@ filename_format = "openshell-gateway-{target}.tar.gz"
 path_format     = "openshell-gateway"
 url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
 platforms.linux_amd64 = "x86_64-unknown-linux-gnu"
-checksums.linux_amd64 = "2d609a3fa586aacdd29834f66379bb6ec565549a6dc572285115d2c129d078ac"
+checksums.linux_amd64 = "7bc66d05fce1f374f5d1b3a03b85ffb3feeb89a90c3caec60fed597b7577b6b5"
 
 [bin.openshell.microvm.releases.openshell-driver-vm]
 repo            = "ai-openshell/openshell"
@@ -47,4 +47,4 @@ filename_format = "openshell-driver-vm-{target}.tar.gz"
 path_format     = "openshell-driver-vm"
 url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
 platforms.linux_amd64 = "x86_64-unknown-linux-gnu"
-checksums.linux_amd64 = "0518338eb001ea8592c2700d657a2bdd73b2849e9f1ef63ca211b2e205585e67"
+checksums.linux_amd64 = "df6795e74153642dfcb41b4ea385029c9eff74f82f0acfc24cdd0f340a72fa46"

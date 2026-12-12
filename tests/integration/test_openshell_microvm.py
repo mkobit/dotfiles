@@ -184,7 +184,7 @@ def test_microvm_managed_targets(tmp_path: Path, microvm_case: tuple[str, bool])
         assert config["gateway"]["compute_driver"] == "vm"
         assert config["gateway"]["guest_tls_ca"] == str(state_dir / "tls/ca.crt")
         assert config["drivers"]["vm"]["state_dir"] == str(state_dir / "vm")
-        assert config["drivers"]["vm"]["driver_dir"] == str(tmp_path / ".local/bin")
+        assert config["gateway"]["driver_dir"] == str(tmp_path / ".local/bin")
         assert config["drivers"]["vm"]["default_image"] == (
             "nvcr.io/nvidia/base/ubuntu@sha256:494398fac1b07614c63ba179e3558d84a5a9ce19a6374560ceac04d822462e45"
         )
