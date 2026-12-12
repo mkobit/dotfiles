@@ -10,6 +10,20 @@ installation_method = "chezmoi_external"
 [data.ai.plugins.egm]
 installation_method = "chezmoi_external"
 
+{{- $obsidianEnabled := dig "ai" "plugins" "obsidian" "enabled" false . }}
+{{- $obsidianChoice := env "CHEZMOI_INSTALL_OBSIDIAN_SKILLS" }}
+{{- if $obsidianChoice }}
+{{-   if not (has $obsidianChoice (list "true" "false")) }}
+{{-     fail "CHEZMOI_INSTALL_OBSIDIAN_SKILLS must be true or false" }}
+{{-   end }}
+{{-   $obsidianEnabled = eq $obsidianChoice "true" }}
+{{- else if and (not (env "CI")) stdinIsATTY }}
+{{-   $obsidianEnabled = promptBoolOnce . "ai.plugins.obsidian.enabled" "Install the Obsidian Skills plugin for Claude Code and Codex" false }}
+{{- end }}
+[data.ai.plugins.obsidian]
+enabled = {{ $obsidianEnabled }}
+installation_method = {{ if $obsidianEnabled }}"chezmoi_external"{{ else }}"none"{{ end }}
+
 # Hosts that each authored plugin targets unless ai.plugin_bridge.capabilities.<name>.hosts is set.
 # Per-plugin environments and skills.<skill> = "absent" exceptions also go under that key.
 [data.ai.plugin_bridge]

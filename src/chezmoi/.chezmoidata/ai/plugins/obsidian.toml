@@ -1,0 +1,26 @@
+[ai.plugins.obsidian]
+version = "1.2.3"
+repo = "obsidianmd/obsidian-skills"
+# The upstream archive includes both native marketplace manifests.
+ref = "9c9560a870fd490b0e1a847f2c8401a50e2d931d"
+sha256 = "50084360c549cdc4d71c2dcdea446f1e24c66014b795cc20d4d738fb95949d81"
+host = "github"
+path = ".local/share/agent-plugins/marketplaces/obsidian-skills"
+
+[ai.plugin_bridge.marketplaces.obsidian-skills]
+source_type = "generated"
+external_source = "obsidian"
+source_locator = ".local/share/agent-plugins/marketplaces/obsidian-skills"
+owner = "Obsidian"
+source = "local"
+display_name = "Obsidian Skills"
+trust_class = "upstream"
+hosts = ["claude", "codex"]
+order = 140
+
+[ai.plugin_bridge.capabilities.obsidian]
+description = "Official Obsidian skills for working with local vaults."
+marketplace = "obsidian-skills"
+hosts = ["claude", "codex"]
+external_source = "obsidian"
+package_path = "./plugins/obsidian"
