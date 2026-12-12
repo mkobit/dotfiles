@@ -33,3 +33,6 @@
 .config/zellij/layouts/mkobit-workspace.kdl
 .local/bin/tools/zellij-beads-watch
 .local/bin/tools/zellij-gh-pr-watch
+
+# The Obsidian Skills plugin supplies Bases guidance.
+.claude/commands/obsidian/base.md
