@@ -1,3 +1,0 @@
-[ai.plugins.superpowers]
-# A config from an earlier init can still request this plugin.
-retired = true

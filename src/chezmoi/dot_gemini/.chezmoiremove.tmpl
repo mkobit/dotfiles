@@ -7,9 +7,8 @@
   legacy authored skills listed in ai.skill_cleanup.direct.
 */ -}}
 {{- $antigravityEnabled := ne (dig "local" "bin" "agy" "installation_method" "none" $) "none" -}}
-{{- /* Remove old Superpowers skill copies even when agy is off. */ -}}
 {{- range $sourceName, $source := dig "ai" "skills" "external" (dict) . -}}
-{{-   if or $antigravityEnabled (eq $sourceName "superpowers") -}}
+{{-   if $antigravityEnabled -}}
 {{-     range $skillName, $state := dig "skills" (dict) $source -}}
 {{-       if ne $state "antigravity" }}
 antigravity-cli/skills/{{ $skillName }}

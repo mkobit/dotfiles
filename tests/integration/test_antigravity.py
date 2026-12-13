@@ -262,13 +262,11 @@ def _render_antigravity_externals(template_name: str, agy_method: str) -> dict[s
 def test_antigravity_plugins_json_removes_entries_added_by_earlier_versions(tmp_path: Path) -> None:
     destination = tmp_path / "target"
     old_marketplace = destination / ".local/share/agent-plugins/marketplace/plugins"
-    old_superpowers = destination / ".local/share/agent-plugins/marketplaces/superpowers-marketplace/plugins"
     initial = json.dumps(
         {
             "entries": [
                 {"path": str(old_marketplace)},
                 {"path": "/custom/path"},
-                {"path": str(old_superpowers)},
             ],
             "custom": True,
         }
