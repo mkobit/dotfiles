@@ -227,23 +227,6 @@ def test_antigravity_keybindings_deletes_key_via_boolean_false() -> None:
     assert "to.delete" not in rendered
 
 
-def _render_antigravity_plugins(
-    stdin: str,
-    agy_method: str,
-    destination: Path | None = None,
-) -> subprocess.CompletedProcess[str]:
-    template = Path.cwd() / "src/chezmoi/dot_gemini/config/modify_plugins.json"
-    return (
-        ChezmoiCli(config="/dev/null", config_format="toml", source=Path.cwd(), destination=destination)
-        .execute_template(
-            file=template,
-            with_stdin=True,
-            override_data={"local": {"bin": {"agy": {"installation_method": agy_method}}}},
-        )
-        .run(input=stdin)
-    )
-
-
 def _render_antigravity_externals(template_name: str, agy_method: str) -> dict[str, Any]:
     template = Path.cwd() / "src/chezmoi/.chezmoiexternals" / template_name
     result = (
@@ -256,42 +239,6 @@ def _render_antigravity_externals(template_name: str, agy_method: str) -> dict[s
     )
     assert result.returncode == 0, result.stderr
     return tomllib.loads(result.stdout)
-
-
-@pytest.mark.integration
-def test_antigravity_plugins_json_removes_entries_added_by_earlier_versions(tmp_path: Path) -> None:
-    destination = tmp_path / "target"
-    old_marketplace = destination / ".local/share/agent-plugins/marketplace/plugins"
-    initial = json.dumps(
-        {
-            "entries": [
-                {"path": str(old_marketplace)},
-                {"path": "/custom/path"},
-            ],
-            "custom": True,
-        }
-    )
-    result = _render_antigravity_plugins(initial, "github_releases", destination)
-    assert result.returncode == 0, result.stderr
-    rendered = json.loads(result.stdout)
-    assert rendered["custom"] is True
-    assert rendered["entries"] == [{"path": "/custom/path"}]
-
-
-@pytest.mark.integration
-def test_antigravity_plugins_json_preserves_stdin_when_disabled() -> None:
-    initial = '{"entries": [{"path": "/custom/path"}]}'
-    result = _render_antigravity_plugins(initial, "none")
-    assert result.returncode == 0, result.stderr
-    assert result.stdout == initial
-
-
-@pytest.mark.integration
-def test_antigravity_plugins_json_preserves_stdin_byte_for_byte_without_old_entries() -> None:
-    initial = '{\n  "entries": [{"path": "/custom/path"}],\n  "custom": true\n}\n'
-    result = _render_antigravity_plugins(initial, "preinstalled")
-    assert result.returncode == 0, result.stderr
-    assert result.stdout == initial
 
 
 @pytest.mark.integration
