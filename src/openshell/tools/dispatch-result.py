@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import BinaryIO
 
 RESULT_REF = "refs/heads/dispatch-result"
 BASE_REF = "refs/heads/dispatch-base"
@@ -27,7 +28,13 @@ GIT_ENV = {
 }
 
 
-def git(repo: Path, *args: str, **kwargs) -> subprocess.CompletedProcess[bytes]:
+def git(
+    repo: Path,
+    *args: str,
+    input: bytes | None = None,
+    stdin: BinaryIO | int | None = None,
+    stdout: BinaryIO | int | None = None,
+) -> subprocess.CompletedProcess[bytes]:
     """Run Git with no global configuration, hooks, or network transports."""
     return subprocess.run(
         [
@@ -46,7 +53,9 @@ def git(repo: Path, *args: str, **kwargs) -> subprocess.CompletedProcess[bytes]:
         env=GIT_ENV,
         check=True,
         timeout=120,
-        **kwargs,
+        input=input,
+        stdin=stdin,
+        stdout=stdout,
     )
 
 

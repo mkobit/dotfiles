@@ -35,7 +35,7 @@ def validate(request):
 
 
 def submit(project, issue, objective):
-    request = validate(dict(project=project, issue=issue, objective=objective))
+    request = validate({"project": project, "issue": issue, "objective": objective})
     request_id = "od-" + uuid.uuid4().hex[:12]
     INBOX.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.NamedTemporaryFile(dir=INBOX) as temporary:
@@ -78,10 +78,19 @@ def consume_one(directory_fd, filename):
         request = collect(directory_fd, filename)
         dispatcher = Path(__file__).resolve().with_name("dispatch.py")
         result = subprocess.run(
-            [sys.executable, str(dispatcher), "submit", "--run",
-             "--project=" + request["project"], "--issue=" + request["issue"],
-             "--objective=" + request["objective"], "--request-id=" + request_id],
-            check=False, timeout=4500, stdin=subprocess.DEVNULL,
+            [
+                sys.executable,
+                str(dispatcher),
+                "submit",
+                "--run",
+                "--project=" + request["project"],
+                "--issue=" + request["issue"],
+                "--objective=" + request["objective"],
+                "--request-id=" + request_id,
+            ],
+            check=False,
+            timeout=4500,
+            stdin=subprocess.DEVNULL,
         )
         receipt.write_text("processed\n" if not result.returncode else f"failed ({result.returncode})\n")
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
@@ -95,7 +104,7 @@ def consume():
         fcntl.flock(lock, fcntl.LOCK_EX)
         directory = os.open(INBOX, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            for filename in sorted(os.listdir(directory)):
+            for filename in sorted(os.listdir(directory)):  # noqa: PTH208 - Use the verified directory descriptor.
                 if consume_one(directory, filename):
                     break
         finally:

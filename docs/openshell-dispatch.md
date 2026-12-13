@@ -69,3 +69,7 @@ The reviewed host service consumes one new request per timer pass. It validates 
 Deploy the service and timer through the reviewed dotfiles release. Enable the timer as a separate host enrollment step. Keep the installed code, project catalog, image and policy enrollment, and task state outside the inbox. An inbox request provides zero delivery authority. Record human decisions through the host procedure.
 
 If a verified guest finishes inference but the gateway connection drops during collection, use `recover-result TASK` against the same guest. This command verifies the guest identity and policy again, then retrieves and verifies the existing result. It does not start another Luna run.
+
+## Long-running project groups
+
+Start a long-running host orchestrator with the project catalog for that group. It can submit requests without changing guest policies. For a future orchestrator guest, expose only group-scoped submission and status. Bind its access to the group at enrollment and have the host select the enrolled child policy and image. Test that a guest cannot submit outside its group, change a policy, attach another provider, or request delivery through the submission endpoint. The pilot inbox uses a host filesystem handoff and has no guest endpoint.
