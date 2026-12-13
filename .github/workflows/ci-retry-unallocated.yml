@@ -7,63 +7,76 @@ on:
     types:
       - completed
 
-permissions:
-  actions: write
-  contents: read
+permissions: {}
 
 jobs:
   retry-unallocated:
-    name: Retry unallocated runner timeouts
-    if: ${{ github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 4 }}
+    name: Check for runner allocation timeouts
+    # A job cancelled before runner assignment can still give CI a failure conclusion.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
     steps:
-      - name: Rerun cancelled jobs with no runner allocation
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
-        run: |
-          set -euo pipefail
+      - name: Rerun jobs after a confirmed runner allocation timeout
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const repo = context.repo;
+            const source = { ...repo, run_id: run.id };
+            const skip = reason => core.info(`Skipping run ${run.id}, attempt ${run.run_attempt}: ${reason}`);
 
-          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
-            echo "Fork pull request ($HEAD_REPO); skipping auto-rerun."
-            exit 0
-          fi
+            if (run.run_attempt >= 4) return skip('attempt limit reached');
+            if (run.head_repository?.full_name !== `${repo.owner}/${repo.repo}`) {
+              return skip('source repository is a fork or unavailable');
+            }
+            if (!run.head_branch) return skip('source branch is unavailable');
 
-          if [[ -n "$HEAD_BRANCH" ]]; then
-            tip_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_BRANCH}" --jq '.sha' 2>/dev/null || true)"
-            if [[ "$tip_sha" != "$HEAD_SHA" ]]; then
-              echo "Branch head moved ($HEAD_SHA -> ${tip_sha:-unknown}); skipping rerun."
-              exit 0
-            fi
-          fi
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
+              ...source,
+              attempt_number: run.run_attempt,
+            });
+            // The rerun endpoint selects all failed jobs. Verify every job it could rerun.
+            const candidates = jobs.filter(job => !['success', 'skipped'].includes(job.conclusion));
+            if (!candidates.length) return skip('no jobs to rerun');
 
-          jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+            for (const job of candidates) {
+              if (job.conclusion !== 'cancelled' || job.runner_id !== 0 || job.steps?.length !== 0) {
+                return skip(`job ${job.id} did not end in an unallocated runner cancellation`);
+              }
+              const checkRunId = Number(job.check_run_url?.split('/').pop());
+              if (!Number.isSafeInteger(checkRunId) || checkRunId <= 0) {
+                return skip(`job ${job.id} has no check run ID`);
+              }
+              const annotations = await github.paginate(github.rest.checks.listAnnotations, {
+                ...repo,
+                check_run_id: checkRunId,
+              });
+              if (!annotations.some(annotation =>
+                annotation.annotation_level === 'failure' &&
+                annotation.message === 'The job was not acquired by Runner of type hosted even after multiple attempts'
+              )) {
+                return skip(`job ${job.id} has no runner allocation timeout annotation`);
+              }
+            }
 
-          has_failure="$(printf '%s' "$jobs_json" | jq '[.jobs[] | select(.conclusion == "failure")] | length')"
-          if [[ "$has_failure" -gt 0 ]]; then
-            echo "Run has failed jobs; skipping auto-rerun."
-            exit 0
-          fi
+            let tip;
+            try {
+              ({ data: tip } = await github.rest.git.getRef({ ...repo, ref: `heads/${run.head_branch}` }));
+            } catch (error) {
+              if (error.status === 404) return skip('source branch no longer exists');
+              throw error;
+            }
+            if (tip.object.sha !== run.head_sha) return skip('source branch has moved');
 
-          timed_out_jobs="$(
-            printf '%s' "$jobs_json" | jq -r '
-              .jobs[]
-              | select(.conclusion == "cancelled" and ((.steps | length) == 0))
-              | select(((.completed_at | fromdateiso8601) - ((.started_at // .created_at) | fromdateiso8601)) >= 600)
-              | .name
-            '
-          )"
+            const { data: current } = await github.rest.actions.getWorkflowRun(source);
+            if (current.status !== 'completed' || current.run_attempt !== run.run_attempt) {
+              return skip('a newer attempt has started');
+            }
 
-          if [[ -z "$timed_out_jobs" ]]; then
-            echo "No unallocated runner timeout jobs found; skipping rerun."
-            exit 0
-          fi
-
-          echo "Rerunning failed/cancelled jobs for run ${RUN_ID} due to unallocated runner timeout:"
-          printf '%s\n' "$timed_out_jobs"
-          gh run rerun "$RUN_ID" --failed
+            await github.rest.actions.reRunWorkflowFailedJobs(source);
+            core.notice(`Requested attempt ${run.run_attempt + 1} for run ${run.id} after runner allocation timed out.`);
