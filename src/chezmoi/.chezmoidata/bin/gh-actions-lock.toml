@@ -1,5 +1,5 @@
 [bin.gh-actions-lock]
-version = "0.5.0"
+version = "0.5.1"
 
 [bin.gh-actions-lock.github_releases]
 repo            = "github/gh-actions-lock"
@@ -18,7 +18,7 @@ linux_amd64  = "linux-amd64"
 linux_arm64  = "linux-arm64"
 
 [bin.gh-actions-lock.github_releases.checksums]
-darwin_amd64 = "0f50c58277d7b10db7c130134f824ef46513a879ace8ed8cc7a30f0db7c61b67"
-darwin_arm64 = "a2a279a842a1e7c21e0dee7fea505bd335476cfaf3f207ea3c349248e989aaf8"
-linux_amd64  = "be89392e3c4065a106f2d3f7926eaaee58fd82d4b6aaf6ba1ec3642a3ef7fbab"
-linux_arm64  = "cbaeea04893c623c2af4c452fd50bcf5aafecd275a2919d3f2024b874816bf05"
+darwin_amd64 = "daed4b624525ca04e088e1310dd80e06a410116ece41554b9f1d582b93a2c909"
+darwin_arm64 = "223fa3e843a560a23964a5d0e037f500ad42b4e0c57b995f1ec99766355ae11e"
+linux_amd64  = "94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a"
+linux_arm64  = "b51f0ba96784950bf945272c7e0d3f9fb4c53d378b37070f8eb6cdbe71b190a8"
