@@ -1,15 +1,15 @@
 ---
 name: openshell-sandboxes
-description: Run or troubleshoot NVIDIA OpenShell sandboxes or refresh guest skills.
+description: Dispatch repository tasks to NVIDIA OpenShell, troubleshoot sandboxes, or refresh guest skills.
 ---
 
 # OpenShell sandboxes
 
-Run `openshell` and `openshell-doctor` on the host under the central command policy. Run repository tools in the guest.
-For agent tasks, the host launches native Codex or AGY in the guest with one prompt/task declaration naming the repository, reviewed base SHA, Bead, required checks, and authorized delivery actions. The guest checks out the repository and performs the authorized task lifecycle, preserving its native session across waits and interruptions.
-The host launches sessions, signs reviewed guest commits with the host key, and makes approval decisions. Keep host worktrees, private keys, agent sockets, and raw tokens outside the guest.
-Use a separate writable guest clone and default to read-only Git remote access. Use anonymous access for public repositories. For authorized guest delivery, follow the runbook; enable the exact-PR merge route only when that PR's merge is authorized.
+For an enrolled repository task, use the host dispatcher from Sol when it is available. Use the current checkout for a task in its repository. For a task in another repository, use the project name from the request.
+Give each guest task its own writable clone. Use a separate host dotfiles worktree for each isolated work unit that needs host edits. Keep host worktrees and credentials outside the guest.
+Keep normal host approvals and sandbox controls active. Start native Codex Luna with full guest access only after the host verifies the effective OpenShell policy. The host owns approval, signing, and delivery.
 
-- [Runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md): setup, task dispatch, and host delivery.
+- [Dispatch runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-dispatch.md) for project enrollment, dispatch, decisions, and evidence.
+- [Bootstrap runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md) for setup, manual sandbox work, and host delivery.
 - [Host and guest workflow](references/host-and-guest.md): local Gateway, guest commands, and result transfer.
 - [Refresh sandbox skills](references/refresh-skills.md): draft tests and guest deployment.
