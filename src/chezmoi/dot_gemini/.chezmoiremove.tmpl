@@ -3,8 +3,7 @@
   (.chezmoidata/ai/skills.toml) and agents-as-skills
   (.chezmoidata/ai/agents.toml) that do not target
   ~/.gemini/antigravity-cli/skills (antigravity CLI global skills): state
-  "absent", or a tool-name state for another tool, plus the old flat copies of
-  legacy authored skills listed in ai.skill_cleanup.direct.
+  "absent", or a tool-name state for another tool.
 */ -}}
 {{- $antigravityEnabled := ne (dig "local" "bin" "agy" "installation_method" "none" $) "none" -}}
 {{- range $sourceName, $source := dig "ai" "skills" "external" (dict) . -}}
@@ -17,7 +16,6 @@ antigravity-cli/skills/{{ $skillName }}
 {{-   end -}}
 {{- end -}}
 {{- if $antigravityEnabled -}}
-{{- includeTemplate "ai/skill-cleanup" (dict "root" . "rootPrefix" "antigravity-cli") }}
 {{- range $sourceName, $source := .ai.agents.external -}}
 {{-   range $agentPath, $state := dig "agents" (dict) $source -}}
 {{-     if not (or (eq $state "present") (eq $state "antigravity")) }}
