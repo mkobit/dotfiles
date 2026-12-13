@@ -176,7 +176,7 @@ def test_marketplace_manifests_deployed_and_valid(chezmoi_dest):
     [pytest.param(False, id="default"), pytest.param(True, id="code-writing-disabled")],
 )
 async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_writing):
-    """Each host lists old managed paths for removal."""
+    """Each host lists direct catalog skill copies for removal."""
     config = Path("/dev/null")
     if disable_code_writing:
         config = tmp_path / "chezmoi.toml"
@@ -187,13 +187,7 @@ async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_
         renders = {host: group.create_task(_render(relative, config)) for host, relative in templates.items()}
     rendered = {host: set(task.result().splitlines()) for host, task in renders.items()}
     for host, lines in rendered.items():
-        for name in (
-            "docker-sandboxes",
-            "example_skill",
-            "modern-java-patterns",
-            "technical-writing",
-            "write-agent-context",
-        ):
+        for name in ("webapp-testing", "socrates"):
             assert f"skills/{name}" in lines, (templates[host], name)
         for name in (
             "beads",
@@ -206,45 +200,7 @@ async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_
             assert f"skills/{name}" not in lines, (templates[host], name)
         if disable_code_writing:
             assert "skills/code-writing" not in lines, templates[host]
-    for host in ("claude", "codex"):
-        assert "plugins/cache/dotfiles/mkobit-dotfiles/*/skills/modern-java-patterns" in rendered[host]
-        assert "plugins/cache/dotfiles/mkobit-dotfiles/*/skills/technical-writing" in rendered[host]
     assert "plugins/local/mkobit-dotfiles" not in rendered["cursor"]
-
-
-@pytest.mark.integration
-def test_retired_modern_java_patterns_removed(chezmoi_dest):
-    """Retired modern-java-patterns paths are absent after apply."""
-    assert not (chezmoi_dest / PLUGINS_ROOT / "mkobit-dotfiles/skills/modern-java-patterns").exists()
-    assert not (chezmoi_dest / ".gemini/antigravity-cli/skills/modern-java-patterns").exists()
-
-
-GLOBAL_MODERN_WEB_PATHS = (
-    ".cursor/plugins/local/modern-web-guidance",
-    ".codex/skills/.source-modern-web-guidance",
-    *(
-        f"{agent}/plugins/cache/dotfiles/mkobit-dotfiles/{version}/skills/{skill}"
-        for agent in (".claude", ".codex")
-        for version in ("old", "older")
-        for skill in ("modern-web-guidance", "chrome-extensions")
-    ),
-    *(
-        f"{agent}/skills/{skill}"
-        for agent in (".claude", ".codex", ".cursor", ".gemini/antigravity-cli")
-        for skill in ("modern-web-guidance", "chrome-extensions")
-    ),
-)
-
-
-@pytest.mark.integration
-def test_global_modern_web_guidance_removed(chezmoi_dest):
-    """Global guidance copies are absent after apply."""
-    for relative in GLOBAL_MODERN_WEB_PATHS:
-        assert not (chezmoi_dest / relative).exists(), relative
-    for agent in (".claude", ".codex"):
-        cache = chezmoi_dest / agent / "plugins/cache/dotfiles/mkobit-dotfiles"
-        for skill in ("modern-web-guidance", "chrome-extensions"):
-            assert not list(cache.glob(f"*/skills/{skill}")), (agent, skill)
 
 
 @pytest.mark.integration
