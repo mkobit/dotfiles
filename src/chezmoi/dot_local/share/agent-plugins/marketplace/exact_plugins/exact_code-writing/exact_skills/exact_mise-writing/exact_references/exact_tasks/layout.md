@@ -1,7 +1,7 @@
 # Task names and discovery
 
 A fragment name does not set a task name. Set a name such as `[tasks."check:format"]` in the TOML.
-Mise uses colons in file task names: `check/api.sh` becomes `check:api`, and `check/_default` becomes `check`.
+Mise uses colons in file task names: `.mise/tasks/check/api.sh` becomes `check:api`, and `.mise/tasks/check/_default` becomes `check`.
 Use a shebang and the executable bit on POSIX systems. Use `#MISE` for file task metadata.
 
 `task_config.includes` replaces the default task directories for its config root.

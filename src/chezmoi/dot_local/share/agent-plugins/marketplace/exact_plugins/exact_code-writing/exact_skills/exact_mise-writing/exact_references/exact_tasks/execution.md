@@ -5,7 +5,7 @@ Use `usage` in TOML or `#USAGE` in file tasks for declarative arguments.
 See [task arguments](https://mise.jdx.dev/tasks/task-arguments.html).
 
 Sibling `depends` entries can run in parallel; declare a dependency chain when order matters.
-Use `depends_post` for cleanup after a task starts. `wait_for` sets order only for tasks already scheduled.
+Use `depends_post` for cleanup after a task finishes. `wait_for` sets order only for tasks already scheduled.
 Use `mise tasks deps <task>` to inspect the graph. See [task architecture](https://mise.jdx.dev/tasks/architecture.html).
 
 Check [cache keys and environment inputs](https://mise.jdx.dev/tasks/caching.html) for the installed mise version before adding a cache.
