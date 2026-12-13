@@ -2,7 +2,7 @@
 
 Chezmoi manages `github/gh-stack` and `github/gh-actions-lock` on Linux and macOS for amd64 and arm64.
 Release versions, platform assets, and SHA-256 checksums live in [the binary catalogs](../../../.chezmoidata/bin/).
-The binary updater uses the 21-day cooldown for each extension in `src/chezmoi/.chezmoidata/bin-updates.toml`.
+The binary updater uses each extension's configured cooldown in `src/chezmoi/.chezmoidata/bin-updates.toml` (`10d` for `gh-actions-lock`, `21d` for `gh-stack`).
 
 ## Installation controls
 
@@ -39,4 +39,4 @@ When `gh` is available, enabled management rejects a nonempty inherited `XDG_DAT
 Disabled management bypasses this check.
 
 To change a version, update its catalog version and all supported platform checksums, review `chezmoi diff`, then run `chezmoi apply`.
-The 21-day setting controls updater release selection; applying an explicitly declared version reconciles immediately.
+The configured cooldown controls updater release selection (`10d` for `gh-actions-lock`, `21d` for `gh-stack`); applying an explicitly declared version reconciles immediately.
