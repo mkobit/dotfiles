@@ -1,3 +1,4 @@
+import re
 from collections.abc import Generator
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,10 +35,11 @@ def mock_transcribe_result(mock_create_transcriber: MagicMock) -> MagicMock:
 def test_main_help() -> None:
     runner = CliRunner()
     result = runner.invoke(cli, ["--help"])
+    output = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", result.output)
     assert result.exit_code == 0
-    assert "Transcribe audio files" in result.output
-    assert "--backend" in result.output
-    assert "--model" in result.output
+    assert "Transcribe audio files" in output
+    assert "--backend" in output
+    assert "--model" in output
 
 
 def test_main_default(mock_create_transcriber: MagicMock, mock_transcribe_result: MagicMock, tmp_path: Path) -> None:
