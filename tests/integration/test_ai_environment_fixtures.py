@@ -60,7 +60,6 @@ def _egm_fixture(
     config = tmp_path / "chezmoi.toml"
     files = (
         Path(".chezmoidata/ai/plugin-bridge.toml"),
-        Path(".chezmoidata/ai/skills/superpowers.toml"),
         Path(".chezmoiexternals/ai-upstream-plugins.toml.tmpl"),
         Path(".chezmoiexternals/ai-plugin-manifests.toml.tmpl"),
         Path(".chezmoidata/ai/plugin-manifest-paths.toml"),
@@ -216,72 +215,6 @@ def test_base_init_selects_upstream_plugins(tmp_path):
     plugins = tomllib.loads(config.read_text())["data"]["ai"]["plugins"]
     assert plugins["egm"]["installation_method"] == "chezmoi_external"
     assert "superpowers" not in plugins
-
-
-@pytest.mark.parametrize("agy_method", ["github_releases", "none"])
-def test_superpowers_migration_with_stale_install_config(tmp_path, agy_method):
-    source, destination, config = _egm_fixture(tmp_path, None, agy_method=agy_method)
-    with config.open("a", encoding="utf-8") as stream:
-        stream.write("""
-[data.ai.plugins.superpowers]
-installation_method = "chezmoi_external"
-[data.ai.plugin_bridge.marketplaces.superpowers-marketplace]
-external_source = "superpowers"
-hosts = ["claude", "codex", "antigravity"]
-[data.ai.plugin_bridge.capabilities.superpowers]
-marketplace = "superpowers-marketplace"
-external_source = "superpowers"
-hosts = ["claude", "codex"]
-""")
-
-    cli = ChezmoiCli(
-        source=source,
-        destination=destination,
-        config=config,
-        cache=tmp_path / "cache",
-        persistent_state=tmp_path / "state.boltdb",
-    )
-
-    externals = source / ".chezmoiexternals/ai-upstream-plugins.toml.tmpl"
-    assert tomllib.loads(cli.execute_template(externals.read_text()).run(check=True).stdout) == {}
-
-    marketplace = Path(".local/share/agent-plugins/marketplaces/superpowers-marketplace")
-    retired_paths = (
-        marketplace / "plugins/superpowers",
-        Path(".local/share/agent-plugins/marketplace/plugins/superpowers"),
-        Path(".cursor/plugins/local/superpowers"),
-        Path(".claude/skills/brainstorming"),
-        Path(".codex/skills/brainstorming"),
-        Path(".cursor/skills/brainstorming"),
-        Path(".gemini/antigravity-cli/skills/brainstorming"),
-    )
-    other_paths = (Path(".cursor/plugins/local/custom"), Path(".gemini/antigravity-cli/skills/custom"))
-    for path in (*retired_paths, *other_paths):
-        (destination / path).mkdir(parents=True)
-        (destination / path / "sentinel").touch()
-    removed = set(cli.status(include="remove").run(check=True).stdout.splitlines())
-    assert {f" D {path}" for path in retired_paths} <= removed
-    assert all(f" D {path}" not in removed for path in other_paths)
-
-    for manifest in (".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json"):
-        rendered = json.loads(cli.cat(destination / marketplace / manifest).run(check=True).stdout)
-        assert rendered["name"] == "superpowers-marketplace"
-        assert rendered["plugins"] == []
-
-    bridge = json.loads(cli.execute_template('{{ includeTemplate "ai/plugin-bridge" . }}').run(check=True).stdout)
-    assert "superpowers" not in bridge["capabilities"]
-    retired = bridge["marketplaces"]["superpowers-marketplace"]
-    assert retired["source_type"] == "generated"
-    assert retired["hosts"] == []
-    assert bridge["marketplaces"]["dotfiles"]["hosts"] == ["claude", "codex", "cursor", "antigravity"]
-    assert bridge["cli_hosts"] == ([] if agy_method == "none" else ["antigravity"])
-
-    for attempt in (1, 2):
-        applied = _apply(source, destination, config)
-        assert applied.returncode == 0, f"Apply {attempt}: {applied.stderr}"
-        remaining = [path for path in retired_paths if os.path.lexists(destination / path)]
-        assert not remaining, f"Apply {attempt} left retired paths: {remaining}"
-        assert all((destination / path / "sentinel").is_file() for path in other_paths)
 
 
 @pytest.mark.parametrize("ignore_layer", ["base", "overlay"])

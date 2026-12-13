@@ -6,8 +6,7 @@
   the old entries are gone from every machine.
 */ -}}
 {{- $old := list
-      (joinPath .chezmoi.destDir ".local/share/agent-plugins/marketplace/plugins")
-      (joinPath .chezmoi.destDir ".local/share/agent-plugins/marketplaces/superpowers-marketplace/plugins") -}}
+      (joinPath .chezmoi.destDir ".local/share/agent-plugins/marketplace/plugins") -}}
 {{- if .chezmoi.stdin -}}
 {{-   $config := fromJson .chezmoi.stdin -}}
 {{-   $entries := dig "entries" list $config -}}
