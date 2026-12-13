@@ -18,7 +18,7 @@ installation_method = "chezmoi_external"
 {{-   end }}
 {{-   $obsidianEnabled = eq $obsidianChoice "true" }}
 {{- else if and (not (env "CI")) stdinIsATTY }}
-{{-   $obsidianEnabled = promptBoolOnce . "ai.plugins.obsidian.enabled" "Install the Obsidian Skills plugin for Claude Code and Codex" false }}
+{{-   $obsidianEnabled = promptBoolOnce . "ai.plugins.obsidian.enabled" "Install the Obsidian Skills plugin for Claude Code, Codex, and Antigravity" false }}
 {{- end }}
 [data.ai.plugins.obsidian]
 enabled = {{ $obsidianEnabled }}
