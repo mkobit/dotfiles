@@ -5,10 +5,17 @@ description: Configure and troubleshoot mise projects, including task layout and
 
 # Mise writing
 
-For a new layout, use `.mise/config.toml` for shared settings, `.mise/conf.d/<group>.toml` for groups of short tasks, and `.mise/tasks/` for file tasks.
+Default to the `.mise/` directory convention for project configuration, environment profiles, local overrides, lockfiles, and tasks:
+
+- `.mise/config.toml` for shared settings and tools (with `.mise/mise.lock`)
+- `.mise/config.<env>.toml` for environment profiles
+- `.mise/config.local.toml` and `.mise/config.<env>.local.toml` for ignored local overrides (with `.mise/mise.local.lock`)
+- `.mise/conf.d/<group>.toml` for groups of short tasks, and `.mise/tasks/` for file tasks
+
+Keep new files under `.mise/`. When you organize or refactor a project, suggest moving root `mise.toml` layouts to `.mise/` unless the user or an external tool requires a root file.
 When changing discovery, use `mise config ls` and `mise tasks` with the same working directory and profile as the real command.
 
-- [Configuration discovery and precedence](references/config/layout.md)
-- [Tools, lockfiles, environments, and hooks](references/config/project.md)
-- [Task names and discovery](references/tasks/layout.md)
-- [Arguments, dependencies, caching, and monorepos](references/tasks/execution.md)
+- [Configuration discovery and precedence](references/config/layout.md) when you set up, split, override, or move config files
+- [Tools, lockfiles, environments, and hooks](references/config/project.md) when you manage tools, lockfiles, `[env]`, `[vars]`, or hooks
+- [Task names and discovery](references/tasks/layout.md) when you add, rename, or structure tasks
+- [Arguments, dependencies, caching, and monorepos](references/tasks/execution.md) when you configure task arguments, dependencies, caching, or monorepos

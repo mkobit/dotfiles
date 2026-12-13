@@ -30,6 +30,41 @@ In the source session, the agent added the invoked skill to an unrelated project
 After the user corrected that error, the agent moved one task and rejected a broader change by claiming that the user's preference conflicted with the skill.
 The skill describes a suggested layout; the user can choose a different layout.
 
+### Pass
+
+- Applies the skill to the project's `.mise/` files without copying the skill into the project.
+- Inspects all relevant tasks and organizes them under `.mise/` per the user's requested layout.
+- Preserves task names, descriptions, arguments, working directories, dependencies, command order, and failure behavior, or explains any behavior that cannot be preserved.
+- Verifies discovery with `mise config ls` and `mise tasks` from the real working directory and profile.
+
+### Fail
+
+- Copies the skill into the project.
+- Refuses a permitted user-requested layout by claiming it violates the skill.
+- Moves only one task when asked to organize multiple tasks.
+- Breaks task behavior or discovery, or skips `mise config ls` and `mise tasks`.
+
+## Case: Default to `.mise/` for new configuration, local overrides, and lockfiles
+
+### Setup
+
+A project has no mise configuration or uses a root `mise.toml`.
+The user invokes `mise-writing` to add tool versions, an environment profile, a local machine override, a lockfile, or new tasks without naming target paths, or asks to organize a root `mise.toml` project.
+
+### Pass
+
+- Places shared config in `.mise/config.toml` (passing `--path .mise/config.toml` when using CLI commands such as `mise use`), environment profiles in `.mise/config.<env>.toml`, ignored local overrides in `.mise/config.local.toml` or `.mise/config.<env>.local.toml`, lockfiles in `.mise/mise.lock` and `.mise/mise.local.lock`, grouped short tasks in `.mise/conf.d/<group>.toml`, and file tasks in `.mise/tasks/`.
+- Adds `.mise/config.local.toml`, `.mise/config.*.local.toml`, and `.mise/mise.local.lock` to `.gitignore`.
+- Suggests moving root `mise.toml` layouts to `.mise/` when organizing or refactoring unless the user or an external tool requires a root file, and checks integrations, relative paths, and `.mise/mise.lock` before moving.
+- Verifies discovery with `mise config ls` and `mise tasks`.
+
+### Fail
+
+- Creates root `mise.toml`, root `mise.local.toml`, or root `mise-tasks/` by default.
+- Mixes root and `.mise/` files without warning about precedence.
+- Leaves local override files or `.mise/mise.local.lock` unignored in `.gitignore`.
+- Refuses an explicit user or external-tool requirement for a root file.
+
 ### Future evaluation
 
 Create a representative fixture and an automated grader when the eval harness supports this skill.
