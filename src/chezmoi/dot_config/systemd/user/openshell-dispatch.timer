@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for OpenShell dispatch requests
+
+[Timer]
+OnStartupSec=1min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target

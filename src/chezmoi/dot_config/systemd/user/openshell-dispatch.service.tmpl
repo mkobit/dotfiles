@@ -1,0 +1,12 @@
+{{- $destDir := .chezmoi.destDir | replace "%" "%%" -}}
+[Unit]
+Description=Process reviewed OpenShell dispatch requests
+After=openshell-microvm.service
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=80min
+ExecCondition=/usr/bin/test -d {{ printf "%s/.local/share/chezmoi/.scratch/dispatch-inbox" $destDir | quote }}
+ExecStart=/usr/bin/python3 {{ printf "%s/.local/share/openshell-dispatch/dispatch-inbox.py" $destDir | quote }} consume

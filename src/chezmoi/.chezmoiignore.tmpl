@@ -48,6 +48,10 @@
 {{- if not $microvmEnabled }}
 .config/openshell/microvm-gateway.toml
 .config/systemd/user/openshell-microvm.service
+.config/systemd/user/openshell-dispatch.service
+.config/systemd/user/openshell-dispatch.timer
+.local/share/openshell-dispatch
+.local/share/openshell-dispatch/**
 {{- end }}
 {{- if not (and $microvmEnabled (dig "openshell" "github_app" "enabled" false .)) }}
 .config/openshell/github-app.json
