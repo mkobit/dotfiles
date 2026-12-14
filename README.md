@@ -5,7 +5,7 @@
 
 Personal dotfiles managed with `chezmoi` and `mise`.
 See [workflow dependencies](.github/workflows/README.md) for Actions locks and update policy.
-To evaluate a skill on a synthetic project, see [Run a skill eval with Promptfoo](docs/skill-evals.md).
+To evaluate a skill on a synthetic project, see [Run a skill eval with Promptfoo](docs/evals/run-with-promptfoo.md).
 
 Chezmoi installs pinned GitHub CLI extensions with local registration; see [extension configuration and updates](src/chezmoi/dot_local/share/gh-managed/README.md).
 

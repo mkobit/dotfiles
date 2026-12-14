@@ -2,7 +2,7 @@
 
 Run the Mise task split case to check a skill revision against a synthetic project.
 The case uses [Promptfoo's Codex SDK provider](https://www.promptfoo.dev/docs/providers/openai-codex-sdk/) and a deterministic grader.
-The launcher uses Git, Mise, Python 3.11 or later, and the exact Node.js and npm versions in [the tool manifest](../evals/tools/package.json).
+The launcher uses Git, Mise, Python 3.11 or later, and the exact Node.js and npm versions in [the tool manifest](../../evals/tools/package.json).
 For a live trial, use a disposable guest. The grader runs the changed Mise tasks outside the Codex command sandbox, and Promptfoo's workspace copy only separates trials. Keep your home directory and unrelated credentials out of the guest.
 
 1. From the repository root, stage the case and inspect its inputs:
@@ -41,6 +41,6 @@ For a live trial, use a disposable guest. The grader runs the changed Mise tasks
 
 The launcher needs package registry access to install its dependencies. The Mise tasks in this case do not download packages.
 
-For another runner, reuse the [case directory](../evals/mise-writing/split-root-tasks/) and call `python3 grade.py <final-workspace>` against its collected files. Keep the runner's settings and results with that runner.
+For another runner, reuse the [case directory](../../evals/mise-writing/split-root-tasks/) and call `python3 grade.py <final-workspace>` against its collected files. Keep the runner's settings and results with that runner.
 
-For feedback that could become a case, see [Review dotfiles sessions for skill evals](chezmoi-session-evals.md).
+For feedback that could become a case, see [Review dotfiles sessions for skill evals](../chezmoi-session-evals.md).
