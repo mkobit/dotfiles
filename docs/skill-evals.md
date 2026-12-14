@@ -2,7 +2,8 @@
 
 Run the Mise task split case to check a skill revision against a synthetic project.
 The case uses [Promptfoo's Codex SDK provider](https://www.promptfoo.dev/docs/providers/openai-codex-sdk/) and a deterministic grader.
-Use a disposable guest with Git, Mise, Python 3.11 or later, and the exact Node.js and npm versions in [the tool manifest](../evals/tools/package.json).
+The launcher uses Git, Mise, Python 3.11 or later, and the exact Node.js and npm versions in [the tool manifest](../evals/tools/package.json).
+For a live trial, use a disposable guest. The grader runs the changed Mise tasks outside the Codex command sandbox, and Promptfoo's workspace copy only separates trials. Keep your home directory and unrelated credentials out of the guest.
 
 1. From the repository root, stage the case and inspect its inputs:
 
@@ -22,7 +23,7 @@ Use a disposable guest with Git, Mise, Python 3.11 or later, and the exact Node.
    mise run eval:skill --login
    ```
 
-   The task installs the locked npm toolchain with `npm ci` and opens Codex sign-in in a dedicated eval profile.
+   The launcher uses `npm ci` to install the locked eval dependencies and opens Codex sign-in in a dedicated eval profile.
    Reuse this sign-in for later runs.
    Keep the profile local to the guest.
 
@@ -38,12 +39,8 @@ Use a disposable guest with Git, Mise, Python 3.11 or later, and the exact Node.
    It checks that both task groups moved, both tasks still produce the expected output, and the root setting still works.
    Check the result reason if Promptfoo cannot collect the workspace or start the grader.
 
-Run the whole eval inside the guest. A workspace copy separates trials; it does not restrict host file reads.
-The grader runs the changed Mise tasks inside the guest, outside the Codex command sandbox.
-Limit the guest to the required tools and inference access. Do not mount your home directory or unrelated credentials.
-The task split needs no package network access.
+The launcher needs package registry access to install its dependencies. The Mise tasks in this case do not download packages.
 
 For another runner, reuse the [case directory](../evals/mise-writing/split-root-tasks/) and call `python3 grade.py <final-workspace>` against its collected files. Keep the runner's settings and results with that runner.
-For a follow-up lockfile case, use a fixture that requests `jq = "1.7.1"` and has no `mise.lock`. Check that the generated lockfile resolves that version and the tool request stays unchanged. Configure package access in the runner profile for that case.
 
 For feedback that could become a case, see [Review dotfiles sessions for skill evals](chezmoi-session-evals.md).
