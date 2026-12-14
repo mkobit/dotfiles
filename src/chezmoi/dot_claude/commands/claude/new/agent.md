@@ -8,5 +8,9 @@ Use `agent-workflows:write-agent-context` for the instructions.
 An omitted `tools` field inherits tools from the parent. Review tool access and `permissionMode` before saving.
 
 Use `.claude/agents/<name>.md` for a project agent.
-For an agent managed by these dotfiles, edit `src/chezmoi/dot_claude/agents/<name>.md` in the repository that owns it.
+Use `~/.claude/agents/<name>.md` for a personal agent by default.
+If a repository or overlay manages the agent, edit its source there.
+To add a pinned upstream agent to these dotfiles, follow `src/ai/README.md` in
+the dotfiles repository and register it in
+`src/chezmoi/.chezmoidata/ai/agents.toml`.
 Confirm the proposed path and content with the user before writing.
