@@ -13,6 +13,8 @@ Default to the `.mise/` directory convention for project configuration, environm
 - `.mise/conf.d/<group>.toml` for groups of short tasks, and `.mise/tasks/` for file tasks
 
 Keep new files under `.mise/`. When you organize or refactor a project, suggest moving root `mise.toml` layouts to `.mise/` unless the user or an external tool requires a root file.
+Enforce `mise.lock` by default unless the user opts out: commit `.mise/mise.lock` alongside `.mise/config.toml` and set `locked = true` under `[settings]` in `.mise/config.toml`.
+Run `mise lock` whenever you add or change tools, and use `mise install --locked` in CI and setup.
 When changing discovery, use `mise config ls` and `mise tasks` with the same working directory and profile as the real command.
 
 - [Configuration discovery and precedence](references/config/layout.md) when you set up, split, override, or move config files
