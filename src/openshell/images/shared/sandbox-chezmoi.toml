@@ -20,6 +20,9 @@ default_hosts = ["claude", "codex", "antigravity"]
 [data.claude_code]
 installation_method = "direct_release"
 
+[data.starship]
+openshell_guest = true
+
 [data.codex.telemetry]
 enabled = false
 log_user_prompt = false
