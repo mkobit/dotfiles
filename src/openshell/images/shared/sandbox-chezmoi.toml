@@ -8,6 +8,7 @@ MISE_DATA_DIR   = "/sandbox/.local/share/mise"
 MISE_STATE_DIR  = "/sandbox/.local/state/mise"
 
 [data.zsh]
+interactive_bash_login_starts_zsh = true
 set_as_default_login_shell = false
 
 [data.ai.plugins.egm]
@@ -18,6 +19,9 @@ default_hosts = ["claude", "codex", "antigravity"]
 
 [data.claude_code]
 installation_method = "direct_release"
+
+[data.starship]
+openshell_guest = true
 
 [data.codex.telemetry]
 enabled = false

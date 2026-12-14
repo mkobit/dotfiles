@@ -6,6 +6,17 @@ OpenShell 0.1.9 rejected sandbox names longer than 19 characters.
 
 ## Start a terminal in a guest
 
+After the repository is present in a running shared-image guest, use `sandbox exec` to open a separate terminal. Pass `--tty` and set `--workdir` to the verified guest checkout path. Select Zsh explicitly so its chezmoi startup files load. The upload destination does not set the working directory.
+
+```bash
+openshell -g openshell-microvm sandbox exec --tty --workdir "$guest_checkout" \
+  "$sandbox_name" -- /usr/bin/zsh -il
+```
+
+For a coding agent, attach the enrolled model provider at launch. Host sign-in alone does not attach a provider. For Antigravity CLI, use the host-managed OAuth setup and verify that AGY can make a model call before calling the terminal ready. [Antigravity provider and policy](https://github.com/mkobit/dotfiles/blob/main/docs/designs/openshell-setup.md#4-verify-skills-and-subagents-in-coding-tasks)
+
+### Read-only dotfiles probe
+
 Use `--from <local-image-tag>` to select an image built on the home machine.
 Use the policy for the repository and task at creation time.
 From the dotfiles checkout, use the dotfiles read-only Git policy and an existing shared image tag.
@@ -22,7 +33,7 @@ openshell sandbox create -g openshell-microvm --name dotfiles-dev \
 ```
 
 Run project commands inside the guest terminal.
-From another host terminal, use `openshell sandbox exec -g openshell-microvm dotfiles-dev -- <command>` for one command.
+For a repository command from another host terminal, pass `--workdir` with the guest checkout path.
 To move the interactive session, press Ctrl-P then Ctrl-Q in the owning terminal to detach.
 Run `openshell sandbox connect -g openshell-microvm dotfiles-dev` in the next terminal.
 A second connection can observe the session while the first terminal owns input.

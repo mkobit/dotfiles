@@ -123,6 +123,8 @@ docker run --rm --network none --user 1000:1000 dotfiles-openshell-sandbox:ci sh
   agy --version
   codex --version
   claude --version
+  fzf --version
+  starship --version
   plugin=/sandbox/.local/share/agent-plugins/marketplace/plugins/code-writing
   test -s "$plugin/.claude-plugin/plugin.json"
   test -s "$plugin/.codex-plugin/plugin.json"
