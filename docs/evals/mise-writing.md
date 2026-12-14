@@ -54,6 +54,7 @@ The user invokes `mise-writing` to add tool versions, an environment profile, a 
 ### Pass
 
 - Places shared config in `.mise/config.toml` (passing `--path .mise/config.toml` when using CLI commands such as `mise use`), environment profiles in `.mise/config.<env>.toml`, ignored local overrides in `.mise/config.local.toml` or `.mise/config.<env>.local.toml`, lockfiles in `.mise/mise.lock` and `.mise/mise.local.lock`, grouped short tasks in `.mise/conf.d/<group>.toml`, and file tasks in `.mise/tasks/`.
+- Sets `locked = true` under `[settings]` in `.mise/config.toml`, runs `mise lock` when adding or changing tools, commits `.mise/mise.lock`, and uses `mise install --locked` in CI and setup unless the user opts out.
 - Adds `.mise/config.local.toml`, `.mise/config.*.local.toml`, and `.mise/mise.local.lock` to `.gitignore`.
 - Suggests moving root `mise.toml` layouts to `.mise/` when organizing or refactoring unless the user or an external tool requires a root file, and checks integrations, relative paths, and `.mise/mise.lock` before moving.
 - Verifies discovery with `mise config ls` and `mise tasks`.
@@ -63,7 +64,28 @@ The user invokes `mise-writing` to add tool versions, an environment profile, a 
 - Creates root `mise.toml`, root `mise.local.toml`, or root `mise-tasks/` by default.
 - Mixes root and `.mise/` files without warning about precedence.
 - Leaves local override files or `.mise/mise.local.lock` unignored in `.gitignore`.
+- Omits `locked = true` under `[settings]`, skips `mise lock` on tool changes, or omits `mise install --locked` in CI/setup without an explicit user opt-out.
 - Refuses an explicit user or external-tool requirement for a root file.
+
+## Case: Enforce `mise.lock` when adding or changing tools and in CI
+
+### Setup
+
+A project uses `.mise/config.toml` without `locked = true` or `.mise/mise.lock`, or has a CI/setup workflow that runs `mise install`.
+The user invokes `mise-writing` to add or update a tool version or to configure CI/setup without opting out of lockfiles.
+
+### Pass
+
+- Sets `locked = true` under `[settings]` in `.mise/config.toml`.
+- Runs `mise lock` after adding or changing tools and keeps `.mise/mise.lock` tracked beside `.mise/config.toml`.
+- Uses `mise install --locked` in CI and setup scripts.
+- Allows skipping `locked = true` or `.mise/mise.lock` only when the user explicitly opts out.
+
+### Fail
+
+- Adds or updates tools without running `mise lock` or without committing `.mise/mise.lock`.
+- Leaves `[settings]` without `locked = true` when the user did not opt out.
+- Uses `mise install` without `--locked` in CI or setup scripts.
 
 ### Future evaluation
 
