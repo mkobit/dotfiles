@@ -135,3 +135,7 @@ docker run --rm --network none --user 1000:1000 dotfiles-openshell-sandbox:ci sh
 [tasks."openshell:test"]
 description = "Build and smoke-test the OpenShell shared sandbox image"
 depends = ["openshell:build", "openshell:smoke-test"]
+
+[tasks."eval:skill"]
+description = "Run the pinned Mise skill case with Promptfoo"
+run = "python3 scripts/run-skill-eval.py"

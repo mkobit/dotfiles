@@ -1,0 +1,13 @@
+{
+  "name": "dotfiles-skill-evals",
+  "private": true,
+  "engines": {
+    "node": "24.15.0",
+    "npm": "11.13.0"
+  },
+  "devDependencies": {
+    "@openai/codex": "0.156.1",
+    "@openai/codex-sdk": "0.156.1",
+    "promptfoo": "0.125.1"
+  }
+}
