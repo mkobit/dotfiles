@@ -1,0 +1,8 @@
+[env]
+DEMO_PROJECT = "sample-catalog"
+
+[tasks."check:format"]
+run = "echo 'format-ok'"
+
+[tasks."build:preview"]
+run = "echo 'preview-ok'"

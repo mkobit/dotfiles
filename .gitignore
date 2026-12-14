@@ -294,3 +294,6 @@ docs/superpowers/
 !.sbx/
 .sbx/task-context/
 .sbx/logs/
+
+# Local skill eval state and results
+/.scratch/
