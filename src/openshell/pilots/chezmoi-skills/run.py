@@ -17,15 +17,15 @@ PILOT_DIR = Path(__file__).resolve().parent
 OPENSHELL_ROOT = PILOT_DIR.parents[1]
 IMAGE = "dotfiles-openshell-sandbox:8a19efcd"
 GUEST_REPO = "/tmp/project"  # noqa: S108 - Private to the fresh sandbox.
-GUEST_RESPONSE = "/tmp/codex-dispatch/last-message"  # noqa: S108 - Private to the fresh sandbox.
+GUEST_RESPONSE = "/sandbox/.codex-dispatch/last-message"
 REVISION = "74cd324f5c48580980eef18350f8b19bebfb2286"
 TREE = "409be662c71b375c9e5743c89ad10935441b17a1"
 IDENTITY = "Mike Kobit <mkobit@gmail.com>"
 
 AGENT = r"""
-export PATH="/sandbox/.local/bin:$PATH" CODEX_HOME=/tmp/codex-dispatch
+export PATH="/sandbox/.local/bin:$PATH" CODEX_HOME=/sandbox/.codex-dispatch
 umask 077
-mkdir "$CODEX_HOME"
+mkdir -p "$CODEX_HOME"
 python3 - <<'INNER'
 import base64
 import datetime

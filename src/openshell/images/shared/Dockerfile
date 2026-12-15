@@ -46,6 +46,7 @@ RUN --mount=type=bind,target=/tmp/dotfiles,readonly --mount=type=cache,id=opensh
         --cache /tmp/chezmoi-cache \
         --persistent-state /tmp/chezmoi-state.boltdb \
     && rm -f /sandbox/.claude.json \
+    && install -d -m 0700 /sandbox/.codex-dispatch \
     && chown -R "${SANDBOX_UID}:${SANDBOX_GID}" /sandbox
 
 FROM base AS shared

@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import re
@@ -30,6 +31,7 @@ GITHUB_PUSH_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-push.yam
 AGY_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "agy.yaml"
 AGY_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "agy-dispatch.json"
 CODEX_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "codex-dispatch.json"
+CHEZMOI_SKILLS_POLICY = OPENSHELL_ROOT / "policies" / "chezmoi-skills" / "task.yaml"
 CHEZMOI_SKILLS_PILOT = OPENSHELL_ROOT / "pilots" / "chezmoi-skills" / "run.py"
 OPENSHELL_SKILL_DIR = (
     CHEZMOI_SOURCE
@@ -402,6 +404,9 @@ def test_sandbox_dockerfile_defines_isolated_sandbox_layer() -> None:
     assert "--source /tmp/dotfiles" in builder
     assert f"--config /tmp/dotfiles/{SANDBOX_CHEZMOI_CONFIG.relative_to(REPO_ROOT).as_posix()}" in builder
     assert "--destination /sandbox" in builder
+    codex_dir_idx = builder.index("install -d -m 0700 /sandbox/.codex-dispatch")
+    chown_idx = builder.index('chown -R "${SANDBOX_UID}:${SANDBOX_GID}" /sandbox')
+    assert codex_dir_idx < chown_idx
     assert shared.splitlines() == [
         "COPY --from=builder /usr/local/bin/chezmoi /usr/local/bin/chezmoi",
         "COPY --from=builder --chown=${SANDBOX_UID}:${SANDBOX_GID} /sandbox /sandbox",
@@ -491,6 +496,13 @@ def test_agy_policy_and_provider_profile_limit_access_to_observed_endpoints() ->
         for endpoint in profile["endpoints"]
     }
     assert observed_profile_endpoints == expected_endpoints
+
+
+def test_chezmoi_skills_policy_allows_codex_dispatch_home() -> None:
+    policy = yaml.safe_load(CHEZMOI_SKILLS_POLICY.read_text(encoding="utf-8"))
+    assert set(policy["filesystem_policy"]["read_write"]) == {"/sandbox/.codex-dispatch", "/tmp", "/dev/null"}
+    assert "/sandbox" in policy["filesystem_policy"]["read_only"]
+    assert policy["landlock"]["compatibility"] == "hard_requirement"
 
 
 def test_codex_dispatch_profile_allows_responses_websocket_and_rest_endpoints() -> None:
@@ -612,10 +624,19 @@ elif "--" in args:
     assert imported_profile["endpoints"] == expected_profile["endpoints"]
 
     agent_script = (capture_dir / "agent.sh").read_text(encoding="utf-8")
+    assert "CODEX_HOME=/sandbox/.codex-dispatch" in agent_script
+    assert 'mkdir -p "$CODEX_HOME"' in agent_script
+    assert "/tmp/codex-dispatch" not in agent_script
     assert (
         "codex -a never exec --sandbox danger-full-access --skip-git-repo-check "
         '--ephemeral --ignore-user-config --output-last-message "$CODEX_HOME/last-message" -'
     ) in agent_script
+
+    spec = importlib.util.spec_from_file_location("chezmoi_skills_pilot", CHEZMOI_SKILLS_PILOT)
+    assert spec is not None and spec.loader is not None
+    pilot = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pilot)
+    assert pilot.GUEST_RESPONSE == "/sandbox/.codex-dispatch/last-message"
 
 
 def test_openshell_skill_and_bootstrap_docs_exist_and_follow_metadata_contract() -> None:
