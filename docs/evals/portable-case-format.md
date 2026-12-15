@@ -36,4 +36,4 @@ A missing, invalid, or linked file fails the check.
 
 The checks read the final files. They do not execute changed commands.
 An unsupported check type fails preparation.
-Case discovery reads committed files. After you commit a new case, use the [run guide](run-with-promptfoo.md) to list and stage it.
+Case discovery reads committed files. After you commit a new case, use the [run guide](run-skill-eval.md) to list and stage it.

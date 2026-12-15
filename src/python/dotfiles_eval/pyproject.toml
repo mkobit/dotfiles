@@ -3,7 +3,11 @@ name = "dotfiles-eval"
 version = "0.1.0"
 description = "Run portable dotfiles skill evals"
 requires-python = ">=3.14"
-dependencies = ["pydantic>=2.13.4", "typer>=0.27.0"]
+dependencies = [
+    "inspect-ai>=0.3.295",
+    "pydantic>=2.13.4",
+    "typer>=0.27.0",
+]
 
 [project.scripts]
 dotfiles-eval = "dotfiles_eval.main:entrypoint"
