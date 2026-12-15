@@ -423,7 +423,8 @@ def generate_mise_updates(artifact: Path, target: str) -> None:
                     "new_version": new,
                     "pr_title": title,
                     "pr_body": (
-                        update_table(old, new, published_at, cooldown) + f"\n\n[Upstream releases]({notes_url})\n"
+                        update_table(old, new, published_at, cooldown)
+                        + f"\n\n## Release notes\n\n[Read the upstream release notes]({notes_url})\n"
                     ),
                 }
             ]

@@ -180,6 +180,10 @@ version = "3.14.10"
         assert report["old_version"] == old
         assert report["new_version"] == new
         assert f"| `{old}` | `{new}` | 2025-01-02 | `21d` |" in report["pr_body"]
+    node_report = json.loads((tmp_path / "mise-node.json").read_text())[0]
+    assert node_report["pr_body"].endswith(
+        "## Release notes\n\n[Read the upstream release notes](https://nodejs.org/en/blog/release/v22.23.5)\n"
+    )
 
 
 @pytest.mark.parametrize(
