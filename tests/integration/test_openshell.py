@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -28,6 +29,8 @@ GITHUB_READ_ONLY_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-rea
 GITHUB_PUSH_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-push.yaml"
 AGY_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "agy.yaml"
 AGY_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "agy-dispatch.json"
+CODEX_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "codex-dispatch.json"
+CHEZMOI_SKILLS_PILOT = OPENSHELL_ROOT / "pilots" / "chezmoi-skills" / "run.py"
 OPENSHELL_SKILL_DIR = (
     CHEZMOI_SOURCE
     / "dot_local"
@@ -488,6 +491,131 @@ def test_agy_policy_and_provider_profile_limit_access_to_observed_endpoints() ->
         for endpoint in profile["endpoints"]
     }
     assert observed_profile_endpoints == expected_endpoints
+
+
+def test_codex_dispatch_profile_allows_responses_websocket_and_rest_endpoints() -> None:
+    profile = json.loads(CODEX_PROVIDER_PROFILE.read_text(encoding="utf-8"))
+    assert profile["id"] == "codex-dispatch"
+    assert profile["binaries"] == ["/sandbox/.local/lib/codex/bin/codex"]
+    assert profile["credentials"] == [
+        {
+            "name": "access_token",
+            "env_vars": ["CODEX_AUTH_ACCESS_TOKEN"],
+            "required": True,
+            "auth_style": "bearer",
+            "header_name": "authorization",
+        }
+    ]
+    assert profile["endpoints"] == [
+        {
+            "host": "chatgpt.com",
+            "port": 443,
+            "protocol": "rest",
+            "access": "read-write",
+            "enforcement": "enforce",
+        },
+        {
+            "host": "chatgpt.com",
+            "port": 443,
+            "path": "/backend-api/codex/responses",
+            "protocol": "websocket",
+            "access": "read-write",
+            "enforcement": "enforce",
+        },
+        {
+            "host": "api.openai.com",
+            "port": 443,
+            "protocol": "rest",
+            "access": "read-write",
+            "enforcement": "enforce",
+        },
+        {
+            "host": "ab.chatgpt.com",
+            "port": 443,
+            "protocol": "rest",
+            "access": "read-write",
+            "enforcement": "enforce",
+        },
+    ]
+
+
+def test_chezmoi_skills_pilot_dispatches_non_interactive_codex_with_profile(tmp_path: Path) -> None:
+    codex_home = tmp_path / "codex-home"
+    codex_home.mkdir()
+    (codex_home / "auth.json").write_text(
+        json.dumps(
+            {
+                "auth_mode": "chatgpt",
+                "tokens": {
+                    "access_token": "test-access-token",
+                    "account_id": "test-account-id",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    signing_key = tmp_path / "signing_key"
+    signing_key.write_text("unused-key", encoding="utf-8")
+    scratch_tmp = tmp_path / "tmp"
+    scratch_tmp.mkdir()
+    capture_dir = tmp_path / "captured"
+    capture_dir.mkdir()
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _write_executable(
+        bin_dir / "git",
+        f"#!/bin/sh\necho '{signing_key}'\n",
+    )
+    _write_executable(
+        bin_dir / "ssh-keygen",
+        "#!/bin/sh\necho 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest'\n",
+    )
+    _write_executable(
+        bin_dir / "openshell",
+        f"""#!{sys.executable}
+import shutil
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+capture = Path({str(capture_dir)!r})
+if args[:4] == ["--gateway", "test-gw", "profile", "import"]:
+    shutil.copy2(args[args.index("-f") + 1], capture / "profile.json")
+elif "--" in args:
+    cmd = args[args.index("--") + 1 :]
+    if cmd[:2] == ["sh", "-ec"]:
+        (capture / "agent.sh").write_text(cmd[2], encoding="utf-8")
+        sys.exit(1)
+""",
+    )
+
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "CODEX_HOME": str(codex_home),
+        "TMPDIR": str(scratch_tmp),
+    }
+    result = subprocess.run(
+        [sys.executable, str(CHEZMOI_SKILLS_PILOT), "--gateway", "test-gw"],
+        capture_output=True,
+        check=False,
+        env=env,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 1
+
+    imported_profile = json.loads((capture_dir / "profile.json").read_text(encoding="utf-8"))
+    expected_profile = json.loads(CODEX_PROVIDER_PROFILE.read_text(encoding="utf-8"))
+    assert imported_profile["id"].startswith("codex-")
+    assert imported_profile["endpoints"] == expected_profile["endpoints"]
+
+    agent_script = (capture_dir / "agent.sh").read_text(encoding="utf-8")
+    assert (
+        "codex -a never exec --sandbox danger-full-access --skip-git-repo-check "
+        '--ephemeral --ignore-user-config --output-last-message "$CODEX_HOME/last-message" -'
+    ) in agent_script
 
 
 def test_openshell_skill_and_bootstrap_docs_exist_and_follow_metadata_contract() -> None:
