@@ -77,7 +77,9 @@ def truncate_preview(body: str, limit: int) -> str:
     remaining = limit - len(before) - len(opening) - len(closing)
     if remaining <= 0:
         return before[:limit].rstrip()
-    return before + opening + notes[:remaining].rstrip() + closing + after[: max(0, remaining - len(notes))].rstrip()
+    notes_preview = notes[:remaining].rstrip()
+    footer_preview = after[: max(0, remaining - len(notes))].rstrip()
+    return f"{before}{opening}{notes_preview}{closing}{footer_preview}"
 
 
 def version_key(version: object) -> tuple[int, ...]:
@@ -433,6 +435,8 @@ def generate_mise_updates(artifact: Path, target: str) -> None:
             updated = rebuild_catalog(source, document, replacements)
             title = update_title(name, old, new)
             notes_url = policy["release_notes_url"].format(version=new)
+            table = update_table(old, new, published_at, cooldown)
+            notes = release_notes_details(f"[Read the upstream release notes]({notes_url})")
             report = [
                 {
                     "tool_name": name,
@@ -440,12 +444,7 @@ def generate_mise_updates(artifact: Path, target: str) -> None:
                     "old_version": old,
                     "new_version": new,
                     "pr_title": title,
-                    "pr_body": (
-                        update_table(old, new, published_at, cooldown)
-                        + "\n\n"
-                        + release_notes_details(f"[Read the upstream release notes]({notes_url})")
-                        + "\n"
-                    ),
+                    "pr_body": f"{table}\n\n{notes}\n",
                 }
             ]
             (artifact / f"{name}.toml").write_text(updated, encoding="utf-8")

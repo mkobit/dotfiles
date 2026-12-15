@@ -67,10 +67,8 @@ def _release_notes(
     repo_url = f"https://github.com/{catalog.repo}"
     old_tag = quote(catalog.tag_format.replace("{version}", catalog.version), safe="")
     new_tag = quote(catalog.tag_format.replace("{version}", target_version), safe="")
-    sections = [
-        update_table(catalog.version, target_version, published_at, cooldown),
-        f"[Compare changes]({repo_url}/compare/{old_tag}...{new_tag})",
-    ]
+    table = update_table(catalog.version, target_version, published_at, cooldown)
+    compare = f"[Compare changes]({repo_url}/compare/{old_tag}...{new_tag})"
     release_notes = []
     for _, release in selected:
         tag = str(release["tag_name"])
@@ -80,8 +78,8 @@ def _release_notes(
             release_notes.append(f"Sourced from [{tag}]({url}):\n\n{quote_markdown(body)}")
         else:
             release_notes.append(f"No release notes were provided for [{tag}]({url}).")
-    sections.append(release_notes_details("\n\n".join(release_notes)))
-    return "\n\n".join(sections) + "\n"
+    notes = release_notes_details("\n\n".join(release_notes))
+    return f"{table}\n\n{compare}\n\n{notes}\n"
 
 
 def _resolve_platform_checksums(
