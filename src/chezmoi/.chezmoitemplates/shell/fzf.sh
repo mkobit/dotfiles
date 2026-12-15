@@ -2,7 +2,7 @@
 #
 # Key Bindings Provided:
 #   Ctrl+R  - Fuzzy search command history
-#   Alt+F   - Fuzzy find files/directories (inserts at cursor)
+#   Alt+T   - Fuzzy find files/directories (inserts at cursor)
 #   Alt+C   - Fuzzy find and cd to directory
 #   Tab     - Enhanced tab completion for files, processes, etc.
 #
@@ -11,7 +11,7 @@
 #   <Ctrl+R> then type: "git co" (matches "git commit", "git checkout", etc.)
 #
 #   # File finder - insert file path at cursor
-#   vim <Alt+F>  (fuzzy find and select file to edit)
+#   vim <Alt+T>  (fuzzy find and select file to edit)
 #
 #   # Directory navigation
 #   <Alt+C>  (browse and cd to any subdirectory)
@@ -28,15 +28,20 @@ fi
 if [ -n "$FZF_BINARY" ]; then
     {{- if eq .shell "zsh" }}
     source <($FZF_BINARY --zsh)
-    bindkey -r "^T"
-    bindkey "\ef" fzf-file-widget
-    {{- else if eq .shell "bash" }}
-    eval "$($FZF_BINARY --bash)"
-    for keymap in emacs-standard vi-command vi-insert; do
-        bind -m "$keymap" -r "\C-t"
-        bind -m "$keymap" -x '"\ef": fzf-file-widget'
+    for keymap in emacs vicmd viins; do
+        bindkey -M "$keymap" -r "^T"
+        bindkey -M "$keymap" "\et" fzf-file-widget
     done
     unset keymap
+    {{- else if eq .shell "bash" }}
+    eval "$($FZF_BINARY --bash)"
+    if [[ $- == *i* ]]; then
+        for keymap in emacs-standard vi-command vi-insert; do
+            bind -m "$keymap" -r "\C-t"
+            bind -m "$keymap" -x '"\et": fzf-file-widget'
+        done
+        unset keymap
+    fi
     {{- else }}
     {{- fail (printf "unsupported shell: %s" .shell) }}
     {{- end }}
@@ -45,7 +50,7 @@ if [ -n "$FZF_BINARY" ]; then
         export FZF_DEFAULT_OPTS="--height 40% --layout=reverse --border --inline-info --cycle"
     fi
 
-    # Configure Ctrl+T (file/directory finder)
+    # Configure Alt+T (file/directory finder; uses FZF_CTRL_T_OPTS)
     if [ -z "$FZF_CTRL_T_OPTS" ]; then
         FZF_CTRL_T_OPTS="--walker-skip .git,node_modules,target"
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --bind 'ctrl-/:change-preview-window(down|hidden|)'"
