@@ -63,7 +63,6 @@ PROMPT_HEADS = {
     "openshell sandbox exec",
     "openshell sandbox start",
     "openshell sandbox stop",
-    "openshell-run",
 }
 
 
@@ -124,14 +123,10 @@ def test_enabled_openshell_grants_host_commands(tool: str) -> None:
     rendered = _render(tool)
     permissions = rendered["permissions"]
     actual_allow = {
-        entry
-        for entry in permissions["allow"]
-        if entry.startswith(("Bash(openshell ", "Bash(openshell-run:", "command(openshell ", "command(openshell-run)"))
+        entry for entry in permissions["allow"] if entry.startswith(("Bash(openshell ", "command(openshell "))
     }
     actual_ask = {
-        entry
-        for entry in permissions.get("ask", [])
-        if entry.startswith(("Bash(openshell ", "Bash(openshell-run:", "command(openshell ", "command(openshell-run)"))
+        entry for entry in permissions.get("ask", []) if entry.startswith(("Bash(openshell ", "command(openshell "))
     }
     assert actual_allow == {rule(tool, head) for head in ALLOW_HEADS}
     assert actual_ask == {rule(tool, head) for head in PROMPT_HEADS}
@@ -150,12 +145,10 @@ def test_disabled_or_omitted_openshell_omits_host_commands(tool: str) -> None:
     rendered_disabled = _render(tool, override=disabled_override)
     permissions_disabled = rendered_disabled["permissions"]
     assert not any(
-        entry.startswith(("Bash(openshell ", "Bash(openshell-run:", "command(openshell ", "command(openshell-run)"))
-        for entry in permissions_disabled["allow"]
+        entry.startswith(("Bash(openshell ", "command(openshell ")) for entry in permissions_disabled["allow"]
     )
     assert not any(
-        entry.startswith(("Bash(openshell ", "Bash(openshell-run:", "command(openshell ", "command(openshell-run)"))
-        for entry in permissions_disabled.get("ask", [])
+        entry.startswith(("Bash(openshell ", "command(openshell ")) for entry in permissions_disabled.get("ask", [])
     )
 
     omitted_override = {
@@ -168,12 +161,10 @@ def test_disabled_or_omitted_openshell_omits_host_commands(tool: str) -> None:
     rendered_omitted = _render(tool, override=omitted_override)
     permissions_omitted = rendered_omitted["permissions"]
     assert not any(
-        entry.startswith(("Bash(openshell ", "Bash(openshell-run:", "command(openshell ", "command(openshell-run)"))
-        for entry in permissions_omitted["allow"]
+        entry.startswith(("Bash(openshell ", "command(openshell ")) for entry in permissions_omitted["allow"]
     )
     assert not any(
-        entry.startswith(("Bash(openshell ", "Bash(openshell-run:", "command(openshell ", "command(openshell-run)"))
-        for entry in permissions_omitted.get("ask", [])
+        entry.startswith(("Bash(openshell ", "command(openshell ")) for entry in permissions_omitted.get("ask", [])
     )
 
 

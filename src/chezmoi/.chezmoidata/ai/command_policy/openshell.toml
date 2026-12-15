@@ -43,4 +43,3 @@
 "openshell sandbox exec" = "prompt"
 "openshell sandbox start" = "prompt"
 "openshell sandbox stop" = "prompt"
-"openshell-run" = "prompt"

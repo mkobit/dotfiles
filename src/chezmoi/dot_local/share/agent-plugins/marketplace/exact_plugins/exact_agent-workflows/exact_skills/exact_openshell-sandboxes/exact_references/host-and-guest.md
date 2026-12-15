@@ -4,19 +4,19 @@ Run host commands in the home machine's WSL shell. The Gateway is `openshell-mic
 Use [the runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#2-run-the-stock-guest-smoke-test) for a smoke test and `openshell-doctor` if provisioning fails.
 OpenShell 0.1.9 rejected sandbox names longer than 19 characters.
 
-## Standalone kickoff with `openshell-run`
+## Shared defaults with Gateway templates
 
-Use `openshell-run` for any GitHub repository (`OWNER/REPO`) at a full 40-character commit SHA across autonomous (`--mode codex`, default), human (`--mode interactive`), and HITL (`--provider`, `--sign-session`) workflows.
-
-- **Image tags and sizing**: Defaults to `--image dotfiles-openshell-interactive:bc60774d`, `--cpu 4`, `--memory 4Gi`, and guest `MISE_JOBS=2`. Pass `--image <tag>` (for example `dotfiles-openshell-sandbox:local` or `dotfiles-openshell-interactive:<sha>`) when targeting a different local build.
-- **Locked toolchains (`--mise-lock`)**: Pass `--mise-lock /path/to/mise.lock` so `openshell-run` generates least-privilege `project_packages` rules for pinned tool releases and binaries alongside `mise.jdx.dev`, `release-assets.githubusercontent.com`, and `registry.npmjs.org`.
-- **Non-interactive Codex isolation**: `codex` mode attaches a temporary provider from `codex-dispatch.json` (which permits REST plus the `/backend-api/codex/responses` WebSocket endpoint), writes auth under isolated writable `CODEX_HOME=/sandbox/.codex-dispatch`, and runs `codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
-- **Session signing and cleanup**: Pass `--sign-session` to run `sign-commit.py --session` in the background against `/tmp/project` (up to 10 commits and 3600s by default; requires host `user.name`, `user.email`, and passphrase-free SSH `user.signingkey`). `openshell-run` deletes its disposable sandbox on exit; use `--provider` for authorized in-session delivery or use a manual `sandbox create` when retaining the sandbox for host bundle review.
+Create a Gateway template with native `openshell sandbox template create` when tasks reuse an image tag, microVM sizing, and non-secret environment defaults instead of wrapper scripts. Then pass `--template <name>` alongside `--policy` and any `--provider` when running `openshell sandbox create`.
 
 ```bash
-openshell-run --mode interactive --repo mkobit/dotfiles --commit "$reviewed_commit" \
-  --mise-lock .mise/mise.lock --sign-session
+openshell sandbox template create -g openshell-microvm dotfiles-task \
+  --image <tag> --cpu 4 --memory 4Gi \
+  --env MISE_JOBS=2 --env CODEX_HOME=/sandbox/.codex-dispatch
 ```
+
+- **Image tags and sizing**: Use `dotfiles-openshell-interactive:<sha>` (for example `dotfiles-openshell-interactive:bc60774d`) or `dotfiles-openshell-sandbox:local`. Pass `--cpu 4 --memory 4Gi` and `MISE_JOBS=2` when running `mise` or project builds inside the microVM.
+- **Non-interactive Codex isolation**: Attach a provider created from `codex-dispatch.json` (which permits REST plus the `/backend-api/codex/responses` WebSocket endpoint), use isolated writable `CODEX_HOME=/sandbox/.codex-dispatch`, and invoke `codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
+- **Session signing**: Use `sign-commit.py --session` against the guest checkout when creating multiple commits before host review (up to 10 commits and 3600s by default; requires host `user.name`, `user.email`, and passphrase-free SSH `user.signingkey`), or single-commit verified mode (`--expected-parent`, `--expected-tree`, `--expected-message-sha256`) when gating one pre-reviewed candidate commit. [Optional templates](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#optional-templates-and-services)
 
 ## Start a terminal in a guest
 

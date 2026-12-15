@@ -7,7 +7,6 @@ Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance
 
 ## Files in this repository
 
-- `../chezmoi/dot_local/bin/executable_openshell-run` installs `~/.local/bin/openshell-run`, the standalone host kickoff CLI for any repository across autonomous Codex (`--mode codex`), human (`--mode interactive`), and HITL (`--provider`, `--sign-session`) workflows. It defaults to `dotfiles-openshell-interactive:bc60774d` (override with `--image`, e.g. `dotfiles-openshell-sandbox:local`), `--cpu 4`, `--memory 4Gi`, `MISE_JOBS=2`, `--mise-lock` endpoint generation, isolated writable `CODEX_HOME=/sandbox/.codex-dispatch`, and non-interactive Codex flags (`-a never --ignore-user-config`). [Runbook kickoff](../../docs/openshell-bootstrap.md#launch-any-repository-with-openshell-run)
 - `images/shared/` contains the Dockerfile and guest chezmoi configuration for the shared image, including `/sandbox/.codex-dispatch` as the isolated writable `CODEX_HOME`. [Dockerfile](images/shared/Dockerfile) · [Guest configuration](images/shared/sandbox-chezmoi.toml)
 - `policies/` groups policies by repository and agent. The normal dotfiles launch uses the read-only policy.
   Use the push policy only for an explicitly approved guest push.
@@ -31,6 +30,6 @@ Track reusable build files, policies, provider profiles, and launch instructions
 Create providers, sandbox templates, and services on the Gateway.
 Keep live Gateway state, tokens, and rotating credential values outside Git.
 
-- **Sandbox template.** Store the image, resource limits, and non-secret environment settings on a named Gateway template when tasks reuse them. Select the policy and attach providers when you create each sandbox. [Runbook example](../../docs/openshell-bootstrap.md#optional-templates-and-services) · [Sandbox templates](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/sandboxes/templates)
+- **Sandbox template.** Store the image, resource limits, and non-secret environment settings on a named Gateway template (`openshell sandbox template create -g openshell-microvm <name> --image <tag> --cpu 4 --memory 4Gi --env MISE_JOBS=2 --env CODEX_HOME=/sandbox/.codex-dispatch`) to share defaults without wrapper scripts. Select the policy and attach providers when you create each sandbox. [Runbook example](../../docs/openshell-bootstrap.md#optional-templates-and-services) · [Sandbox templates](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/sandboxes/templates)
 - **Service.** Expose a loopback port on a running sandbox when its workload needs a Gateway URL. [Runbook example](../../docs/openshell-bootstrap.md#optional-templates-and-services) · [Sandbox services](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/sandboxes/overview#expose-long-running-services)
 - **Provider.** Use the provider profile to create a provider on the Gateway with its runtime credentials. [Codex provider profile](provider-profiles/codex-dispatch.json)
