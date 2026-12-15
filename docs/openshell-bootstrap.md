@@ -102,9 +102,10 @@ Review base image updates in Dependabot pull requests.
 Update the frontend pin separately. [Docker build practices](https://docs.docker.com/build/building/best-practices/)
 
 ```bash
+image="dotfiles-openshell-sandbox:local" # Or "dotfiles-openshell-interactive:$(git rev-parse --short HEAD)"
 git archive --format=tar HEAD | docker build --platform linux/amd64 \
   -f src/openshell/images/shared/Dockerfile \
-  -t dotfiles-openshell-sandbox:local -
+  -t "$image" -
 ```
 
 The [OpenShell image workflow](../.github/workflows/openshell-image.yml) builds the shared `linux/amd64` image from tracked files when its inputs change.
@@ -117,8 +118,8 @@ git archive --format=tar HEAD | docker build --check --platform linux/amd64 \
   -f src/openshell/images/shared/Dockerfile -
 ```
 
-The image provides `/usr/bin/git` and the `/sandbox` environment.
-Use the local tag for this pilot.
+The image provides `/usr/bin/git` and the `/sandbox` environment, including `/sandbox/.codex-dispatch` (mode `0700`, owned by UID/GID `1000`) as the isolated writable `CODEX_HOME` for disposable Codex runs.
+Tag local builds as `dotfiles-openshell-sandbox:local` or by commit short SHA as `dotfiles-openshell-interactive:<sha>` (for example, `dotfiles-openshell-interactive:bc60774d`, the default `--image` in `openshell-run`), and pass `--image <tag>` when launching another build.
 Use an immutable registry digest when you reference a published image.
 Compose that layer into a repository sandbox image when you need the repository's tools.
 
@@ -163,14 +164,52 @@ GitHub HTTPS access and SSH commit signing are separate.
 Use the existing host signer when a guest change needs a signature for delivery.
 The SSH signing key stays on the host.
 This helper runs a check with read access.
-The host launches native Codex or AGY in the guest with one prompt/task declaration naming the repository, reviewed base SHA, Bead, required checks, and authorized delivery actions.
+For full repository tasks, use [`openshell-run`](#launch-any-repository-with-openshell-run) or launch native Codex or AGY in the guest with one prompt/task declaration naming the repository, reviewed base SHA, Bead, required checks, and authorized delivery actions.
 The guest checks out the repository, claims and performs the task, runs checks, and completes only the authorized delivery lifecycle. Keep its native session resumable across waits and interruptions.
 The host launches the session, signs the reviewed guest commit, and makes approval decisions. See the [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest).
 
 ## 4. Start normal work without GitHub credentials
 
-For normal work on this public repository, clone it over HTTPS without a provider or token.
-Use a fresh isolated guest and a read-only Git policy.
+For normal work on any public repository, use `openshell-run` on the host to clone a reviewed commit over anonymous HTTPS into an isolated guest with a read-only Git policy.
+Use the manual `openshell sandbox create` flow below when you want to keep a sandbox alive after the command finishes for host bundle review in [section 6](#6-review-and-sign-a-guest-commit).
+
+### Launch any repository with openshell-run
+
+`~/.local/bin/openshell-run` (installed by `chezmoi apply ~/.local/bin/openshell-run` and approval-gated under the host command policy) is the standalone host kickoff CLI for any GitHub repository (`OWNER/REPO`) at a full 40-character lowercase commit SHA.
+It supports three workflows:
+
+- **Autonomous Codex (`--mode codex`, default)**: Reads host ChatGPT credentials from `CODEX_HOME/auth.json` (or `~/.codex/auth.json`), creates a temporary copy of [the Codex provider profile](../src/openshell/provider-profiles/codex-dispatch.json) (which allows both REST endpoints and the `wss://chatgpt.com/backend-api/codex/responses` WebSocket endpoint to avoid retry delays), passes `CODEX_ACCOUNT_ID` via `--env-from`, writes disposable auth to the isolated writable `CODEX_HOME=/sandbox/.codex-dispatch`, and runs `codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config --output-last-message /sandbox/.codex-dispatch/last-message -` in `/tmp/project`. Saves `setup.log`, `agent.log`, and `last-message` under `--results-dir` (or a temporary `openshell-run-*` directory).
+- **Interactive human session (`--mode interactive`)**: Clones the reviewed commit into `/tmp/project`, runs `mise` setup, and opens `/usr/bin/zsh -il` with writable `MISE_*` directories under `/tmp` and `HISTFILE=/tmp/openshell-zsh-history`.
+- **Human-in-the-loop (HITL) and gated delivery**: Attach existing Gateway providers (such as an App-backed writer or AGY provider) with repeatable `--provider <name>`, start background multi-commit host signing with `--sign-session` (`sign-commit.py --session`), and review logs in `--results-dir`. Because `openshell-run` deletes its temporary sandbox, profile, and provider on exit, pair `--sign-session` with an authorized writer `--provider` (or export artifacts during an interactive session), or use the manual sandbox workflow when keeping the sandbox open for host bundle review.
+
+Key options and defaults:
+
+- `--image <tag>`: Defaults to `dotfiles-openshell-interactive:bc60774d`. Pass `--image dotfiles-openshell-sandbox:local` or `--image "dotfiles-openshell-interactive:$(git rev-parse --short HEAD)"` to use a newer local build.
+- `--cpu <limit>` / `--memory <limit>`: Default to `4` and `4Gi`. Guest setup sets `MISE_JOBS="${MISE_JOBS:-2}"` to bound concurrent `mise` downloads and builds inside the microVM.
+- `--mise-lock <path>`: Parses a local `.mise/mise.lock` or `mise.lock` to generate least-privilege `project_packages` rules for pinned `github.com` release downloads, `api.github.com` release paths, extra HTTPS hosts, and `bun`/`node`/`pnpm` binaries under `/tmp/project-mise/installs/...` alongside `mise.jdx.dev`, `release-assets.githubusercontent.com`, and `registry.npmjs.org`.
+- `--sign-session`: Validates host Git `user.name`, `user.email`, and a passphrase-free SSH `user.signingkey`, then runs `src/openshell/tools/sign-commit.py --session` against `/tmp/project` (writing `signer.log` in the results directory).
+- `--prompt <text>` / `--prompt-file <path>`: Supply custom instructions in `codex` mode.
+- `--gateway <name>`: Defaults to `openshell-microvm`.
+
+```bash
+# Autonomous Codex run with pinned mise lockfile endpoints
+openshell-run --repo mkobit/dotfiles --commit "$REVIEWED_COMMIT" \
+  --mise-lock .mise/mise.lock \
+  --prompt "Run project checks and summarize any failures."
+
+# Interactive human terminal with an explicit local image tag
+openshell-run --mode interactive --repo mkobit/dotfiles --commit "$REVIEWED_COMMIT" \
+  --image dotfiles-openshell-sandbox:local --mise-lock .mise/mise.lock
+
+# HITL run with session commit signing and an attached provider
+openshell-run --mode interactive --repo mkobit/chezmoi-skills --commit "$REVIEWED_COMMIT" \
+  --mise-lock /path/to/mise.lock --provider chezmoi-skills-writer --sign-session \
+  --results-dir /tmp/openshell-results
+```
+
+### Start a manual task sandbox for host bundle review
+
+When you want to keep the sandbox alive after execution so you can extract bundles and run single-commit verification on the host, create the sandbox manually.
 Set `REVIEWED_REF` to the public branch or tag that contains the reviewed commit.
 Set `REVIEWED_COMMIT` to its full 40-character commit ID.
 Enter the Beads issue ID if the task has one.
@@ -185,6 +224,7 @@ read -r -p 'Beads issue ID: ' task_bead
   printf 'Enter a full 40-character lowercase commit ID.\n' >&2
   exit 2
 }
+image="dotfiles-openshell-interactive:bc60774d" # Or dotfiles-openshell-sandbox:local
 task_sandbox="task-$(python3 -c 'import uuid; print(uuid.uuid4().hex[:12])')" || exit 1
 task_labels=(--label repo=dotfiles)
 if [ -n "$task_bead" ]; then
@@ -192,7 +232,7 @@ if [ -n "$task_bead" ]; then
 fi
 openshell sandbox create -g openshell-microvm --name "$task_sandbox" \
   "${task_labels[@]}" \
-  --from dotfiles-openshell-sandbox:local \
+  --from "$image" --cpu 4 --memory 4Gi \
   --policy src/openshell/policies/dotfiles/github-read-only.yaml \
   --detach --no-auto-providers -- sleep 3600 || exit 1
 if ! openshell sandbox exec -g openshell-microvm "$task_sandbox" -- sh -ec '
@@ -308,7 +348,7 @@ The host launches native Codex or AGY in that guest with one prompt/task declara
 
 Exact-ID resume returned `list_turns is not supported yet` with Codex 0.171.0 and 0.174.0.
 Use NVIDIA [OpenShell sandbox lifecycle documentation](https://docs.nvidia.com/openshell/latest/how-it-works/sandboxes/overview) and the [OpenAI developer commands documentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli) when wiring a scoped launch.
-The caller supplies a private per-task `state_dir`; use the already configured guest Codex directory, model, and other launch settings from the existing scoped launch. Set `guest_codex_home`, `guest_codex`, and `task_model` from that launch; none may contain secrets.
+The caller supplies a private per-task `state_dir`; set `guest_codex_home=/sandbox/.codex-dispatch` (the isolated writable `CODEX_HOME` permitted by dispatch policies while `/sandbox` remains read-only), `guest_codex`, and `task_model` from the scoped launch. None may contain secrets.
 Use `umask 077` and create the state directory with mode `0700` in the host gating chain before redirecting files.
 The checkpoint contains the exact `task` and `progress` objects shown below; the optional task field `event_id` is a nonempty string.
 Task fields are `repo`, `base`, `issue`, `objective`, `checks`, and `delivery`; `base` is exactly 40 lowercase hexadecimal characters, and the two list fields may be empty.
@@ -452,8 +492,8 @@ A signed push and pull request with the App-backed writer remain to be tested.
 
 ## 5. Run the chezmoi-skills pilot
 
-Run the launcher from the repository root after you build or load the pilot image `dotfiles-openshell-sandbox:8a19efcd`.
-It uses the existing `openshell-microvm` Gateway by default.
+For a pinned smoke test of `chezmoi-skills` (separate from the general-purpose `openshell-run` CLI), run the pilot launcher from the repository root after you build or load its pinned image `dotfiles-openshell-sandbox:8a19efcd`.
+It uses the existing `openshell-microvm` Gateway by default, requests `--cpu 4` and `--memory 4Gi` (overridable with `--cpu` and `--memory`), limits `mise` setup concurrency with `MISE_JOBS=2`, uses `/sandbox/.codex-dispatch` as the isolated writable `CODEX_HOME`, and invokes Codex non-interactively with `-a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
 It reads the host Codex ChatGPT login from `CODEX_HOME/auth.json`, or `~/.codex/auth.json` when `CODEX_HOME` is not set.
 Use a Codex login that stores credentials in this file.
 Set this checkout's `git config user.signingkey` to the path of a readable SSH private key without a passphrase.
@@ -463,8 +503,8 @@ The launcher signs as the pilot identity, `Mike Kobit <mkobit@gmail.com>`.
 python3 src/openshell/pilots/chezmoi-skills/run.py
 ```
 
-Pass `--gateway <name>` to use another registered Gateway.
-The launcher uses a per-task copy of the tracked Codex provider profile.
+Pass `--gateway <name>` to use another registered Gateway, or `--cpu` / `--memory` to override the `4` / `4Gi` defaults.
+The launcher uses a per-task copy of the tracked Codex provider profile, which includes both REST endpoints and the `wss://chatgpt.com/backend-api/codex/responses` WebSocket endpoint.
 Use `openshell profile lint -g openshell-microvm --file src/openshell/provider-profiles/codex-dispatch.json` to check the profile before import.
 Supply the access token on the host when you create a provider. [Codex provider profile](../src/openshell/provider-profiles/codex-dispatch.json)
 The task uses a read-only clone of the pinned `chezmoi-skills` revision and creates one empty, signed commit to check host signing.
@@ -533,9 +573,23 @@ git -C /tmp/dotfiles commit --amend -S --only --reset-author --no-edit --cleanup
 ```
 
 Check that the signer reports success and exits with status 0.
-Each signer invocation accepts one request.
-Any process that runs as the sandbox user can submit it.
-The signer checks the parent, tree, author, committer, and exact message before it releases a signature.
+Each single-commit signer invocation accepts one request and checks the parent, tree, author, committer, and exact message before it releases a signature.
+Any process that runs as the sandbox user can submit a request while the relay is active.
+
+### Session-scoped signing (`--session`)
+
+When an interactive or autonomous guest workflow creates multiple commits before host review (or when you pass `--sign-session` to `openshell-run`), start `sign-commit.py` with `--session`:
+
+```bash
+python3 src/openshell/tools/sign-commit.py \
+  --gateway openshell-microvm --sandbox "$task_sandbox" --repo /tmp/project \
+  --key "$signing_key" --identity "$signing_name <$signing_email>" \
+  --session --max-commits 10
+```
+
+`--session` keeps the guest relay active for up to `--max-commits` commits (default `10`) and raises the default `--timeout` from `120` to `3600` seconds.
+Because commits are created dynamically during the session, `--session` cannot be combined with `--expected-parent`, `--expected-tree`, or `--expected-message-sha256`; it still verifies the commit size and authorized `--identity` (`author` and `committer` headers) while keeping the SSH private key on the host.
+Keep single-commit mode with `--expected-parent`, `--expected-tree`, and `--expected-message-sha256` when gating one pre-reviewed candidate commit before host publication.
 
 ## 7. Verify and publish from the host
 
@@ -646,10 +700,10 @@ Create a named template if you reuse the same image across tasks. [Sandbox templ
 
 ```bash
 openshell sandbox template create -g openshell-microvm dotfiles-task \
-  --image dotfiles-openshell-sandbox:local
+  --image dotfiles-openshell-sandbox:local # Or dotfiles-openshell-interactive:<sha>
 ```
 
-In step 4, replace `--from dotfiles-openshell-sandbox:local` with `--template dotfiles-task`.
+In step 4's manual launch, replace `--from "$image"` with `--template dotfiles-task` (or pass `--image dotfiles-openshell-interactive:<sha>` / `--image dotfiles-openshell-sandbox:local` to `openshell-run`).
 Keep `--policy` on the sandbox create command.
 If a task needs model access, attach its approved provider to that sandbox.
 The template can also hold resource limits and non-secret environment settings.
