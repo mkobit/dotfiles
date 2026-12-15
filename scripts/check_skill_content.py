@@ -81,7 +81,8 @@ def code_fence_error(token: Token, span: int) -> str | None:
                 result = subprocess.run(
                     [language, "-n"], input=token.content, capture_output=True, text=True, check=False, env={}
                 )
-                if result.returncode:
+                # Bash 3.2 can report an unterminated array and still exit zero.
+                if result.returncode or result.stderr.strip():
                     return f"invalid {language} block: {result.stderr.strip()}"
             case "yaml" | "yml":
                 list(yaml.safe_load_all(token.content))

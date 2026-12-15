@@ -41,9 +41,9 @@ cp -R src/chezmoi/dot_local/share/agent-plugins/marketplace "$scratch/source/dot
 cp src/chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl "$scratch/source/.chezmoiexternals/"
 "${skill_chezmoi[@]}" --source "$scratch/source" apply --exclude=scripts "$plugins"
 "${skill_chezmoi[@]}" --source "$scratch/source" execute-template --file "$scratch/source/.chezmoitemplates/ai/authored-plugins" > "$scratch/plugins.json"
-skill_python=(uv run --isolated --no-project --python 3.14 --with 'PyYAML==6.0.3' --with 'tiktoken==0.12.0' --with 'markdown-it-py==4.2.0')
+skill_python=(uv run --frozen --isolated --only-group skill-check)
 "${skill_python[@]}" python scripts/check_skill_content.py "$plugins" --plugin-catalog "$scratch/plugins.json" --skill-externals "$scratch/externals.toml"
-"${skill_python[@]}" --with 'pytest==9.2.0' pytest -c /dev/null -p no:cacheprovider --noconftest tests/integration/test_skill_content.py tests/integration/test_skill_plugins.py
+"${skill_python[@]}" pytest -c /dev/null -p no:cacheprovider --noconftest tests/integration/test_skill_content.py tests/integration/test_skill_plugins.py
 """
 
 [tasks.verify]
