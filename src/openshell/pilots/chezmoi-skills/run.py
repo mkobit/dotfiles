@@ -51,7 +51,7 @@ auth = {
 INNER
 cd "$1"
 printf '%s\n' 'Read README.md and mise.toml. State the repository purpose and its unit test command in two lines. Do not modify files.' |
-    timeout 75 codex exec --sandbox danger-full-access --ephemeral --output-last-message "$CODEX_HOME/last-message" -
+    timeout 75 codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config --output-last-message "$CODEX_HOME/last-message" -
 """
 
 
