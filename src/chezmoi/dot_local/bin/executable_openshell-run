@@ -1,0 +1,787 @@
+#!/usr/bin/env python3
+"""Launch any repository in a disposable OpenShell sandbox."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+import uuid
+from contextlib import ExitStack
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+DEFAULT_GATEWAY = "openshell-microvm"
+DEFAULT_IMAGE = "dotfiles-openshell-interactive:bc60774d"
+DEFAULT_CPU = "4"
+DEFAULT_MEMORY = "4Gi"
+DEFAULT_OPENSHELL_ROOT = Path.home() / ".local" / "share" / "chezmoi" / "src" / "openshell"
+DEFAULT_PROMPT = "Inspect the repository, run its checks, and summarize your findings."
+
+GUEST_REPO = "/tmp/project"  # noqa: S108 - Private to the fresh sandbox.
+GUEST_RESPONSE = "/sandbox/.codex-dispatch/last-message"
+MISE_INSTALLS_DIR = "/tmp/project-mise/installs"  # noqa: S108 - Private to the fresh sandbox.
+
+REPOSITORY_PATTERN = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?/[a-zA-Z0-9_.-]{1,100}")
+COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
+CPU_PATTERN = re.compile(r"^(?P<value>\d+(?:\.\d+)?)m?$")
+MEMORY_PATTERN = re.compile(r"^(?P<value>\d+(?:\.\d+)?)(?:[KMGTPE]i|[kKMGTPE])?$")
+GITHUB_RELEASE_PATH_PATTERN = re.compile(r"^/([^/]+/[^/]+)/releases/download/([^/]+)/")
+GITHUB_API_RELEASE_PATH_PATTERN = re.compile(r"^/repos/([^/]+/[^/]+)/releases(?:/|$)")
+
+GUEST_SETUP = r"""#!/bin/sh
+set -eu
+
+export PATH="/sandbox/.local/bin:/sandbox/.local/bin/dotfiles:$PATH"
+export MISE_DATA_DIR=/tmp/project-mise MISE_CACHE_DIR=/tmp/mise-cache MISE_STATE_DIR=/tmp/mise-state
+export MISE_HTTP_RETRIES=0 MISE_VERSION_CHECK=0
+export MISE_JOBS="${MISE_JOBS:-2}"
+
+repo_url=${1:?Missing repository URL}
+revision=${2:?Missing project revision}
+GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false git -c credential.helper= -c http.extraHeader= clone -q --no-checkout "$repo_url" /tmp/project
+cd /tmp/project
+git checkout -q --detach "$revision"
+test "$(git rev-parse HEAD)" = "$revision"
+mise trust
+mise install
+if [ -f bun.lock ]; then
+    mise exec -- bun install --frozen-lockfile
+fi
+"""
+
+GUEST_CODEX_AGENT = r"""
+export PATH="/sandbox/.local/bin:/sandbox/.local/bin/dotfiles:$PATH" CODEX_HOME=/sandbox/.codex-dispatch
+export MISE_DATA_DIR=/tmp/project-mise MISE_CACHE_DIR=/tmp/mise-cache MISE_STATE_DIR=/tmp/mise-state
+export MISE_JOBS="${MISE_JOBS:-2}"
+umask 077
+mkdir -p "$CODEX_HOME"
+python3 - <<'INNER'
+import base64
+import datetime
+import json
+import os
+from pathlib import Path
+
+def segment(value):
+    return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+auth = {
+    "auth_mode": "chatgpt",
+    "OPENAI_API_KEY": None,
+    "tokens": {
+        "id_token": ".".join((segment({"alg": "none"}), segment({"sub": "openshell-run"}), "placeholder")),
+        "access_token": os.environ["CODEX_AUTH_ACCESS_TOKEN"],
+        "refresh_token": "unused",
+        "account_id": os.environ["CODEX_ACCOUNT_ID"],
+    },
+    "last_refresh": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+}
+(Path(os.environ["CODEX_HOME"]) / "auth.json").write_text(json.dumps(auth))
+INNER
+cd "$1"
+codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config --output-last-message /sandbox/.codex-dispatch/last-message -
+"""
+
+
+def validate_repo(value: str) -> str:
+    """Validate a GitHub OWNER/REPO identifier."""
+    if not REPOSITORY_PATTERN.fullmatch(value) or value.split("/")[1] in {".", ".."}:
+        raise ValueError(f"Invalid repository {value!r} (expected OWNER/REPO).")
+    return value
+
+
+def validate_commit(value: str) -> str:
+    """Validate a 40-character lowercase hexadecimal Git commit SHA."""
+    if not COMMIT_PATTERN.fullmatch(value):
+        raise ValueError(f"Invalid commit {value!r} (expected 40 lowercase hex characters).")
+    return value
+
+
+def _validate_quantity(value: str, pattern: re.Pattern[str], label: str, examples: str) -> str:
+    candidate = value.strip()
+    match = pattern.fullmatch(candidate)
+    if match is None or float(match.group("value")) <= 0:
+        raise ValueError(f"Invalid {label} limit {value!r} (expected e.g. {examples}).")
+    return candidate
+
+
+def validate_cpu(value: str) -> str:
+    """Validate a Kubernetes/OpenShell CPU resource limit."""
+    return _validate_quantity(value, CPU_PATTERN, "CPU", "500m, 1, 2.5")
+
+
+def validate_memory(value: str) -> str:
+    """Validate a Kubernetes/OpenShell memory resource limit."""
+    return _validate_quantity(value, MEMORY_PATTERN, "memory", "512Mi, 4Gi, 8G")
+
+
+def _arg_validator(validator: Callable[[str], str]) -> Callable[[str], str]:
+    def parse(value: str) -> str:
+        try:
+            return validator(value)
+        except ValueError as error:
+            raise argparse.ArgumentTypeError(str(error)) from None
+
+    return parse
+
+
+def _iter_platform_entries(entry: dict[str, object]) -> list[dict[str, object]]:
+    platforms = [value for key, value in entry.items() if key.startswith("platforms.") and isinstance(value, dict)]
+    nested = entry.get("platforms")
+    if isinstance(nested, dict):
+        platforms.extend(value for value in nested.values() if isinstance(value, dict))
+    return platforms
+
+
+def _tool_binaries(tool_name: str, version: str) -> list[str]:
+    if not version:
+        return []
+    if tool_name == "bun":
+        return [f"{MISE_INSTALLS_DIR}/bun/{version}/bin/bun"]
+    if tool_name == "node":
+        return [
+            f"{MISE_INSTALLS_DIR}/node/{version}/bin/node",
+            f"{MISE_INSTALLS_DIR}/node/{version}/bin/npm",
+        ]
+    if tool_name == "pnpm":
+        return [f"{MISE_INSTALLS_DIR}/pnpm/{version}/bin/pnpm"]
+    return []
+
+
+def _record_lock_url(
+    raw_url: str,
+    github_paths: set[str],
+    api_github_paths: set[str],
+    extra_hosts: dict[str, set[str]],
+) -> None:
+    parsed = urlsplit(raw_url)
+    if parsed.scheme != "https" or parsed.hostname is None or not parsed.hostname or not parsed.path:
+        return
+    host = parsed.hostname.lower()
+    if host == "github.com":
+        release_match = GITHUB_RELEASE_PATH_PATTERN.match(parsed.path)
+        if release_match:
+            owner_repo, tag = release_match.groups()
+            github_paths.add(f"/{owner_repo}/releases/download/{tag}/**")
+            api_github_paths.add(f"/repos/{owner_repo}/releases/**")
+        else:
+            github_paths.add(parsed.path)
+    elif host == "api.github.com":
+        api_match = GITHUB_API_RELEASE_PATH_PATTERN.match(parsed.path)
+        if api_match:
+            api_github_paths.add(f"/repos/{api_match.group(1)}/releases/**")
+        else:
+            api_github_paths.add(parsed.path)
+    elif host not in {"mise.jdx.dev", "release-assets.githubusercontent.com", "registry.npmjs.org"}:
+        extra_hosts.setdefault(host, set()).add(parsed.path)
+
+
+def _parse_mise_lock(
+    mise_lock_path: Path,
+) -> tuple[set[str], set[str], dict[str, set[str]], list[str]]:
+    lock_data = tomllib.loads(mise_lock_path.read_text(encoding="utf-8"))
+    tools = lock_data.get("tools")
+    if not isinstance(tools, dict):
+        return set(), set(), {}, []
+
+    github_paths: set[str] = set()
+    api_github_paths: set[str] = set()
+    extra_hosts: dict[str, set[str]] = {}
+    tool_binaries: set[str] = set()
+
+    for tool_name, raw_entries in tools.items():
+        entries = raw_entries if isinstance(raw_entries, list) else [raw_entries]
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            version = entry.get("version")
+            if isinstance(version, str):
+                tool_binaries.update(_tool_binaries(tool_name, version))
+            for platform in _iter_platform_entries(entry):
+                for field in ("url", "url_api"):
+                    raw_url = platform.get(field)
+                    if isinstance(raw_url, str) and raw_url:
+                        _record_lock_url(raw_url, github_paths, api_github_paths, extra_hosts)
+
+    return github_paths, api_github_paths, extra_hosts, sorted(tool_binaries)
+
+
+def _format_endpoint(host: str, paths: list[str]) -> list[str]:
+    lines = [
+        f"      - host: {host}",
+        "        port: 443",
+        "        protocol: rest",
+        "        enforcement: enforce",
+        "        rules:",
+    ]
+    for path in paths:
+        lines.extend(
+            [
+                "          - allow:",
+                "              method: GET",
+                f"              path: {json.dumps(path)}",
+            ]
+        )
+    return lines
+
+
+def build_policy_yaml(
+    repo: str,
+    mise_lock_path: str | Path | None = None,
+    allow_npm: bool = True,
+) -> str:
+    """Build a least-privilege OpenShell v1 YAML policy for the repository."""
+    validated_repo = validate_repo(repo)
+    github_paths: set[str] = set()
+    api_github_paths: set[str] = set()
+    extra_hosts: dict[str, set[str]] = {}
+    tool_binaries: list[str] = []
+
+    if mise_lock_path is not None:
+        lock_path = Path(mise_lock_path)
+        github_paths, api_github_paths, extra_hosts, tool_binaries = _parse_mise_lock(lock_path)
+
+    binaries = ["/sandbox/.local/bin/mise", *tool_binaries]
+    lines = [
+        "version: 1",
+        "",
+        "filesystem_policy:",
+        "  read_only:",
+        "    - /bin",
+        "    - /usr",
+        "    - /lib",
+        "    - /proc",
+        "    - /dev/urandom",
+        "    - /etc",
+        "    - /var/log",
+        "    - /sandbox",
+        "  read_write:",
+        "    - /sandbox/.codex-dispatch",
+        "    - /tmp",
+        "    - /dev/null",
+        "",
+        "landlock:",
+        "  compatibility: hard_requirement",
+        "",
+        "network_policies:",
+        "  project_clone:",
+        "    name: project-clone",
+        "    endpoints:",
+        "      - host: github.com",
+        "        port: 443",
+        "        protocol: rest",
+        "        enforcement: enforce",
+        "        rules:",
+        "          - allow:",
+        "              method: GET",
+        f'              path: "/{validated_repo}.git/info/refs*"',
+        "          - allow:",
+        "              method: POST",
+        f'              path: "/{validated_repo}.git/git-upload-pack"',
+        "    binaries:",
+        "      - path: /usr/bin/git",
+        "  project_packages:",
+        "    name: project-packages",
+        "    endpoints:",
+        *_format_endpoint("mise.jdx.dev", ["/**"]),
+    ]
+    if github_paths:
+        lines.extend(_format_endpoint("github.com", sorted(github_paths)))
+    if api_github_paths:
+        lines.extend(_format_endpoint("api.github.com", sorted(api_github_paths)))
+    lines.extend(_format_endpoint("release-assets.githubusercontent.com", ["/**"]))
+    if allow_npm:
+        lines.extend(_format_endpoint("registry.npmjs.org", ["/**"]))
+    for host in sorted(extra_hosts):
+        lines.extend(_format_endpoint(host, sorted(extra_hosts[host])))
+    lines.append("    binaries:")
+    lines.extend(f"      - path: {binary}" for binary in binaries)
+    return "\n".join(lines) + "\n"
+
+
+def _run(
+    command: list[str], *, timeout: int | None = 30, check: bool = True, **kwargs
+) -> subprocess.CompletedProcess[Any]:
+    return subprocess.run(command, check=check, timeout=timeout, **kwargs)
+
+
+def _output(command: list[str], **kwargs) -> str:
+    return _run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, **kwargs).stdout.strip()
+
+
+def login() -> tuple[str, str]:
+    """Read the ChatGPT Codex credentials from the host file store."""
+    codex_dir = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser()
+    try:
+        auth = json.loads((codex_dir / "auth.json").read_bytes())
+        tokens = auth["tokens"]
+        if auth["auth_mode"] != "chatgpt" or not all(
+            isinstance(tokens[key], str) and tokens[key] for key in ("access_token", "account_id")
+        ):
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError):  # fmt: skip
+        raise ValueError("Codex requires an active ChatGPT login in its file credential store.") from None
+    return tokens["access_token"], tokens["account_id"]
+
+
+def _signing_credentials() -> tuple[str, str]:
+    try:
+        key = str(Path(_output(["git", "config", "--path", "user.signingkey"])).resolve(strict=True))
+        _output(["ssh-keygen", "-y", "-P", "", "-f", key], stderr=subprocess.DEVNULL)
+        name = _output(["git", "config", "user.name"])
+        email = _output(["git", "config", "user.email"])
+    except (OSError, subprocess.SubprocessError):  # fmt: skip
+        raise ValueError(
+            "Git user.name, user.email, and a passphrase-free SSH user.signingkey are required for --sign-session."
+        ) from None
+    if not name or not email:
+        raise ValueError("Git user.name and user.email must be non-empty for --sign-session.")
+    return key, f"{name} <{email}>"
+
+
+def _start_session_signer(
+    openshell_root: Path,
+    gateway: str,
+    sandbox_name: str,
+    key: str,
+    identity: str,
+    environment: dict[str, str],
+    results: Path,
+) -> subprocess.Popen[bytes]:
+    signer_script = openshell_root / "tools" / "sign-commit.py"
+    if not signer_script.is_file():
+        raise ValueError(f"Signing helper not found at {signer_script}.")
+    log_path = results / "signer.log"
+    with log_path.open("wb") as log:
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                str(signer_script),
+                "--gateway",
+                gateway,
+                "--sandbox",
+                sandbox_name,
+                "--repo",
+                GUEST_REPO,
+                "--key",
+                key,
+                "--identity",
+                identity,
+                "--session",
+            ],
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise ValueError("The host signer exited before it was ready. See signer.log.")
+        if "Ready for session commit signing in " in log_path.read_text(encoding="utf-8", errors="replace"):
+            return process
+        time.sleep(0.2)
+    raise ValueError("The host signer did not become ready. See signer.log.")
+
+
+def _stop_signer(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def _sanitized_environment() -> dict[str, str]:
+    environment = os.environ.copy()
+    for variable in ("OPENSHELL_GATEWAY_ENDPOINT", "OPENSHELL_GATEWAY_INSECURE", "CODEX_AUTH_ACCESS_TOKEN"):
+        environment.pop(variable, None)
+    return environment
+
+
+def _delete_resource(
+    openshell: Callable[..., subprocess.CompletedProcess[Any]],
+    gateway: str,
+    name: str,
+    resource: str,
+    cleanup_failures: list[str],
+) -> None:
+    for attempt in range(3):
+        try:
+            openshell(resource, "delete", name, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            return
+        except (OSError, subprocess.SubprocessError) as error:
+            if (
+                isinstance(error, subprocess.CalledProcessError)
+                and error.stderr
+                and b"not found" in error.stderr.lower()
+            ):
+                return
+            if attempt < 2:
+                time.sleep(1)
+    cleanup_failures.append(resource)
+    print(f"Could not delete {resource} {name} on {gateway}.", file=sys.stderr)
+
+
+def _attach_codex_provider(
+    openshell: Callable[..., subprocess.CompletedProcess[Any]],
+    cleanup: ExitStack,
+    delete: Callable[[str], None],
+    scratch: Path,
+    name: str,
+    profile_definition: dict[str, object],
+    access_token: str,
+    environment: dict[str, str],
+) -> None:
+    profile_definition["id"] = name
+    profile_file = scratch / "profile.json"
+    profile_file.write_text(json.dumps(profile_definition), encoding="utf-8")
+    cleanup.callback(delete, "profile")
+    openshell("profile", "import", "-f", str(profile_file))
+    cleanup.callback(delete, "provider")
+    try:
+        openshell(
+            "provider",
+            "create",
+            "--name",
+            name,
+            "--type",
+            name,
+            "--credential",
+            "CODEX_AUTH_ACCESS_TOKEN",
+            env={**environment, "CODEX_AUTH_ACCESS_TOKEN": access_token},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except subprocess.SubprocessError:
+        raise ValueError("The Gateway could not create the temporary Codex provider.") from None
+
+
+def _run_guest_session(
+    openshell: Callable[..., subprocess.CompletedProcess[Any]],
+    guest: Callable[..., subprocess.CompletedProcess[Any]],
+    *,
+    mode: str,
+    name: str,
+    prompt: str | None,
+    results: Path,
+) -> None:
+    if mode == "codex":
+        effective_prompt = prompt if prompt is not None else DEFAULT_PROMPT
+        with (results / "agent.log").open("wb") as agent_log:
+            guest(
+                "sh",
+                "-ec",
+                GUEST_CODEX_AGENT,
+                "sh",
+                GUEST_REPO,
+                input=effective_prompt.encode("utf-8"),
+                stdout=agent_log,
+                stderr=subprocess.STDOUT,
+                timeout=1800,
+            )
+        reply = guest(
+            "cat",
+            GUEST_RESPONSE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=30,
+        )
+        if reply.returncode == 0 and reply.stdout:
+            (results / "last-message").write_bytes(reply.stdout)
+        return
+
+    openshell(
+        "sandbox",
+        "exec",
+        "--tty",
+        "--workdir",
+        GUEST_REPO,
+        "--env",
+        "MISE_DATA_DIR=/tmp/project-mise",
+        "--env",
+        "MISE_CACHE_DIR=/tmp/mise-cache",
+        "--env",
+        "MISE_STATE_DIR=/tmp/mise-state",
+        "--env",
+        "HISTFILE=/tmp/openshell-zsh-history",
+        name,
+        "--",
+        "/usr/bin/zsh",
+        "-il",
+        stdin=None,
+        timeout=None,
+        check=False,
+    )
+
+
+def _prepare_results_dir(results_dir: Path | None) -> Path:
+    if results_dir is None:
+        results = Path(tempfile.mkdtemp(prefix="openshell-run-"))
+    else:
+        results = results_dir.expanduser().resolve()
+        results.mkdir(parents=True, exist_ok=True)
+    print(f"Task results directory {results}", flush=True)
+    return results
+
+
+def dispatch(
+    *,
+    repo: str,
+    commit: str,
+    mode: str = "codex",
+    gateway: str = DEFAULT_GATEWAY,
+    image: str = DEFAULT_IMAGE,
+    cpu: str = DEFAULT_CPU,
+    memory: str = DEFAULT_MEMORY,
+    mise_lock: Path | None = None,
+    providers: list[str] | None = None,
+    sign_session: bool = False,
+    prompt: str | None = None,
+    openshell_root: Path = DEFAULT_OPENSHELL_ROOT,
+    results_dir: Path | None = None,
+) -> Path:
+    """Create a disposable OpenShell sandbox, set up the repository, and run the session."""
+    repo = validate_repo(repo)
+    commit = validate_commit(commit)
+    cpu = validate_cpu(cpu)
+    memory = validate_memory(memory)
+    if mode not in {"codex", "interactive"}:
+        raise ValueError(f"Unsupported mode {mode!r}.")
+    if mise_lock is not None and not mise_lock.is_file():
+        raise ValueError(f"mise lockfile not found: {mise_lock}")
+
+    openshell_root = openshell_root.expanduser().resolve()
+    extra_providers = list(providers or [])
+    codex_auth = login() if mode == "codex" else ("", "")
+    profile_definition: dict[str, object] | None = (
+        json.loads((openshell_root / "provider-profiles" / "codex-dispatch.json").read_bytes())
+        if mode == "codex"
+        else None
+    )
+    signing_creds = _signing_credentials() if sign_session else None
+
+    policy_yaml = build_policy_yaml(repo, mise_lock_path=mise_lock)
+    name = f"codex-{uuid.uuid4().hex[:13]}" if mode == "codex" else f"osrun-{uuid.uuid4().hex[:12]}"
+    environment = _sanitized_environment()
+
+    def openshell(*command: str, env: dict[str, str] = environment, **kwargs):
+        if "stdin" not in kwargs and "input" not in kwargs:
+            kwargs["stdin"] = subprocess.DEVNULL
+        return _run(["openshell", "--gateway", gateway, *command], env=env, **kwargs)
+
+    def guest(*command: str, **kwargs):
+        return openshell("sandbox", "exec", "--no-tty", "--no-login-shell", name, "--", *command, **kwargs)
+
+    cleanup_failures: list[str] = []
+
+    def delete(resource: str) -> None:
+        _delete_resource(openshell, gateway, name, resource, cleanup_failures)
+
+    results = _prepare_results_dir(results_dir)
+    with tempfile.TemporaryDirectory(dir=results) as directory, ExitStack() as cleanup:
+        scratch = Path(directory)
+        policy_file = scratch / "policy.yaml"
+        policy_file.write_text(policy_yaml, encoding="utf-8")
+
+        attached_providers = list(extra_providers)
+        if profile_definition is not None:
+            _attach_codex_provider(
+                openshell, cleanup, delete, scratch, name, profile_definition, codex_auth[0], environment
+            )
+            attached_providers.insert(0, name)
+
+        create_command = [
+            "sandbox",
+            "create",
+            "--name",
+            name,
+            "--from",
+            image,
+            "--cpu",
+            cpu,
+            "--memory",
+            memory,
+            "--policy",
+            str(policy_file),
+        ]
+        for provider_name in attached_providers:
+            create_command.extend(["--provider", provider_name])
+        create_env = environment
+        if mode == "codex":
+            create_command.extend(["--env-from", "CODEX_ACCOUNT_ID"])
+            create_env = {**environment, "CODEX_ACCOUNT_ID": codex_auth[1]}
+        create_command.extend(["--no-auto-providers", "--detach", "--", "sleep", "3600"])
+
+        cleanup.callback(delete, "sandbox")
+        openshell(*create_command, env=create_env, timeout=180)
+
+        repo_url = f"https://github.com/{repo}.git"
+        with (results / "setup.log").open("wb") as setup_log:
+            guest(
+                "sh",
+                "-es",
+                "--",
+                repo_url,
+                commit,
+                input=GUEST_SETUP.encode("utf-8"),
+                stdout=setup_log,
+                stderr=subprocess.STDOUT,
+                timeout=600,
+            )
+
+        if signing_creds is not None:
+            signer = _start_session_signer(
+                openshell_root,
+                gateway,
+                name,
+                signing_creds[0],
+                signing_creds[1],
+                environment,
+                results,
+            )
+            cleanup.callback(_stop_signer, signer)
+
+        _run_guest_session(openshell, guest, mode=mode, name=name, prompt=prompt, results=results)
+
+    if cleanup_failures:
+        raise ValueError("OpenShell could not remove all task resources.")
+    return results
+
+
+def _interrupt(_signal_number: int, _frame: object) -> None:
+    raise KeyboardInterrupt
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for openshell-run."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--repo",
+        required=True,
+        type=_arg_validator(validate_repo),
+        help="GitHub repository in OWNER/REPO format",
+    )
+    parser.add_argument(
+        "--commit",
+        required=True,
+        type=_arg_validator(validate_commit),
+        help="Full 40-character lowercase Git commit SHA",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("codex", "interactive"),
+        default="codex",
+        help="Execution mode (default: codex)",
+    )
+    parser.add_argument("--gateway", default=DEFAULT_GATEWAY, help=f"OpenShell Gateway (default: {DEFAULT_GATEWAY})")
+    parser.add_argument("--image", default=DEFAULT_IMAGE, help=f"Sandbox image (default: {DEFAULT_IMAGE})")
+    parser.add_argument(
+        "--cpu",
+        default=DEFAULT_CPU,
+        type=_arg_validator(validate_cpu),
+        help=f"CPU limit for the sandbox (default: {DEFAULT_CPU}; e.g. 500m, 1, 2.5)",
+    )
+    parser.add_argument(
+        "--memory",
+        default=DEFAULT_MEMORY,
+        type=_arg_validator(validate_memory),
+        help=f"Memory limit for the sandbox (default: {DEFAULT_MEMORY}; e.g. 512Mi, 4Gi, 8G)",
+    )
+    parser.add_argument(
+        "--mise-lock",
+        type=Path,
+        default=None,
+        help="Path to local .mise/mise.lock or mise.lock for pinned package endpoints",
+    )
+    parser.add_argument(
+        "--provider",
+        action="append",
+        default=[],
+        help="Additional OpenShell provider to attach (repeatable)",
+    )
+    parser.add_argument(
+        "--sign-session",
+        action="store_true",
+        help="Run sign-commit.py --session against /tmp/project during the guest run",
+    )
+    prompt_group = parser.add_mutually_exclusive_group()
+    prompt_group.add_argument("--prompt", default=None, help="Prompt text for codex mode")
+    prompt_group.add_argument("--prompt-file", type=Path, default=None, help="Prompt file path for codex mode")
+    parser.add_argument(
+        "--openshell-root",
+        type=Path,
+        default=DEFAULT_OPENSHELL_ROOT,
+        help=f"Path to openshell config root (default: {DEFAULT_OPENSHELL_ROOT})",
+    )
+    parser.add_argument(
+        "--results-dir",
+        type=Path,
+        default=None,
+        help="Directory for logs and artifacts (default: temporary directory)",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse CLI arguments and launch the OpenShell sandbox run."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.mode == "interactive" and (args.prompt is not None or args.prompt_file is not None):
+        parser.error("--prompt and --prompt-file are only supported in codex mode")
+    if any(not provider.strip() for provider in args.provider):
+        parser.error("--provider must not be empty")
+
+    prompt_text: str | None = args.prompt
+    if args.prompt_file is not None:
+        try:
+            prompt_text = args.prompt_file.read_text(encoding="utf-8")
+        except OSError as error:
+            print(f"Run failed. Could not read prompt file: {error}", file=sys.stderr)
+            return 1
+    if prompt_text is not None and not prompt_text.strip():
+        parser.error("prompt must not be empty")
+
+    signal.signal(signal.SIGTERM, _interrupt)
+    try:
+        dispatch(
+            repo=args.repo,
+            commit=args.commit,
+            mode=args.mode,
+            gateway=args.gateway,
+            image=args.image,
+            cpu=args.cpu,
+            memory=args.memory,
+            mise_lock=args.mise_lock,
+            providers=args.provider,
+            sign_session=args.sign_session,
+            prompt=prompt_text,
+            openshell_root=args.openshell_root,
+            results_dir=args.results_dir,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Run failed. {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Run interrupted.", file=sys.stderr)
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
