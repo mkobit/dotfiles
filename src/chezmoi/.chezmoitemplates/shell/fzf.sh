@@ -2,7 +2,7 @@
 #
 # Key Bindings Provided:
 #   Ctrl+R  - Fuzzy search command history
-#   Ctrl+T  - Fuzzy find files/directories (inserts at cursor)
+#   Alt+F   - Fuzzy find files/directories (inserts at cursor)
 #   Alt+C   - Fuzzy find and cd to directory
 #   Tab     - Enhanced tab completion for files, processes, etc.
 #
@@ -11,7 +11,7 @@
 #   <Ctrl+R> then type: "git co" (matches "git commit", "git checkout", etc.)
 #
 #   # File finder - insert file path at cursor
-#   vim <Ctrl+T>  (fuzzy find and select file to edit)
+#   vim <Alt+F>  (fuzzy find and select file to edit)
 #
 #   # Directory navigation
 #   <Alt+C>  (browse and cd to any subdirectory)
@@ -28,8 +28,15 @@ fi
 if [ -n "$FZF_BINARY" ]; then
     {{- if eq .shell "zsh" }}
     source <($FZF_BINARY --zsh)
+    bindkey -r "^T"
+    bindkey "\ef" fzf-file-widget
     {{- else if eq .shell "bash" }}
     eval "$($FZF_BINARY --bash)"
+    for keymap in emacs-standard vi-command vi-insert; do
+        bind -m "$keymap" -r "\C-t"
+        bind -m "$keymap" -x '"\ef": fzf-file-widget'
+    done
+    unset keymap
     {{- else }}
     {{- fail (printf "unsupported shell: %s" .shell) }}
     {{- end }}
