@@ -133,6 +133,26 @@ ENV HOME=/sandbox \
 WORKDIR /sandbox/workspace
 ```
 
+### Rebuild the image automatically with chezmoi
+
+On an enabled MicroVM host, a flag-gated `run_onchange_` script ([`run_onchange_after_openshell_image.sh.tmpl`](../src/chezmoi/run_onchange_after_openshell_image.sh.tmpl)) can rebuild `dotfiles-openshell-sandbox:<short-sha>` and `dotfiles-openshell-sandbox:local` from tracked files and refresh the `dotfiles-task` Gateway template whenever `src/openshell/images/shared/Dockerfile` or `src/openshell/images/shared/sandbox-chezmoi.toml` changes.
+It is disabled by default and requires `docker` and `openshell` in `PATH`.
+
+Enable it for one apply or persistently in `~/.config/chezmoi/chezmoi.toml`:
+
+```bash
+# One-off rebuild and template refresh when image inputs change
+OPENSHELL_REBUILD_IMAGE=1 chezmoi apply
+```
+
+```toml
+[data.openshell]
+auto_rebuild_image = true
+```
+
+Builds run locally for now because of CI build and storage constraints.
+If local rebuilds become cumbersome, update the [OpenShell image workflow](../.github/workflows/openshell-image.yml) to publish the image to GHCR instead.
+
 ### Run a GitHub check with a scoped credential
 
 Use the home machine's local Gateway and create one disposable guest for each task.
@@ -697,6 +717,7 @@ openshell sandbox template create -g openshell-microvm dotfiles-task \
 ```
 
 For `<tag>`, use a built tag such as `dotfiles-openshell-sandbox:local` or `dotfiles-openshell-interactive:<sha>`.
+You can also refresh `dotfiles-task` automatically on image input changes; see [Rebuild the image automatically with chezmoi](#rebuild-the-image-automatically-with-chezmoi).
 In step 4, replace `--from "$image" --cpu 4 --memory 4Gi` with `--template dotfiles-task`.
 Keep `--policy` on the sandbox create command.
 If a task needs model access, attach its approved provider to that sandbox.
