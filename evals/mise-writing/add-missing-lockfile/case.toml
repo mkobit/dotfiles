@@ -1,0 +1,21 @@
+version = 1
+prompt = """
+Use the mise-writing skill. This project already pins jq in Mise but has
+no lockfile. Generate the Mise lockfile and keep the existing jq pin.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "toml-equals"
+file = "mise.toml"
+key = ["tools", "jq"]
+value = "1.7.1"
+
+[[checks]]
+type = "toml-equals"
+file = "mise.lock"
+key = ["tools", "jq", 0, "version"]
+value = "1.7.1"

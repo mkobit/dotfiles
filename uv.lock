@@ -12,6 +12,7 @@ members = [
     "browser-sync",
     "chezmoi-cli",
     "dotfiles",
+    "dotfiles-eval",
     "skill-filter",
     "termbud",
     "termstatus",
@@ -283,6 +284,21 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff", specifier = ">=0.15.22" },
     { name = "ty", specifier = ">=0.0.66" },
+]
+
+[[package]]
+name = "dotfiles-eval"
+version = "0.1.0"
+source = { editable = "src/python/dotfiles_eval" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.13.4" },
+    { name = "typer", specifier = ">=0.27.0" },
 ]
 
 [[package]]

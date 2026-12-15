@@ -137,3 +137,7 @@ docker run --rm --network none --user 1000:1000 dotfiles-openshell-sandbox:ci sh
 [tasks."openshell:test"]
 description = "Build and smoke-test the OpenShell shared sandbox image"
 depends = ["openshell:build", "openshell:smoke-test"]
+
+[tasks."eval:skill"]
+description = "Run a portable skill case with Promptfoo"
+run = "uv run --locked --no-dev --package dotfiles-eval dotfiles-eval"
