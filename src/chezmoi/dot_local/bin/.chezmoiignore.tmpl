@@ -5,3 +5,7 @@ claude
 {{- if ne (dig "local" "bin" "pi" "installation_method" "none" .) "github_releases" }}
 pi
 {{- end }}
+
+{{- if not (dig "starship" "openshell_guest" false .) }}
+agy-openshell-auth-init
+{{- end }}

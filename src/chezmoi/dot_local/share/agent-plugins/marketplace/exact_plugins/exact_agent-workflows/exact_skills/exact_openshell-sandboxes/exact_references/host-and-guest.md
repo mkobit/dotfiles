@@ -27,7 +27,7 @@ openshell -g openshell-microvm sandbox exec --tty --workdir "$guest_checkout" \
   "$sandbox_name" -- /usr/bin/zsh -il
 ```
 
-For a coding agent, attach the enrolled model provider at launch. Host sign-in alone does not attach a provider. For Antigravity CLI, use the host-managed OAuth setup and verify that AGY can make a model call before calling the terminal ready. [Antigravity provider and policy](https://github.com/mkobit/dotfiles/blob/main/docs/designs/openshell-setup.md#4-verify-skills-and-subagents-in-coding-tasks)
+For a coding agent, attach the enrolled model provider at launch. Host sign-in alone does not attach a provider. For Antigravity CLI, use the native [Antigravity provider setup](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#provision-the-antigravity-cli-provider) and verify that AGY can make a model call before calling the terminal ready. [Antigravity provider and policy](https://github.com/mkobit/dotfiles/blob/main/docs/designs/openshell-setup.md#4-verify-skills-and-subagents-in-coding-tasks)
 
 ### Read-only dotfiles probe
 

@@ -490,6 +490,33 @@ The remote test branch was absent after the dry run, and the guest was removed.
 A signed push and pull request with the App-backed writer remain to be tested.
 [Gateway upgrade](https://github.com/mkobit/dotfiles/pull/1274) · [Delivery runner](https://github.com/mkobit/dotfiles/pull/1272) · [Writer profiles](https://github.com/mkobit/dotfiles/pull/1275) · [Enrollment](https://github.com/mkobit/dotfiles/pull/1277)
 
+### Provision the Antigravity CLI provider
+
+Use the tracked [Antigravity provider profile](../src/openshell/provider-profiles/agy-dispatch.json) and the [Antigravity sandbox policy](../src/openshell/policies/agents/agy.yaml) to give a disposable guest short-lived Antigravity API access without copying the host refresh token into the guest.
+Lint and import the profile, create the provider with `--runtime-credentials`, and configure `oauth2-refresh-token` refresh material on the host Gateway.
+Supply `client_id` and `AGY_OAUTH_REFRESH_TOKEN` from your host secret store or a non-echoing shell prompt, and clear `AGY_OAUTH_REFRESH_TOKEN` from the host shell environment after configuration.
+
+```bash
+openshell profile lint -g openshell-microvm --file src/openshell/provider-profiles/agy-dispatch.json
+openshell profile import -g openshell-microvm --file src/openshell/provider-profiles/agy-dispatch.json
+openshell provider create -g openshell-microvm \
+  --name agy-dispatch --type agy-dispatch --runtime-credentials
+openshell provider refresh configure -g openshell-microvm agy-dispatch \
+  --credential-key AGY_AUTH_ACCESS_TOKEN \
+  --strategy oauth2-refresh-token \
+  --material "client_id=$agy_client_id" \
+  --material "token_endpoint_auth_method=none" \
+  --secret-material-env refresh_token=AGY_OAUTH_REFRESH_TOKEN
+unset AGY_OAUTH_REFRESH_TOKEN
+openshell provider refresh rotate -g openshell-microvm agy-dispatch --credential-key AGY_AUTH_ACCESS_TOKEN
+openshell provider refresh status -g openshell-microvm agy-dispatch
+```
+
+Attach `--provider agy-dispatch` and `--policy src/openshell/policies/agents/agy.yaml` when you create the guest.
+Because the guest has no D-Bus keyring, `agy` reads `$HOME/.gemini/antigravity-cli/antigravity-oauth-token`.
+The guest startup hook (`agy-openshell-auth-init`, invoked automatically by shell initialization when `AGY_AUTH_ACCESS_TOKEN` starts with `openshell:resolve:env:`) writes that file with mode `0600` containing only the OpenShell credential placeholder and non-secret metadata.
+No refresh token or real OAuth secret is written inside the guest; the Gateway substitutes the short-lived bearer token on permitted `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com` requests.
+
 ## 5. Run the chezmoi-skills pilot
 
 For a pinned smoke test of `chezmoi-skills` (separate from the general-purpose `openshell-run` CLI), run the pilot launcher from the repository root after you build or load its pinned image `dotfiles-openshell-sandbox:8a19efcd`.
