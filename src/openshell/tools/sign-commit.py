@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Sign one Git commit from an OpenShell guest with a host key."""
+"""Sign Git commits from an OpenShell guest with a host key."""
 
 import argparse
 import hashlib
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 MAX_PAYLOAD = 65536
 OBJECT_ID = rb"(?:[0-9a-f]{40}|[0-9a-f]{64})"
+POLL_INTERVAL_SECONDS = 0.2
 
 # Git passes the unsigned commit as a file and expects its signature in a sibling file.
 GUEST_SIGNER = """#!/bin/sh
@@ -27,8 +30,18 @@ fi
 tmp=$(mktemp "$dir/request.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 head -c 65537 "$7" > "$tmp"
-ln "$tmp" "$dir/request"
+ready=0
 for i in $(seq 1 30); do
+    [ -d "$dir" ] || exit 1
+    if [ ! -e "$dir/signature" ] && [ ! -e "$dir/received" ] && ln "$tmp" "$dir/request" 2>/dev/null; then
+        ready=1
+        break
+    fi
+    sleep 1
+done
+[ "$ready" -eq 1 ] || { echo "Host signing relay busy" >&2; exit 1; }
+for i in $(seq 1 30); do
+    [ -d "$dir" ] || exit 1
     if [ -s "$dir/signature" ]; then
         cp "$dir/signature" "$7.sig"
         : > "$dir/received"
@@ -71,8 +84,148 @@ def validate_commit(
         raise ValueError("Commit headers do not match the authorized signing identity")
 
 
+def _configure_guest_relay(
+    guest: Callable[..., subprocess.CompletedProcess[bytes]],
+    relay: str,
+    repo: str,
+    name: str,
+    email: str,
+    public_key: bytes,
+    signer_filename: str,
+) -> None:
+    """Install the public key, signer wrapper, and Git config inside the guest."""
+    # Transfer only public data and configure the requested guest clone.
+    guest(
+        "sh",
+        "-eu",
+        "-c",
+        'cat > "$1/key.pub"; chmod 600 "$1/key.pub"',
+        "sh",
+        relay,
+        input=public_key,
+        check=True,
+    )
+    guest(
+        "sh",
+        "-eu",
+        "-c",
+        'cat > "$1/$2"; chmod 700 "$1/$2"',
+        "sh",
+        relay,
+        signer_filename,
+        input=GUEST_SIGNER.encode(),
+        check=True,
+    )
+    guest(
+        "sh",
+        "-eu",
+        "-c",
+        """
+        repo=$1
+        dir=$2
+        signer=$5
+        test "$(git -C "$repo" rev-parse --show-toplevel)" = "$repo"
+        git -C "$repo" config --local user.name "$3"
+        git -C "$repo" config --local user.email "$4"
+        git -C "$repo" config --local user.signingkey "$dir/key.pub"
+        git -C "$repo" config --local gpg.format ssh
+        git -C "$repo" config --local gpg.ssh.program "$dir/$signer"
+        git -C "$repo" config --local commit.gpgsign true
+        """,
+        "sh",
+        repo,
+        relay,
+        name,
+        email,
+        signer_filename,
+        check=True,
+    )
+
+
+def _poll_request(
+    guest: Callable[..., subprocess.CompletedProcess[bytes]],
+    relay: str,
+    deadline: float,
+    stop_requested: Callable[[], bool],
+) -> bytes | None:
+    """Poll the guest relay directory until a commit signing request arrives or the wait ends."""
+    while time.monotonic() < deadline and not stop_requested():
+        result = guest(
+            "sh",
+            "-eu",
+            "-c",
+            'test -f "$1/request" || exit 3; head -c 65537 "$1/request"',
+            "sh",
+            relay,
+            stdout=subprocess.PIPE,
+        )
+        if result.returncode == 0:
+            return result.stdout
+        if result.returncode != 3:
+            result.check_returncode()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or stop_requested():
+            break
+        time.sleep(min(POLL_INTERVAL_SECONDS, remaining))
+    return None
+
+
+def _handle_request(
+    guest: Callable[..., subprocess.CompletedProcess[bytes]],
+    relay: str,
+    key: str,
+    environment: dict[str, str],
+    payload: bytes,
+    args: argparse.Namespace,
+) -> None:
+    """Validate, sign, and return one commit signature to the guest."""
+    if len(payload) > MAX_PAYLOAD:
+        raise ValueError("Signing request exceeds the size limit")
+    if args.session:
+        validate_commit(payload, args.identity)
+    else:
+        validate_commit(payload, args.identity, args.expected_parent, args.expected_tree, args.expected_message_sha256)
+    signature = subprocess.run(
+        ["ssh-keygen", "-Y", "sign", "-n", "git", "-f", key],
+        input=payload,
+        stdout=subprocess.PIPE,
+        env=environment,
+        check=True,
+        timeout=15,
+    ).stdout
+    guest(
+        "sh",
+        "-eu",
+        "-c",
+        'cat > "$1/reply"; mv "$1/reply" "$1/signature"',
+        "sh",
+        relay,
+        input=signature,
+        check=True,
+    )
+    # Keep the reply available until Git's wrapper copies it, then unlink request last.
+    guest(
+        "sh",
+        "-eu",
+        "-c",
+        """
+        for i in $(seq 1 8); do
+            if [ -f "$1/received" ]; then
+                rm -f -- "$1/signature" "$1/received" "$1/request"
+                exit 0
+            fi
+            sleep 1
+        done
+        exit 1
+        """,
+        "sh",
+        relay,
+        check=True,
+    )
+
+
 def sign_commit(args: argparse.Namespace, name: str, email: str) -> None:
-    """Relay a single commit signature to the selected guest."""
+    """Relay one or more commit signatures to the selected guest."""
     relay = f"/tmp/openshell-signing-{uuid.uuid4().hex}"  # noqa: S108 - Atomic guest mkdir below.
     base = ["openshell", "sandbox", "exec", "-g", args.gateway, "--no-tty", "--no-login-shell", args.sandbox, "--"]
 
@@ -89,106 +242,59 @@ def sign_commit(args: argparse.Namespace, name: str, email: str) -> None:
     public = subprocess.run(
         ["ssh-keygen", "-y", "-f", key], env=environment, check=True, capture_output=True, timeout=15
     ).stdout
+
+    stop_requested = False
+
+    def _request_stop(signum: int, frame: object) -> None:
+        nonlocal stop_requested
+        stop_requested = True
+
+    previous_sigterm = signal.getsignal(signal.SIGTERM)
+    previous_sigint = signal.getsignal(signal.SIGINT)
+    signal.signal(signal.SIGTERM, _request_stop)
+    signal.signal(signal.SIGINT, _request_stop)
+
+    signer_filename = "sign.sh" if args.session else "sign"
     guest("mkdir", "-m", "700", relay, check=True)
     try:
-        # Transfer only public data and configure the requested guest clone.
-        guest(
-            "sh",
-            "-eu",
-            "-c",
-            'cat > "$1/key.pub"; chmod 600 "$1/key.pub"',
-            "sh",
-            relay,
-            input=public,
-            check=True,
-        )
-        guest(
-            "sh",
-            "-eu",
-            "-c",
-            'cat > "$1/sign"; chmod 700 "$1/sign"',
-            "sh",
-            relay,
-            input=GUEST_SIGNER.encode(),
-            check=True,
-        )
-        guest(
-            "sh",
-            "-eu",
-            "-c",
-            """
-            repo=$1
-            dir=$2
-            test "$(git -C "$repo" rev-parse --show-toplevel)" = "$repo"
-            git -C "$repo" config --local user.name "$3"
-            git -C "$repo" config --local user.email "$4"
-            git -C "$repo" config --local user.signingkey "$dir/key.pub"
-            git -C "$repo" config --local gpg.format ssh
-            git -C "$repo" config --local gpg.ssh.program "$dir/sign"
-            git -C "$repo" config --local commit.gpgsign true
-            """,
-            "sh",
-            args.repo,
-            relay,
-            name,
-            email,
-            check=True,
-        )
-        print(f"Ready for one signed commit in {args.sandbox}:{args.repo}", flush=True)
+        _configure_guest_relay(guest, relay, args.repo, name, email, public, signer_filename)
         deadline = time.monotonic() + args.timeout
-        while time.monotonic() < deadline:
-            result = guest(
-                "sh",
-                "-eu",
-                "-c",
-                'test -f "$1/request" || exit 3; head -c 65537 "$1/request"',
-                "sh",
-                relay,
-                stdout=subprocess.PIPE,
-            )
-            if result.returncode == 0:
+        if not args.session:
+            print(f"Ready for one signed commit in {args.sandbox}:{args.repo}", flush=True)
+            payload = _poll_request(guest, relay, deadline, lambda: stop_requested)
+            if payload is None:
+                if stop_requested:
+                    raise ValueError("Signing interrupted before a request arrived")
+                raise ValueError("No signing request before the deadline")
+            _handle_request(guest, relay, key, environment, payload, args)
+            print("Host signature returned", flush=True)
+            return
+
+        print(
+            f"Ready for session commit signing in {args.sandbox}:{args.repo} (up to {args.max_commits} commits)",
+            flush=True,
+        )
+        signed_count = 0
+        while signed_count < args.max_commits and time.monotonic() < deadline and not stop_requested:
+            payload = _poll_request(guest, relay, deadline, lambda: stop_requested)
+            if payload is None:
                 break
-            if result.returncode != 3:
-                result.check_returncode()
-            time.sleep(0.5)
+            _handle_request(guest, relay, key, environment, payload, args)
+            signed_count += 1
+            print(f"Host signature {signed_count}/{args.max_commits} returned", flush=True)
+
+        if signed_count >= args.max_commits:
+            print(f"Session complete: signed {signed_count} commit(s)", flush=True)
+        elif stop_requested:
+            print(f"Session stopped: signed {signed_count} commit(s)", flush=True)
         else:
-            raise ValueError("No signing request before the deadline")
-        if len(result.stdout) > MAX_PAYLOAD:
-            raise ValueError("Signing request exceeds the size limit")
-        validate_commit(
-            result.stdout, args.identity, args.expected_parent, args.expected_tree, args.expected_message_sha256
-        )
-        signature = subprocess.run(
-            ["ssh-keygen", "-Y", "sign", "-n", "git", "-f", key],
-            input=result.stdout,
-            stdout=subprocess.PIPE,
-            env=environment,
-            check=True,
-            timeout=15,
-        ).stdout
-        guest(
-            "sh",
-            "-eu",
-            "-c",
-            'cat > "$1/reply"; mv "$1/reply" "$1/signature"',
-            "sh",
-            relay,
-            input=signature,
-            check=True,
-        )
-        # Keep the reply available until Git's wrapper copies it.
-        guest(
-            "sh",
-            "-eu",
-            "-c",
-            'for i in $(seq 1 8); do test -f "$1/received" && exit 0; sleep 1; done; exit 1',
-            "sh",
-            relay,
-            check=True,
-        )
-        print("Host signature returned")
+            print(f"Session timed out: signed {signed_count} commit(s)", flush=True)
     finally:
-        guest("sh", "-c", 'rm -r -- "$1"', "sh", relay)
+        try:
+            guest("sh", "-c", 'rm -rf -- "$1"', "sh", relay)
+        finally:
+            signal.signal(signal.SIGTERM, previous_sigterm)
+            signal.signal(signal.SIGINT, previous_sigint)
 
 
 def main() -> int:
@@ -202,8 +308,32 @@ def main() -> int:
     parser.add_argument("--expected-parent", help="Require the commit to have this object ID as its sole parent")
     parser.add_argument("--expected-tree", help="Require the commit to have this tree object ID")
     parser.add_argument("--expected-message-sha256", help="SHA-256 of the exact commit message bytes")
-    parser.add_argument("--timeout", type=int, default=120, help="Seconds to wait for one commit")
+    parser.add_argument(
+        "--session",
+        action="store_true",
+        help="Keep the signing relay active for multiple commits in one session",
+    )
+    parser.add_argument(
+        "--max-commits",
+        type=int,
+        default=10,
+        help="Maximum commits to sign in --session mode (default: 10)",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=None,
+        help="Seconds to wait (default: 120, or 3600 with --session)",
+    )
     args = parser.parse_args()
+    if args.timeout is None:
+        args.timeout = 3600 if args.session else 120
+    if args.max_commits < 1:
+        parser.error("--max-commits must be at least 1")
+    if args.session and any((args.expected_parent, args.expected_tree, args.expected_message_sha256)):
+        parser.error(
+            "--session cannot be combined with --expected-parent, --expected-tree, or --expected-message-sha256"
+        )
     identity = re.fullmatch(r"([^<>\r\n]+) <([^<>\s]+)>", args.identity)
     if identity is None or not PurePosixPath(args.repo).is_absolute() or args.timeout <= 0:
         parser.error("Provide a Git identity, an absolute guest path, and a positive timeout")
