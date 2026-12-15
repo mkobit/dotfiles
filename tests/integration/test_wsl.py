@@ -94,3 +94,34 @@ def test_windows_hook_rendering(
         )
     )
     assert bool(result.stdout.strip()) is expected
+
+
+def test_windows_terminal_settings_script_non_interactive(tmp_path: Path) -> None:
+    """Verify the Windows Terminal hook redirects stdin and disables interactive prompts."""
+    if not os.access(WSL_CMD, os.X_OK) or shutil.which("powershell.exe") is None:
+        pytest.skip("Windows interop tools are unavailable")
+    chezmoi = shutil.which("chezmoi")
+    assert chezmoi is not None
+    data: dict[str, object] = {
+        "chezmoi": {"os": "linux", "kernel": {"osrelease": WSL_RELEASE}},
+        "wsl": {"windows_integration": True},
+        "windows_terminal": {"font_face": "JetBrainsMono NF", "font_size": 12},
+    }
+    result = (
+        ChezmoiCli(
+            executable=chezmoi,
+            config="/dev/null",
+            config_format="toml",
+            source=REPO_ROOT,
+            destination=tmp_path,
+        )
+        .execute_template(override_data=data)
+        .run(
+            input=(REPO_ROOT / "src" / "chezmoi" / "run_onchange_after_windows_terminal_settings.sh.tmpl").read_text(),
+            check=True,
+        )
+    )
+    rendered = result.stdout
+    assert "powershell.exe -NoProfile -NonInteractive -Command" in rendered
+    assert '" < /dev/null' in rendered
+    assert "keys = 'alt+enter'" in rendered

@@ -8,7 +8,7 @@ set -euo pipefail
 
 main() {
     local WIN_LOCALAPPDATA
-    WIN_LOCALAPPDATA=$(/mnt/c/Windows/System32/cmd.exe /c "echo %LOCALAPPDATA%" 2>/dev/null | tr -d '\r')
+    WIN_LOCALAPPDATA=$(/mnt/c/Windows/System32/cmd.exe /c "echo %LOCALAPPDATA%" < /dev/null 2>/dev/null | tr -d '\r')
     local windows_absolute_path='^([[:alpha:]]:[\\/]|\\\\)'
     if [[ ! "${WIN_LOCALAPPDATA}" =~ $windows_absolute_path ]]; then
         echo "ERROR: Could not determine Windows LOCALAPPDATA path" >&2
@@ -17,7 +17,9 @@ main() {
 
     local WINDOWS_SETTINGS_PATH="${WIN_LOCALAPPDATA}\\Packages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\LocalState\\settings.json"
 
-    powershell.exe -NoProfile -Command "
+    # Redirect stdin from /dev/null and pass -NonInteractive so powershell.exe
+    # does not hang waiting on redirected/pipe stdin in non-TTY runs (e.g. chezmoi update --no-tty).
+    powershell.exe -NoProfile -NonInteractive -Command "
 \$ErrorActionPreference = 'Stop'
 \$settingsPath = '${WINDOWS_SETTINGS_PATH}'
 if (!(Test-Path \$settingsPath)) {
@@ -130,7 +132,7 @@ if (\$modified) {
 } else {
     Write-Host 'Windows Terminal settings are already up to date.'
 }
-"
+" < /dev/null
 }
 
 main "$@"
