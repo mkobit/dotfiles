@@ -42,6 +42,35 @@ jobs:
       - name: Check OpenShell Dockerfile
         timeout-minutes: 5
         run: mise run openshell:check
+      - name: Cache OpenShell CLI
+        id: openshell-cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: /tmp/.openshell-bin
+          key: openshell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/chezmoi/.chezmoidata/bin/openshell.toml') }}
+      - name: Install OpenShell CLI
+        if: steps.openshell-cache.outputs.cache-hit != 'true'
+        run: |
+          read -r version repo target checksum < <(python3 -c '
+          import tomllib
+          with open("src/chezmoi/.chezmoidata/bin/openshell.toml", "rb") as f:
+              data = tomllib.load(f)["bin"]["openshell"]
+          gr = data["github_releases"]
+          print(data["version"], gr["repo"], gr["platforms"]["linux_amd64"], gr["checksums"]["linux_amd64"])
+          ')
+          archive="openshell-${target}.tar.gz"
+          url="https://github.com/${repo}/releases/download/v${version}/${archive}"
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+          curl -fsSL -o "${tmpdir}/${archive}" "$url"
+          echo "${checksum}  ${tmpdir}/${archive}" | sha256sum -c -
+          mkdir -p "${tmpdir}/extract" /tmp/.openshell-bin
+          tar -xzf "${tmpdir}/${archive}" -C "${tmpdir}/extract"
+          install -m 0755 "${tmpdir}/extract/openshell" /tmp/.openshell-bin/openshell
+      - name: Lint OpenShell provider profiles
+        run: |
+          export PATH="/tmp/.openshell-bin:${PATH}"
+          mise run openshell:profile-lint
       - name: Restore uv cache
         uses: actions/cache@v6.1.0
         with:
