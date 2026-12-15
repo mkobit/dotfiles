@@ -1,5 +1,5 @@
 {{- $microvmEnabled := and (eq (dig "local" "bin" "openshell" "microvm" false .) true) (includeTemplate "openshell/microvm-enabled" .) -}}
-{{- $autoRebuild := or (eq (dig "openshell" "auto_rebuild_image" false .) true) (eq (env "OPENSHELL_REBUILD_IMAGE") "1") -}}
+{{- $autoRebuild := and (not (env "CI")) (ne (dig "openshell" "auto_rebuild_image" true .) false) -}}
 {{- if and $microvmEnabled $autoRebuild -}}
 {{-   $dockerfile := joinPath .chezmoi.workingTree "src/openshell/images/shared/Dockerfile" -}}
 {{-   $sandboxConfig := joinPath .chezmoi.workingTree "src/openshell/images/shared/sandbox-chezmoi.toml" -}}

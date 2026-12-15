@@ -53,6 +53,6 @@
 .config/openshell/github-app.json
 .local/bin/openshell-enroll-github-app
 {{- end }}
-{{- if not (and $microvmEnabled (or (eq (dig "openshell" "auto_rebuild_image" false .) true) (eq (env "OPENSHELL_REBUILD_IMAGE") "1"))) }}
+{{- if not (and $microvmEnabled (not (env "CI")) (ne (dig "openshell" "auto_rebuild_image" true .) false)) }}
 openshell_image.sh
 {{- end }}
