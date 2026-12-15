@@ -135,19 +135,15 @@ WORKDIR /sandbox/workspace
 
 ### Rebuild the image automatically with chezmoi
 
-On an enabled MicroVM host, a flag-gated `run_onchange_` script ([`run_onchange_after_openshell_image.sh.tmpl`](../src/chezmoi/run_onchange_after_openshell_image.sh.tmpl)) can rebuild `dotfiles-openshell-sandbox:<short-sha>` and `dotfiles-openshell-sandbox:local` from tracked files and refresh the `dotfiles-task` Gateway template whenever `src/openshell/images/shared/Dockerfile` or `src/openshell/images/shared/sandbox-chezmoi.toml` changes.
-It is disabled by default and requires `docker` and `openshell` in `PATH`.
+On a WSL MicroVM host (outside CI), `chezmoi apply` runs the `run_onchange_` script ([`run_onchange_after_openshell_image.sh.tmpl`](../src/chezmoi/run_onchange_after_openshell_image.sh.tmpl)) automatically whenever `src/openshell/images/shared/Dockerfile` or `src/openshell/images/shared/sandbox-chezmoi.toml` changes.
+It rebuilds `dotfiles-openshell-sandbox:<short-sha>` and `dotfiles-openshell-sandbox:local` from tracked files, reuses BuildKit layers and the `openshell-chezmoi` cache mount for fast incremental rebuilds, and refreshes the `dotfiles-task` Gateway template.
+The rebuild requires `docker` and `openshell` in `PATH` and is skipped when `CI` is set.
 
-Enable it for one apply or persistently in `~/.config/chezmoi/chezmoi.toml`:
-
-```bash
-# One-off rebuild and template refresh when image inputs change
-OPENSHELL_REBUILD_IMAGE=1 chezmoi apply
-```
+To opt out on a host, set `auto_rebuild_image = false` in `~/.config/chezmoi/chezmoi.toml`:
 
 ```toml
 [data.openshell]
-auto_rebuild_image = true
+auto_rebuild_image = false
 ```
 
 Builds run locally for now because of CI build and storage constraints.
