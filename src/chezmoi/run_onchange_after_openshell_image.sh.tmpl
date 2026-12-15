@@ -1,0 +1,49 @@
+{{- $microvmEnabled := and (eq (dig "local" "bin" "openshell" "microvm" false .) true) (includeTemplate "openshell/microvm-enabled" .) -}}
+{{- $autoRebuild := or (eq (dig "openshell" "auto_rebuild_image" false .) true) (eq (env "OPENSHELL_REBUILD_IMAGE") "1") -}}
+{{- if and $microvmEnabled $autoRebuild -}}
+{{-   $dockerfile := joinPath .chezmoi.workingTree "src/openshell/images/shared/Dockerfile" -}}
+{{-   $sandboxConfig := joinPath .chezmoi.workingTree "src/openshell/images/shared/sandbox-chezmoi.toml" -}}
+{{-   if and (stat $dockerfile) (stat $sandboxConfig) -}}
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Dockerfile hash: {{ include $dockerfile | sha256sum }}
+# sandbox-chezmoi.toml hash: {{ include $sandboxConfig | sha256sum }}
+
+# Builds run locally for now because of CI build and storage constraints.
+# If local rebuilds become cumbersome, update .github/workflows/openshell-image.yml
+# to publish the shared image to GHCR instead.
+
+for cmd in docker openshell; do
+  if ! command -v "${cmd}" >/dev/null 2>&1; then
+    echo "ERROR: ${cmd} is required in PATH to rebuild the OpenShell image and refresh the dotfiles-task template" >&2
+    exit 1
+  fi
+done
+
+short_sha="$(git -C "{{ .chezmoi.workingTree }}" rev-parse --short HEAD)"
+
+git -C "{{ .chezmoi.workingTree }}" archive --format=tar HEAD | \
+  docker build --platform linux/amd64 \
+    -f src/openshell/images/shared/Dockerfile \
+    -t "dotfiles-openshell-sandbox:${short_sha}" \
+    -t "dotfiles-openshell-sandbox:local" -
+
+if delete_output="$(openshell sandbox template delete -g openshell-microvm dotfiles-task 2>&1)"; then
+  :
+else
+  delete_output_lower="$(printf '%s' "${delete_output}" | tr '[:upper:]' '[:lower:]')"
+  if [[ "${delete_output_lower}" != *"not found"* && "${delete_output_lower}" != *"notfound"* && "${delete_output_lower}" != *"not_found"* && "${delete_output_lower}" != *"does not exist"* ]]; then
+    printf '%s\n' "${delete_output}" >&2
+    exit 1
+  fi
+fi
+
+openshell sandbox template create -g openshell-microvm dotfiles-task \
+  --image "dotfiles-openshell-sandbox:${short_sha}" \
+  --cpu 4 \
+  --memory 4Gi \
+  --env MISE_JOBS=2 \
+  --env CODEX_HOME=/sandbox/.codex-dispatch
+{{ end -}}
+{{- end -}}

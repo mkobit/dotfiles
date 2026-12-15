@@ -1,9 +1,11 @@
 """Chezmoi integration for the OpenShell MicroVM gateway."""
 
+import hashlib
 import json
 import os
 import shutil
 import string
+import subprocess
 import tomllib
 from pathlib import Path
 from stat import S_IMODE
@@ -16,6 +18,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CHEZMOI_SOURCE = REPO_ROOT / "src" / "chezmoi"
 BINS_EXTERNAL_TEMPLATE = CHEZMOI_SOURCE / "dot_local/bin/.chezmoiexternals/bins.toml.tmpl"
 OPENSHELL_DATA = CHEZMOI_SOURCE / ".chezmoidata/bin/openshell.toml"
+OPENSHELL_IMAGE_SCRIPT = CHEZMOI_SOURCE / "run_onchange_after_openshell_image.sh.tmpl"
+OPENSHELL_DOCKERFILE = REPO_ROOT / "src/openshell/images/shared/Dockerfile"
+OPENSHELL_SANDBOX_CONFIG = REPO_ROOT / "src/openshell/images/shared/sandbox-chezmoi.toml"
 MICROVM_TARGETS = {
     ".config/openshell/microvm-gateway.toml",
     ".config/systemd/user/openshell-microvm.service",
@@ -44,8 +49,17 @@ def _chezmoi_cli(
     )
 
 
-def _run_chezmoi(invocation, *, path: str = os.defpath) -> str:
-    result = invocation.run(env={**os.environ, "CI": "1", "PATH": path}, timeout=15)
+def _run_chezmoi(
+    invocation,
+    *,
+    path: str = os.defpath,
+    extra_env: dict[str, str] | None = None,
+) -> str:
+    env = {k: v for k, v in os.environ.items() if k != "OPENSHELL_REBUILD_IMAGE"}
+    env.update({"CI": "1", "PATH": path})
+    if extra_env:
+        env.update(extra_env)
+    result = invocation.run(env=env, timeout=15)
     assert result.returncode == 0, result.stderr
     return result.stdout
 
@@ -212,3 +226,193 @@ def test_microvm_service_uses_quoted_destination_paths(tmp_path: Path) -> None:
     assert f'Environment="OPENSHELL_LOCAL_TLS_DIR={tls_dir}"' in unit
     assert any(line.startswith(f'ExecStartPre={gateway} generate-certs --output-dir "{tls_dir}" ') for line in unit)
     assert f'ExecStart={gateway} --config "{config}" --health-port 0' in unit
+
+
+def _microvm_override(*, auto_rebuild_image: bool | None = None) -> dict[str, object]:
+    data: dict[str, object] = {
+        "chezmoi": _platform("linux", "amd64", WSL_KERNEL),
+        "local": {"bin": {"openshell": {"installation_method": "github_releases", "microvm": True}}},
+    }
+    if auto_rebuild_image is not None:
+        data["openshell"] = {"auto_rebuild_image": auto_rebuild_image}
+    return data
+
+
+def test_openshell_image_rebuild_ignored_by_default(tmp_path: Path, microvm_case: tuple[str, bool]) -> None:
+    override, _ = microvm_case
+    cli = _chezmoi_cli(tmp_path, source=REPO_ROOT, persistent_state=tmp_path / "chezmoistate.boltdb")
+    managed = _run_chezmoi(cli.managed(include="scripts", exclude="externals", override_data=override)).splitlines()
+    assert "openshell_image.sh" not in managed
+    rendered = _run_chezmoi(cli.execute_template(file=OPENSHELL_IMAGE_SCRIPT, override_data=override))
+    assert rendered == ""
+
+
+@pytest.mark.parametrize(
+    ("system", "arch", "osrelease", "openshell"),
+    [
+        pytest.param("linux", "amd64", WSL_KERNEL, {"installation_method": "github_releases", "microvm": False}),
+        pytest.param("darwin", "arm64", "", {"installation_method": "github_releases", "microvm": True}),
+    ],
+)
+def test_openshell_image_rebuild_ignored_when_microvm_disabled(
+    tmp_path: Path,
+    system: str,
+    arch: str,
+    osrelease: str,
+    openshell: dict[str, object],
+) -> None:
+    override = {
+        "chezmoi": _platform(system, arch, osrelease),
+        "local": {"bin": {"openshell": openshell}},
+        "openshell": {"auto_rebuild_image": True},
+    }
+    cli = _chezmoi_cli(tmp_path, source=REPO_ROOT, persistent_state=tmp_path / "chezmoistate.boltdb")
+    managed = _run_chezmoi(
+        cli.managed(include="scripts", exclude="externals", override_data=override),
+        extra_env={"OPENSHELL_REBUILD_IMAGE": "1"},
+    ).splitlines()
+    assert "openshell_image.sh" not in managed
+    rendered = _run_chezmoi(
+        cli.execute_template(file=OPENSHELL_IMAGE_SCRIPT, override_data=override),
+        extra_env={"OPENSHELL_REBUILD_IMAGE": "1"},
+    )
+    assert rendered == ""
+
+
+def test_openshell_image_rebuild_skips_when_image_inputs_absent(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    shutil.copytree(CHEZMOI_SOURCE, source, ignore=shutil.ignore_patterns(".chezmoiexternals"))
+    cli = _chezmoi_cli(tmp_path, source=source, persistent_state=tmp_path / "chezmoistate.boltdb")
+    rendered = _run_chezmoi(
+        cli.execute_template(
+            file=source / "run_onchange_after_openshell_image.sh.tmpl",
+            override_data=_microvm_override(auto_rebuild_image=True),
+        ),
+        extra_env={"OPENSHELL_REBUILD_IMAGE": "1"},
+    )
+    assert rendered == ""
+
+
+@pytest.mark.parametrize("trigger", ["config_flag", "env_var"])
+def test_openshell_image_rebuild_renders_and_passes_shellcheck(tmp_path: Path, trigger: str) -> None:
+    override = _microvm_override(auto_rebuild_image=True if trigger == "config_flag" else None)
+    extra_env = {"OPENSHELL_REBUILD_IMAGE": "1"} if trigger == "env_var" else None
+
+    cli = _chezmoi_cli(tmp_path, source=REPO_ROOT, persistent_state=tmp_path / "chezmoistate.boltdb")
+    managed = _run_chezmoi(
+        cli.managed(include="scripts", exclude="externals", override_data=override),
+        extra_env=extra_env,
+    ).splitlines()
+    assert "openshell_image.sh" in managed
+
+    rendered = _run_chezmoi(
+        cli.execute_template(file=OPENSHELL_IMAGE_SCRIPT, override_data=override),
+        extra_env=extra_env,
+    )
+    lines = rendered.splitlines()
+    assert lines[:2] == ["#!/usr/bin/env bash", "set -euo pipefail"]
+
+    dockerfile_sha = hashlib.sha256(OPENSHELL_DOCKERFILE.read_bytes()).hexdigest()
+    sandbox_config_sha = hashlib.sha256(OPENSHELL_SANDBOX_CONFIG.read_bytes()).hexdigest()
+    assert f"# Dockerfile hash: {dockerfile_sha}" in lines
+    assert f"# sandbox-chezmoi.toml hash: {sandbox_config_sha}" in lines
+    assert ".github/workflows/openshell-image.yml" in rendered
+    assert "GHCR" in rendered
+
+    script_path = tmp_path / "openshell_image.sh"
+    script_path.write_text(rendered, encoding="utf-8")
+    script_path.chmod(0o755)
+
+    shellcheck = shutil.which("shellcheck")
+    assert shellcheck is not None
+    lint = subprocess.run([shellcheck, "-x", str(script_path)], capture_output=True, text=True, check=False)
+    assert lint.returncode == 0, lint.stdout + lint.stderr
+
+    short_sha = subprocess.check_output(
+        ["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"],
+        text=True,
+    ).strip()
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    bash_bin = shutil.which("bash")
+    git_bin = shutil.which("git")
+    assert bash_bin is not None
+    assert git_bin is not None
+    (bin_dir / "bash").symlink_to(bash_bin)
+    (bin_dir / "git").symlink_to(git_bin)
+
+    # Missing docker fails clearly.
+    missing_docker = subprocess.run(
+        [str(script_path)],
+        env={"PATH": str(bin_dir)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_docker.returncode == 1
+    assert "docker" in missing_docker.stderr
+
+    log_file = tmp_path / "invocations.log"
+    docker_stub = bin_dir / "docker"
+    docker_stub.write_text(
+        f'#!/usr/bin/env bash\nset -euo pipefail\nprintf "docker %s\\n" "$*" >> "{log_file}"\ncat >/dev/null\n',
+        encoding="utf-8",
+    )
+    docker_stub.chmod(0o755)
+
+    # Missing openshell fails clearly.
+    missing_openshell = subprocess.run(
+        [str(script_path)],
+        env={"PATH": str(bin_dir)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_openshell.returncode == 1
+    assert "openshell" in missing_openshell.stderr
+
+    openshell_stub = bin_dir / "openshell"
+    openshell_stub.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        f'printf "openshell %s\\n" "$*" >> "{log_file}"\n'
+        'if [[ "${1:-}" == "sandbox" && "${2:-}" == "template" && "${3:-}" == "delete" ]]; then\n'
+        '  if [[ "${TEST_DELETE_MODE:-}" == "not_found" ]]; then\n'
+        '    echo "Error: template dotfiles-task not found" >&2\n'
+        "    exit 1\n"
+        '  elif [[ "${TEST_DELETE_MODE:-}" == "error" ]]; then\n'
+        '    echo "Error: gateway unreachable" >&2\n'
+        "    exit 1\n"
+        "  fi\n"
+        "fi\n",
+        encoding="utf-8",
+    )
+    openshell_stub.chmod(0o755)
+
+    run_env = {"PATH": f"{bin_dir}:{os.defpath}", "TEST_DELETE_MODE": "not_found"}
+    success_res = subprocess.run([str(script_path)], env=run_env, capture_output=True, text=True, check=False)
+    assert success_res.returncode == 0, success_res.stderr
+    logged = log_file.read_text(encoding="utf-8").splitlines()
+    assert (
+        f"docker build --platform linux/amd64 -f src/openshell/images/shared/Dockerfile "
+        f"-t dotfiles-openshell-sandbox:{short_sha} -t dotfiles-openshell-sandbox:local -"
+    ) in logged
+    assert (
+        f"openshell sandbox template create -g openshell-microvm dotfiles-task "
+        f"--image dotfiles-openshell-sandbox:{short_sha} --cpu 4 --memory 4Gi "
+        f"--env MISE_JOBS=2 --env CODEX_HOME=/sandbox/.codex-dispatch"
+    ) in logged
+
+    # Unexpected delete errors fail fast without creating the template.
+    log_file.unlink()
+    error_res = subprocess.run(
+        [str(script_path)],
+        env={"PATH": f"{bin_dir}:{os.defpath}", "TEST_DELETE_MODE": "error"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert error_res.returncode == 1
+    assert "gateway unreachable" in error_res.stderr
+    assert not any("sandbox template create" in line for line in log_file.read_text(encoding="utf-8").splitlines())
