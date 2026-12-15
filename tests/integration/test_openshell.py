@@ -33,6 +33,7 @@ AGY_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "agy-dispatch.json
 CODEX_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "codex-dispatch.json"
 CHEZMOI_SKILLS_POLICY = OPENSHELL_ROOT / "policies" / "chezmoi-skills" / "task.yaml"
 CHEZMOI_SKILLS_PILOT = OPENSHELL_ROOT / "pilots" / "chezmoi-skills" / "run.py"
+CHEZMOI_SKILLS_SETUP = OPENSHELL_ROOT / "pilots" / "chezmoi-skills" / "setup.sh"
 OPENSHELL_SKILL_DIR = (
     CHEZMOI_SOURCE
     / "dot_local"
@@ -551,7 +552,7 @@ def test_codex_dispatch_profile_allows_responses_websocket_and_rest_endpoints() 
     ]
 
 
-def test_chezmoi_skills_pilot_dispatches_non_interactive_codex_with_profile(tmp_path: Path) -> None:
+def _setup_pilot_test_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
     codex_home = tmp_path / "codex-home"
     codex_home.mkdir()
     (codex_home / "auth.json").write_text(
@@ -586,6 +587,7 @@ def test_chezmoi_skills_pilot_dispatches_non_interactive_codex_with_profile(tmp_
     _write_executable(
         bin_dir / "openshell",
         f"""#!{sys.executable}
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -594,6 +596,8 @@ args = sys.argv[1:]
 capture = Path({str(capture_dir)!r})
 if args[:4] == ["--gateway", "test-gw", "profile", "import"]:
     shutil.copy2(args[args.index("-f") + 1], capture / "profile.json")
+elif args[:4] == ["--gateway", "test-gw", "sandbox", "create"]:
+    (capture / "sandbox_create_args.json").write_text(json.dumps(args), encoding="utf-8")
 elif "--" in args:
     cmd = args[args.index("--") + 1 :]
     if cmd[:2] == ["sh", "-ec"]:
@@ -608,8 +612,26 @@ elif "--" in args:
         "CODEX_HOME": str(codex_home),
         "TMPDIR": str(scratch_tmp),
     }
+    return env, capture_dir
+
+
+@pytest.mark.parametrize(
+    ("extra_args", "expected_cpu", "expected_memory"),
+    [
+        pytest.param([], "4", "4Gi", id="defaults"),
+        pytest.param(["--cpu", "2.5", "--memory", "8Gi"], "2.5", "8Gi", id="overrides"),
+        pytest.param(["--cpu", "500m", "--memory", "512Mi"], "500m", "512Mi", id="millicores-and-mib"),
+    ],
+)
+def test_chezmoi_skills_pilot_dispatches_non_interactive_codex_with_profile(
+    tmp_path: Path,
+    extra_args: list[str],
+    expected_cpu: str,
+    expected_memory: str,
+) -> None:
+    env, capture_dir = _setup_pilot_test_env(tmp_path)
     result = subprocess.run(
-        [sys.executable, str(CHEZMOI_SKILLS_PILOT), "--gateway", "test-gw"],
+        [sys.executable, str(CHEZMOI_SKILLS_PILOT), "--gateway", "test-gw", *extra_args],
         capture_output=True,
         check=False,
         env=env,
@@ -617,6 +639,10 @@ elif "--" in args:
         timeout=15,
     )
     assert result.returncode == 1
+
+    sandbox_create_args = json.loads((capture_dir / "sandbox_create_args.json").read_text(encoding="utf-8"))
+    assert sandbox_create_args[sandbox_create_args.index("--cpu") + 1] == expected_cpu
+    assert sandbox_create_args[sandbox_create_args.index("--memory") + 1] == expected_memory
 
     imported_profile = json.loads((capture_dir / "profile.json").read_text(encoding="utf-8"))
     expected_profile = json.loads(CODEX_PROVIDER_PROFILE.read_text(encoding="utf-8"))
@@ -637,6 +663,60 @@ elif "--" in args:
     pilot = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pilot)
     assert pilot.GUEST_RESPONSE == "/sandbox/.codex-dispatch/last-message"
+
+
+@pytest.mark.parametrize(
+    ("flag", "bad_value"),
+    [
+        ("--cpu", ""),
+        ("--cpu", "0"),
+        ("--cpu", "-1"),
+        ("--cpu", "abc"),
+        ("--memory", ""),
+        ("--memory", "0Gi"),
+        ("--memory", "-4Gi"),
+        ("--memory", "4XB"),
+    ],
+)
+def test_chezmoi_skills_pilot_rejects_invalid_resource_limits(flag: str, bad_value: str) -> None:
+    result = subprocess.run(
+        [sys.executable, str(CHEZMOI_SKILLS_PILOT), flag, bad_value],
+        capture_output=True,
+        check=False,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 2
+    assert "Invalid" in result.stderr
+
+
+def test_chezmoi_skills_setup_limits_mise_jobs() -> None:
+    setup_text = CHEZMOI_SKILLS_SETUP.read_text(encoding="utf-8")
+    assert 'export MISE_JOBS="${MISE_JOBS:-2}"' in setup_text
+
+    syntax = subprocess.run(["sh", "-n", str(CHEZMOI_SKILLS_SETUP)], capture_output=True, check=False, text=True)
+    assert syntax.returncode == 0, syntax.stderr
+
+    env_prelude = "\n".join(line for line in setup_text.splitlines() if line.startswith("export "))
+    base_env = {k: v for k, v in os.environ.items() if k != "MISE_JOBS"}
+
+    default_run = subprocess.run(
+        ["sh", "-eu", "-c", f'{env_prelude}\nprintf "%s" "$MISE_JOBS"'],
+        capture_output=True,
+        check=True,
+        env=base_env,
+        text=True,
+    )
+    assert default_run.stdout == "2"
+
+    override_run = subprocess.run(
+        ["sh", "-eu", "-c", f'{env_prelude}\nprintf "%s" "$MISE_JOBS"'],
+        capture_output=True,
+        check=True,
+        env={**base_env, "MISE_JOBS": "4"},
+        text=True,
+    )
+    assert override_run.stdout == "4"
 
 
 def test_openshell_skill_and_bootstrap_docs_exist_and_follow_metadata_contract() -> None:
