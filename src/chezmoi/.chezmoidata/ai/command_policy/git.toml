@@ -33,3 +33,4 @@
 "git status" = "allow"
 "git switch" = "allow"
 "git worktree list" = "allow"
+"git worktree prune" = "allow"
