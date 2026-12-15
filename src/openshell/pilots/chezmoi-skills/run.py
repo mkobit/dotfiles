@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -21,6 +22,10 @@ GUEST_RESPONSE = "/sandbox/.codex-dispatch/last-message"
 REVISION = "74cd324f5c48580980eef18350f8b19bebfb2286"
 TREE = "409be662c71b375c9e5743c89ad10935441b17a1"
 IDENTITY = "Mike Kobit <mkobit@gmail.com>"
+DEFAULT_CPU = "4"
+DEFAULT_MEMORY = "4Gi"
+CPU_PATTERN = re.compile(r"^(?P<value>\d+(?:\.\d+)?)m?$")
+MEMORY_PATTERN = re.compile(r"^(?P<value>\d+(?:\.\d+)?)(?:[KMGTPE]i|[kKMGTPE])?$")
 
 AGENT = r"""
 export PATH="/sandbox/.local/bin:$PATH" CODEX_HOME=/sandbox/.codex-dispatch
@@ -163,7 +168,35 @@ def verify_bundle(bundle, public_key, scratch):
     return head_and_parents[0]
 
 
-def dispatch(gateway):
+def _validate_quantity(value, pattern, label, examples):
+    candidate = value.strip()
+    match = pattern.fullmatch(candidate)
+    if match is None or float(match.group("value")) <= 0:
+        raise ValueError(f"Invalid {label} limit {value!r} (expected e.g. {examples}).")
+    return candidate
+
+
+def validate_cpu(value):
+    return _validate_quantity(value, CPU_PATTERN, "CPU", "500m, 1, 2.5")
+
+
+def validate_memory(value):
+    return _validate_quantity(value, MEMORY_PATTERN, "memory", "512Mi, 4Gi, 8G")
+
+
+def _quantity_arg(validator):
+    def parse(value):
+        try:
+            return validator(value)
+        except ValueError as error:
+            raise argparse.ArgumentTypeError(str(error)) from None
+
+    return parse
+
+
+def dispatch(gateway, *, cpu=DEFAULT_CPU, memory=DEFAULT_MEMORY):
+    cpu = validate_cpu(cpu)
+    memory = validate_memory(memory)
     access_token, account_id = login()
     try:
         key = str(
@@ -228,6 +261,10 @@ def dispatch(gateway):
                 name,
                 "--from",
                 IMAGE,
+                "--cpu",
+                cpu,
+                "--memory",
+                memory,
                 "--policy",
                 str(OPENSHELL_ROOT / "policies" / "chezmoi-skills" / "task.yaml"),
                 "--provider",
@@ -273,10 +310,22 @@ def interrupt(_signal_number, _frame):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gateway", default="openshell-microvm", help="Name of the existing OpenShell Gateway")
+    parser.add_argument(
+        "--cpu",
+        default=DEFAULT_CPU,
+        type=_quantity_arg(validate_cpu),
+        help=f"CPU limit for the sandbox (default: {DEFAULT_CPU}; e.g. 500m, 1, 2.5)",
+    )
+    parser.add_argument(
+        "--memory",
+        default=DEFAULT_MEMORY,
+        type=_quantity_arg(validate_memory),
+        help=f"Memory limit for the sandbox (default: {DEFAULT_MEMORY}; e.g. 512Mi, 4Gi, 8G)",
+    )
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     try:
-        commit = dispatch(args.gateway)
+        commit = dispatch(args.gateway, cpu=args.cpu, memory=args.memory)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"Task failed. {error}", file=sys.stderr)
         return 1
