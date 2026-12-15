@@ -11,7 +11,35 @@
       ],
       "required": true,
       "auth_style": "bearer",
-      "header_name": "authorization"
+      "header_name": "authorization",
+      "refresh": {
+        "strategy": "oauth2_refresh_token",
+        "token_url": "https://oauth2.googleapis.com/token",
+        "refresh_before": "300s",
+        "max_lifetime": "3600s",
+        "material": [
+          {
+            "name": "client_id",
+            "required": true,
+            "secret": false
+          },
+          {
+            "name": "client_secret",
+            "required": false,
+            "secret": true
+          },
+          {
+            "name": "refresh_token",
+            "required": true,
+            "secret": true
+          },
+          {
+            "name": "token_endpoint_auth_method",
+            "required": false,
+            "secret": false
+          }
+        ]
+      }
     }
   ],
   "endpoints": [

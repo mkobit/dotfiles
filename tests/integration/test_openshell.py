@@ -34,6 +34,7 @@ CODEX_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "codex-dispatch.
 CHEZMOI_SKILLS_POLICY = OPENSHELL_ROOT / "policies" / "chezmoi-skills" / "task.yaml"
 CHEZMOI_SKILLS_PILOT = OPENSHELL_ROOT / "pilots" / "chezmoi-skills" / "run.py"
 CHEZMOI_SKILLS_SETUP = OPENSHELL_ROOT / "pilots" / "chezmoi-skills" / "setup.sh"
+AGY_AUTH_INIT_SCRIPT = CHEZMOI_SOURCE / "dot_local" / "bin" / "executable_agy-openshell-auth-init"
 OPENSHELL_SKILL_DIR = (
     CHEZMOI_SOURCE
     / "dot_local"
@@ -490,6 +491,18 @@ def test_agy_policy_and_provider_profile_limit_access_to_observed_endpoints() ->
             "required": True,
             "auth_style": "bearer",
             "header_name": "authorization",
+            "refresh": {
+                "strategy": "oauth2_refresh_token",
+                "token_url": "https://oauth2.googleapis.com/token",
+                "refresh_before": "300s",
+                "max_lifetime": "3600s",
+                "material": [
+                    {"name": "client_id", "required": True, "secret": False},
+                    {"name": "client_secret", "required": False, "secret": True},
+                    {"name": "refresh_token", "required": True, "secret": True},
+                    {"name": "token_endpoint_auth_method", "required": False, "secret": False},
+                ],
+            },
         }
     ]
     observed_profile_endpoints = {
@@ -717,6 +730,51 @@ def test_chezmoi_skills_setup_limits_mise_jobs() -> None:
         text=True,
     )
     assert override_run.stdout == "4"
+
+
+def test_agy_openshell_auth_init_writes_placeholder_file_only_for_openshell_placeholder(tmp_path: Path) -> None:
+    placeholder = "openshell:resolve:env:AGY_AUTH_ACCESS_TOKEN"
+    home_dir = tmp_path / "sandbox-home"
+    home_dir.mkdir()
+    result = subprocess.run(
+        ["sh", str(AGY_AUTH_INIT_SCRIPT)],
+        env={"HOME": str(home_dir), "PATH": os.defpath, "AGY_AUTH_ACCESS_TOKEN": placeholder},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+    token_dir = home_dir / ".gemini" / "antigravity-cli"
+    token_file = token_dir / "antigravity-oauth-token"
+    assert (token_dir.stat().st_mode & 0o777) == 0o700
+    assert (token_file.stat().st_mode & 0o777) == 0o600
+
+    payload = json.loads(token_file.read_text(encoding="utf-8"))
+    assert payload["auth_method"] == "consumer"
+    assert payload["token"]["access_token"] == placeholder
+    assert "refresh_token" not in payload["token"]
+
+
+@pytest.mark.parametrize("env_value", [None, "", "ya29.non-placeholder-token"])
+def test_agy_openshell_auth_init_is_noop_without_openshell_placeholder(tmp_path: Path, env_value: str | None) -> None:
+    home_dir = tmp_path / "sandbox-home"
+    home_dir.mkdir()
+    env = {"HOME": str(home_dir), "PATH": os.defpath}
+    if env_value is not None:
+        env["AGY_AUTH_ACCESS_TOKEN"] = env_value
+
+    result = subprocess.run(
+        ["sh", str(AGY_AUTH_INIT_SCRIPT)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout == ""
+    assert result.stderr == ""
+    assert not (home_dir / ".gemini").exists()
 
 
 def test_openshell_skill_and_bootstrap_docs_exist_and_follow_metadata_contract() -> None:
