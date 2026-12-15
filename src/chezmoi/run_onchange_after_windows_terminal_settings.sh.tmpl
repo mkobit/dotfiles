@@ -67,6 +67,14 @@ if (!\$settings.actions) {
     \$settings | Add-Member -NotePropertyName actions -NotePropertyValue @() -Force
 }
 
+# Disable the default Alt+Enter fullscreen shortcut.
+\$altEnterAction = @(\$settings.actions | Where-Object { \$_.keys -eq 'alt+enter' })
+if (\$altEnterAction.Count -ne 1 -or \$altEnterAction[0].command -ne 'unbound') {
+    \$settings.actions = @(\$settings.actions | Where-Object { \$_.keys -ne 'alt+enter' })
+    \$settings.actions += [PSCustomObject]@{ command = 'unbound'; keys = 'alt+enter' }
+    \$modified = \$true
+}
+
 \$targetActionId = 'User.sendInput.shiftEnter'
 # Built via [char]27 + [char]13 rather than a backslash- or backtick-escape
 # literal: this whole command is embedded in a bash double-quoted heredoc,
