@@ -13,7 +13,7 @@ from bin_updater.catalog import ToolCatalog, update_catalog_content
 from bin_updater.checksums import find_checksum_manifest_asset, parse_checksum_manifest
 from bin_updater.client import ReleaseClient
 from bin_updater.cooldown import parse_cooldown_to_seconds
-from bin_updater.pr_summary import update_table, update_title
+from bin_updater.pr_summary import quote_markdown, release_notes_details, update_table, update_title
 from bin_updater.release import extract_version_from_tag, resolve_release_filename, select_mature_release
 
 
@@ -67,17 +67,19 @@ def _release_notes(
     repo_url = f"https://github.com/{catalog.repo}"
     old_tag = quote(catalog.tag_format.replace("{version}", catalog.version), safe="")
     new_tag = quote(catalog.tag_format.replace("{version}", target_version), safe="")
-    sections = [
-        update_table(catalog.version, target_version, published_at, cooldown),
-        f"[Compare changes]({repo_url}/compare/{old_tag}...{new_tag})",
-    ]
+    table = update_table(catalog.version, target_version, published_at, cooldown)
+    compare = f"[Compare changes]({repo_url}/compare/{old_tag}...{new_tag})"
+    release_notes = []
     for _, release in selected:
         tag = str(release["tag_name"])
         url = release.get("html_url") or f"{repo_url}/releases/tag/{quote(tag, safe='')}"
         body = release.get("body")
-        notes = body if isinstance(body, str) and body.strip() else "No release notes were provided."
-        sections.append(f"## [{tag}]({url})\n\n{notes}")
-    return "\n\n".join(sections) + "\n"
+        if isinstance(body, str) and body.strip():
+            release_notes.append(f"Sourced from [{tag}]({url}):\n\n{quote_markdown(body)}")
+        else:
+            release_notes.append(f"No release notes were provided for [{tag}]({url}).")
+    notes = release_notes_details("\n\n".join(release_notes))
+    return f"{table}\n\n{compare}\n\n{notes}\n"
 
 
 def _resolve_platform_checksums(

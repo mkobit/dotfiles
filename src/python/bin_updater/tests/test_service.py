@@ -170,19 +170,55 @@ def test_report_contains_all_stable_notes_in_version_order(tmp_path: Path) -> No
     ]
     result = update_tool(cat, FakeClient(releases))
     assert result.pr_title == "chore(deps): bump app from 1.0.0 to 2.0.0"
-    assert "| `1.0.0` | `2.0.0` | 2020-01-01 | `7d` |" in result.pr_body
+    version_table = "| `1.0.0` | `2.0.0` | 2020-01-01 | `7d` |"
+    compare_link = "https://github.com/org/app/compare/app-v1.0.0...app-v2.0.0"
+    assert version_table in result.pr_body
+    assert f"[Compare changes]({compare_link})\n\n" in result.pr_body
+    assert "<details>\n<summary>Release notes</summary>\n\n" in result.pr_body
+    assert result.pr_body.count("<details>") == 1
+    assert result.pr_body.count("</details>") == 1
+    release_notes = result.pr_body.split("<summary>Release notes</summary>\n\n", 1)[1].split("\n\n</details>", 1)[0]
+    assert version_table not in release_notes
+    assert compare_link not in release_notes
+    assert "Sourced from [app-v1.5.0](https://example.com/middle):" in release_notes
     assert (
-        result.pr_body.index("Middle notes")
-        < result.pr_body.index("No release notes")
-        < result.pr_body.index("Last notes")
+        "No release notes were provided for "
+        "[app-v1.8.0](https://github.com/org/app/releases/tag/app-v1.8.0)." in release_notes
     )
-    assert "https://example.com/middle" in result.pr_body
-    assert "https://github.com/org/app/releases/tag/app-v2.0.0" in result.pr_body
-    assert "https://github.com/org/app/compare/app-v1.0.0...app-v2.0.0" in result.pr_body
+    assert "> Middle notes" in release_notes
+    assert (
+        release_notes.index("Middle notes")
+        < release_notes.index("No release notes")
+        < release_notes.index("Last notes")
+    )
+    assert "https://example.com/middle" in release_notes
+    assert "https://github.com/org/app/releases/tag/app-v2.0.0" in release_notes
+    assert compare_link in result.pr_body
     for included in ("Pre-release", "Preview"):
-        assert included in result.pr_body
+        assert included in release_notes
     for excluded in ("Draft", "Old notes", "v9.0.0"):
         assert excluded not in result.pr_body
+
+
+def test_report_quotes_upstream_markdown_without_rewriting_it(tmp_path: Path) -> None:
+    path = tmp_path / "app.toml"
+    path.write_text(TOML_TEMPLATE)
+    body = "# Original Heading\n\n```SH\nkeep this command\n```\n\nParagraph with **formatting**.\n"
+    release = {
+        "tag_name": "v2.0.0",
+        "published_at": "2020-01-01T00:00:00Z",
+        "body": body,
+        "assets": [{"name": "app-v2.0.0-linux-amd64.tar.gz", "browser_download_url": "https://example.com/bin"}],
+    }
+
+    result = update_tool(load_catalog(path), FakeClient([release]))
+
+    assert "<details>\n<summary>Release notes</summary>\n\n" in result.pr_body
+    assert "Sourced from [v2.0.0](https://github.com/org/app/releases/tag/v2.0.0):" in result.pr_body
+    assert (
+        "> # Original Heading\n>\n> ```SH\n> keep this command\n> ```\n>\n> "
+        "Paragraph with **formatting**.\n" in result.pr_body
+    )
 
 
 def test_missing_second_platform_leaves_catalog_unchanged(tmp_path: Path) -> None:
@@ -235,7 +271,7 @@ def test_oversized_notes_are_handed_off_in_full(tmp_path: Path) -> None:
     result = run_updates([load_catalog(path)], FakeClient([release]))[0]
     assert result.error is None
     assert result.new_version == "2.0.0"
-    assert result.pr_body.endswith("x" * 65536 + "Final release note.\n")
+    assert result.pr_body.endswith("x" * 65536 + "Final release note.\n\n</details>\n")
     assert 'version = "2.0.0"' in path.read_text()
 
 
