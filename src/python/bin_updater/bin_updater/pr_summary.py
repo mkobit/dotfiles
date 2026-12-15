@@ -3,6 +3,13 @@
 from datetime import UTC, datetime
 from io import StringIO
 
+RELEASE_NOTES_OPEN = "<details>\n<summary>Release notes</summary>"
+RELEASE_NOTES_CLOSE = "</details>"
+
+
+def release_notes_details(notes: str) -> str:
+    return f"{RELEASE_NOTES_OPEN}\n\n{notes}\n\n{RELEASE_NOTES_CLOSE}"
+
 
 def release_date(published_at: str) -> datetime:
     date = datetime.fromisoformat(published_at)

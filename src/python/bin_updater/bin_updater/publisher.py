@@ -17,7 +17,13 @@ import typer
 from bin_updater.cooldown import is_release_mature, parse_cooldown_to_seconds
 from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX, retag_comments
 from bin_updater.policy import configured_age, load_policy
-from bin_updater.pr_summary import update_table, update_title
+from bin_updater.pr_summary import (
+    RELEASE_NOTES_CLOSE,
+    RELEASE_NOTES_OPEN,
+    release_notes_details,
+    update_table,
+    update_title,
+)
 
 app = typer.Typer(help="Validate data from the binary updater and publish catalog-only pull requests.")
 
@@ -60,6 +66,18 @@ def mute_mentions(body: str) -> str:
         return "@\u200b"
 
     return NOTE_TOKEN.sub(replace, body)
+
+
+def truncate_preview(body: str, limit: int) -> str:
+    # Reserve room for the closing tag when the preview ends inside the notes.
+    before, opening, section = body.partition(f"\n\n{RELEASE_NOTES_OPEN}\n\n")
+    notes, closing, after = section.rpartition(f"\n\n{RELEASE_NOTES_CLOSE}")
+    if not opening or not closing:
+        return body[:limit].rstrip()
+    remaining = limit - len(before) - len(opening) - len(closing)
+    if remaining <= 0:
+        return before[:limit].rstrip()
+    return before + opening + notes[:remaining].rstrip() + closing + after[: max(0, remaining - len(notes))].rstrip()
 
 
 def version_key(version: object) -> tuple[int, ...]:
@@ -332,7 +350,7 @@ def publish(name: str, artifact: Path, base: str, repo: str) -> None:
         # Put the link before the notes so cut Markdown cannot hide it.
         url = upstream_notes(original, name, new)
         intro = f"Release notes preview. [Read the full upstream release notes]({url}).\n\n"
-        preview = intro + preview[: PR_BODY_LIMIT - len(intro)].rstrip()
+        preview = intro + truncate_preview(preview, PR_BODY_LIMIT - len(intro))
     body = preview
     branch = f"automation/bin-update-{name}"
     prior = open_pr(repo, branch)
@@ -424,7 +442,9 @@ def generate_mise_updates(artifact: Path, target: str) -> None:
                     "pr_title": title,
                     "pr_body": (
                         update_table(old, new, published_at, cooldown)
-                        + f"\n\n## Release notes\n\n[Read the upstream release notes]({notes_url})\n"
+                        + "\n\n"
+                        + release_notes_details(f"[Read the upstream release notes]({notes_url})")
+                        + "\n"
                     ),
                 }
             ]

@@ -182,7 +182,8 @@ version = "3.14.10"
         assert f"| `{old}` | `{new}` | 2025-01-02 | `21d` |" in report["pr_body"]
     node_report = json.loads((tmp_path / "mise-node.json").read_text())[0]
     assert node_report["pr_body"].endswith(
-        "## Release notes\n\n[Read the upstream release notes](https://nodejs.org/en/blog/release/v22.23.5)\n"
+        "<details>\n<summary>Release notes</summary>\n\n"
+        "[Read the upstream release notes](https://nodejs.org/en/blog/release/v22.23.5)\n\n</details>\n"
     )
 
 
@@ -207,7 +208,7 @@ def test_publisher_accepts_ollama_major_update() -> None:
 
 
 @pytest.mark.parametrize("existing", [False, True])
-@pytest.mark.parametrize("case", ["fits", "expands", "contracts", "raw-oversize", "mise-oversize"])
+@pytest.mark.parametrize("case", ["fits", "expands", "contracts", "raw-oversize", "mise-oversize", "details-oversize"])
 def test_publisher_does_not_send_mentions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool, case: str
 ) -> None:
@@ -236,6 +237,10 @@ def test_publisher_does_not_send_mentions(
         body = "@alice, " * 8000
     elif case == "contracts":
         body = "&commat;alice, " * 7000
+    elif case == "details-oversize":
+        body = (
+            summary + "<details>\n<summary>Release notes</summary>\n\n> @alice\n> " + "x" * 65536 + "\n\n</details>\n"
+        )
     elif case.endswith("oversize"):
         body = summary + "```\n@alice\n" + "x" * 65536
     (tmp_path / f"{name}.toml").write_text(updated, encoding="utf-8")
@@ -286,6 +291,9 @@ def test_publisher_does_not_send_mentions(
         assert len(published) <= 65536
         if case.endswith("oversize"):
             assert preview.startswith(summary)
+        if case == "details-oversize":
+            assert preview.startswith(summary + "<details>\n<summary>Release notes</summary>\n\n>")
+            assert preview.endswith("\n\n</details>")
         assert "@alice" not in preview
         assert "[alice](https://github.com/alice)" in preview
         return

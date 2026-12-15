@@ -13,7 +13,7 @@ from bin_updater.catalog import ToolCatalog, update_catalog_content
 from bin_updater.checksums import find_checksum_manifest_asset, parse_checksum_manifest
 from bin_updater.client import ReleaseClient
 from bin_updater.cooldown import parse_cooldown_to_seconds
-from bin_updater.pr_summary import quote_markdown, update_table, update_title
+from bin_updater.pr_summary import quote_markdown, release_notes_details, update_table, update_title
 from bin_updater.release import extract_version_from_tag, resolve_release_filename, select_mature_release
 
 
@@ -70,16 +70,17 @@ def _release_notes(
     sections = [
         update_table(catalog.version, target_version, published_at, cooldown),
         f"[Compare changes]({repo_url}/compare/{old_tag}...{new_tag})",
-        "## Release notes",
     ]
+    release_notes = []
     for _, release in selected:
         tag = str(release["tag_name"])
         url = release.get("html_url") or f"{repo_url}/releases/tag/{quote(tag, safe='')}"
         body = release.get("body")
         if isinstance(body, str) and body.strip():
-            sections.append(f"Sourced from [{tag}]({url}):\n\n{quote_markdown(body)}")
+            release_notes.append(f"Sourced from [{tag}]({url}):\n\n{quote_markdown(body)}")
         else:
-            sections.append(f"No release notes were provided for [{tag}]({url}).")
+            release_notes.append(f"No release notes were provided for [{tag}]({url}).")
+    sections.append(release_notes_details("\n\n".join(release_notes)))
     return "\n\n".join(sections) + "\n"
 
 
