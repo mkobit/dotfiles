@@ -46,16 +46,8 @@ jobs:
           key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
           restore-keys: |
             uv-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install Python dependencies
-        run: mise run python:sync
-      - name: Lint Python packages
-        run: mise run --skip-deps python:lint
-      - name: Check Python formatting
-        run: mise run --skip-deps python:format
-      - name: Type check Python packages
-        run: mise run --skip-deps python:typecheck
-      - name: Test Python packages
-        run: mise run --skip-deps python:test
+      - name: Lint, format, type check, and test Python packages
+        run: "mise run python:lint ::: python:format ::: python:typecheck ::: python:test"
       - uses: $/.github/actions/setup-chezmoi
       - name: Check rendered skills
         run: mise run check:skill-content
