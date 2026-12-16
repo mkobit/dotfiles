@@ -49,3 +49,23 @@ An expression language such as CEL could select files or determine target paths.
 Remove obsolete files only within the declared managed scope.
 Show the planned copies, changes, and removals through normal `chezmoi diff` and `chezmoi apply`.
 Avoid a separate file external and child renderer for each local template copy.
+
+## Finding files in the source tree
+
+### Current behavior
+
+A search for `~/.config/example/config.toml` starts with the target name, but the source path could be `dot_config/exact_example/private_config.toml.tmpl`.
+Chezmoi uses [source state attributes](https://www.chezmoi.io/reference/source-state-attributes/) in file and directory names to specify how it manages those entries.
+A search for the target path can miss the source because prefixes change the path at several levels.
+
+### Desired behavior
+
+Keep content under ordinary names in a layout that makes sense for editing.
+Declare the target paths and how to build them separately, so a search can find the source by its name or by the path it produces.
+
+One idea is to use declarations like [Bazel's BUILD files](https://bazel.build/concepts/build-files), with a language inspired by Starlark.
+A rule could copy a file, place a directory tree at a target path, or unpack an archive there.
+A separate declaration like [MODULE.bazel](https://bazel.build/external/module) could define named external sources that rules can select and use as inputs.
+
+The design still needs to specify how rules compose for nested directories, how to select and render templates, and how to set file and directory permissions.
+It also needs a way to declare secret inputs without putting secret values in the source tree.
