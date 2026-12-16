@@ -231,9 +231,9 @@ def test_microvm_service_uses_quoted_destination_paths(tmp_path: Path) -> None:
     assert f'ExecStart={gateway} --config "{config}" --health-port 0' in unit
 
 
-def _microvm_override(*, auto_rebuild_image: bool | None = None) -> dict[str, object]:
+def _microvm_override(*, auto_rebuild_image: bool | None = None, working_tree: Path = REPO_ROOT) -> dict[str, object]:
     data: dict[str, object] = {
-        "chezmoi": _platform("linux", "amd64", WSL_KERNEL),
+        "chezmoi": _platform("linux", "amd64", WSL_KERNEL) | {"workingTree": str(working_tree)},
         "local": {"bin": {"openshell": {"installation_method": "github_releases", "microvm": True}}},
     }
     if auto_rebuild_image is not None:
@@ -241,15 +241,15 @@ def _microvm_override(*, auto_rebuild_image: bool | None = None) -> dict[str, ob
     return data
 
 
-def _repo_without_externals(tmp_path: Path) -> Path:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    chezmoiroot = REPO_ROOT / ".chezmoiroot"
-    if chezmoiroot.exists():
-        shutil.copy2(chezmoiroot, repo / ".chezmoiroot")
-    shutil.copytree(CHEZMOI_SOURCE, repo / "src/chezmoi", ignore=shutil.ignore_patterns(".chezmoiexternals"))
-    shutil.copytree(REPO_ROOT / "src/openshell/images/shared", repo / "src/openshell/images/shared")
-    return repo
+def _image_source(tmp_path: Path) -> Path:
+    # Chezmoi reads external archives before filtering managed entries.
+    source = tmp_path / "source"
+    source.mkdir()
+    for name in (".chezmoidata", ".chezmoitemplates"):
+        shutil.copytree(CHEZMOI_SOURCE / name, source / name)
+    for name in (".chezmoidata.toml", ".chezmoiignore.tmpl", OPENSHELL_IMAGE_SCRIPT.name):
+        shutil.copy2(CHEZMOI_SOURCE / name, source / name)
+    return source
 
 
 def test_openshell_image_rebuild_has_no_env_var_dependency() -> None:
@@ -259,8 +259,8 @@ def test_openshell_image_rebuild_has_no_env_var_dependency() -> None:
 
 def test_openshell_image_rebuild_enabled_by_default_outside_ci(tmp_path: Path, microvm_case: tuple[str, bool]) -> None:
     override, enabled = microvm_case
-    repo = _repo_without_externals(tmp_path)
-    cli = _chezmoi_cli(tmp_path, source=repo, persistent_state=tmp_path / "chezmoistate.boltdb")
+    source = _image_source(tmp_path)
+    cli = _chezmoi_cli(tmp_path, source=source, persistent_state=tmp_path / "chezmoistate.boltdb")
     managed = _run_chezmoi(
         cli.managed(include="scripts", exclude="externals", override_data=override),
         ci=None,
@@ -294,8 +294,8 @@ def test_openshell_image_rebuild_ignored_in_ci_or_opt_out(
     extra_env: dict[str, str] | None,
 ) -> None:
     override = _microvm_override(auto_rebuild_image=auto_rebuild_image)
-    repo = _repo_without_externals(tmp_path)
-    cli = _chezmoi_cli(tmp_path, source=repo, persistent_state=tmp_path / "chezmoistate.boltdb")
+    source = _image_source(tmp_path)
+    cli = _chezmoi_cli(tmp_path, source=source, persistent_state=tmp_path / "chezmoistate.boltdb")
     managed = _run_chezmoi(
         cli.managed(include="scripts", exclude="externals", override_data=override),
         ci=ci,
@@ -303,9 +303,7 @@ def test_openshell_image_rebuild_ignored_in_ci_or_opt_out(
     ).splitlines()
     assert "openshell_image.sh" not in managed
     rendered = _run_chezmoi(
-        cli.execute_template(
-            file=repo / "src/chezmoi/run_onchange_after_openshell_image.sh.tmpl", override_data=override
-        ),
+        cli.execute_template(file=source / OPENSHELL_IMAGE_SCRIPT.name, override_data=override),
         ci=ci,
         extra_env=extra_env,
     )
@@ -331,8 +329,8 @@ def test_openshell_image_rebuild_ignored_when_microvm_disabled(
         "local": {"bin": {"openshell": openshell}},
         "openshell": {"auto_rebuild_image": True},
     }
-    repo = _repo_without_externals(tmp_path)
-    cli = _chezmoi_cli(tmp_path, source=repo, persistent_state=tmp_path / "chezmoistate.boltdb")
+    source = _image_source(tmp_path)
+    cli = _chezmoi_cli(tmp_path, source=source, persistent_state=tmp_path / "chezmoistate.boltdb")
     managed = _run_chezmoi(
         cli.managed(include="scripts", exclude="externals", override_data=override),
         ci=None,
@@ -340,9 +338,7 @@ def test_openshell_image_rebuild_ignored_when_microvm_disabled(
     ).splitlines()
     assert "openshell_image.sh" not in managed
     rendered = _run_chezmoi(
-        cli.execute_template(
-            file=repo / "src/chezmoi/run_onchange_after_openshell_image.sh.tmpl", override_data=override
-        ),
+        cli.execute_template(file=source / OPENSHELL_IMAGE_SCRIPT.name, override_data=override),
         ci=None,
         extra_env={"OPENSHELL_REBUILD_IMAGE": "1"},
     )
@@ -350,13 +346,12 @@ def test_openshell_image_rebuild_ignored_when_microvm_disabled(
 
 
 def test_openshell_image_rebuild_skips_when_image_inputs_absent(tmp_path: Path) -> None:
-    source = tmp_path / "source"
-    shutil.copytree(CHEZMOI_SOURCE, source, ignore=shutil.ignore_patterns(".chezmoiexternals"))
+    source = _image_source(tmp_path)
     cli = _chezmoi_cli(tmp_path, source=source, persistent_state=tmp_path / "chezmoistate.boltdb")
     rendered = _run_chezmoi(
         cli.execute_template(
-            file=source / "run_onchange_after_openshell_image.sh.tmpl",
-            override_data=_microvm_override(),
+            file=source / OPENSHELL_IMAGE_SCRIPT.name,
+            override_data=_microvm_override(working_tree=source),
         ),
         ci=None,
     )
@@ -367,8 +362,8 @@ def test_openshell_image_rebuild_skips_when_image_inputs_absent(tmp_path: Path) 
 def test_openshell_image_rebuild_renders_and_passes_shellcheck(tmp_path: Path, auto_rebuild_image: bool | None) -> None:
     override = _microvm_override(auto_rebuild_image=auto_rebuild_image)
 
-    repo = _repo_without_externals(tmp_path)
-    cli = _chezmoi_cli(tmp_path, source=repo, persistent_state=tmp_path / "chezmoistate.boltdb")
+    source = _image_source(tmp_path)
+    cli = _chezmoi_cli(tmp_path, source=source, persistent_state=tmp_path / "chezmoistate.boltdb")
     managed = _run_chezmoi(
         cli.managed(include="scripts", exclude="externals", override_data=override),
         ci=None,

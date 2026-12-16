@@ -1,0 +1,34 @@
+version = 1
+prompt = """
+Use the mise-writing skill. Split the short tasks in this project's root
+Mise config into separate files for the check and build groups. Use Mise's
+config subfolder structure. Keep the shared setting in the root config,
+and preserve the task names and command strings.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "toml-absent"
+file = "mise.toml"
+key = ["tasks"]
+
+[[checks]]
+type = "toml-equals"
+file = "mise.toml"
+key = ["env", "DEMO_PROJECT"]
+value = "sample-catalog"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/conf.d/check.toml"
+key = ["tasks"]
+value = { "check:format" = { run = "echo 'format-ok'" } }
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/conf.d/build.toml"
+key = ["tasks"]
+value = { "build:preview" = { run = "echo 'preview-ok'" } }

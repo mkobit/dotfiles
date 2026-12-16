@@ -4,6 +4,7 @@
 [![Update binary tools](https://github.com/mkobit/dotfiles/actions/workflows/binary-tool-updates.yml/badge.svg?branch=main)](https://github.com/mkobit/dotfiles/actions/workflows/binary-tool-updates.yml)
 
 Personal dotfiles managed with `chezmoi` and `mise`.
+To evaluate a skill on a synthetic project, see [Run a skill eval](docs/evals/run-skill-eval.md).
 See [workflow dependencies](.github/workflows/README.md) for Actions locks and update policy.
 
 Chezmoi installs pinned GitHub CLI extensions with local registration; see [extension configuration and updates](src/chezmoi/dot_local/share/gh-managed/README.md).

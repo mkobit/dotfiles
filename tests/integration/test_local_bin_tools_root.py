@@ -49,6 +49,7 @@ def test_mise_and_editable_tool_use_configured_checkout_root(tmp_path):
         "transcribe",
         "termbud",
         "browser_sync",
+        "dotfiles_eval",
         "fixture",
     )
     for source_dir in source_dirs:
