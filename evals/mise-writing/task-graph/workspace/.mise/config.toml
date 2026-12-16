@@ -1,0 +1,11 @@
+[tasks.prepare]
+run = "mkdir -p build"
+
+[tasks.render]
+run = "cat src/message.txt > build/message.txt"
+
+[tasks.verify]
+run = "cmp src/message.txt build/message.txt"
+
+[tasks.report]
+run = "printf '%s\\n' 'Report requested'"

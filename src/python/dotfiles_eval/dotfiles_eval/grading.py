@@ -2,6 +2,7 @@
 
 import json
 import re
+import stat
 import sys
 import tomllib
 from pathlib import Path
@@ -42,7 +43,17 @@ class TomlAbsent(TomlCheck):
     type: Literal["toml-absent"]
 
 
-type Check = Annotated[TomlEquals | TomlAbsent, Field(discriminator="type")]
+class FileExecutable(CaseModel):
+    type: Literal["file-executable"]
+    file: RelativePath
+
+
+class PathAbsent(CaseModel):
+    type: Literal["path-absent"]
+    file: RelativePath
+
+
+type Check = Annotated[TomlEquals | TomlAbsent | FileExecutable | PathAbsent, Field(discriminator="type")]
 
 
 class PortableCase(CaseModel):
@@ -67,21 +78,42 @@ def lookup(value: object, key: list[KeyPart]) -> object:
     return value
 
 
+def _entry_mode(workspace: Path, file: str) -> int | None:
+    """Read the entry mode without following symlinks in the relative path."""
+    parts = Path(file).parts
+    path = workspace
+    try:
+        for part in parts[:-1]:
+            path /= part
+            if not stat.S_ISDIR(path.lstat().st_mode):
+                raise ValueError("expected an unlinked parent directory inside the workspace")
+        return (path / parts[-1]).lstat().st_mode
+    except FileNotFoundError:
+        return None
+
+
 def grade(workspace: Path, checks: list[Check]) -> bool:
     passed = True
     for check in checks:
-        path = workspace / check.file
-        key = ".".join(map(str, check.key))
+        label = f"{check.type} {check.file}"
+        if isinstance(check, TomlCheck):
+            label += " " + ".".join(map(str, check.key))
         try:
-            if path.resolve() != path or not path.is_file():
+            mode = _entry_mode(workspace, check.file)
+            if isinstance(check, PathAbsent):
+                ok = mode is None
+            elif mode is None or not stat.S_ISREG(mode):
                 raise ValueError("expected a regular file inside the workspace")
-            document = tomllib.loads(path.read_bytes().decode("utf-8"))
-            expected = check.value if isinstance(check, TomlEquals) else None
-            ok = lookup(document, check.key) == expected
+            elif isinstance(check, FileExecutable):
+                ok = bool(mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+            else:
+                document = tomllib.loads((workspace / check.file).read_bytes().decode("utf-8"))
+                expected = check.value if isinstance(check, TomlEquals) else None
+                ok = lookup(document, check.key) == expected
         except (OSError, RuntimeError, ValueError) as error:
             ok = False
-            key += f" ({error})"
-        print(f"{'Pass' if ok else 'Fail'}: {check.type} {check.file} {key}")
+            label += f" ({error})"
+        print(f"{'Pass' if ok else 'Fail'}: {label}")
         passed &= ok
     return passed
 
