@@ -10,16 +10,26 @@ Use `.mise/config.toml` at the repository root and in each subproject that owns 
 
 ## Common task properties
 
-Use this table to find the relevant upstream docs. See the full [task property reference](https://mise.jdx.dev/tasks/task-configuration.html#task-properties) for accepted values, defaults, and other fields.
+The examples show TOML values. Each property links to its accepted forms and defaults in the full [task property reference](https://mise.jdx.dev/tasks/task-configuration.html#task-properties).
 
-| When you need to | Start with | Upstream reference |
+| Property | Use | Example value |
 | --- | --- | --- |
-| Choose what runs or where it runs | `run`, `file`, `dir` | [Command properties](https://mise.jdx.dev/tasks/task-configuration.html#command), [running tasks](https://mise.jdx.dev/tasks/running-tasks.html) |
-| Set the public interface | `description`, `alias`, `usage` | [Description and visibility](https://mise.jdx.dev/tasks/task-configuration.html#description-and-visibility), [task arguments](https://mise.jdx.dev/tasks/task-arguments.html) |
-| Set variables or tools for one task | `env`, `tools` | [Environment and tools](https://mise.jdx.dev/tasks/task-configuration.html#environment-and-tools) |
-| Schedule or order work | `depends`, `wait_for`, `depends_post` | [Dependencies and execution order](https://mise.jdx.dev/tasks/architecture.html) |
-| Watch inputs or skip work when outputs are current | `sources`, `outputs` | [Watch command](https://mise.jdx.dev/cli/watch.html), [task caching](https://mise.jdx.dev/tasks/caching.html) |
-| Share a task definition | `extends` | [Task templates](https://mise.jdx.dev/tasks/templates.html) |
+| [`run`](https://mise.jdx.dev/tasks/task-configuration.html#run) | Run an inline command. A list runs steps in order. | `["npm run build", "npm test"]` |
+| [`file`](https://mise.jdx.dev/tasks/task-configuration.html#file) | Run a script file. | `"scripts/check.sh"` |
+| [`dir`](https://mise.jdx.dev/tasks/task-configuration.html#dir) | Set the working directory. | `"packages/api"` |
+| [`description`](https://mise.jdx.dev/tasks/task-configuration.html#description) | Describe the task in the task list and help. | `"Check the API"` |
+| [`alias`](https://mise.jdx.dev/tasks/task-configuration.html#alias) | Give the task another name. | `["lint"]` |
+| [`usage`](https://mise.jdx.dev/tasks/task-configuration.html#usage) | Declare arguments and flags. | `'arg "<target>"'` |
+| [`env`](https://mise.jdx.dev/tasks/task-configuration.html#env) | Set environment variables for the task. | `{ CI = "true" }` |
+| [`tools`](https://mise.jdx.dev/tasks/task-configuration.html#tools) | Select tools for the task. | `{ node = "24" }` |
+| [`depends`](https://mise.jdx.dev/tasks/task-configuration.html#depends) | Schedule a required task before this one. | `["build"]` |
+| [`wait_for`](https://mise.jdx.dev/tasks/task-configuration.html#wait-for) | Wait for a task only if it is already scheduled. | `["build"]` |
+| [`depends_post`](https://mise.jdx.dev/tasks/task-configuration.html#depends-post) | Schedule a task after this one finishes. | `["cleanup"]` |
+| [`sources`](https://mise.jdx.dev/tasks/task-configuration.html#sources) | Declare input paths or globs for watch mode and freshness checks. | `["src/**/*.ts"]` |
+| [`outputs`](https://mise.jdx.dev/tasks/task-configuration.html#outputs) | Declare the files the task generates. | `["dist/index.js"]` |
+| [`extends`](https://mise.jdx.dev/tasks/task-configuration.html#extends) | Inherit properties from a named task template. | `"node:check"` |
+
+For complete examples, see [running tasks](https://mise.jdx.dev/tasks/running-tasks.html), [task arguments](https://mise.jdx.dev/tasks/task-arguments.html), [dependencies and execution order](https://mise.jdx.dev/tasks/architecture.html), [the watch command](https://mise.jdx.dev/cli/watch.html), [task caching](https://mise.jdx.dev/tasks/caching.html), and [task templates](https://mise.jdx.dev/tasks/templates.html).
 
 For editor validation, use the upstream [mise config schema](https://mise.jdx.dev/schema/mise.json) or the [included task file schema](https://mise.jdx.dev/schema/mise-task.json). If the project pins mise, check version-sensitive fields and examples in the [upstream source](https://github.com/jdx/mise) at that release. Run `mise tasks validate` when the supported version provides it.
 

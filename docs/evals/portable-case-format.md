@@ -1,10 +1,15 @@
 # Portable case format
 
-Each case has a `case.toml` manifest and a `workspace/` directory under `evals/`.
+Each case has a `case.toml` manifest and a `workspace/` directory.
+For a skill in an authored plugin, put its cases in `exact_skills/.evals/<skill-name>/`, beside the skill directory.
+The literal period in `.evals` keeps it out of the chezmoi target state.
+Keep eval fixtures out of the skill directory because the launcher copies the full skill directory into a trial.
 Use synthetic fixtures and prompts that work with any runner that supports this format.
-The case ID is the directory path relative to `evals/`.
+
+The case ID is the case directory path relative to `.evals/`, such as `mise-writing/split-root-tasks`.
+The runner also reads top-level `evals/` for older revisions. Each case ID must be unique across all locations.
 Use lowercase letters, digits, and hyphens in each part of the case ID.
-See the [task split case](../../evals/mise-writing/split-root-tasks/case.toml) for an example.
+See the [task split case](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_code-writing/exact_skills/.evals/mise-writing/split-root-tasks/case.toml) for an example.
 The [case model](../../src/python/dotfiles_eval/dotfiles_eval/grading.py) defines the schema.
 Print its JSON Schema with
 `uv run --locked --no-dev --package dotfiles-eval python -m dotfiles_eval.grading --schema`.

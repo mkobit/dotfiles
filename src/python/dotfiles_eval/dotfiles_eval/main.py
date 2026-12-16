@@ -20,6 +20,8 @@ from dotfiles_eval.runner import evaluate
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
 CODEX_CATALOG = "src/chezmoi/.chezmoidata/bin/codex.toml"
+AUTHORED_PLUGINS = "src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins"
+CASE_PATH = r"([a-z0-9-]+(?:/[a-z0-9-]+)*)/case[.]toml"
 
 
 def command(*args: str, cwd: Path | None = None) -> str:
@@ -35,15 +37,26 @@ def tree(repo: Path, revision: str, directory: str) -> dict[str, str]:
     return result
 
 
-def discover(repo: Path, revision: str) -> list[str]:
-    return sorted(
-        match[1]
-        for name, mode in tree(repo, revision, "evals").items()
-        if mode == "100644" and (match := re.fullmatch(r"evals/([a-z0-9-]+(?:/[a-z0-9-]+)*)/case[.]toml", name))
+def discover(repo: Path, revision: str) -> dict[str, str]:
+    locations = (
+        ("evals", rf"evals/{CASE_PATH}"),
+        (AUTHORED_PLUGINS, rf"{AUTHORED_PLUGINS}/exact_[^/]+/exact_skills/[.]evals/{CASE_PATH}"),
     )
+    cases: dict[str, str] = {}
+    for directory, pattern in locations:
+        for path, mode in tree(repo, revision, directory).items():
+            if mode != "100644" or not (match := re.fullmatch(pattern, path)):
+                continue
+            case_id = match[1]
+            if case_id in cases:
+                raise ValueError(f"Duplicate case {case_id!r}: {cases[case_id]}/case.toml and {path}")
+            cases[case_id] = path.removesuffix("/case.toml")
+    return cases
 
 
-def stage(repo: Path, revision: str, case_id: str, run: Path, *, runtime: bool = False) -> dict[str, object]:
+def stage(
+    repo: Path, revision: str, case_id: str, case_dir: str, run: Path, *, runtime: bool = False
+) -> dict[str, object]:
     files = {}
     hashes = {}
 
@@ -52,7 +65,6 @@ def stage(repo: Path, revision: str, case_id: str, run: Path, *, runtime: bool =
         hashes[source] = hashlib.sha256(data).hexdigest()
         return data
 
-    case_dir = f"evals/{case_id}"
     manifest = read(f"{case_dir}/case.toml")
     case = load_case(manifest)
     (run / "case.toml").write_bytes(manifest)
@@ -118,7 +130,7 @@ def write_receipt(run: Path, data: dict[str, object]) -> None:
 @app.command()
 def main(
     rev: Annotated[str, typer.Option(help="Git revision of the case, skill, and Codex pin")] = "HEAD",
-    case: Annotated[str, typer.Option(help="Case ID under evals/")] = DEFAULT_CASE,
+    case: Annotated[str, typer.Option(help="Case ID from --list")] = DEFAULT_CASE,
     list_cases: Annotated[bool, typer.Option("--list", help="List cases at the selected revision")] = False,
     stage_only: Annotated[bool, typer.Option("--stage-only", help="Stage inputs without starting the agent")] = False,
     login: Annotated[
@@ -134,9 +146,12 @@ def main(
 
     repo = Path(command("git", "rev-parse", "--show-toplevel"))
     revision = command("git", "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}", cwd=repo)
-    cases = discover(repo, revision)
+    try:
+        cases = discover(repo, revision)
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
     if list_cases:
-        typer.echo("\n".join(cases))
+        typer.echo("\n".join(sorted(cases)))
         return
     if case not in cases:
         raise typer.BadParameter(f"{case!r} is not present at {revision}; use --list.", param_hint="--case")
@@ -145,7 +160,7 @@ def main(
     scratch.mkdir(mode=0o700, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="skill-eval.", dir=scratch))
     print(f"Eval files: {run}", flush=True)
-    data = stage(repo, revision, case, run, runtime=runtime)
+    data = stage(repo, revision, case, cases[case], run, runtime=runtime)
     data["wrapper_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     write_receipt(run, data)
     if stage_only:
