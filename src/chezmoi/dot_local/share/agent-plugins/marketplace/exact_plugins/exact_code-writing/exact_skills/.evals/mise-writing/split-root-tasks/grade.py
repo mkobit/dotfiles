@@ -7,6 +7,7 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+from typing import Any
 
 
 def require(condition: bool, reason: str) -> None:
@@ -14,7 +15,7 @@ def require(condition: bool, reason: str) -> None:
         raise SystemExit(reason)
 
 
-def read_config(path: Path) -> dict:
+def read_config(path: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 

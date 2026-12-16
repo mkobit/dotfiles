@@ -47,7 +47,7 @@ uv uses the checkout's lockfile for Python dependencies.
    and diagnostics in `codex.stderr`. The command exits with 0 for a pass, 1 for a failed check,
    or 2 for a trial or grader error recorded by Inspect.
 
-See [Portable case format](portable-case-format.md) to add a case.
+Browse the [mise-writing cases](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_code-writing/exact_skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.
 See [Review dotfiles sessions for skill evals](../chezmoi-session-evals.md) to turn feedback into a case.
 
 ## Run the original Mise runtime pilot
