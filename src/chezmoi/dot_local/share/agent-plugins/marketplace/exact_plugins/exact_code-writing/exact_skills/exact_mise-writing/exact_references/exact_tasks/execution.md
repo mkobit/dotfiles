@@ -1,13 +1,9 @@
-# Task execution
+# Task execution and monorepos
 
-Check the public arguments with `mise run <task> --help` before moving a task. Preserve names, defaults, and exit behavior unless the user requests a change.
-Use `usage` in TOML or `#USAGE` in file tasks for declarative arguments.
-See [task arguments](https://mise.jdx.dev/tasks/task-arguments.html).
+Before and after moving or rewriting a task, check `mise run <task> --help` and run a representative invocation. Preserve its arguments, defaults, and exit behavior unless the user requests a change. Use [task arguments](https://mise.jdx.dev/tasks/task-arguments.html) for the declaration syntax and the [task configuration reference](https://mise.jdx.dev/tasks/task-configuration.html#task-properties) for the full list of properties.
 
-Sibling `depends` entries can run in parallel; declare a dependency chain when order matters.
-Use `depends_post` for cleanup after a task finishes. `wait_for` sets order only for tasks already scheduled.
-Use `mise tasks deps <task>` to inspect the graph. See [task architecture](https://mise.jdx.dev/tasks/architecture.html).
+Use `depends` to schedule required tasks. If two steps must run in order, make the second depend on the first. A list of sibling dependencies permits parallel runs. Use `wait_for` to order tasks that are already scheduled and `depends_post` for cleanup that must follow a task. Check the graph with `mise tasks deps <task>` and see upstream [execution order](https://mise.jdx.dev/tasks/architecture.html).
 
-Check [cache keys and environment inputs](https://mise.jdx.dev/tasks/caching.html) for the installed mise version before adding a cache.
-Use references such as `//services/api:check` for cross-project dependencies.
-Check version support for `monorepo_root` and `config_roots` before using [monorepo discovery](https://mise.jdx.dev/tasks/monorepo.html).
+Use [`mise watch <task>`](https://mise.jdx.dev/cli/watch.html) to rerun a task as files change. Set `sources` to the inputs that should trigger the task, and check the sources of its dependencies too. Keep generated outputs outside the watched inputs. Check [caching](https://mise.jdx.dev/tasks/caching.html) separately when the task also declares outputs.
+
+Use `.mise/config.toml` at the repository root and in each subproject that owns its own config. Use [native monorepo mode](https://mise.jdx.dev/tasks/monorepo.html#explicit-config-roots) when you need to address tasks across config roots, for example `//services/api:check`. Set `monorepo_root = true` in the root config and list the project directories in `[monorepo].config_roots`. Check that the supported mise version accepts the layout before you migrate.

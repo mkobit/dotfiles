@@ -1,11 +1,9 @@
-# Task names and discovery
+# Task layout and discovery
 
-A fragment name does not set a task name. Set a name such as `[tasks."check:format"]` in the TOML.
-Mise uses colons in file task names: `.mise/tasks/check/api.sh` becomes `check:api`, and `.mise/tasks/check/_default` becomes `check`.
-Use a shebang and the executable bit on POSIX systems. Use `#MISE` for file task metadata.
+Add another folder level only when users need a narrower namespace. For example, `.mise/tasks/check/api.sh` gives users `check:api`. Use `.mise/tasks/check/_default` only when the group needs a `check` command of its own.
 
-`task_config.includes` replaces the default task directories for its config root.
-A bundle under `.mise/conf.d/<bundle>/` has a separate task root.
-A same-name TOML task with a command can override a file task. Use `mise tasks info <task>` to check which definition mise selected.
+A task folder groups commands under the same config root. See [monorepo layout](execution.md) for subprojects that own their own mise config.
 
-See [TOML tasks](https://mise.jdx.dev/tasks/toml-tasks.html), [file tasks](https://mise.jdx.dev/tasks/file-tasks.html), and [task discovery](https://mise.jdx.dev/tasks/task-discovery.html).
+When you move a task, preserve the name and aliases. Use `mise tasks info <task>` after the move to check which definition mise selects.
+
+Use upstream [task overview](https://mise.jdx.dev/tasks/), [TOML tasks](https://mise.jdx.dev/tasks/toml-tasks.html), [file tasks](https://mise.jdx.dev/tasks/file-tasks.html), and [task discovery](https://mise.jdx.dev/tasks/task-discovery.html) for syntax and lookup rules.
