@@ -29,6 +29,8 @@ concurrency:
 jobs:
   shared-image:
     name: Build and smoke-test shared image
+    # Keep registry pulls out of pull request checks.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
