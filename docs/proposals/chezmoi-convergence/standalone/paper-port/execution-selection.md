@@ -31,7 +31,7 @@ The `provided` entry makes no install or removal claim. If another selected acti
 
 Use resource names as the default selection names.
 A documented group can reduce repetition, but adding a future effect to a selected group must be visible as a change in what can run.
-Do not silently activate an action just because another selected resource depends on it. Report the inactive prerequisite so the profile author can choose.
+Do not silently activate an action just because another selected resource depends on it. Report the inactive prerequisite so the profile author can choose. See the [action graph case](action-graph.md) for ordering and retry.
 Apply this model to installs that are file placements as well as scripts. Otherwise a new binary download can bypass the policy just because it uses `place`.
 
 ## Paper outcomes

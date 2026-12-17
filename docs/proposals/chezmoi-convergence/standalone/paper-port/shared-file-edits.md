@@ -19,6 +19,40 @@ The [Claude edit](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e
 | App settings that exist only after first launch | `on_missing = "skip"` | Report that the edit needs a file from the app. Avoid silently creating an incomplete file. |
 | Behavior that needs a custom transform | A separately named transform with declared inputs and ownership | Use existing behavior as a reference case. Keep custom transforms out of the small rule set until the paper port proves they are necessary. |
 
+## Inputs and outputs
+
+A trial `edit` describes a transform of a destination file. For example, the base asks for a TOML key:
+
+```python
+edit(
+    name="agent-settings",
+    dest=".config/example-agent/config.toml",
+    change=fields("toml", set={("ui", "compact"): True}),
+    on_missing="create",
+)
+```
+
+**Inputs:** The declared change, a snapshot of the destination file (bytes and metadata, or a known absence), and available ownership records for the affected keys. The snapshot can come from a live read or a fixture. If the planner has neither a snapshot nor a known absence, the result is unresolved. `on_missing = "create"` applies only to known absence. An edit that inserts a text block also reads the declared block source.
+
+**Planned output:** Candidate bytes for the complete file, a diff, and the proposed ownership changes for the keys or block the rule manages. A conflict produces a diagnostic instead of a write. A no-op preserves the original bytes and can report agreement without claiming ownership. Compatible edits that target one path share one snapshot and produce one candidate file.
+
+For example, the captured file contains:
+
+```toml
+[ui]
+theme = "dark" # My choice
+```
+
+The candidate adds the declared key:
+
+```toml
+[ui]
+theme = "dark" # My choice
+compact = true
+```
+
+**Apply:** After checking that the live file still matches the snapshot, apply can write the candidate and record the agreed ownership changes. Staging can expose the candidate without changing the live file. A `place` derives its desired bytes from source; an `edit` derives its desired bytes from a snapshot and a declared change.
+
 For example, the base and overlay edits in the [base and overlay examples](README.md) can produce this plan:
 
 | Live input | Planned result |
