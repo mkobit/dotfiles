@@ -22,6 +22,9 @@
 {{- $filename := $gr.filename_format | replace "{version}" $tool.version | replace "{target}" $target | replace "{ext}" $ext | replace "{os}" $os | replace "{arch}" $arch -}}
 {{- $url      := $gr.url_format      | replace "{base}" $base | replace "{repo}" $gr.repo | replace "{tag}" $tag | replace "{filename}" $filename -}}
 {{- $checksum := dig "checksums" $platform "" $gr -}}
+{{- if and (dig "checksum_type" "" $gr) (not $checksum) -}}
+{{-   fail (printf "bin.%s: no github_releases checksum for %s" $name $platform) -}}
+{{- end -}}
 
 {{- $binName := dig "bin_name" "" $gr -}}
 {{- if not $binName -}}

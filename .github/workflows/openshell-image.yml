@@ -13,7 +13,7 @@ on:
       - .dockerignore
       - .gitattributes
       - .hadolint.yaml
-      - .github/scripts/install-catalog-binary.py
+      - .github/actions/setup-chezmoi/**
       - mise.toml
       - mise.lock
       - src/chezmoi/**
@@ -27,9 +27,12 @@ on:
       - .github/workflows/openshell-image.yml
       - .dockerignore
       - .hadolint.yaml
-      - .github/scripts/install-catalog-binary.py
+      - .github/actions/setup-chezmoi/**
       - mise.toml
       - src/chezmoi/.chezmoidata/bin/hadolint.toml
+      - src/chezmoi/.chezmoidata/github_releases.toml
+      - src/chezmoi/.chezmoitemplates/bin/**
+      - src/chezmoi/dot_local/bin/.chezmoiexternals/bins.toml.tmpl
       - src/openshell/images/shared/**
       - src/python/skill_filter/**
   workflow_dispatch:
@@ -54,10 +57,25 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-mise
-      - name: Install hadolint from the binary catalog
+      - uses: $/.github/actions/setup-chezmoi
+      - name: Install Hadolint with chezmoi
         run: |
-          .github/scripts/install-catalog-binary.py hadolint "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          stage=$(mktemp -d "$RUNNER_TEMP/hadolint.XXXXXXXX")
+          bin="$stage/dest/.local/bin"
+          mkdir -p "$stage/source" "$bin"
+          # Chezmoi can fetch archives before it filters apply targets.
+          tar -C src/chezmoi -cf - \
+            .chezmoidata/bin/hadolint.toml \
+            .chezmoidata/github_releases.toml \
+            .chezmoitemplates/bin \
+            dot_local/bin/.chezmoiexternals/bins.toml.tmpl |
+            tar -C "$stage/source" -xf -
+          printf '[data.local.bin.hadolint]\ninstallation_method = "github_releases"\n' > "$stage/config.toml"
+          chezmoi --source "$stage/source" --destination "$stage/dest" \
+            --config "$stage/config.toml" --cache "$stage/cache" \
+            --persistent-state "$stage/state.boltdb" --no-tty \
+            apply --include=files "$bin/hadolint"
+          echo "$bin" >> "$GITHUB_PATH"
       - uses: docker/setup-buildx-action@v4.4.1
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
