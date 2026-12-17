@@ -7,7 +7,7 @@ name: OpenShell image
 on:
   push:
     branches: [main]
-    paths: &image-inputs
+    paths:
       - .github/workflows/openshell-image.yml
       - .chezmoiroot
       - .dockerignore
@@ -20,7 +20,12 @@ on:
       - src/python/*/pyproject.toml
   pull_request:
     branches: [main]
-    paths: *image-inputs
+    # TODO(by-end-of-jan): Evaluate expanding PR triggers to all image inputs if Buildx caching stays fast and reliable.
+    paths:
+      - .github/workflows/openshell-image.yml
+      - .dockerignore
+      - src/openshell/images/shared/**
+      - src/python/skill_filter/**
   workflow_dispatch:
 
 permissions:
@@ -33,8 +38,6 @@ concurrency:
 jobs:
   shared-image:
     name: Build and smoke-test shared image
-    # Keep registry pulls out of pull request checks.
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -62,7 +65,7 @@ jobs:
           load: true
           push: false
           cache-from: type=gha,scope=openshell-shared
-          cache-to: type=gha,scope=openshell-shared,mode=max,ignore-error=true
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=openshell-shared,mode=max,ignore-error=true' || '' }}
       - uses: $/.github/actions/setup-mise
       - name: Smoke-test the sandbox environment
         run: mise run openshell:smoke-test
