@@ -1,0 +1,29 @@
+---
+title: Remaining paper port coverage
+status: draft
+questions: [Q11, Q12, Q13, Q14, Q15, Q16, Q17, Q18]
+---
+
+# Remaining paper port coverage
+
+The current examples cover rule syntax, profile inputs, externals, shared-file edits, and package selection.
+The remaining cases should test what happens when a host already has state, an input changes, or an operation fails.
+These cases can also show which features belong in the replacement and which should stay with a separate tool.
+
+| Priority | Paper case | What the case must explain |
+| --- | --- | --- |
+| 1 | Render one package across environments | Give Gemini Web, a sandbox, and a dev machine the same input. Compare plans, package bytes, and unsupported operations. See [execution environments](../environments.md). |
+| 2 | Interrupt an apply to a plugin directory | A base and overlay contribute to one exact directory. Keep an unmanaged local subtree. Interrupt after the files change and before registration. Identify the owner and recovery step at each point. The [base ownership notes](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/proposals/chezmoi-convergence/topics/file-ownership-and-recovery.md) give context. |
+| 3 | Change inputs after evaluation | Render and evaluate a templated skill. Change an unrelated file, the skill template, an overlay choice, a resolved pin, or the live file an edit reads. Show which changes invalidate the package result, the plan, or the installer trigger. See [Python dependencies](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/proposals/chezmoi-convergence/topics/python-dependencies.md). |
+| 4 | Bootstrap a host with limited access | Plan on a fresh host that lacks one provider. Repeat with a restricted profile and an offline cache. Distinguish a missing tool, an unavailable artifact, and an action that requires permission. Keep fetching, updating pins, and deploying separate. See [host choices and execution timing](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/proposals/chezmoi-convergence/topics/host-choices-and-execution-timing.md). |
+| 5 | Explain a slow or failed apply | Show a lock wait, an archive fetch, a filter, and a failing child process. Report the current step, time, and result without a terminal or full debug logs. Distinguish inactive, skipped, failed, and verified states. See [runtime measurements](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/chezmoi-friction.md#runtime-measurements). |
+| 6 | Check file and secret boundaries | Include a private config, a link to a pinned binary, and a create-once file with a local edit. Show mode changes, link targets, and safe output. Decide what to do when the same file must change type or a secret value cannot appear in a preview. |
+
+Use target lookup as a check in every case. Start with the target path and find its source.
+Start with the source and find every selected target. If the rule did not select an output, explain why.
+This makes [source lookup](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/chezmoi-friction.md#finding-files-in-the-source-tree) an interface requirement, even when the path names are ordinary.
+
+Before calling the paper port complete, map each current source family to a case.
+Mark its behavior as preserve, change, retire, or out of scope with an owner.
+Do not infer that an example covers every script in its family.
+Record semantics that need a new rule separately from semantics that fit in the planner, executor, or one provider.

@@ -13,6 +13,8 @@ A preview that assembles source, fetches assets, or probes the host must show th
 A preview must not apply to the live destination or run a host mutation script.
 If input is missing or changed since a preview, the operator must know which results are unknown or stale.
 
+See the [standalone dotfiles design](standalone/README.md) for a separate Rust library proposal, with example rules and a decision log.
+
 ## Topics for review
 
 Each topic states the current evidence, a case for review, and the questions that case can answer.

@@ -1,0 +1,43 @@
+---
+title: Shared file edits
+status: draft
+questions: [Q05]
+---
+
+# Shared file edits
+
+A shared file needs a different contract from a file that `place` owns.
+The current [Codex edit](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/src/chezmoi/dot_codex/modify_private_config.toml) reads live TOML. It keeps the original bytes when managed values already agree.
+The [shell edit](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/src/chezmoi/modify_dot_zshrc.tmpl) replaces a marked block and leaves unrelated shell text in place.
+The [Claude edit](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/src/chezmoi/dot_claude/modify_settings.json) also needs collection operations. A whole-list replacement cannot express its behavior.
+
+| Current pattern | Proposed operation | Design point |
+| --- | --- | --- |
+| Git and shell include blocks | `text_block(id, source)` | Own the marked span. Reject duplicate or malformed markers. Treat pre-existing foreign markers as unmanaged. |
+| Codex TOML and agent JSON settings | `fields(format, set, unset)` | Own exact key paths. Do not claim parent objects or write unrelated values. Reject overlap with another edit unless they explicitly compose. |
+| Permissions, shortcuts, or dictionaries | A list operation with a declared item identity | Add or remove named items. Decide identity, ordering, duplicate policy, and how to handle an existing identical item before allowing removal. |
+| App settings that exist only after first launch | `on_missing = "skip"` | Report that the edit needs a file from the app. Avoid silently creating an incomplete file. |
+| Behavior that needs a custom transform | A separately named transform with declared inputs and ownership | Use existing behavior as a reference case. Keep custom transforms out of the small rule set until the paper port proves they are necessary. |
+
+For example, the base and overlay edits in the [base and overlay examples](README.md) can produce this plan:
+
+| Live input | Planned result |
+| --- | --- |
+| `ui.compact = true` from the last apply | Keep the existing value. |
+| `agent.profile` is absent | Add `"example-team"` under the overlay's ownership. |
+| `ui.theme = "dark"` with a user comment | Keep the value and comment. Report any formatting change the editor cannot avoid. |
+| `ui.compact = false` after a user edit | Report a conflict and leave this file unchanged, including the pending overlay addition. |
+
+Apply these rules to the shared file:
+
+- If all the managed values agree and no edit is necessary, do not write the file. The comment and the file bytes stay intact.
+- If only the user key changes after preview, invalidate that file's preview. Plan again from the new file and keep the user's change.
+- If the user changes a managed value, report the old applied value, the live value, and the desired value. Require an explicit resolution.
+- If an edit first sees a pre-existing value, distinguish agreement from adoption. An edit must not remove an unclaimed value on retirement.
+- If the parser cannot preserve unrelated formatting, report the formatter's effect before writing. Do not promise that a general TOML or JSON serializer can keep comments and layout.
+- If the file cannot be parsed, stop that edit and explain why. Do not generate a replacement from an empty object.
+
+Combine compatible edits for one file in a single plan and write. Record its original digest and check it again just before replacement.
+Use a temporary file in the same directory for atomic publication where supported. Keep the file metadata required by the contract.
+A digest check and an atomic rename do not prevent another application from writing at the same time.
+Define how to detect and report that risk for each live writer. Use a lock only when both writers can honor it.
