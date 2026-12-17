@@ -13,6 +13,12 @@ For shell fragments, follow the existing `BEGIN` and `END` markers so the script
 Put portable download metadata in `.chezmoidata/bin/`. The BOM in `.chezmoi.toml.tmpl` selects a source and activation method for each host.
 Use a dedicated `.chezmoiexternals/` entry for tools that extract a directory tree instead of a single binary.
 
+## External download cache
+
+Chezmoi 2.73.2 can keep the old download in its cache after you change or remove a [`.chezmoiexternals/` declaration](https://www.chezmoi.io/reference/special-files/chezmoiexternal-format/).
+It has no command to prune only unreferenced external downloads.
+[`chezmoi purge`](https://www.chezmoi.io/reference/commands/purge/) also removes the configuration, state, and source directory.
+
 ## Command approval policy
 
 Shared command catalog for Claude Code and Antigravity allow, prompt, and deny rules.

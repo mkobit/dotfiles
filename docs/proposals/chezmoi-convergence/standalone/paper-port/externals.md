@@ -1,7 +1,7 @@
 ---
 title: Externals
 status: draft
-questions: [Q04]
+questions: [Q04, Q23]
 ---
 
 # Externals
@@ -37,3 +37,12 @@ Separate fetching from planning. A plan can report unresolved members if it has 
 
 Run this design on single-file releases, archive trees, and separately pinned sources that several rules share.
 Keep Starlark code imports local and declared for now. A content dependency is not permission to load and evaluate code from an archive.
+
+## Prune the external download cache
+
+In chezmoi 2.73.2, changing an external's URL kept both downloads in the cache.
+Removing the declaration kept both downloads.
+[`chezmoi purge`](https://www.chezmoi.io/reference/commands/purge/) removes more than the cache, including the configuration, state, and source directory.
+
+For [Q23](../questions/q23.md), try a preview that lists which cached downloads have no remaining references and how much space pruning would free.
+Pruning changes only the external download cache.
