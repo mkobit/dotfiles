@@ -1,7 +1,8 @@
-# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# Uses the bundled BuildKit frontend (no external # syntax= pull) and the AWS Public ECR
+# Debian mirror to avoid anonymous Docker Hub pull rate limits without registry credentials.
 # Build with a tracked source archive, then copy /sandbox into a repository image.
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS base
+FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS base
 
 ARG SANDBOX_UID=1000
 ARG SANDBOX_GID=1000

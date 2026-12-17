@@ -1,3 +1,7 @@
+# Pulls the base image from AWS Public ECR and BuildKit from mirror.gcr.io to avoid
+# anonymous Docker Hub pull rate limits without Docker Hub credentials or a CI environment.
+# If anonymous pull quotas become an issue, add a read-only Docker Hub token in an
+# openshell-ci GitHub environment or mirror the base image into GHCR.
 name: OpenShell image
 
 on:
@@ -30,8 +34,7 @@ jobs:
   shared-image:
     name: Build and smoke-test shared image
     # Keep registry pulls out of pull request checks.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    environment: openshell-ci
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -41,17 +44,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Sign in to Docker Hub
-        env:
-          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
-            echo "::error::Set the DOCKERHUB_USERNAME variable and the read-only DOCKERHUB_TOKEN secret in the openshell-ci environment."
-            exit 1
-          fi
-          printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
       - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
       - name: Prepare the tracked-file build context
         run: |
           context="$RUNNER_TEMP/openshell-context"
