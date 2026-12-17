@@ -13,7 +13,7 @@ These examples test a standalone library design. They do not propose importing o
 
 ## Base declarations
 
-```python
+```starlark
 place(
     name="zellij-config",
     dest=".config/zellij/config.kdl",
@@ -51,18 +51,21 @@ place(
 action(
     name="editor-plugin-registration",
     provider="example-editor.plugin",
+    requires=["editor-plugin"],
     inputs={"package": output("editor-plugin")},
 )
 ```
 
+See [file attributes](file-attributes.md) for kind, mode, and creation policies, and [action dependencies](action-graph.md) for how placements, edits, and actions are ordered.
+
 A source path is a string. Use `tree`, `rendered`, and `external` only when the input needs extra information. They do not create a resource or run work.
-`fields`, `text_block`, and list edits describe owned parts of a file. They are inputs to `edit`.
+`text_block`, exact text replacement, and structured edits describe changes to parts of a file. An `edit` combines the change with a destination snapshot to produce a candidate file and ownership changes. See [inputs and outputs](shared-file-edits.md#inputs-and-outputs).
 Use `action` for effects outside the file planner, such as registration and package installation.
 An action without a known provider can be an explicit task while we design its contract. It must not gain automatic retry or deletion by default.
 
 ## Synthetic overlay
 
-```python
+```starlark
 mirror(base.artifact("watchexec"), source="example-release-mirror")
 
 # Add a separate key. Do not replace the base edit or copy its settings.

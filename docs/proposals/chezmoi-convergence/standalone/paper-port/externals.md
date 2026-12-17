@@ -9,7 +9,7 @@ questions: [Q04]
 Try an `externals.star` manifest beside the rules, in the spirit of [MODULE.bazel](https://bazel.build/external/module).
 Treat it as an input catalog. Listing an artifact must not fetch or install it.
 
-```python
+```starlark
 # externals.star. Example versions and paths; digests come from the lock.
 archive(
     name="watchexec",

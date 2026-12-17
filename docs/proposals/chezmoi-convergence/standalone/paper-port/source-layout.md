@@ -69,7 +69,7 @@ skills/example-skill/
 
 In the trial syntax, select the files the installed skill needs:
 
-```python
+```starlark
 place(
     name="example-skill",
     source=tree(

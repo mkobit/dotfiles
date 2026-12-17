@@ -19,6 +19,17 @@ These cases can also show which features belong in the replacement and which sho
 | 5 | Explain a slow or failed apply | Show a lock wait, an archive fetch, a filter, and a failing child process. Report the current step, time, and result without a terminal or full debug logs. Distinguish inactive, skipped, failed, and verified states. See [runtime measurements](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/chezmoi-friction.md#runtime-measurements). |
 | 6 | Check file and secret boundaries | Include a private config, a link to a pinned binary, and a create-once file with a local edit. Show mode changes, link targets, and safe output. Decide what to do when the same file must change type or a secret value cannot appear in a preview. |
 
+Track the decision separately from the example and what the operator sees:
+
+| Feature | Decision | Paper example | User journey |
+| --- | --- | --- | --- |
+| File type, permissions, and creation | Open: [Q15](../questions/q15.md) | Draft: [file rules](file-attributes.md#trial-declarations) | Draft: [preview, local edit, and type change](file-attributes.md#paper-journey) |
+| Deployment ordering | Accepted: [D08](../decisions/d08.md) | Draft: [action graph](action-graph.md#trial-declarations) | Draft: [selection, failure, and retry](action-graph.md#paper-journey) |
+| Shared-file edit contract | Accepted: [D09](../decisions/d09.md); selectors open in [Q20](../questions/q20.md) | Draft: [text and structured edits](shared-file-edits.md) | Draft: [local text change](shared-file-edits.md#plain-text-edit) and [array reorder](shared-file-edits.md#selection-change-and-ownership) |
+| Dynamic dependencies | Open: [Q19](../questions/q19.md) | Draft: [plugin manifest](dynamic-dependencies.md) | Draft: [inspect, resolve, and review](dynamic-dependencies.md#paper-journey) |
+| Workload tool provisioning | Open: [Q21](../questions/q21.md) | Draft: [catalog tool variants](catalog-tool-variants.md) | Draft: [stage, run, or install](catalog-tool-variants.md#paper-journey) |
+| Action rerun and recovery | Open: [Q06](../questions/q06.md) | Draft: [rerun and service restore cases](action-graph.md#paper-journey) | Missing: complete an interrupted action and show the next plan |
+
 Use target lookup as a check in every case. Start with the target path and find its source.
 Start with the source and find every selected target. If the rule did not select an output, explain why.
 This makes [source lookup](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/chezmoi-friction.md#finding-files-in-the-source-tree) an interface requirement, even when the path names are ordinary.

@@ -6,7 +6,7 @@ questions: [Q01]
 
 # Home and destination
 
-```python
+```starlark
 place(
     name="zellij-config",
     source="config/zellij/config.kdl",

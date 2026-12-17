@@ -12,3 +12,5 @@ The [Watchexec addition](https://github.com/mkobit/dotfiles/pull/1303) gives a p
 | Overlay selects an artifact missing from the base | Name the unresolved reference before apply. |
 
 The [external catalog sketch](externals.md) describes declarations and the lock. The [execution selection sketch](execution-selection.md) describes profile choices.
+
+See [catalog tool variants](catalog-tool-variants.md) for a binary shared by a CI check and an opt-in workstation install.
