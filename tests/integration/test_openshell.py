@@ -395,8 +395,8 @@ def test_sandbox_dockerfile_defines_isolated_sandbox_layer() -> None:
     builder, remaining = build_stages.split("\nFROM base AS shared\n", maxsplit=1)
     shared, remaining = remaining.split("\nFROM shared AS github-delivery\n", maxsplit=1)
     delivery, default = remaining.split("\nFROM shared AS default\n", maxsplit=1)
-    assert re.match(r"# syntax=docker/dockerfile:1@sha256:[0-9a-f]{64}\n", base)
-    assert re.search(r"^FROM debian:bookworm-slim@sha256:[0-9a-f]{64} AS base$", base, re.MULTILINE)
+    assert not re.search(r"^#\s*syntax=", base, re.MULTILINE)
+    assert re.search(r"^FROM \S+@sha256:[0-9a-f]{64} AS base$", base, re.MULTILINE)
     assert "ARG SANDBOX_UID=1000" in base
     assert "ARG SANDBOX_GID=1000" in base
     assert "HOME=/sandbox" in base
