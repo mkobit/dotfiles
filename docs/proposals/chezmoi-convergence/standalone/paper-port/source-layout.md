@@ -71,12 +71,12 @@ In the trial syntax, select the files the installed skill needs:
 
 ```python
 place(
-    name = "example-skill",
-    source = tree(
+    name="example-skill",
+    source=tree(
         "skills/example-skill",
-        include = ["SKILL.md", "references/format.md"],
+        include=["SKILL.md", "references/format.md"],
     ),
-    dest = ".local/share/example-agent/skills/example-skill",
+    dest=".local/share/example-agent/skills/example-skill",
 )
 ```
 

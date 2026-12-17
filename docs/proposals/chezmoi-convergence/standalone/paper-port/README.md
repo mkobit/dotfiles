@@ -15,43 +15,43 @@ These examples test a standalone library design. They do not propose importing o
 
 ```python
 place(
-    name = "zellij-config",
-    dest = ".config/zellij/config.kdl",
-    source = "config/zellij/config.kdl",
-    mode = "0644",
+    name="zellij-config",
+    dest=".config/zellij/config.kdl",
+    source="config/zellij/config.kdl",
+    mode="0644",
 )
 
 place(
-    name = "watchexec",
-    dest = ".local/bin/watchexec",
-    source = external("watchexec", member = "watchexec"),
-    mode = "0755",
+    name="watchexec",
+    dest=".local/bin/watchexec",
+    source=external("watchexec", member="watchexec"),
+    mode="0755",
 )
 
 edit(
-    name = "terminal-shell",
-    dest = ".zshrc",
-    change = text_block("dotfiles.shell", source = "shell/zsh-init.zsh"),
-    on_missing = "create",
+    name="terminal-shell",
+    dest=".zshrc",
+    change=text_block("dotfiles.shell", source="shell/zsh-init.zsh"),
+    on_missing="create",
 )
 
 edit(
-    name = "agent-settings",
-    dest = ".config/example-agent/config.toml",
-    change = fields("toml", set = {("ui", "compact"): True}),
-    on_missing = "create",
+    name="agent-settings",
+    dest=".config/example-agent/config.toml",
+    change=fields("toml", set={("ui", "compact"): True}),
+    on_missing="create",
 )
 
 place(
-    name = "editor-plugin",
-    dest = ".local/share/example-editor/plugins/common",
-    source = tree("plugins/common"),
+    name="editor-plugin",
+    dest=".local/share/example-editor/plugins/common",
+    source=tree("plugins/common"),
 )
 
 action(
-    name = "editor-plugin-registration",
-    provider = "example-editor.plugin",
-    inputs = {"package": output("editor-plugin")},
+    name="editor-plugin-registration",
+    provider="example-editor.plugin",
+    inputs={"package": output("editor-plugin")},
 )
 ```
 
@@ -63,26 +63,26 @@ An action without a known provider can be an explicit task while we design its c
 ## Synthetic overlay
 
 ```python
-mirror(base.artifact("watchexec"), source = "example-release-mirror")
+mirror(base.artifact("watchexec"), source="example-release-mirror")
 
 # Add a separate key. Do not replace the base edit or copy its settings.
 edit(
-    name = "agent-team-setting",
-    dest = ".config/example-agent/config.toml",
-    change = fields("toml", set = {("agent", "profile"): "example-team"}),
-    on_missing = "create",
+    name="agent-team-setting",
+    dest=".config/example-agent/config.toml",
+    change=fields("toml", set={("agent", "profile"): "example-team"}),
+    on_missing="create",
 )
 
 # Narrow the base selection and add one host-specific package.
 override(
     base.resource("editor-plugin"),
-    source = tree(base.source("plugins/common"), exclude = ["experimental/**"]),
+    source=tree(base.source("plugins/common"), exclude=["experimental/**"]),
 )
 place(
-    name = "editor-team-plugin",
-    dest = ".local/share/example-editor/plugins/team",
-    source = tree("plugins/team"),
-    when = host.profile.equals("workstation"),
+    name="editor-team-plugin",
+    dest=".local/share/example-editor/plugins/team",
+    source=tree("plugins/team"),
+    when=host.profile.equals("workstation"),
 )
 ```
 

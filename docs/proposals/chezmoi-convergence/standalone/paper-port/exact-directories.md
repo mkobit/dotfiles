@@ -10,11 +10,11 @@ Try one field on the same `place` rule rather than a separate exact rule:
 
 ```python
 place(
-    name = "editor-plugins",
-    source = tree("plugins"),
-    dest = ".local/share/example-editor/plugins",
-    prune = "all",
-    keep = ["local/**"],
+    name="editor-plugins",
+    source=tree("plugins"),
+    dest=".local/share/example-editor/plugins",
+    prune="all",
+    keep=["local/**"],
 )
 ```
 

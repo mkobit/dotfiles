@@ -12,9 +12,9 @@ Treat it as an input catalog. Listing an artifact must not fetch or install it.
 ```python
 # externals.star. Example versions and paths; digests come from the lock.
 archive(
-    name = "watchexec",
-    version = "2.8.0",
-    variants = {
+    name="watchexec",
+    version="2.8.0",
+    variants={
         "darwin-arm64": "watchexec-darwin-arm64.tar.gz",
         "linux-arm64": "watchexec-linux-arm64.tar.gz",
     },
@@ -22,10 +22,10 @@ archive(
 
 # Deployment rules.
 place(
-    name = "watchexec",
-    source = external("watchexec", member = "watchexec"),
-    dest = ".local/bin/watchexec",
-    mode = "0755",
+    name="watchexec",
+    source=external("watchexec", member="watchexec"),
+    dest=".local/bin/watchexec",
+    mode="0755",
 )
 ```
 

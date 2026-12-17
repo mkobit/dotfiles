@@ -8,9 +8,9 @@ questions: [Q01]
 
 ```python
 place(
-    name = "zellij-config",
-    source = "config/zellij/config.kdl",
-    dest = ".config/zellij/config.kdl",
+    name="zellij-config",
+    source="config/zellij/config.kdl",
+    dest=".config/zellij/config.kdl",
 )
 ```
 
