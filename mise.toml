@@ -5,6 +5,11 @@ uv = "0.12.10"
 locked = true
 http_retries = 5
 
+[tasks."dev:cache-prune"]
+description = "Prune the uv cache and review chezmoi download caches"
+usage = 'flag "--clear-chezmoi" help="Clear external and HTTP downloads when chezmoi is idle"'
+run = 'CLEAR_CHEZMOI="${usage_clear_chezmoi:-false}" python3 scripts/prune_dev_caches.py'
+
 [tasks."test:workflow"]
 description = "Check SBX and OpenShell policy and project environment"
 wait_for = ["python:test"]
