@@ -45,4 +45,11 @@ Removing the declaration kept both downloads.
 [`chezmoi purge`](https://www.chezmoi.io/reference/commands/purge/) removes more than the cache, including the configuration, state, and source directory.
 
 For [Q23](../questions/q23.md), try a preview that lists which cached downloads have no remaining references and how much space pruning would free.
-Pruning changes only the external download cache.
+Use the digest in the lock to match each reference to the cached bytes.
+A URL change alone does not make a download eligible for pruning if the digest stays the same.
+
+[Bazel's repository cache](https://bazel.build/run/build#repository-cache) reuses downloads by checksum and records the last time it served each file.
+It leaves cleanup manual because some downloads may no longer be available upstream.
+Try showing the last use and bytes freed for each prune candidate.
+An old last-use time alone does not make a referenced download eligible.
+Pruning requires an explicit request and changes only the external download cache.
