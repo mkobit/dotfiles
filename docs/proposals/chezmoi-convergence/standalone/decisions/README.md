@@ -10,3 +10,4 @@ Each decision has one source. See the [record flow](../records.md).
 - [D06: Render before apply and evaluation](d06.md)
 - [D07: Support distinct execution environments](d07.md)
 - [D08: Order deployment operations by dependencies](d08.md)
+- [D09: Use one edit contract across formats](d09.md)

@@ -13,7 +13,7 @@ The [action graph decision](../decisions/d08.md) borrows declared edges and sepa
 
 ## Trial declarations
 
-```python
+```starlark
 place(
     name="editor-helper",
     source=external("editor", member="helper"),

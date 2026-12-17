@@ -25,6 +25,7 @@ Track the decision separately from the example and what the operator sees:
 | --- | --- | --- | --- |
 | File type, permissions, and creation | Open: [Q15](../questions/q15.md) | Draft: [file rules](file-attributes.md#trial-declarations) | Draft: [preview, local edit, and type change](file-attributes.md#paper-journey) |
 | Deployment ordering | Accepted: [D08](../decisions/d08.md) | Draft: [action graph](action-graph.md#trial-declarations) | Draft: [selection, failure, and retry](action-graph.md#paper-journey) |
+| Shared-file edit contract | Accepted: [D09](../decisions/d09.md); selectors open in [Q20](../questions/q20.md) | Draft: [text and structured edits](shared-file-edits.md) | Draft: [local text change](shared-file-edits.md#plain-text-edit) and [array reorder](shared-file-edits.md#selection-change-and-ownership) |
 | Dynamic dependencies | Open: [Q19](../questions/q19.md) | Draft: [plugin manifest](dynamic-dependencies.md) | Draft: [inspect, resolve, and review](dynamic-dependencies.md#paper-journey) |
 | Action rerun and recovery | Open: [Q06](../questions/q06.md) | Draft: [rerun and service restore cases](action-graph.md#paper-journey) | Missing: complete an interrupted action and show the next plan |
 

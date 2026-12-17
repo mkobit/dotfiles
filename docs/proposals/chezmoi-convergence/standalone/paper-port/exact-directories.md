@@ -8,7 +8,7 @@ questions: [Q02]
 
 Try one field on the same `place` rule rather than a separate exact rule:
 
-```python
+```starlark
 place(
     name="editor-plugins",
     source=tree("plugins"),

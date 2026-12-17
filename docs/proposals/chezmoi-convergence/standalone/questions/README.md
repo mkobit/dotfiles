@@ -21,3 +21,4 @@ Use these questions to review the paper port. See the [record flow](../records.m
 - [Q17: Can we find and explain a target from either direction?](q17.md)
 - [Q18: Which library contracts must work across Gemini Web, sandboxes, and dev machines?](q18.md)
 - [Q19: When may artifact contents refine the graph?](q19.md)
+- [Q20: How does an edit select and change part of a file?](q20.md)

@@ -10,7 +10,7 @@ Chezmoi uses [source state attributes](https://www.chezmoi.io/reference/source-s
 
 ## Trial declarations
 
-```python
+```starlark
 place(
     name="editor-settings-dir",
     dest=".config/example-editor",
