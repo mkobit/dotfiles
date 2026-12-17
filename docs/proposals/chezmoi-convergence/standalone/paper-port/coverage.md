@@ -1,7 +1,7 @@
 ---
 title: Remaining paper port coverage
 status: draft
-questions: [Q11, Q12, Q13, Q14, Q15, Q16, Q17, Q18]
+questions: [Q09, Q11, Q12, Q13, Q14, Q15, Q16, Q17, Q18]
 ---
 
 # Remaining paper port coverage
@@ -12,7 +12,7 @@ These cases can also show which features belong in the replacement and which sho
 
 | Priority | Paper case | What the case must explain |
 | --- | --- | --- |
-| 1 | Render one package across environments | Give Gemini Web, a sandbox, and a dev machine the same input. Compare plans, package bytes, and unsupported operations. See [execution environments](../environments.md). |
+| 1 | Render one package across environments | Give Gemini Web, a sandbox, and a dev machine the same input. Compare plans, package bytes, and unsupported operations. See the draft [cross-environment case](../environments.md#paper-case-one-package-across-three-environments). |
 | 2 | Interrupt an apply to a plugin directory | A base and overlay contribute to one exact directory. Keep an unmanaged local subtree. Interrupt after the files change and before registration. Identify the owner and recovery step at each point. The [base ownership notes](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/proposals/chezmoi-convergence/topics/file-ownership-and-recovery.md) give context. |
 | 3 | Change inputs after evaluation | Render and evaluate a templated skill. Change an unrelated file, the skill template, an overlay choice, a resolved pin, or the live file an edit reads. Show which changes invalidate the package result, the plan, or the installer trigger. See [Python dependencies](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/proposals/chezmoi-convergence/topics/python-dependencies.md). |
 | 4 | Bootstrap a host with limited access | Plan on a fresh host that lacks one provider. Repeat with a restricted profile and an offline cache. Distinguish a missing tool, an unavailable artifact, and an action that requires permission. Keep fetching, updating pins, and deploying separate. See [host choices and execution timing](https://github.com/mkobit/dotfiles/blob/83e12a8372a86fc557c67e0141b1547365e7407f/docs/proposals/chezmoi-convergence/topics/host-choices-and-execution-timing.md). |
@@ -23,6 +23,7 @@ Track the decision separately from the example and what the operator sees:
 
 | Feature | Decision | Paper example | User journey |
 | --- | --- | --- | --- |
+| Portable render and host execution | Accepted direction: [D06](../decisions/d06.md) and [D07](../decisions/d07.md); integration open in [Q18](../questions/q18.md) | Draft: [one package across three environments](../environments.md#paper-case-one-package-across-three-environments) | Draft: [portable outputs and host results](../environments.md#compare-the-results) |
 | File type, permissions, and creation | Open: [Q15](../questions/q15.md) | Draft: [file rules](file-attributes.md#trial-declarations) | Draft: [preview, local edit, and type change](file-attributes.md#paper-journey) |
 | Deployment ordering | Accepted: [D08](../decisions/d08.md) | Draft: [action graph](action-graph.md#trial-declarations) | Draft: [selection, failure, and retry](action-graph.md#paper-journey) |
 | Shared-file edit contract | Accepted: [D09](../decisions/d09.md); selectors open in [Q20](../questions/q20.md) | Draft: [text and structured edits](shared-file-edits.md) | Draft: [local text change](shared-file-edits.md#plain-text-edit) and [array reorder](shared-file-edits.md#selection-change-and-ownership) |
