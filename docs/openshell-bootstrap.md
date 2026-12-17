@@ -188,7 +188,7 @@ The host launches the session, signs the reviewed guest commit, and makes approv
 
 For normal work on this public repository, clone it over HTTPS without a provider or token.
 Use a fresh isolated guest with native `openshell sandbox create` and a read-only Git policy.
-To reuse the same image, CPU/memory limits (`--cpu 4 --memory 4Gi`), and non-secret environment defaults (`MISE_JOBS=2`, `CODEX_HOME=/sandbox/.codex-dispatch`) across launches without wrapper scripts, create a Gateway template in [Optional templates and services](#optional-templates-and-services) and pass `--template dotfiles-task` in place of `--from "$image" --cpu 4 --memory 4Gi`.
+To reuse the same image, CPU/memory limits (`--cpu 4 --memory 4Gi`), and non-secret environment defaults (`MISE_JOBS=2`, `CODEX_HOME=/sandbox/.codex-dispatch`) across launches without wrapper scripts, create a Gateway template in [Optional templates and services](#optional-templates-and-services) and pass `--template dotfiles-task` in place of `--from "$image" --cpu 4 --memory 4Gi` (except when the launch also needs `--env-from`, which cannot be combined with `--template`).
 
 Set `REVIEWED_REF` to the public branch or tag that contains the reviewed commit.
 Set `REVIEWED_COMMIT` to its full 40-character commit ID.
@@ -355,7 +355,7 @@ if install -d -m 0700 "$state_dir" &&
     --checkpoint "$checkpoint_file" > "$state_dir/fresh-task-prompt.txt" &&
   openshell -g openshell-microvm sandbox exec --no-tty --no-login-shell \
     "$task_guest" -- env CODEX_HOME="$guest_codex_home" "$guest_codex" \
-    -a never exec --sandbox danger-full-access --skip-git-repo-check \
+    -a never exec -c 'approval_policy="never"' --sandbox danger-full-access --skip-git-repo-check \
     --ephemeral --ignore-user-config -m "$task_model" - \
     < "$state_dir/fresh-task-prompt.txt"
 else
@@ -500,7 +500,7 @@ No refresh token or real OAuth secret is written inside the guest; the Gateway s
 ## 5. Run the chezmoi-skills pilot
 
 Run the pilot launcher from the repository root after you build or load its pinned image `dotfiles-openshell-sandbox:8a19efcd`.
-It uses the existing `openshell-microvm` Gateway by default, requests `--cpu 4` and `--memory 4Gi` (overridable with `--cpu` and `--memory`), limits `mise` setup concurrency with `MISE_JOBS=2`, uses `/sandbox/.codex-dispatch` as the isolated writable `CODEX_HOME`, and invokes Codex non-interactively with `-a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
+It uses the existing `openshell-microvm` Gateway by default, requests `--cpu 4` and `--memory 4Gi` (overridable with `--cpu` and `--memory`), limits `mise` setup concurrency with `MISE_JOBS=2`, uses `/sandbox/.codex-dispatch` as the isolated writable `CODEX_HOME`, and invokes Codex non-interactively with `-a never exec -c 'approval_policy="never"' --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
 It reads the host Codex ChatGPT login from `CODEX_HOME/auth.json`, or `~/.codex/auth.json` when `CODEX_HOME` is not set.
 Use a Codex login that stores credentials in this file.
 Set this checkout's `git config user.signingkey` to the path of a readable SSH private key without a passphrase.
@@ -717,7 +717,7 @@ You can also refresh `dotfiles-task` automatically on image input changes; see [
 In step 4, replace `--from "$image" --cpu 4 --memory 4Gi` with `--template dotfiles-task`.
 Keep `--policy` on the sandbox create command.
 If a task needs model access, attach its approved provider to that sandbox.
-Use a direct launch with `--from` for a task that needs `--env-from`.
+Do not combine `openshell sandbox create --template` with `--env-from`; use a direct launch with `--from` for a task that needs `--env-from`.
 
 Use a named service when a workload already listens on a loopback port inside the sandbox and its Gateway has service routing configured.
 Set `task_gateway` to that Gateway's name and `task_sandbox` to the running sandbox name.

@@ -667,7 +667,7 @@ def test_chezmoi_skills_pilot_dispatches_non_interactive_codex_with_profile(
     assert 'mkdir -p "$CODEX_HOME"' in agent_script
     assert "/tmp/codex-dispatch" not in agent_script
     assert (
-        "codex -a never exec --sandbox danger-full-access --skip-git-repo-check "
+        "codex -a never exec -c 'approval_policy=\"never\"' --sandbox danger-full-access --skip-git-repo-check "
         '--ephemeral --ignore-user-config --output-last-message "$CODEX_HOME/last-message" -'
     ) in agent_script
 

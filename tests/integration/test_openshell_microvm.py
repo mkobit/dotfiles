@@ -206,6 +206,8 @@ def test_microvm_managed_targets(tmp_path: Path, microvm_case: tuple[str, bool])
             "nvcr.io/nvidia/base/ubuntu@sha256:494398fac1b07614c63ba179e3558d84a5a9ce19a6374560ceac04d822462e45"
         )
         assert config["drivers"]["vm"]["bootstrap_image"] == config["drivers"]["vm"]["default_image"]
+        assert config["drivers"]["vm"]["vcpus"] == 4
+        assert config["drivers"]["vm"]["mem_mib"] == 4096
 
 
 def test_microvm_service_uses_quoted_destination_paths(tmp_path: Path) -> None:
