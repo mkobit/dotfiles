@@ -24,4 +24,4 @@ Use these questions to review the paper port. See the [record flow](../records.m
 - [Q20: How does an edit select and change part of a file?](q20.md)
 - [Q21: Which flags configure the plan and which belong to a run?](q21.md)
 - [Q22: How do users request and complete manual actions?](q22.md)
-- [Q23: How should the tool prune unused external downloads and retire installed files?](q23.md)
+- [Q23: How should the tool prune unused external downloads?](q23.md)
