@@ -13,6 +13,14 @@ For shell fragments, follow the existing `BEGIN` and `END` markers so the script
 Put portable download metadata in `.chezmoidata/bin/`. The BOM in `.chezmoi.toml.tmpl` selects a source and activation method for each host.
 Use a dedicated `.chezmoiexternals/` entry for tools that extract a directory tree instead of a single binary.
 
+## Retire externals
+
+Removing an external declaration stops chezmoi from managing its target. The installed file or directory can remain.
+To remove it, add the retired target to [`.chezmoiremove`](https://www.chezmoi.io/reference/special-files/chezmoiremove/) and check the removal with `chezmoi diff` before applying.
+Check that no active declaration still uses the path. For a directory, check its contents before you add the removal.
+An [exact archive](https://www.chezmoi.io/reference/special-files/chezmoiexternal-format/) can remove obsolete members while the declaration still manages the directory.
+Target removal does not prune cached downloads.
+
 ## Command approval policy
 
 Shared command catalog for Claude Code and Antigravity allow, prompt, and deny rules.

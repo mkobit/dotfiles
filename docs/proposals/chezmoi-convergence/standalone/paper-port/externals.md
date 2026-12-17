@@ -1,7 +1,7 @@
 ---
 title: Externals
 status: draft
-questions: [Q04]
+questions: [Q04, Q23]
 ---
 
 # Externals
@@ -37,3 +37,15 @@ Separate fetching from planning. A plan can report unresolved members if it has 
 
 Run this design on single-file releases, archive trees, and separately pinned sources that several rules share.
 Keep Starlark code imports local and declared for now. A content dependency is not permission to load and evaluate code from an archive.
+
+## Prune unused downloads and retire installed files
+
+In chezmoi 2.73.2, changing an external's URL kept both downloads in the cache. Removing the declaration left the installed file in place and stopped managing it. An explicit [`.chezmoiremove` entry](https://www.chezmoi.io/reference/special-files/chezmoiremove/) removed the file and left the cached downloads in place. An [exact archive](https://www.chezmoi.io/reference/special-files/chezmoiexternal-format/) can clean up members while it still owns the directory. These are separate cleanup jobs.
+
+For [Q23](../questions/q23.md), try this lifecycle:
+
+- **Catalog:** Report artifacts with no consumers in the profiles we checked. Show which profiles were checked. Leave declarations and lock entries for the maintainer to edit.
+- **Cache:** Use a separate prune preview. Show the unused digests, paths, and bytes that pruning can recover. Retain anything needed by a known profile, a retained lock, or an active run. Keep entries when the tool cannot account for other consumers of a shared cache. Pruning needs no network access and changes only the cache.
+- **Installed files:** Put retirement in the normal deployment plan. Use the record of what the tool installed to propose removal of an unchanged file that no selected rule owns. Report a conflict if the file changed locally. If the tool cannot prove ownership, leave the file in place. Apply the same ownership checks as for [exact directories](exact-directories.md).
+
+For example, update a tool from v1 to v2 while an offline profile still pins v1. The cache preview must keep both versions. When that last v1 reference goes away, the preview can offer to remove v1. If the deployment later drops the tool, the deployment plan must show its installed path separately. A cache prune must leave that path alone, even if the download has no consumers.
