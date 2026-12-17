@@ -12,6 +12,8 @@ on:
       - .chezmoiroot
       - .dockerignore
       - .gitattributes
+      - .hadolint.yaml
+      - .github/scripts/install-catalog-binary.py
       - mise.toml
       - mise.lock
       - src/chezmoi/**
@@ -24,6 +26,10 @@ on:
     paths:
       - .github/workflows/openshell-image.yml
       - .dockerignore
+      - .hadolint.yaml
+      - .github/scripts/install-catalog-binary.py
+      - mise.toml
+      - src/chezmoi/.chezmoidata/bin/hadolint.toml
       - src/openshell/images/shared/**
       - src/python/skill_filter/**
   workflow_dispatch:
@@ -47,6 +53,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - name: Install hadolint from the binary catalog
+        run: |
+          .github/scripts/install-catalog-binary.py hadolint "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - uses: docker/setup-buildx-action@v4.4.1
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
@@ -55,6 +66,8 @@ jobs:
           context="$RUNNER_TEMP/openshell-context"
           mkdir -p "$context"
           git archive --format=tar HEAD | tar -xf - -C "$context"
+      - name: Lint and check the Dockerfile
+        run: mise run openshell:check
       - name: Build from tracked files
         uses: docker/build-push-action@v7.4.0
         with:
@@ -66,6 +79,5 @@ jobs:
           push: false
           cache-from: type=gha,scope=openshell-shared
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=openshell-shared,mode=max,ignore-error=true' || '' }}
-      - uses: $/.github/actions/setup-mise
       - name: Smoke-test the sandbox environment
         run: mise run openshell:smoke-test
