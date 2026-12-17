@@ -31,3 +31,5 @@ Keep detected facts, user inputs, and secrets distinct. A fixture supplies decla
 Use secret references in the stack. Resolve secret values where required and keep them out of the plan.
 A missing input remains unresolved. It must not turn into an implicit prompt or a different host profile.
 An optional setup command could write a machine config. Planning should consume the config directly, without a generated init file that can fall out of date.
+
+See [catalog tool variants](catalog-tool-variants.md) for a case that separates profile and platform settings from arguments to a check.
