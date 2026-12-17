@@ -102,9 +102,12 @@ depends = ["python:sync"]
 run = "uv run --frozen --no-sync pytest tests/integration -n auto --dist loadgroup"
 
 [tasks."openshell:check"]
-description = "Check OpenShell Dockerfile"
+description = "Lint and check the OpenShell Dockerfile"
 shell = "bash -euo pipefail -c"
-run = "git archive HEAD | docker build --check --file src/openshell/images/shared/Dockerfile -"
+run = """
+hadolint src/openshell/images/shared/Dockerfile
+git archive HEAD | docker build --check --file src/openshell/images/shared/Dockerfile -
+"""
 
 [tasks."openshell:build"]
 description = "Build OpenShell shared sandbox image from tracked files"

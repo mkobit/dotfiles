@@ -28,6 +28,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 FROM base AS builder
 
 ARG TARGETARCH
+# Only the final `sha256sum -c` stage of the pipe can fail the checksum.
+# hadolint ignore=DL4006
 RUN case "$TARGETARCH" in \
         amd64) checksum=1b98a567f726f41540414aea4caf912699d53e248b29ccf8369cf553657b2374 ;; \
         arm64) checksum=bf89495d1aab5e4fa0fc1ba9457837b34ee8dec9b787570f2de3e1c12a5835a5 ;; \
