@@ -54,3 +54,4 @@ Compare these separate rerun policies using the same graph: a check of current h
 A second case stops a running service, replaces a file, and restores the service. A dependency that requires a successful write would block the restore after a failure. Decide whether to support an explicit completion edge or put stop, write, and restore behind one provider contract. An ordinary success dependency does not solve that case.
 
 See [dynamic dependencies](dynamic-dependencies.md) for cases where artifact contents are needed to finish the plan.
+See [run diagnostics](run-diagnostics.md#paper-journey) for a timed run where independent work overlaps a fetch.
