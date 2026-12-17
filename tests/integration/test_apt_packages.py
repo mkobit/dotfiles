@@ -16,11 +16,6 @@ import pytest
             marks=pytest.mark.chezmoi_installation("packages.strace", methods={"apt"}),
         ),
         pytest.param(
-            "bubblewrap",
-            "bwrap",
-            marks=pytest.mark.chezmoi_installation("packages.bubblewrap", methods={"apt"}),
-        ),
-        pytest.param(
             "socat",
             "socat",
             marks=pytest.mark.chezmoi_installation("packages.socat", methods={"apt"}),

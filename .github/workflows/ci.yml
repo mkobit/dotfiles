@@ -5,6 +5,9 @@ on:
     branches:
       - main
   workflow_dispatch:
+  schedule:
+    # Weekly main run creates the week's APT cache entry that pull requests restore.
+    - cron: "17 6 * * 1"
   pull_request:
     branches:
       - main
@@ -182,8 +185,9 @@ jobs:
         run: .github/scripts/ci-chezmoi-apply.sh sbx-version
 
       # Use unique keys after failed applies so later runs can save more packages.
+      # Only main saves APT downloads. Pull requests restore the newest main cache through restore-keys.
       - name: Save APT downloads
-        if: ${{ !cancelled() && runner.os == 'Linux' && steps.apt-cache.outputs.cache-hit != 'true' && (steps.chezmoi-prefetch.outcome == 'success' || steps.chezmoi-apply.outcome == 'success') }}
+        if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true' && (steps.chezmoi-prefetch.outcome == 'success' || steps.chezmoi-apply.outcome == 'success') }}
         uses: actions/cache/save@v6.1.0
         with:
           path: ${{ env.APT_CACHE_DIR }}/*.deb

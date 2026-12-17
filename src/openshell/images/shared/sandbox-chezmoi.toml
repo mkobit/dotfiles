@@ -133,9 +133,6 @@ installation_method = "none"
 [data.packages.at]
 installation_method = "none"
 
-[data.packages.bubblewrap]
-installation_method = "none"
-
 [data.packages.chafa]
 installation_method = "none"
 
