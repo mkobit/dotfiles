@@ -130,8 +130,11 @@ jobs:
             skill-filter-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/python/skill_filter/**') }}-
             skill-filter-v1-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Cache mise data
-        uses: actions/cache@v6.1.0
+      # Only main saves the 2 GB mise data cache. Pull request saves evict main's caches
+      # from the 10 GB repository limit, so pull requests restore through restore-keys.
+      - name: Restore mise data
+        id: mise-data-cache
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ env.CHEZMOI_DEST }}/.local/share/mise
           key: mise-data-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'src/chezmoi/.chezmoidata/bin/mise.toml', 'src/chezmoi/.chezmoi.toml.tmpl') }}
@@ -193,10 +196,11 @@ jobs:
           path: ${{ env.APT_CACHE_DIR }}/*.deb
           key: ${{ steps.chezmoi-apply.outcome == 'success' && steps.apt-cache.outputs.cache-primary-key || format('{0}-{1}-{2}', steps.apt-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
 
+      # Only main saves chezmoi downloads.
       # Save completed downloads even if apply fails or later integration steps fail.
       # Only failed applies use unique keys, so complete caches do not grow on every run.
       - name: Save chezmoi downloads
-        if: ${{ !cancelled() && (steps.chezmoi-prefetch.outcome == 'failure' || steps.chezmoi-apply.outcome == 'success' || steps.chezmoi-apply.outcome == 'failure') && steps.chezmoi-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (steps.chezmoi-prefetch.outcome == 'failure' || steps.chezmoi-apply.outcome == 'success' || steps.chezmoi-apply.outcome == 'failure') && steps.chezmoi-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: ${{ env.CHEZMOI_CACHE_DIR }}
@@ -204,6 +208,13 @@ jobs:
 
       - name: Prune mise cache
         run: .github/scripts/ci-chezmoi-apply.sh mise-prune
+
+      - name: Save mise data
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.mise-data-cache.outputs.cache-hit != 'true' && steps.chezmoi-apply.outcome == 'success' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ env.CHEZMOI_DEST }}/.local/share/mise
+          key: ${{ steps.mise-data-cache.outputs.cache-primary-key }}
 
       # Use the mise binary installed by chezmoi apply and load tools from the test HOME.
       - name: Run system integration tests
