@@ -16,3 +16,5 @@ enable_workspace_secrets = true
 state_dir       = {{ printf "%s/vm" $stateDir | quote }}
 default_image   = {{ $stockImage | quote }}
 bootstrap_image = {{ $stockImage | quote }}
+vcpus           = 4
+mem_mib         = 4096
