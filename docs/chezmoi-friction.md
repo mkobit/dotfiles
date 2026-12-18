@@ -58,7 +58,10 @@ A search for `~/.config/example/config.toml` starts with the target name, but th
 Chezmoi uses [source state attributes](https://www.chezmoi.io/reference/source-state-attributes/) in file and directory names to specify how it manages those entries.
 A search for the target path can miss the source because prefixes change the path at several levels.
 
-The same path change can break relative Markdown links. For example, a skill can link to `references/usage.md` after installation, but its source directory contains `exact_references/usage.md`. The link works in the installed skill and fails in a repository preview. A link to `exact_references/usage.md` has the opposite problem.
+The same path change can break relative Markdown links.
+For example, a skill can link to `references/usage.md` after installation, but its source directory contains `exact_references/usage.md`.
+The link works in the installed skill and fails in a repository preview.
+A link to `exact_references/usage.md` has the opposite problem.
 
 ### Desired behavior
 
