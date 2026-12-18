@@ -5,6 +5,18 @@ uv = "0.12.10"
 locked = true
 http_retries = 5
 
+[tasks."dev:cache-prune"]
+description = "Prune uv and old chezmoi downloads while chezmoi is idle"
+dir = "{{config_root}}"
+usage = '''
+flag "--max-age <period>" default="P30D" help="Remove chezmoi downloads last modified more than this many days ago (for example P30D or 30D)"
+flag "--cache-dir <path>" help="Chezmoi cache directory (default: XDG_CACHE_HOME/chezmoi or ~/.cache/chezmoi)"
+'''
+run = [
+    "uv cache prune",
+    'python3 scripts/prune_dev_caches.py --cache-dir "${usage_cache_dir:-${XDG_CACHE_HOME:-$HOME/.cache}/chezmoi}" --max-age "${usage_max_age?}"',
+]
+
 [tasks."test:workflow"]
 description = "Check SBX and OpenShell policy and project environment"
 wait_for = ["python:test"]
