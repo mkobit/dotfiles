@@ -1,7 +1,7 @@
 ---
 title: Execution environments
 status: draft
-questions: [Q18]
+questions: [Q09, Q17, Q18]
 ---
 
 # Execution environments
@@ -25,3 +25,65 @@ If a plan requires an unobserved live file, request a snapshot or report the edi
 
 Do not choose Wasm, a hosted service, or a native wrapper for Gemini Web before checking its capabilities.
 Do not make the native CLI the only interface to the library.
+
+## Paper case: one package across three environments
+
+The case applies [D06: Render before apply and evaluation](decisions/d06.md) and [D07: Support distinct execution environments](decisions/d07.md).
+It uses a synthetic skill. No runtime or host operation ran for this case.
+
+All three callers supply the same source revision, overlay selection, profile, facts, and input values.
+The fixture uses the `workstation` profile and sets `topic` to `deploy`.
+The template at `skills/example/SKILL.md.tmpl` renders these UTF-8 bytes, with LF after each line:
+
+```markdown
+---
+name: example
+description: Explain deploy.
+---
+
+Explain deploy.
+```
+
+The placement `example-skill` selects that template from the base layer.
+It produces `SKILL.md` with mode `0644` in the package and maps it to the logical target `.local/share/example-agent/skills/example/SKILL.md`.
+The profile also selects the dependent action `register-example-skill`, which requires a registration provider.
+This fixture has no secrets, external artifacts, or edits that read live files.
+
+### Compare the results
+
+The draft comparison has three parts:
+
+| Result | What the case compares |
+| --- | --- |
+| Portable plan | The selected placement, target, source, owning rule, and dependency edge to the registration action match. |
+| Rendered package | The relative file path, file type, and bytes match. The package manifest also records the planned mode separately from any staging transport. |
+| Host result | The capability checks and operation results can differ. These results stay separate from the portable plan and the package identity. |
+
+An eval takes only the rendered package as the skill input. Its case files and the render manifest stay outside the package.
+A later apply can use the same rendered package or verify that it plans to deploy an equivalent package.
+A different staging root, ZIP timestamp, or registration result does not change the package that the eval tested.
+If a caller changes `topic`, the bytes change and the prior eval no longer applies.
+If a caller omits `topic`, the package is unresolved and the caller gets no partial package to evaluate.
+
+| Environment | Expected result with the fixture |
+| --- | --- |
+| Gemini Web | A render integration would return the portable plan and package from the supplied inputs. The fixture adapter has no live apply operations: placement and registration are unsupported for apply. |
+| Sandbox | The adapter stages the package and can apply it under a disposable root. The fixture adapter has no registration provider. An apply request that includes registration must report it as unsupported. |
+| Development machine | The adapter can apply the placement to the configured destination and then call the registration provider if permission and prerequisites allow. A provider failure identifies the failed action and the placement already made. |
+
+A full apply with a known unsupported operation reports that limit before it changes files.
+The sandbox can still stage the package and may apply an explicit selection limited to the placement.
+Staging alone records no live placement or registration success.
+See [action dependencies](paper-port/action-graph.md) for selection and failure behavior.
+
+Target lookup starts at the logical target and returns `example-skill`, the base template path, and the selected profile.
+Source lookup starts at the template and returns the same target and owning rule.
+The dependent action remains visible on every plan. A missing provider explains why it cannot run on that host.
+
+### Check the web integration
+
+[Gemini Apps Help](https://support.google.com/gemini/answer/14903178) documents file, code folder, and GitHub repository inputs.
+That documents ways to supply files to Gemini Web. It does not establish that Gemini Web can run the renderer or return the package byte for byte.
+A capability check must show how to supply the fixture, call the same renderer, and retrieve the plan and package for comparison.
+Until that check runs, the Gemini Web result is unverified. A generated text answer does not count as a render result.
+The choice between a browser runtime and a renderer that runs elsewhere stays open in [Q18](questions/q18.md).
