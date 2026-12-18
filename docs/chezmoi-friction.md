@@ -58,10 +58,16 @@ A search for `~/.config/example/config.toml` starts with the target name, but th
 Chezmoi uses [source state attributes](https://www.chezmoi.io/reference/source-state-attributes/) in file and directory names to specify how it manages those entries.
 A search for the target path can miss the source because prefixes change the path at several levels.
 
+The same path change can break relative Markdown links.
+For example, a skill can link to `references/usage.md` after installation, but its source directory contains `exact_references/usage.md`.
+The link works in the installed skill and fails in a repository preview.
+A link to `exact_references/usage.md` has the opposite problem.
+
 ### Desired behavior
 
 Keep content under ordinary names in a layout that makes sense for editing.
 Declare the target paths and how to build them separately, so a search can find the source by its name or by the path it produces.
+Preserve relative paths within a content tree so the same links work in the repository and after installation.
 
 One idea is to use declarations like [Bazel's BUILD files](https://bazel.build/concepts/build-files), with a language inspired by Starlark.
 A rule could copy a file, place a directory tree at a target path, or unpack an archive there.
