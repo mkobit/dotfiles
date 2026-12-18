@@ -1,5 +1,5 @@
 [bin.pi]
-version = "1.8.0"
+version = "1.9.1"
 
 [bin.pi.github_releases]
 repo            = "earendil-works/pi"
@@ -19,7 +19,7 @@ linux_amd64  = "linux-x64"
 linux_arm64  = "linux-arm64"
 
 [bin.pi.github_releases.checksums]
-darwin_arm64 = "d5e34f47eea56ec0aad6ef1a3bebb7256dc33392cae5b642f51a35a8443604c4"
-darwin_amd64 = "54f3bfabcac202c0787aa80e5948798e4d35afeed8e492dab8e11e1cad21eccb"
-linux_amd64  = "acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0"
-linux_arm64  = "028f26cc2d025091b994193660d5dc08ad50a71b4ec14928661ae3c9ab6e2f9e"
+darwin_arm64 = "583b9dfb0c676e9737961d992ce5b16bf364d3650b7a313fca023d7cf0529339"
+darwin_amd64 = "4dd2b4211572806b786c0b556cb7a43effd62b007d7235394df1afcc335cc91f"
+linux_amd64  = "14ec898a01f6d0b7ab5a7ce4f91727a34f643ad4061bf1da33bdf3b9a0b242a0"
+linux_arm64  = "b746a2f2b2f0bb1d6c6219ae370c23b91170b33652423d6f138fce703f00f225"
