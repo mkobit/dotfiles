@@ -197,6 +197,15 @@ jobs:
           key: ${{ steps.chezmoi-apply.outcome == 'success' && steps.apt-cache.outputs.cache-primary-key || format('{0}-{1}-{2}', steps.apt-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
 
       # Only main saves chezmoi downloads.
+      # Prune entries older than 30 days so stale downloads do not accumulate across version bumps.
+      - name: Prune stale chezmoi downloads
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (steps.chezmoi-prefetch.outcome == 'failure' || steps.chezmoi-apply.outcome == 'success' || steps.chezmoi-apply.outcome == 'failure') && steps.chezmoi-cache.outputs.cache-hit != 'true' }}
+        run: |
+          for dir in "$CHEZMOI_CACHE_DIR/external" "$CHEZMOI_CACHE_DIR/httpcache"; do
+            [[ -d "$dir" ]] || continue
+            find "$dir" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} +
+          done
+
       # Save completed downloads even if apply fails or later integration steps fail.
       # Only failed applies use unique keys, so complete caches do not grow on every run.
       - name: Save chezmoi downloads
