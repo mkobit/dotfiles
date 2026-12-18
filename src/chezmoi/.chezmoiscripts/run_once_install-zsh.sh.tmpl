@@ -26,7 +26,10 @@ else
 fi
 {{ else if eq .chezmoi.os "linux" -}}
 # Linux - use apt (Ubuntu/Debian)
-if sudo apt-get update >/dev/null && sudo apt-get install -y zsh >/dev/null; then
+# Install first so cached packages and current package lists are reused.
+# Refresh the package lists only when that install fails.
+if sudo apt-get install -y zsh >/dev/null 2>&1 \
+    || { sudo apt-get update >/dev/null && sudo apt-get install -y zsh >/dev/null; }; then
     log_success "zsh installed successfully"
 else
     log_error "Failed to install zsh"
