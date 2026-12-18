@@ -1,4 +1,5 @@
-# Archive hosts for external AI skills.
+# Archive hosts for external AI assets.
+# For GitHub tarballs, github_archives.tar_gz_url_format takes precedence.
 # Each url_format substitutes {repo} and {ref} from the source entry.
 [ai.skills.hosts.github]
 url_format = "https://codeload.github.com/{repo}/tar.gz/{ref}"

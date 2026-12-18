@@ -10,11 +10,11 @@
 {{-       fail (printf "ai.plugins.%s requires a full commit ref and archive sha256" $name) -}}
 {{-     end -}}
 {{-     $hostName := dig "host" "github" $plugin -}}
-{{-     $host := dig "ai" "skills" "hosts" $hostName (dict) $ -}}
-{{-     if not (dig "url_format" "" $host) -}}
-{{-       fail (printf "ai.plugins.%s: unknown archive host %q" $name $hostName) -}}
+{{-     $format := includeTemplate "ai/archive-url-format.tmpl" (dict "root" $ "host" $hostName) -}}
+{{-     if not $format -}}
+{{-       fail (printf "ai.plugins.%s: no archive URL format for host %q" $name $hostName) -}}
 {{-     end -}}
-{{-     $url := $host.url_format | replace "{repo}" $plugin.repo | replace "{ref}" $plugin.ref -}}
+{{-     $url := $format | replace "{repo}" $plugin.repo | replace "{ref}" $plugin.ref -}}
 {{-     $entry := dict "type" "archive" "url" $url "checksum" (dict "sha256" $plugin.sha256) "exact" true "stripComponents" 1 -}}
 {{-     $_ := set $entries $plugin.path $entry -}}
 {{-     $capability := dig "ai" "plugin_bridge" "capabilities" $name (dict) $ -}}
