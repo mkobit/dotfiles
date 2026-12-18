@@ -62,5 +62,8 @@ package_manager = "bun"
 
   # CLI for the Windows-side ollama server (reachable via mirrored networking).
   # No WSL-side server — Windows install is canonical.
+  # The release archive bundles about 2.5 GB of CUDA GPU libraries for the server.
+  # The client does not load them, so drop them after install.
   [mise.global_tools.ollama]
   version = "0.40.18"
+  postinstall = 'rm -rf "$MISE_TOOL_INSTALL_PATH"/lib/ollama/cuda_*'
