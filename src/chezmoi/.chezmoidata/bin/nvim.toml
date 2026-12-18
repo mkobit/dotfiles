@@ -1,5 +1,5 @@
 [bin.nvim]
-version = "0.12.7"
+version = "0.13.0"
 
 [bin.nvim.github_releases]
 repo             = "neovim/neovim"
@@ -18,10 +18,10 @@ linux_amd64  = "linux-x86_64"
 linux_arm64  = "linux-arm64"
 
 [bin.nvim.github_releases.checksums]
-darwin_arm64 = "465d836c7a5bf950f026c4f2debc4764f5699a26e56f431da098bcbbfeab2c70"
-darwin_amd64 = "1a50e1483158dd5a12e7ebdbdef194848950e25589e948ddfa00ec02fd49c7b5"
-linux_amd64  = "bb488a65a18b75c4bf35f128ac91b962eab845ba0e89685f33609b70f6090a12"
-linux_arm64  = "30a7b798b35426f6d3197c6b780f6f3860125c14f8cc12d10df1d43e60aee4eb"
+darwin_arm64 = "e7370c530d093f0e3091fb49a0251f541bfa2dcadc09f39acc78521e0f011c47"
+darwin_amd64 = "3762e9267659514fd361f3bed754be47ac28b416c4fa83098c88ff2a286eee79"
+linux_amd64  = "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
+linux_arm64  = "2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8"
 
 [bin.nvim.homebrew]
 name = "neovim"
