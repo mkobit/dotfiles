@@ -1,13 +1,14 @@
 {{- $config := dict -}}
+{{- $zipURL := dig "github_archives" "zip_url_format" "https://codeload.github.com/{repo}/zip/{ref}" . -}}
 {{- $fzf_tab_completion := dict
     "type" "archive"
-    "url" (printf "https://codeload.github.com/lincheney/fzf-tab-completion/zip/%s" .fzf_plugins_data.fzf_tab_completion.sha)
+    "url" ($zipURL | replace "{repo}" "lincheney/fzf-tab-completion" | replace "{ref}" .fzf_plugins_data.fzf_tab_completion.sha)
     "exact" true
     "stripComponents" 1
 -}}
 {{- $fzf_tab := dict
     "type" "archive"
-    "url" (printf "https://codeload.github.com/Aloxaf/fzf-tab/zip/%s" .fzf_plugins_data.fzf_tab.sha)
+    "url" ($zipURL | replace "{repo}" "Aloxaf/fzf-tab" | replace "{ref}" .fzf_plugins_data.fzf_tab.sha)
     "exact" true
     "stripComponents" 1
 -}}
