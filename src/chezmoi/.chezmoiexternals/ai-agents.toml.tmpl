@@ -21,13 +21,12 @@
     once as a skill.
 
   Agent states mirror the skills vocabulary: "present" (all tools), "absent",
-  or a single tool name. Archive hosts are shared with the skills catalog
-  ([ai.skills.hosts]). The filter must stay stdlib-only because uv and mise are
+  or a single tool name. Archive routes are shared with the skills catalog.
+  The filter must stay stdlib-only because uv and mise are
   not installed until after apply; python/filter-interpreter resolves which
   interpreter runs it.
 */ -}}
 {{- $cfg := .ai.agents -}}
-{{- $hosts := .ai.skills.hosts -}}
 {{- $python := includeTemplate "python/filter-interpreter" . -}}
 {{- $script := joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/main.py" -}}
 {{- $skillTools := dict "antigravity" ".gemini/antigravity-cli/skills" "cursor" ".cursor/skills" -}}
@@ -43,11 +42,11 @@
 {{-     $url := dig "url" "" $source -}}
 {{-     if not $url -}}
 {{-       $hostName := dig "host" "github" $source -}}
-{{-       $host := dig $hostName (dict) $hosts -}}
-{{-       if not $host -}}
-{{-         fail (printf "ai.agents.external.%s: unknown host %q (no ai.skills.hosts.%s entry)" $sourceName $hostName $hostName) -}}
+{{-       $format := includeTemplate "ai/archive-url-format.tmpl" (dict "root" $ "host" $hostName) -}}
+{{-       if not $format -}}
+{{-         fail (printf "ai.agents.external.%s: no archive URL format for host %q" $sourceName $hostName) -}}
 {{-       end -}}
-{{-       $url = $host.url_format | replace "{repo}" $source.repo | replace "{ref}" $source.ref -}}
+{{-       $url = $format | replace "{repo}" $source.repo | replace "{ref}" $source.ref -}}
 {{-     end -}}
 {{-     $root := dig "agents_root" "" $source -}}
 {{-     $claudeSelects := list -}}

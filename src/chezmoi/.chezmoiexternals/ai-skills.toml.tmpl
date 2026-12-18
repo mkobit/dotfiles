@@ -43,11 +43,11 @@
 {{-       $url := dig "url" "" $source -}}
 {{-       if not $url -}}
 {{-         $hostName := dig "host" "github" $source -}}
-{{-         $host := dig $hostName (dict) $cfg.hosts -}}
-{{-         if not $host -}}
-{{-           fail (printf "ai.skills.external.%s: unknown host %q (no ai.skills.hosts.%s entry)" $sourceName $hostName $hostName) -}}
+{{-         $format := includeTemplate "ai/archive-url-format.tmpl" (dict "root" $ "host" $hostName) -}}
+{{-         if not $format -}}
+{{-           fail (printf "ai.skills.external.%s: no archive URL format for host %q" $sourceName $hostName) -}}
 {{-         end -}}
-{{-         $url = $host.url_format | replace "{repo}" $source.repo | replace "{ref}" $source.ref -}}
+{{-         $url = $format | replace "{repo}" $source.repo | replace "{ref}" $source.ref -}}
 {{-       end -}}
 {{-       $skillFile := dig "skill_file" "" $source -}}
 {{-       $selectArg := $skillFile -}}

@@ -28,8 +28,11 @@
 {{-       $url := dig "url" "" $source -}}
 {{-       if not $url -}}
 {{-         $hostName := dig "host" "github" $source -}}
-{{-         $host := dig $hostName (dict) $.ai.skills.hosts -}}
-{{-         $url = $host.url_format | replace "{repo}" $source.repo | replace "{ref}" $source.ref -}}
+{{-         $format := includeTemplate "ai/archive-url-format.tmpl" (dict "root" $ "host" $hostName) -}}
+{{-         if not $format -}}
+{{-           fail (printf "provenance for %s: no archive URL format for host %q" $sourceName $hostName) -}}
+{{-         end -}}
+{{-         $url = $format | replace "{repo}" $source.repo | replace "{ref}" $source.ref -}}
 {{-       end -}}
 {{-       $upstreamSources = append $upstreamSources (dict "name" $sourceName "url" $url "ref" $source.ref "sha256" $source.sha256) -}}
 {{-   end -}}
