@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -10,7 +11,25 @@ from chezmoi_cli import ChezmoiCli
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "src/chezmoi"
-WRAPPER = SOURCE / "dot_local/bin/executable_ollama"
+WRAPPER = SOURCE / "dot_local/bin/executable_ollama.tmpl"
+
+
+@pytest.fixture
+def wrapper(tmp_path):
+    data = {
+        "chezmoi": {"os": "linux", "kernel": {"osrelease": "microsoft-wsl2"}},
+        "wsl": {"windows_integration": True},
+        "local": {"mise": {"global_tools": {"ollama": {"installation_method": "windows_client"}}}},
+    }
+    rendered = (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=ROOT, destination=tmp_path)
+        .execute_template(file=WRAPPER, override_data=data)
+        .run(check=True)
+        .stdout
+    )
+    path = tmp_path / "wrapper"
+    path.write_text(rendered)
+    return path
 
 
 @pytest.mark.parametrize(
@@ -50,12 +69,12 @@ def test_init_selects_ollama_installation(tmp_path, system, release, ci, expecte
     assert data["local"]["mise"]["global_tools"]["ollama"]["installation_method"] == expected
 
 
-def test_wrapper_forwards_arguments_and_exit_status(tmp_path):
+def test_wrapper_forwards_arguments_and_exit_status(tmp_path, wrapper):
     exe = tmp_path / "ollama.exe"
     exe.write_text('#!/bin/sh\nprintf "<%s>\\n" "$@"\nexit 23\n')
     exe.chmod(0o755)
     result = subprocess.run(
-        ["/bin/sh", str(WRAPPER), "run", "two words", ""],
+        ["/bin/sh", str(wrapper), "run", "two words", ""],
         env={"PATH": str(tmp_path)},
         capture_output=True,
         text=True,
@@ -65,9 +84,9 @@ def test_wrapper_forwards_arguments_and_exit_status(tmp_path):
     assert result.returncode == 23
 
 
-def test_wrapper_reports_missing_windows_client(tmp_path):
+def test_wrapper_reports_missing_windows_client(tmp_path, wrapper):
     result = subprocess.run(
-        ["/bin/sh", str(WRAPPER)], env={"PATH": str(tmp_path)}, capture_output=True, text=True, check=False
+        ["/bin/sh", str(wrapper)], env={"PATH": str(tmp_path)}, capture_output=True, text=True, check=False
     )
     assert result.returncode == 127
     assert "ollama.exe is not available" in result.stderr
@@ -83,16 +102,40 @@ def test_wrapper_reports_missing_windows_client(tmp_path):
         ("linux", "microsoft-wsl2", True, "mise", True),
     ],
 )
-def test_wrapper_only_managed_for_enabled_wsl(tmp_path, system, release, integration, method, ignored):
+def test_wrapper_created_or_removed_by_chezmoi(tmp_path, system, release, integration, method, ignored):
     data = {
         "chezmoi": {"os": system, "kernel": {"osrelease": release}},
         "wsl": {"windows_integration": integration},
         "local": {"mise": {"global_tools": {"ollama": {"installation_method": method}}}},
     }
-    output = (
-        ChezmoiCli(config="/dev/null", config_format="toml", source=ROOT, destination=tmp_path)
-        .execute_template(file=SOURCE / "dot_local/bin/.chezmoiignore.tmpl", override_data=data)
-        .run(check=True)
-        .stdout
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    shutil.copyfile(WRAPPER, source / "executable_ollama.tmpl")
+    target = destination / "ollama"
+    target.write_text("previously managed wrapper\n")
+    subprocess.run(
+        [
+            "chezmoi",
+            "--source",
+            str(source),
+            "--destination",
+            str(destination),
+            "--config",
+            "/dev/null",
+            "--config-format",
+            "toml",
+            "--no-tty",
+            "--persistent-state",
+            str(tmp_path / "state.boltdb"),
+            "--override-data",
+            json.dumps(data),
+            "apply",
+            "--force",
+        ],
+        check=True,
     )
-    assert ("ollama" in output.splitlines()) is ignored
+    assert target.exists() is not ignored
+    if not ignored:
+        assert "exec ollama.exe" in target.read_text()

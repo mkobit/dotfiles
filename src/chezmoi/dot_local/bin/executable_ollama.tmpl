@@ -1,6 +1,5 @@
+{{- if and (eq .chezmoi.os "linux") (contains "microsoft" (get (default dict .chezmoi.kernel) "osrelease" | default "" | lower)) (eq (dig "wsl" "windows_integration" false .) true) (eq (dig "local" "mise" "global_tools" "ollama" "installation_method" "none" .) "windows_client") -}}
 #!/bin/sh
-# Managed only on Linux WSL with Windows integration and windows_client selected.
-# The guard lives in .chezmoiignore.tmpl so other Ollama executables are not removed.
 # Use the Windows installation from WSL without downloading Linux GPU libraries.
 # Arguments pass through unchanged; WSL file paths may need conversion with wslpath.
 if ! command -v ollama.exe >/dev/null 2>&1; then
@@ -8,3 +7,4 @@ if ! command -v ollama.exe >/dev/null 2>&1; then
     exit 127
 fi
 exec ollama.exe "$@"
+{{- end }}
