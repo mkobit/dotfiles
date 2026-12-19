@@ -1,0 +1,34 @@
+# Design and run evals
+
+## Choose the case and check
+
+Look for a case in the target suite that already checks the decision. Extend it if that preserves its purpose.
+Use a short, natural prompt and the smallest synthetic fixture that makes the expected action observable. Put hints, expected results, and checks outside the agent's inputs unless they belong in the real task.
+
+- **Selection:** Use requests that should select the skill and similar requests that should not. Do not name the skill in a case that tests implicit selection. Check what the host selected and loaded.
+- **Behavior:** Make the intended skill or subagent instructions available and check what the agent did or produced. For a subagent, run the actual role on the target host and verify its invocation. An emulation can test the prompt but does not verify native invocation.
+
+Use exact checks for observable results such as a file, a structured value, or a recorded action. Check the grader with known good and known bad outputs. For a qualitative decision, write a rubric with observable criteria and calibrate the judge against human-reviewed examples, including a near miss. Give the judge only the rubric and necessary synthetic evidence. Allow an inconclusive result if the evidence is insufficient.
+
+## Compare versions
+
+Use the target project's runner procedure, or one supplied by an already active environment-specific companion, if it fits the case.
+The runner must support the target behavior and show which instructions the agent received. If no suitable runner is available, use separate fresh sessions on the target host when you can verify the setup and result. If you cannot verify either, report the limit.
+
+1. Save the current version before editing. Use it as the baseline for an existing skill or subagent. For a new skill, a run without it can measure the added value.
+2. Run each trial in a fresh context and workspace. Match the prompt, fixture, model, host, settings, permissions, and grader. Change only the version under test. Do not pass in source history, prior runs, or authoring notes.
+3. Verify from host evidence which skill version was loaded or which subagent instructions were used. An installed file or the agent's claim of using it is insufficient. In a selection case, verify that the expected absence of an invocation is observable too.
+4. For a fix, require a valid failure of the intended baseline check before editing. If the baseline passes, do not force a failure by weakening the baseline or grading incidental wording. If you find a defect in the case or grader, correct it and repeat the baseline.
+5. Run the candidate with the same case and checks. Repeat matched trials if variation could change the decision. Require a passing candidate and run the relevant cases that protect existing behavior. Keep runner or grader errors separate from behavior failures.
+
+## Maintain the suite
+
+Keep useful cases in the target suite's format, with fixtures and graders that another maintainer can run. Record the versions, settings, check results, and synthetic evidence that support the conclusion. State which behavior you did not verify.
+Review overlapping and stale cases when the instructions, host, or model changes. Fix or retire cases that no longer measure the intended behavior.
+
+## Sources
+
+- [Agent Skills: Evaluating skill output quality](https://agentskills.io/skill-creation/evaluating-skills) describes realistic prompts, paired runs in clean contexts, and checks based on observable output.
+- [Agent Skills: Optimizing skill descriptions](https://agentskills.io/skill-creation/optimizing-descriptions) describes measuring selection with positive and near-miss requests.
+- [SkillsBench](https://arxiv.org/abs/2602.12670) uses matched comparisons and deterministic verifiers across model and harness configurations. Its findings guide case design. Check the target host to establish local results.
+- [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) recommends isolated trials, deterministic graders where possible, and model judges calibrated against human judgment.

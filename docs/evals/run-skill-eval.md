@@ -48,7 +48,8 @@ uv uses the checkout's lockfile for Python dependencies.
    or 2 for a trial or grader error recorded by Inspect.
 
 Browse the [mise-writing cases](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_code-writing/exact_skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.
-See [Review dotfiles sessions for skill evals](../chezmoi-session-evals.md) to turn feedback into a case.
+Use [Feedback loop](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_feedback-loop/SKILL.md) to design a skill or subagent eval from feedback. This runner stages skills. Use a runner with native role support for a subagent invocation test.
+See [Review dotfiles sessions for skill evals](../chezmoi-session-evals.md) to inspect a sampled session.
 
 ## Run the original Mise runtime pilot
 
