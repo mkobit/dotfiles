@@ -11,7 +11,7 @@ from chezmoi_cli import ChezmoiCli
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "src/chezmoi"
-WRAPPER = SOURCE / "dot_local/bin/executable_ollama.tmpl"
+WRAPPER = SOURCE / "dot_local/bin/dotfiles/executable_ollama.tmpl"
 
 
 @pytest.fixture
@@ -93,16 +93,16 @@ def test_wrapper_reports_missing_windows_client(tmp_path, wrapper):
 
 
 @pytest.mark.parametrize(
-    ("system", "release", "integration", "method", "ignored"),
+    ("system", "release", "integration", "method", "present"),
     [
-        ("linux", "microsoft-wsl2", True, "windows_client", False),
-        ("linux", "generic", True, "windows_client", True),
-        ("darwin", "microsoft", True, "windows_client", True),
-        ("linux", "microsoft-wsl2", False, "windows_client", True),
-        ("linux", "microsoft-wsl2", True, "mise", True),
+        ("linux", "microsoft-wsl2", True, "windows_client", True),
+        ("linux", "generic", True, "windows_client", False),
+        ("darwin", "microsoft", True, "windows_client", False),
+        ("linux", "microsoft-wsl2", False, "windows_client", False),
+        ("linux", "microsoft-wsl2", True, "mise", False),
     ],
 )
-def test_wrapper_created_or_removed_by_chezmoi(tmp_path, system, release, integration, method, ignored):
+def test_wrapper_created_or_removed_by_chezmoi(tmp_path, system, release, integration, method, present):
     data = {
         "chezmoi": {"os": system, "kernel": {"osrelease": release}},
         "wsl": {"windows_integration": integration},
@@ -110,11 +110,14 @@ def test_wrapper_created_or_removed_by_chezmoi(tmp_path, system, release, integr
     }
     source = tmp_path / "source"
     destination = tmp_path / "destination"
-    source.mkdir()
+    source_wrapper = source / WRAPPER.relative_to(SOURCE)
+    source_wrapper.parent.mkdir(parents=True)
+    shutil.copyfile(WRAPPER, source_wrapper)
+    target = destination / ".local/bin/dotfiles/ollama"
     destination.mkdir()
-    shutil.copyfile(WRAPPER, source / "executable_ollama.tmpl")
-    target = destination / "ollama"
-    target.write_text("previously managed wrapper\n")
+    if not present:
+        target.parent.mkdir(parents=True)
+        target.write_text("previously managed wrapper\n")
     subprocess.run(
         [
             "chezmoi",
@@ -136,6 +139,7 @@ def test_wrapper_created_or_removed_by_chezmoi(tmp_path, system, release, integr
         ],
         check=True,
     )
-    assert target.exists() is not ignored
-    if not ignored:
+    assert target.exists() is present
+    if present:
+        assert os.access(target, os.X_OK)
         assert "exec ollama.exe" in target.read_text()
