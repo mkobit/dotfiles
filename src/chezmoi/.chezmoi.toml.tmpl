@@ -253,7 +253,8 @@ installation_method = "mise"
 installation_method = "mise"
 
 [data.local.mise.global_tools.ollama]
-installation_method = "mise"
+# WSL uses the Windows client; CI and other platforms do not install Ollama.
+installation_method = {{ if env "CI" }}"none"{{ else if and (eq .chezmoi.os "linux") (contains "microsoft" (get (default dict .chezmoi.kernel) "osrelease" | default "" | lower)) (lookPath "wslpath") }}"windows_client"{{ else if eq .chezmoi.os "linux" }}"mise"{{ else }}"none"{{ end }}
 
 # Git personal identity directive — turn on personal identity on this machine.
 # Identity values (name/email) live in .chezmoidata/git.toml as

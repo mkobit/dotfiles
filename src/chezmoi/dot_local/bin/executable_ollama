@@ -1,0 +1,8 @@
+#!/bin/sh
+# Use the Windows installation from WSL without downloading Linux GPU libraries.
+# Arguments pass through unchanged; WSL file paths may need conversion with wslpath.
+if ! command -v ollama.exe >/dev/null 2>&1; then
+    printf '%s\n' 'ollama: ollama.exe is not available on PATH' >&2
+    exit 127
+fi
+exec ollama.exe "$@"
