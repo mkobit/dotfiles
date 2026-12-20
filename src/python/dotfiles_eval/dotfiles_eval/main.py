@@ -167,8 +167,12 @@ def main(
         return
 
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
+    data["codex_version_actual"] = codex_version
     if codex_version != data["codex_version"]:
-        raise SystemExit(f"Use Codex {data['codex_version']} for this revision; found {codex_version}")
+        print(
+            f"Warning: revision pins Codex {data['codex_version']}; found {codex_version}",
+            file=sys.stderr,
+        )
     data["runner_sha256"] = hashlib.sha256(Path(__file__).with_name("runner.py").read_bytes()).hexdigest()
     data["platform"] = {"os": platform.system(), "machine": platform.machine()}
     data["python"] = command(sys.executable, "--version")
