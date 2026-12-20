@@ -52,8 +52,8 @@ To move the interactive session, press Ctrl-P then Ctrl-Q in the owning terminal
 Run `openshell sandbox connect -g openshell-microvm dotfiles-dev` in the next terminal.
 A second connection can observe the session while the first terminal owns input.
 Detach to keep the shell running.
-OpenShell 0.1.9 limits `sandbox download` to `/sandbox`.
-If a bundle is in the writable guest checkout, stream it with `sandbox exec -- cat` to a new file in the host repository's `.scratch/` directory.
-For bundle review and publication, use [host review](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#6-review-and-sign-a-guest-commit).
+The guest must stay isolated from the host.
+The guest must never have to communicate information or data back to the host.
+If a messaging agent wants a response written somewhere, it will state that explicitly.
 For private dependency updates, use a source-only snapshot and the [registry policy](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#update-dependencies-in-a-private-repository).
 Use `--no-keep` for a disposable guest that runs one command.

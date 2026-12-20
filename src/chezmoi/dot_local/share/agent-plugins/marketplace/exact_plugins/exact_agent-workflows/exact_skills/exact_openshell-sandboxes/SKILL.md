@@ -12,5 +12,5 @@ The host launches sessions, signs reviewed guest commits with `sign-commit.py` (
 Use a separate writable guest clone and default to read-only Git remote access. Use anonymous access for public repositories. For authorized guest delivery, follow the runbook; enable the exact-PR merge route only when that PR's merge is authorized.
 
 - [Runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md): setup, task dispatch, templates, and host delivery.
-- [Host and guest workflow](references/host-and-guest.md): local Gateway, templates, guest shells, and result transfer.
+- [Host and guest workflow](references/host-and-guest.md): local Gateway, templates, guest shells, and guest isolation.
 - [Refresh sandbox skills](references/refresh-skills.md): draft tests and guest deployment.
