@@ -11,6 +11,7 @@ Treat it as an input catalog. Listing an artifact must not fetch or install it.
 
 ```starlark
 # externals.star. Example versions and paths; digests come from the lock.
+# The base source is https://github.com/watchexec/watchexec/releases.
 archive(
     name="watchexec",
     version="2.8.0",
@@ -29,9 +30,11 @@ place(
 )
 ```
 
-The declaration says what we intend to use. The committed lock records the resolved artifacts and digests.
+The base declares the artifact and its public source. The committed lock records the resolved artifacts and digests.
 The deployment rule says which member or tree goes where.
-The selected profile can choose a mirror or offline cache. The selected bytes must still match the lock.
+An overlay can choose a private mirror for a named base artifact.
+Only the overlay declares that mirror. The base needs no template setting for that overlay.
+The selected profile can also choose an offline cache. The selected bytes must still match the lock.
 If a mirror repackages the archive, declare it as a different artifact with its own pin.
 Separate fetching from planning. A plan can report unresolved members if it has neither a pinned member manifest nor verified cached contents. It must not assume that an exact tree is complete.
 
@@ -46,7 +49,7 @@ A profile needed a new input in that template before it could select a mirror wi
 One URL replacement cannot configure both clients.
 
 Try a synthetic profile that selects a ZIP mirror for the two pinned fzf plugins and a different npm registry for a registry package.
-Show the selected source, the profile that supplied it, and which client will fetch it.
+Show the selected source, the layer and profile that chose it, and which client will fetch it.
 Keep the repository and revision pins fixed.
 If another manager owns the client configuration, report that ownership and leave the file alone.
 Test both metadata and artifact retrieval when the client makes separate requests.
