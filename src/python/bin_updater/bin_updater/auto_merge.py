@@ -23,7 +23,7 @@ BUMP_ORDER: dict[BumpKind, int] = {"patch": 0, "minor": 1, "major": 2}
 SUPPORTED_DEPENDABOT_ECOSYSTEMS = frozenset({"uv", "github_actions", "docker"})
 PROTECTED_WORKFLOWS = frozenset({"auto-merge.yml", "binary-tool-updates.yml"})
 DEFAULT_POLICY_FILE = Path("src/chezmoi/.chezmoidata/bin-updates.toml")
-MAX_PR_FILES = 3000
+MAX_PR_FILES = 100
 _TEMURIN_VERSION = re.compile(r"^temurin-(\d+\.\d+\.\d+)\+(\d+)\.0\.LTS$")
 
 app = typer.Typer(help="Evaluate auto-merge policy against update candidates.")
@@ -424,7 +424,7 @@ def is_allowed_files(
     if not files:
         return False, "no changed files reported"
     if len(files) >= MAX_PR_FILES:
-        return False, f"changed file list reached GitHub cap ({MAX_PR_FILES}); failing closed"
+        return False, f"changed file list reached limit ({MAX_PR_FILES}); failing closed"
     if target in {"bin", "mise", "ai_plugin"}:
         return _allowed_catalog_files(files, target, expected_catalog)
     return _allowed_dependabot_files(files, ecosystem)
