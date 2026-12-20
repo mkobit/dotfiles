@@ -1,6 +1,10 @@
 # Personal dotfiles
 
-Use a feature branch in `.worktrees/` and submit a PR. Do not commit or push directly to `main`.
+Open a worktree in `.worktrees/` for a feature branch.
+Make all changes in that worktree.
+Submit a PR.
+Remove the worktree after the PR merges or you abandon the work.
+Do not commit or push directly to `main`.
 For an overlay checkout, follow the overlay's apply policy.
 
 Edit `src/chezmoi/`, which owns the deployed files, including agent configuration.
