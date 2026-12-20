@@ -1,8 +1,9 @@
-"""Run Codex and score its workspace in Inspect."""
+"""Shared Inspect AI task wrapper for skill eval runners."""
 
 import asyncio
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from inspect_ai import Task, eval
@@ -11,41 +12,23 @@ from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, score
 from inspect_ai.solver import Generate, TaskState, solver
 
 
-def evaluate(run: Path, case: str, revision: str, env: dict[str, str], *, runtime: bool) -> int:
+def evaluate_task(
+    run: Path,
+    case: str,
+    revision: str,
+    env: dict[str, str],
+    *,
+    runner_name: str,
+    execute: Callable[[str], None],
+    runtime: bool,
+) -> int:
+    """Run an agent callable and score its final workspace inside Inspect AI."""
     workspace = run / "workspace"
 
-    def run_codex(prompt: str) -> None:
-        with (run / "codex.jsonl").open("wb") as events, (run / "codex.stderr").open("wb") as stderr:
-            subprocess.run(
-                [
-                    "codex",
-                    "-a",
-                    "never",
-                    "exec",
-                    "--json",
-                    "--ephemeral",
-                    "--sandbox",
-                    "workspace-write",
-                    "--skip-git-repo-check",
-                    "-c",
-                    "sandbox_workspace_write.network_access=false",
-                    "-c",
-                    'web_search="disabled"',
-                    "-",
-                ],
-                cwd=workspace,
-                env=env,
-                input=prompt.encode(),
-                stdout=events,
-                stderr=stderr,
-                timeout=600,
-                check=True,
-            )
-
     @solver
-    def codex_cli():
+    def agent_cli():
         async def solve(state: TaskState, generate: Generate) -> TaskState:
-            await asyncio.to_thread(run_codex, state.user_prompt.text)
+            await asyncio.to_thread(execute, state.user_prompt.text)
             return state
 
         return solve
@@ -77,9 +60,9 @@ def evaluate(run: Path, case: str, revision: str, env: dict[str, str], *, runtim
         Task(
             name=case.replace("/", "-"),
             dataset=[Sample(id=case, input=(run / "prompt.txt").read_text(encoding="utf-8"))],
-            solver=codex_cli(),
+            solver=agent_cli(),
             scorer=workspace_checks(),
-            metadata={"revision": revision},
+            metadata={"revision": revision, "runner": runner_name},
         ),
         model="none",
         log_dir=str(run / "logs"),
@@ -87,7 +70,7 @@ def evaluate(run: Path, case: str, revision: str, env: dict[str, str], *, runtim
         display="plain",
     )
     if not logs or logs[0].status != "success":
-        print("Eval runner failed. Check the Inspect log and codex.stderr.", file=sys.stderr)
+        print(f"Eval runner ({runner_name}) failed. Check the Inspect log and {runner_name}.stderr.", file=sys.stderr)
         return 2
     samples = logs[0].samples or []
     scores = (samples[0].scores or {}) if samples else {}

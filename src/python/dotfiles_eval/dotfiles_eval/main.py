@@ -1,4 +1,4 @@
-"""Stage a skill eval from Git and run it with Inspect and Codex."""
+"""Stage a skill eval from Git and run it with Inspect and agy or Codex."""
 
 import hashlib
 import json
@@ -15,7 +15,7 @@ from typing import Annotated
 import typer
 
 from dotfiles_eval.grading import load_case, safe_path
-from dotfiles_eval.runner import evaluate
+from dotfiles_eval.runner import RunnerKind, agy, evaluate
 
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
@@ -127,10 +127,77 @@ def write_receipt(run: Path, data: dict[str, object]) -> None:
     (run / "provenance.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def hash_package(directory: Path) -> dict[str, str]:
+    """Compute SHA-256 hashes for all Python files under a package directory."""
+    return {
+        path.relative_to(directory).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(directory.rglob("*.py"))
+    }
+
+
+def _execute_codex(
+    run: Path,
+    scratch: Path,
+    case: str,
+    revision: str,
+    env: dict[str, str],
+    data: dict[str, object],
+    *,
+    login: bool,
+    runtime: bool,
+) -> int:
+    codex_version = command("codex", "--version").removeprefix("codex-cli ")
+    data["codex_version_actual"] = codex_version
+    if codex_version != data["codex_version"]:
+        print(
+            f"Warning: revision pins Codex {data['codex_version']}; found {codex_version}",
+            file=sys.stderr,
+        )
+    profile = scratch / "skill-eval-codex"
+    profile.mkdir(mode=0o700, exist_ok=True)
+    env["CODEX_HOME"] = str(profile)
+    for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
+        env.pop(name, None)
+    write_receipt(run, data)
+    if login:
+        return subprocess.run(["codex", "login"], cwd=run, env=env, check=False).returncode
+    code, _ = evaluate(run, case, revision, env, runner=RunnerKind.CODEX, runtime=runtime)
+    return code
+
+
+def _execute_agy(
+    run: Path,
+    case: str,
+    revision: str,
+    env: dict[str, str],
+    data: dict[str, object],
+    *,
+    model: str | None,
+    effort: agy.Effort | None,
+    runtime: bool,
+) -> int:
+    agy_config = agy.Config(model=model, effort=effort)
+    data["agy_version"] = command("agy", "--version")
+    data["agy_config"] = agy_config.model_dump(mode="json")
+    quota_before = agy.read_quota(env)
+    write_receipt(run, data)
+    code, summary = evaluate(run, case, revision, env, runner=RunnerKind.AGY, agy_config=agy_config, runtime=runtime)
+    if summary is not None:
+        data["agy_summary"] = summary.model_dump(mode="json")
+    quota_after = agy.read_quota(env)
+    if quota_before is not None and quota_after is not None:
+        data["agy_quota_delta"] = agy.quota_delta(quota_before, quota_after)
+    write_receipt(run, data)
+    return code
+
+
 @app.command()
 def main(
     rev: Annotated[str, typer.Option(help="Git revision of the case, skill, and Codex pin")] = "HEAD",
     case: Annotated[str, typer.Option(help="Case ID from --list")] = DEFAULT_CASE,
+    runner: Annotated[RunnerKind, typer.Option(help="Agent CLI runner backend")] = RunnerKind.AGY,
+    model: Annotated[str | None, typer.Option(help="Model ID for the agy runner")] = None,
+    effort: Annotated[agy.Effort | None, typer.Option(help="Reasoning effort for the agy runner")] = None,
     list_cases: Annotated[bool, typer.Option("--list", help="List cases at the selected revision")] = False,
     stage_only: Annotated[bool, typer.Option("--stage-only", help="Stage inputs without starting the agent")] = False,
     login: Annotated[
@@ -138,11 +205,15 @@ def main(
     ] = False,
     runtime: Annotated[bool, typer.Option("--runtime", help="Run the original Mise runtime pilot")] = False,
 ) -> None:
-    """Stage or run a skill eval with Inspect and Codex."""
+    """Stage or run a skill eval with Inspect and agy (default) or Codex."""
     if sum((list_cases, stage_only, login)) > 1:
         raise typer.BadParameter("Use only one of --list, --stage-only, or --login.")
     if runtime and (list_cases or case != DEFAULT_CASE):
         raise typer.BadParameter("Available only for the original task split case.", param_hint="--runtime")
+    if runner is RunnerKind.CODEX and (model is not None or effort is not None):
+        raise typer.BadParameter("--model and --effort are currently supported only for --runner agy.")
+    if login and runner is not RunnerKind.CODEX:
+        raise typer.BadParameter("--login requires --runner codex.")
 
     repo = Path(command("git", "rev-parse", "--show-toplevel"))
     revision = command("git", "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}", cwd=repo)
@@ -166,33 +237,20 @@ def main(
     if stage_only:
         return
 
-    codex_version = command("codex", "--version").removeprefix("codex-cli ")
-    data["codex_version_actual"] = codex_version
-    if codex_version != data["codex_version"]:
-        print(
-            f"Warning: revision pins Codex {data['codex_version']}; found {codex_version}",
-            file=sys.stderr,
-        )
-    data["runner_sha256"] = hashlib.sha256(Path(__file__).with_name("runner.py").read_bytes()).hexdigest()
+    data["runner"] = runner.value
+    data["runner_sha256"] = hash_package(Path(__file__).with_name("runner"))
     data["platform"] = {"os": platform.system(), "machine": platform.machine()}
     data["python"] = command(sys.executable, "--version")
     if runtime:
         data["mise"] = command("mise", "--version")
-    write_receipt(run, data)
 
     (run / "tmp").mkdir()
-    profile = scratch / "skill-eval-codex"
-    profile.mkdir(mode=0o700, exist_ok=True)
-    env = os.environ | {
-        "TMPDIR": str(run / "tmp"),
-        "CODEX_HOME": str(profile),
-    }
-    for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
-        env.pop(name, None)
-    if login:
-        raise typer.Exit(subprocess.run(["codex", "login"], cwd=run, env=env, check=False).returncode)
-
-    raise typer.Exit(evaluate(run, case, revision, env, runtime=runtime))
+    env = os.environ | {"TMPDIR": str(run / "tmp")}
+    if runner is RunnerKind.CODEX:
+        code = _execute_codex(run, scratch, case, revision, env, data, login=login, runtime=runtime)
+    else:
+        code = _execute_agy(run, case, revision, env, data, model=model, effort=effort, runtime=runtime)
+    raise typer.Exit(code)
 
 
 def entrypoint() -> None:
