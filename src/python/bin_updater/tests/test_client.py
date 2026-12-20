@@ -77,7 +77,7 @@ def test_list_releases_reads_all_pages() -> None:
         assert per_page == 30
         return httpx2.Response(200, json=[{"tag_name": f"v{page}.0.0"}] * (per_page if page <= 4 else 1))
 
-    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)), page_delay=0)
     assert len(client.list_releases("org/app")) == 121
     assert pages == [1, 2, 3, 4, 5]
 
@@ -89,7 +89,7 @@ def test_list_releases_late_api_error() -> None:
         per_page = int(request.url.params["per_page"])
         return httpx2.Response(200, json=[{"tag_name": "v2.0.0"}] * per_page)
 
-    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)), page_delay=0)
     with pytest.raises(httpx2.HTTPStatusError):
         client.list_releases("org/app")
 
@@ -191,11 +191,8 @@ def test_list_releases_raises_after_exhausting_502_retries(monkeypatch: pytest.M
     assert sleeps == [0.5, 1.0]
 
 
-def test_list_releases_stops_early_on_stop_when(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_list_releases_stops_early_on_stop_when() -> None:
     pages_requested: list[int] = []
-
-    async def fake_sleep(_delay: float) -> None:
-        pass
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         page = int(request.url.params["page"])
@@ -208,8 +205,7 @@ def test_list_releases_stops_early_on_stop_when(monkeypatch: pytest.MonkeyPatch)
             return httpx2.Response(200, json=items)
         return httpx2.Response(200, json=[{"tag_name": "v0.9.0", "prerelease": False}] * 30)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
-    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)), page_delay=0)
     releases = client.list_releases(
         "openai/codex",
         stop_when=lambda r: not r.get("prerelease", False) and r.get("tag_name") == "v1.0.0",
@@ -218,19 +214,15 @@ def test_list_releases_stops_early_on_stop_when(monkeypatch: pytest.MonkeyPatch)
     assert len(releases) == 60
 
 
-def test_list_releases_respects_max_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_list_releases_respects_max_pages() -> None:
     pages_requested: list[int] = []
-
-    async def fake_sleep(_delay: float) -> None:
-        pass
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         page = int(request.url.params["page"])
         pages_requested.append(page)
         return httpx2.Response(200, json=[{"tag_name": f"v{page}.0.0"}] * 30)
 
-    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
-    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    client = HttpxReleaseClient(client=httpx2.Client(transport=httpx2.MockTransport(handler)), page_delay=0)
     releases = client.list_releases("org/app", max_pages=3)
     assert pages_requested == [1, 2, 3]
     assert len(releases) == 90
