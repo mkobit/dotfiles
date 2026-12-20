@@ -40,8 +40,14 @@ Apply this model to installs that are file placements as well as scripts. Otherw
 | --- | --- | --- |
 | Base adds a new installer and selects it in its standalone profile. | Plan shows the install. | Plan shows the resource as inactive. No script change. |
 | Overlay selects the base pinned binary and supplies a mirror. | Base still uses its pinned source. | Plan shows the profile selection and the mirror. The pin is unchanged. |
+| An overlay setting disables the install. | Base still selects the install. | Plan names the setting and marks the install inactive. The install does not fetch an artifact, even if the overlay also sets a mirror. |
 | Overlay expects a system tool and the tool is missing. | No change to the standalone choice. | Report a missing prerequisite where a selected resource needs it. Do not install it implicitly. |
 | Overlay removes a resource it previously selected. | No change to the standalone choice. | Show whether it becomes inactive, needs retirement, or can be removed by its recorded owner. Inactive alone must not imply running an uninstall script. |
+
+The overlay can disable an install without changing its source policy.
+If the tool has a record of an earlier managed placement, show it separately.
+Disabling the install does not request removal.
+See [artifact selection](artifact-selection.md) for the source cases.
 
 Compare explicit selection for installs and actions with inherited defaults plus exclusions.
 The test is whether a new base operation can ship without adding overlay checks to the base code or silently changing what existing overlay hosts run.

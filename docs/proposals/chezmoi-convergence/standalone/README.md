@@ -11,3 +11,10 @@ The design uses the [personal dotfiles proposal](https://github.com/mkobit/dotfi
 - [Record flow](records.md) explains how to propose, accept, and revise a choice.
 
 The syntax is illustrative unless a decision says otherwise. No implementation is part of this design.
+
+## Journeys
+
+Each journey describes one operator goal, what the operator can see at each stage, and how they know the work is complete.
+Link to paper cases for examples of the rules that support the journey.
+
+- [Prepare a base change and apply it with an overlay](journeys/base-and-overlay.md)
