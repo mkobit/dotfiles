@@ -148,13 +148,13 @@ def check_skill(root: Path, skill: Path, markdown: MarkdownIt, encoding: tiktoke
             yield f"{relative}:{offset + line}: {error}"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Check each skill under the rendered root and report all failures."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Directory containing rendered skills")
     parser.add_argument("--plugin-catalog", type=Path, help="Rendered authored plugin catalog JSON")
     parser.add_argument("--skill-externals", type=Path, help="Rendered skill external declarations in TOML")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     root = args.root.resolve()
     skills = sorted(root.rglob("SKILL.md"))
     if not skills:

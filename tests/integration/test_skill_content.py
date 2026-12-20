@@ -4,6 +4,7 @@ import re
 import shlex
 import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -15,25 +16,36 @@ SKILL = Path("marketplace/plugins/sample/skills/example/SKILL.md")
 FRONTMATTER = "---\nname: example\ndescription: Validate a sample skill.\n---\n"
 
 
+@pytest.fixture(scope="module")
+def skill_content_main():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(CHECKER.parent))
+        return import_module(CHECKER.stem).main
+
+
 @pytest.fixture
-def check_skill_content(tmp_path):
-    """Write rendered files and run the checker against their common root."""
+def check_skill_content(tmp_path, capsys, skill_content_main):
+    """Write rendered files and check them through the command entry point."""
     rendered = tmp_path / "rendered"
     rendered.mkdir()
 
-    def check(files):
+    def check(files, *, spawn_cli=False):
         for relative_path, content in files.items():
             path = rendered / relative_path
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
-        result = subprocess.run(
-            [sys.executable, str(CHECKER), str(rendered)],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
-        return result.returncode, result.stdout + result.stderr
+        if spawn_cli:
+            result = subprocess.run(
+                [sys.executable, str(CHECKER), str(rendered)],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+            return result.returncode, result.stdout + result.stderr
+        status = skill_content_main([str(rendered)])
+        captured = capsys.readouterr()
+        return status, captured.out + captured.err
 
     return check
 
@@ -46,7 +58,8 @@ def test_accepts_nested_skill_with_closed_fences(check_skill_content, tmp_path):
             SKILL: "---\nname: example\ndescription: >\n  Validate a sample skill.\n---\n" + body,
             reference: "````markdown\n```sh\nexit 0\n```\n````\n",
             Path("outside.md"): "```\nThis file is outside the skill.\n",
-        }
+        },
+        spawn_cli=True,
     )
 
     assert status == 0, output
