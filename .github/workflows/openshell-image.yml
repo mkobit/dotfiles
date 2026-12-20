@@ -14,8 +14,9 @@ on:
       - .gitattributes
       - .hadolint.yaml
       - .github/scripts/install-catalog-binary.py
-      - mise.toml
-      - mise.lock
+      - .mise/config.toml
+      - .mise/mise.lock
+      - .mise/tasks/openshell/**
       - src/chezmoi/**
       - src/openshell/images/shared/**
       - src/python/skill_filter/**
@@ -28,7 +29,8 @@ on:
       - .dockerignore
       - .hadolint.yaml
       - .github/scripts/install-catalog-binary.py
-      - mise.toml
+      - .mise/config.toml
+      - .mise/tasks/openshell/**
       - src/chezmoi/.chezmoidata/bin/hadolint.toml
       - src/openshell/images/shared/**
       - src/python/skill_filter/**

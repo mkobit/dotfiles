@@ -43,7 +43,8 @@ def _render(
 def test_mise_and_editable_tool_use_configured_checkout_root(tmp_path):
     source_root = tmp_path / "base-checkout"
     source_root.mkdir()
-    (source_root / "mise.toml").write_text("[tools]\n", encoding="utf-8")
+    (source_root / ".mise").mkdir()
+    (source_root / ".mise/config.toml").write_text("[tools]\n", encoding="utf-8")
     source_dirs = (
         "termstatus",
         "transcribe",
@@ -62,7 +63,7 @@ def test_mise_and_editable_tool_use_configured_checkout_root(tmp_path):
 
     assert mise.returncode == 0, mise.stderr
     assert local_tools.returncode == 0, local_tools.stderr
-    assert f'mise trust "{source_root}/mise.toml"' in mise.stdout
+    assert f'mise trust "{source_root}/.mise/config.toml"' in mise.stdout
     assert f'mise install -C "{source_root}"' in mise.stdout
     assert f'--cd "{source_root}"' in local_tools.stdout
     assert f'--editable "{source_root}/src/python/fixture"' in local_tools.stdout
@@ -74,7 +75,7 @@ def test_mise_and_editable_tool_default_to_standalone_working_tree():
 
     assert mise.returncode == 0, mise.stderr
     assert local_tools.returncode == 0, local_tools.stderr
-    assert f'mise trust "{REPOSITORY_ROOT}/mise.toml"' in mise.stdout
+    assert f'mise trust "{REPOSITORY_ROOT}/.mise/config.toml"' in mise.stdout
     assert f'mise install -C "{REPOSITORY_ROOT}"' in mise.stdout
     assert f'--cd "{REPOSITORY_ROOT}"' in local_tools.stdout
     assert "uv tool install --force --python-preference system --python 3.14" in local_tools.stdout

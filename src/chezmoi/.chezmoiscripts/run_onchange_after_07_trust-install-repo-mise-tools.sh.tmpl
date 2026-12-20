@@ -1,9 +1,9 @@
 {{- $root := dig "local_bin_tools_root" .chezmoi.workingTree . -}}
-{{- $misePath := joinPath ($root | toString) "mise.toml" -}}
+{{- $misePath := joinPath ($root | toString) ".mise/config.toml" -}}
 {{- if and (ne (dig "local" "bin" "mise" "installation_method" "none" $) "none") (stat $misePath) -}}
 #!/usr/bin/env bash
 # mise version: {{ .bin.mise.version }}
-# mise.toml hash: {{ include $misePath | sha256sum }}
+# .mise/config.toml hash: {{ include $misePath | sha256sum }}
 
 set -euo pipefail
 
@@ -16,9 +16,9 @@ if ! command -v mise &>/dev/null; then
     exit 0
 fi
 
-log_info "Trusting mise config: {{ $root }}/mise.toml"
-mise trust "{{ $root }}/mise.toml"
-log_success "Mise config trusted: {{ $root }}/mise.toml"
+log_info "Trusting mise config: {{ $root }}/.mise/config.toml"
+mise trust "{{ $root }}/.mise/config.toml"
+log_success "Mise config trusted: {{ $root }}/.mise/config.toml"
 
 log_info "Installing mise tools in {{ $root }}..."
 if mise install -C "{{ $root }}"; then
