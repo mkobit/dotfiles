@@ -81,27 +81,54 @@ jobs:
       - name: Test skill_filter on Python 3.8
         run: mise run python:test-skill-filter-compat
 
+  integration-scope:
+    name: Check integration scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs-only: ${{ steps.scope.outputs.docs-only }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Detect docs-only changes
+        id: scope
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/ci-integration-scope.sh
+
   integration:
+    name: integration (${{ matrix.os }})
+    needs: integration-scope
+    if: ${{ !cancelled() }}
     strategy:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
       fail-fast: false
-    runs-on: ${{ matrix.os }}
+    # Keep the required check names without using arm64 or macOS runners for docs.
+    runs-on: ${{ needs.integration-scope.outputs.docs-only == 'true' && 'ubuntu-24.04' || matrix.os }}
     timeout-minutes: ${{ matrix.os == 'ubuntu-24.04-arm' && 30 || 50 }}
     steps:
+      - name: Skip system integration for docs-only changes
+        if: needs.integration-scope.outputs.docs-only == 'true'
+        run: printf '%s\n' 'Only documentation changed.'
       - uses: actions/checkout@v7.0.1
         id: checkout
+        if: needs.integration-scope.outputs.docs-only != 'true'
         with:
           persist-credentials: false
 
       - name: Prepare APT download cache
         id: apt-cache-prepare
-        if: runner.os == 'Linux'
+        if: steps.checkout.outcome == 'success' && runner.os == 'Linux'
         run: .github/scripts/prepare-apt-cache.sh
 
       - name: Restore APT downloads
         id: apt-cache
-        if: runner.os == 'Linux'
+        if: steps.checkout.outcome == 'success' && runner.os == 'Linux'
         uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ env.APT_CACHE_DIR }}/*.deb
@@ -110,6 +137,7 @@ jobs:
             apt-v1-${{ matrix.os }}-${{ runner.arch }}-
 
       - name: Restore chezmoi downloads
+        if: steps.checkout.outcome == 'success'
         id: chezmoi-cache
         uses: actions/cache/restore@v6.1.0
         with:
@@ -119,6 +147,7 @@ jobs:
             chezmoi-cache-v4-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Cache skill-filter output
+        if: steps.checkout.outcome == 'success'
         uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/skill-filter
@@ -127,9 +156,10 @@ jobs:
             skill-filter-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/python/skill_filter/**') }}-
             skill-filter-v1-${{ runner.os }}-${{ runner.arch }}-
 
-      # Only main saves the 2 GB mise data cache. Pull request saves evict main's caches
-      # from the 10 GB repository limit, so pull requests restore through restore-keys.
+      # Only main saves mise data to limit duplicate caches. Pull requests can
+      # restore an older main cache through restore-keys.
       - name: Restore mise data
+        if: steps.checkout.outcome == 'success'
         id: mise-data-cache
         uses: actions/cache/restore@v6.1.0
         with:
@@ -139,6 +169,7 @@ jobs:
             mise-data-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Restore uv cache
+        if: steps.checkout.outcome == 'success'
         uses: actions/cache@v6.1.0
         with:
           path: ${{ env.UV_CACHE_DIR }}
@@ -147,7 +178,7 @@ jobs:
             uv-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Cache Homebrew downloads
-        if: runner.os == 'macOS'
+        if: steps.checkout.outcome == 'success' && runner.os == 'macOS'
         uses: actions/cache@v6.1.0
         with:
           path: ~/Library/Caches/Homebrew
@@ -156,16 +187,19 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-homebrew-v1-
 
       - uses: $/.github/actions/setup-chezmoi
+        if: steps.checkout.outcome == 'success'
 
       - name: Initialize chezmoi
+        if: steps.checkout.outcome == 'success'
         run: .github/scripts/ci-chezmoi-apply.sh init
 
       - name: Run chezmoi doctor
+        if: steps.checkout.outcome == 'success'
         run: .github/scripts/ci-chezmoi-apply.sh doctor
 
       - name: Prefetch chezmoi externals
         id: chezmoi-prefetch
-        if: steps.chezmoi-cache.outputs.cache-hit != 'true'
+        if: steps.checkout.outcome == 'success' && steps.chezmoi-cache.outputs.cache-hit != 'true'
         timeout-minutes: 20
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -173,6 +207,7 @@ jobs:
         run: .github/scripts/ci-chezmoi-apply.sh prefetch
 
       - name: Run chezmoi apply
+        if: steps.checkout.outcome == 'success'
         id: chezmoi-apply
         timeout-minutes: 15
         env:
@@ -182,6 +217,7 @@ jobs:
         run: .github/scripts/ci-chezmoi-apply.sh apply
 
       - name: Check SBX version
+        if: steps.checkout.outcome == 'success'
         run: .github/scripts/ci-chezmoi-apply.sh sbx-version
 
       # Use unique keys after failed applies so later runs can save more packages.
@@ -192,6 +228,11 @@ jobs:
         with:
           path: ${{ env.APT_CACHE_DIR }}/*.deb
           key: ${{ steps.chezmoi-apply.outcome == 'success' && steps.apt-cache.outputs.cache-primary-key || format('{0}-{1}-{2}', steps.apt-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
+
+      - name: Report chezmoi cache size
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        continue-on-error: true
+        run: .github/scripts/ci-chezmoi-apply.sh cache-report
 
       # Only main saves chezmoi downloads.
       # Prune entries older than 30 days so stale downloads do not accumulate across version bumps.
@@ -213,6 +254,7 @@ jobs:
           key: ${{ steps.chezmoi-apply.outcome == 'success' && steps.chezmoi-cache.outputs.cache-primary-key || format('{0}-{1}-{2}', steps.chezmoi-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
 
       - name: Prune mise cache
+        if: steps.checkout.outcome == 'success'
         run: .github/scripts/ci-chezmoi-apply.sh mise-prune
 
       - name: Save mise data
@@ -224,6 +266,7 @@ jobs:
 
       # Use the mise binary installed by chezmoi apply and load tools from the test HOME.
       - name: Run system integration tests
+        if: steps.checkout.outcome == 'success'
         env:
           HOME: ${{ env.CHEZMOI_DEST }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -255,7 +298,7 @@ jobs:
           fi
 
       - name: Publish test results and durations
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         uses: mikepenz/action-junit-report@v6.7.1
         with:
           report_paths: ${{ runner.temp }}/integration-reports/*.xml
@@ -266,7 +309,7 @@ jobs:
           include_time_in_summary: true
 
       - name: Upload integration reports
-        if: always()
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
         continue-on-error: true
         uses: actions/upload-artifact@v7.0.2
         with:

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: $0 {init|doctor|prefetch|apply|sbx-version|mise-prune}" >&2
+  echo "Usage: $0 {init|doctor|prefetch|apply|cache-report|sbx-version|mise-prune}" >&2
   exit 2
 }
 
@@ -61,6 +61,20 @@ cmd_apply() {
   return "$apply_result"
 }
 
+cmd_cache_report() {
+  : "${CHEZMOI_CACHE_DIR:?}" "${GITHUB_STEP_SUMMARY:?}"
+  [[ -d "$CHEZMOI_CACHE_DIR" ]] || return 0
+  local path kib
+  {
+    printf '### Chezmoi cache before pruning\n\n'
+    printf '| Path | Size (MiB) |\n| --- | ---: |\n'
+    du -k -d 1 "$CHEZMOI_CACHE_DIR" |
+      while IFS=$'\t' read -r kib path; do
+        printf '| %s | %d |\n' "${path##*/}" "$(( (kib + 1023) / 1024 ))"
+      done
+  } >> "$GITHUB_STEP_SUMMARY"
+}
+
 cmd_sbx_version() {
   : "${CHEZMOI_DEST:?}" "${RUNNER_OS:?}"
   if [[ "$RUNNER_OS" == "Linux" ]]; then
@@ -86,6 +100,7 @@ case "$subcommand" in
   doctor) cmd_doctor ;;
   prefetch) cmd_prefetch ;;
   apply) cmd_apply ;;
+  cache-report) cmd_cache_report ;;
   sbx-version) cmd_sbx_version ;;
   mise-prune) cmd_mise_prune ;;
   *) usage ;;
