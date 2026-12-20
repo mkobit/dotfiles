@@ -339,6 +339,7 @@ def test_publisher_checks_the_report_transfer_limit(
     [
         ["bin-updater", "--help"],
         ["bin-updater-publish", "--help"],
+        ["bin-updater-auto-merge", "--help"],
         ["python", ".github/scripts/publish-bin-updates.py", "--help"],
     ],
 )

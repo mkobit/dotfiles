@@ -341,9 +341,11 @@ def _target_kind(name: str) -> TargetKind:
 
 
 def _load_auto_merge_policy() -> AutoMergePolicy | None:
-    raw = update_policy().get("auto_merge")
-    if not isinstance(raw, dict):
+    if "auto_merge" not in update_policy():
         return None
+    raw = update_policy()["auto_merge"]
+    if not isinstance(raw, dict):
+        raise ValueError("Expected an auto_merge table in bin_updates policy")
     policy = parse_auto_merge_policy(raw)
     return None if policy.mode == "off" else policy
 
@@ -544,6 +546,10 @@ def main(
     if remote_tip("refs/heads/main") != base:
         _fail("Generation did not use current main")
     pairs = _collect_artifact_pairs(artifact)
+    try:
+        _load_auto_merge_policy()
+    except ValueError as error:
+        _fail(f"Invalid auto-merge policy: {error}")
     failed = False
     for name in sorted(pairs):
         try:

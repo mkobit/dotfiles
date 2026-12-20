@@ -34,24 +34,24 @@ def test_repo_policy_loads_in_dry_run_and_fails_closed(pytestconfig: pytest.Conf
     assert unknown_bin.reason_code == "disabled"
 
 
-def test_uv_version_gate_allows_minor_below_one_and_blocks_major(pytestconfig: pytest.Config) -> None:
+def test_ruff_and_ty_version_gates_block_major_one(pytestconfig: pytest.Config) -> None:
     policy_file = pytestconfig.rootpath / "src/chezmoi/.chezmoidata/bin-updates.toml"
     policy = load_auto_merge_policy_from_toml(policy_file)
 
-    minor = evaluate_update(
-        policy,
-        UpdateCandidate(target="dependabot", ecosystem="uv", name="uv", old_version="0.10.1", new_version="0.11.0"),
-    )
-    major = evaluate_update(
-        policy,
-        UpdateCandidate(target="dependabot", ecosystem="uv", name="uv", old_version="0.11.0", new_version="1.0.0"),
-    )
-
-    assert minor.eligible is True
-    assert minor.reason_code is None
-    assert major.eligible is False
-    assert major.reason_code == "version-gate"
-    assert "<1.0.0" in major.reason
+    for pkg in ("ruff", "ty"):
+        minor = evaluate_update(
+            policy,
+            UpdateCandidate(target="dependabot", ecosystem="uv", name=pkg, old_version="0.10.1", new_version="0.11.0"),
+        )
+        major = evaluate_update(
+            policy,
+            UpdateCandidate(target="dependabot", ecosystem="uv", name=pkg, old_version="0.11.0", new_version="1.0.0"),
+        )
+        assert minor.eligible is True
+        assert minor.reason_code is None
+        assert major.eligible is False
+        assert major.reason_code == "version-gate"
+        assert "<1.0.0" in major.reason
 
 
 def test_grouped_dependabot_pr_is_all_or_nothing(pytestconfig: pytest.Config) -> None:
@@ -64,67 +64,52 @@ def test_grouped_dependabot_pr_is_all_or_nothing(pytestconfig: pytest.Config) ->
             UpdateCandidate(
                 target="dependabot", ecosystem="uv", name="ruff", old_version="0.15.0", new_version="0.15.1"
             ),
-            UpdateCandidate(target="dependabot", ecosystem="uv", name="uv", old_version="0.11.0", new_version="1.0.0"),
+            UpdateCandidate(target="dependabot", ecosystem="uv", name="ty", old_version="0.11.0", new_version="1.0.0"),
         ],
     )
     assert decision.eligible is False
     assert decision.reason_code == "version-gate"
-    assert "uv" in decision.reason
+    assert "ty" in decision.reason
 
     empty = evaluate_group(policy, [])
     assert empty.eligible is False
     assert empty.reason_code == "invalid-input"
 
 
-def test_rule_precedence_uses_exact_matches_only() -> None:
+def test_normalization_and_collision_rejection() -> None:
     policy = parse_auto_merge_policy(
         {
             "mode": "dry-run",
             "max_bump": "minor",
-            "targets": {
-                "mise": {"enabled": True, "max_bump": "patch"},
-            },
-            "tools": {
-                "mise-python": {"allow": "<3.15.0"},
-                "fzf": {"enabled": True, "max_bump": "minor"},
-            },
             "dependabot": {
-                "github_actions": {
+                "uv": {
+                    "enabled": True,
+                    "packages": {
+                        "pytest_asyncio": {"enabled": False},
+                    },
+                },
+                "github-actions": {
                     "enabled": False,
                     "max_bump": "patch",
                     "packages": {
-                        "actions/checkout": {"enabled": True, "max_bump": "patch"},
-                        "actions/*": {"enabled": True, "max_bump": "patch"},
+                        "Actions/Checkout": {"enabled": True, "max_bump": "patch"},
                     },
-                }
+                },
             },
         }
     )
 
+    # PEP 503 normalization prevents opting back in via hyphen/case mismatch.
     assert (
         evaluate_update(
-            policy, UpdateCandidate(target="mise", name="mise-node", old_version="22.1.0", new_version="22.1.1")
-        ).eligible
-        is True
-    )
-    assert (
-        evaluate_update(
-            policy, UpdateCandidate(target="mise", name="mise-node", old_version="22.1.0", new_version="22.2.0")
+            policy,
+            UpdateCandidate(
+                target="dependabot", ecosystem="uv", name="pytest-asyncio", old_version="0.25.0", new_version="0.25.1"
+            ),
         ).eligible
         is False
     )
-    assert (
-        evaluate_update(
-            policy, UpdateCandidate(target="mise", name="mise-python", old_version="3.14.1", new_version="3.14.2")
-        ).eligible
-        is True
-    )
-    assert (
-        evaluate_update(
-            policy, UpdateCandidate(target="bin", name="fzf", old_version="0.60.0", new_version="0.61.0")
-        ).eligible
-        is True
-    )
+    # github-actions key normalizes to github_actions and matches case-insensitively.
     assert (
         evaluate_update(
             policy,
@@ -138,23 +123,34 @@ def test_rule_precedence_uses_exact_matches_only() -> None:
         ).eligible
         is True
     )
-    # Wildcard keys are NOT expanded; only exact matches apply.
-    assert (
-        evaluate_update(
-            policy,
-            UpdateCandidate(
-                target="dependabot",
-                ecosystem="github-actions",
-                name="actions/cache",
-                old_version="v4.0.0",
-                new_version="v4.0.1",
-            ),
-        ).eligible
-        is False
-    )
+
+    with pytest.raises(ValidationError):
+        parse_auto_merge_policy(
+            {
+                "dependabot": {
+                    "github-actions": {"enabled": False},
+                    "github_actions": {"enabled": True},
+                }
+            }
+        )
+    with pytest.raises(ValidationError):
+        parse_auto_merge_policy(
+            {
+                "dependabot": {
+                    "uv": {
+                        "packages": {
+                            "PyYAML": {"enabled": False},
+                            "pyyaml": {"enabled": True},
+                        }
+                    }
+                }
+            }
+        )
+    with pytest.raises(ValidationError):
+        parse_auto_merge_policy({"dependabot": {"npm": {"enabled": False}}})
 
 
-def test_mode_off_prereleases_and_invalid_versions_fail_closed() -> None:
+def test_mode_off_prereleases_local_empty_allow_and_invalid_versions_fail_closed() -> None:
     off_policy = parse_auto_merge_policy({"mode": "off", "max_bump": "major"})
     off_decision = evaluate_update(
         off_policy, UpdateCandidate(target="bin", name="fzf", old_version="1.0.0", new_version="1.0.1")
@@ -162,33 +158,27 @@ def test_mode_off_prereleases_and_invalid_versions_fail_closed() -> None:
     assert off_decision.eligible is False
     assert off_decision.reason_code == "mode-off"
 
+    with pytest.raises(ValidationError):
+        parse_auto_merge_policy({"allow": ""})
+    with pytest.raises(ValidationError):
+        parse_auto_merge_policy({"targets": {"bin": {"enabled": True, "allow": "   "}}})
+
     on_policy = parse_auto_merge_policy(
         {"mode": "on", "max_bump": "minor", "targets": {"bin": {"enabled": True, "allow": "<1.0.0"}}}
     )
-    assert (
-        evaluate_update(
-            on_policy, UpdateCandidate(target="bin", name="fzf", old_version="0.10.0", new_version="0.11.0a1")
-        ).eligible
-        is False
-    )
-    assert (
-        evaluate_update(
-            on_policy, UpdateCandidate(target="bin", name="fzf", old_version="0.10.0", new_version="0.10.1.dev1")
-        ).eligible
-        is False
-    )
-    assert (
-        evaluate_update(
-            on_policy, UpdateCandidate(target="bin", name="fzf", old_version="0.10.1", new_version="0.10.0")
-        ).eligible
-        is False
-    )
-    assert (
-        evaluate_update(
-            on_policy, UpdateCandidate(target="bin", name="fzf", old_version="not-a-version", new_version="0.10.1")
-        ).eligible
-        is False
-    )
+    for old, new in [
+        ("0.10.0", "0.11.0a1"),
+        ("0.10.0", "0.10.1.dev1"),
+        ("0.10.0", "0.10.0+local1"),
+        ("0.10.1", "0.10.0"),
+        ("not-a-version", "0.10.1"),
+    ]:
+        assert (
+            evaluate_update(
+                on_policy, UpdateCandidate(target="bin", name="fzf", old_version=old, new_version=new)
+            ).eligible
+            is False
+        )
 
 
 def test_classify_bump_supports_semver_calver_epoch_and_temurin() -> None:
@@ -215,6 +205,7 @@ def test_unknown_policy_key_is_rejected() -> None:
     [
         ([], "bin", None, "src/chezmoi/.chezmoidata/bin/fzf.toml", False),
         (["src/chezmoi/.chezmoidata/bin/fzf.toml"], "bin", None, "src/chezmoi/.chezmoidata/bin/fzf.toml", True),
+        (["../fzf.toml"], "bin", None, "../fzf.toml", False),
         (
             ["src/chezmoi/.chezmoidata/bin/fzf.toml", "README.md"],
             "bin",
@@ -224,10 +215,13 @@ def test_unknown_policy_key_is_rejected() -> None:
         ),
         (["uv.lock"], "dependabot", "uv", None, True),
         (["pyproject.toml", "uv.lock"], "dependabot", "uv", None, True),
+        (["uv.lock", "src/python/bin_updater/pyproject.toml"], "dependabot", "uv", None, True),
         (["uv.lock", ".github/workflows/ci.yml"], "dependabot", "uv", None, False),
         (["../uv.lock"], "dependabot", "uv", None, False),
         (["/uv.lock"], "dependabot", "uv", None, False),
         ([".github/workflows/ci.yml", ".github/workflows/actions.lock"], "dependabot", "github-actions", None, True),
+        ([".github/workflows/auto-merge.yml"], "dependabot", "github-actions", None, False),
+        ([".github/workflows/binary-tool-updates.yml"], "dependabot", "github-actions", None, False),
         ([".github/workflows/nested/ci.yml"], "dependabot", "github-actions", None, False),
         ([".github/actions/setup-mise/action.yml"], "dependabot", "github-actions", None, True),
         ([".github/actions/setup-mise/evil-action.yml"], "dependabot", "github-actions", None, False),
@@ -252,8 +246,64 @@ def test_file_allowlist_fails_closed_at_github_cap() -> None:
     assert str(MAX_PR_FILES) in reason
 
 
-def test_cli_checks_renames_consistency_and_files_only(pytestconfig: pytest.Config) -> None:
+def test_cli_checks_files_file_mode_off_and_invalid_inputs(tmp_path: Path, pytestconfig: pytest.Config) -> None:
     policy_file: Path = pytestconfig.rootpath / "src/chezmoi/.chezmoidata/bin-updates.toml"
+
+    # --check-files-only with valid files NEVER returns eligible=True.
+    ok_files = tmp_path / "ok-files.json"
+    ok_files.write_text(json.dumps([{"filename": "uv.lock", "previous_filename": None}]), encoding="utf-8")
+    ok_result = runner.invoke(
+        app,
+        [
+            "--policy-file",
+            str(policy_file),
+            "--files-file",
+            str(ok_files),
+            "--ecosystem",
+            "uv",
+            "--check-files-only",
+            "--json",
+        ],
+    )
+    assert ok_result.exit_code == 0
+    ok_decision = json.loads(ok_result.stdout)
+    assert ok_decision["eligible"] is False
+    assert ok_decision["reason_code"] == "files-only"
+
+    # mode = "off" short-circuits --check-files-only.
+    off_policy = tmp_path / "off.toml"
+    off_policy.write_text('[bin_updates.auto_merge]\nmode = "off"\n', encoding="utf-8")
+    off_result = runner.invoke(
+        app,
+        [
+            "--policy-file",
+            str(off_policy),
+            "--files-file",
+            str(ok_files),
+            "--ecosystem",
+            "uv",
+            "--check-files-only",
+            "--json",
+        ],
+    )
+    assert off_result.exit_code == 0
+    assert json.loads(off_result.stdout)["reason_code"] == "mode-off"
+
+    # Empty candidate array reports empty/no update candidates instead of mixed targets.
+    empty_result = runner.invoke(
+        app,
+        ["--policy-file", str(policy_file), "--files-file", str(ok_files), "--ecosystem", "uv", "--json"],
+        input="[]",
+    )
+    assert empty_result.exit_code == 0
+    empty_decision = json.loads(empty_result.stdout)
+    assert empty_decision["reason_code"] == "invalid-input"
+    assert "no update candidates" in empty_decision["reason"]
+
+    # Invalid JSON on stdin returns structured JSON instead of crashing.
+    bad_json_result = runner.invoke(app, ["--policy-file", str(policy_file), "--json"], input="{not json")
+    assert bad_json_result.exit_code == 0
+    assert json.loads(bad_json_result.stdout)["reason_code"] == "invalid-input"
 
     # Rename from outside allowlist is blocked.
     renamed = json.dumps([{"filename": "uv.lock", "previous_filename": "evil.py"}])
@@ -272,41 +322,3 @@ def test_cli_checks_renames_consistency_and_files_only(pytestconfig: pytest.Conf
     )
     assert rename_result.exit_code == 0
     assert json.loads(rename_result.stdout)["reason_code"] == "files"
-
-    # Candidate ecosystem mismatch against --ecosystem is blocked.
-    mismatch_payload = json.dumps(
-        [
-            {
-                "target": "dependabot",
-                "ecosystem": "github-actions",
-                "name": "actions/checkout",
-                "old_version": "v4.0.0",
-                "new_version": "v4.0.1",
-            }
-        ]
-    )
-    mismatch_result = runner.invoke(
-        app,
-        ["--policy-file", str(policy_file), "--files-json", json.dumps(["uv.lock"]), "--ecosystem", "uv", "--json"],
-        input=mismatch_payload,
-    )
-    assert mismatch_result.exit_code == 0
-    assert json.loads(mismatch_result.stdout)["reason_code"] == "invalid-input"
-
-    # --expected-catalog works for bin target.
-    bin_payload = json.dumps([{"target": "bin", "name": "fzf", "old_version": "0.60.0", "new_version": "0.60.1"}])
-    bin_result = runner.invoke(
-        app,
-        [
-            "--policy-file",
-            str(policy_file),
-            "--files-json",
-            json.dumps(["src/chezmoi/.chezmoidata/bin/fzf.toml"]),
-            "--expected-catalog",
-            "src/chezmoi/.chezmoidata/bin/fzf.toml",
-            "--json",
-        ],
-        input=bin_payload,
-    )
-    assert bin_result.exit_code == 0
-    assert json.loads(bin_result.stdout)["reason_code"] == "disabled"

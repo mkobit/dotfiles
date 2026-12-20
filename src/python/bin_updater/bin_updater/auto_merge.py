@@ -10,20 +10,44 @@ from typing import Annotated, Any, Literal
 
 import typer
 from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 AutoMergeMode = Literal["off", "dry-run", "on"]
 BumpKind = Literal["patch", "minor", "major"]
 TargetKind = Literal["bin", "mise", "ai_plugin", "dependabot"]
-ReasonCode = Literal["mode-off", "disabled", "version-gate", "files", "invalid-input"]
+ReasonCode = Literal["mode-off", "disabled", "version-gate", "files", "files-only", "invalid-input"]
 
 BUMP_ORDER: dict[BumpKind, int] = {"patch": 0, "minor": 1, "major": 2}
+SUPPORTED_DEPENDABOT_ECOSYSTEMS = frozenset({"uv", "github_actions", "docker"})
+PROTECTED_WORKFLOWS = frozenset({"auto-merge.yml", "binary-tool-updates.yml"})
 DEFAULT_POLICY_FILE = Path("src/chezmoi/.chezmoidata/bin-updates.toml")
 MAX_PR_FILES = 3000
 _TEMURIN_VERSION = re.compile(r"^temurin-(\d+\.\d+\.\d+)\+(\d+)\.0\.LTS$")
 
 app = typer.Typer(help="Evaluate auto-merge policy against update candidates.")
+
+
+def _validate_allow_specifier(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if value.strip() == "":
+        raise ValueError("allow specifier must not be empty or whitespace-only")
+    SpecifierSet(value)
+    return value
+
+
+def _normalize_ecosystem(ecosystem: str) -> str:
+    return ecosystem.strip().lower().replace("-", "_")
+
+
+def _normalize_package_name(ecosystem: str, name: str) -> str:
+    if ecosystem == "uv":
+        return canonicalize_name(name)
+    if ecosystem == "github_actions":
+        return name.strip().lower()
+    return name.strip()
 
 
 class AutoMergeRule(BaseModel):
@@ -39,9 +63,7 @@ class AutoMergeRule(BaseModel):
     @field_validator("allow")
     @classmethod
     def _validate_allow(cls, value: str | None) -> str | None:
-        if value is not None:
-            SpecifierSet(value)
-        return value
+        return _validate_allow_specifier(value)
 
 
 class DependabotEcosystemPolicy(AutoMergeRule):
@@ -76,9 +98,32 @@ class AutoMergePolicy(BaseModel):
     @field_validator("allow")
     @classmethod
     def _validate_allow(cls, value: str | None) -> str | None:
-        if value is not None:
-            SpecifierSet(value)
-        return value
+        return _validate_allow_specifier(value)
+
+    @model_validator(mode="after")
+    def _canonicalize_dependabot(self) -> AutoMergePolicy:
+        normalized_ecos: dict[str, DependabotEcosystemPolicy] = {}
+        for raw_eco, eco_policy in self.dependabot.items():
+            eco = _normalize_ecosystem(raw_eco)
+            if eco not in SUPPORTED_DEPENDABOT_ECOSYSTEMS:
+                raise ValueError(f"Unsupported dependabot ecosystem in policy: {raw_eco!r}")
+            if eco in normalized_ecos:
+                raise ValueError(f"Duplicate dependabot ecosystem after normalization: {raw_eco!r}")
+            normalized_pkgs: dict[str, AutoMergeRule] = {}
+            for raw_pkg, rule in eco_policy.packages.items():
+                pkg = _normalize_package_name(eco, raw_pkg)
+                if pkg in normalized_pkgs:
+                    raise ValueError(f"Duplicate package in dependabot.{eco} after normalization: {raw_pkg!r}")
+                normalized_pkgs[pkg] = rule
+            normalized_ecos[eco] = DependabotEcosystemPolicy(
+                enabled=eco_policy.enabled,
+                max_bump=eco_policy.max_bump,
+                allow=eco_policy.allow,
+                allow_prereleases=eco_policy.allow_prereleases,
+                packages=normalized_pkgs,
+            )
+        object.__setattr__(self, "dependabot", normalized_ecos)
+        return self
 
 
 class UpdateCandidate(BaseModel):
@@ -123,10 +168,6 @@ def load_auto_merge_policy_from_toml(path: Path = DEFAULT_POLICY_FILE) -> AutoMe
     return parse_auto_merge_policy(section)
 
 
-def _normalize_ecosystem(ecosystem: str) -> str:
-    return ecosystem.replace("-", "_")
-
-
 def _parse_version(raw: str) -> Version:
     """Parse SemVer, CalVer (e.g. 2026.12.20), PEP 440, v-prefixed, or Temurin LTS versions.
 
@@ -144,6 +185,14 @@ def _parse_version(raw: str) -> Version:
         raise ValueError(f"Unsupported version format: {raw!r}") from error
 
 
+def _classify_parsed_bump(old: Version, new: Version) -> BumpKind:
+    if new.epoch != old.epoch or new.major != old.major:
+        return "major"
+    if new.minor != old.minor:
+        return "minor"
+    return "patch"
+
+
 def classify_bump(old_version: str, new_version: str) -> BumpKind:
     """Classify a forward version bump as patch, minor, or major.
 
@@ -155,11 +204,7 @@ def classify_bump(old_version: str, new_version: str) -> BumpKind:
     new = _parse_version(new_version)
     if new <= old:
         raise ValueError(f"Expected a forward version bump, got {old_version!r} -> {new_version!r}")
-    if new.epoch != old.epoch or new.major != old.major:
-        return "major"
-    if new.minor != old.minor:
-        return "minor"
-    return "patch"
+    return _classify_parsed_bump(old, new)
 
 
 def _merge_rule(base: AutoMergeRule, override: AutoMergeRule) -> AutoMergeRule:
@@ -172,7 +217,7 @@ def _merge_rule(base: AutoMergeRule, override: AutoMergeRule) -> AutoMergeRule:
 
 
 def resolve_rule(policy: AutoMergePolicy, candidate: UpdateCandidate) -> tuple[AutoMergeRule, str]:
-    """Resolve the effective rule for a candidate using exact matches only."""
+    """Resolve the effective rule for a candidate using normalized exact matches only."""
     effective = AutoMergeRule(
         enabled=False,
         max_bump=policy.max_bump,
@@ -196,9 +241,10 @@ def resolve_rule(policy: AutoMergePolicy, candidate: UpdateCandidate) -> tuple[A
             ),
         )
         source = f"dependabot.{eco}"
-        if candidate.name in eco_policy.packages:
-            effective = _merge_rule(effective, eco_policy.packages[candidate.name])
-            source = f"dependabot.{eco}.packages.{candidate.name}"
+        pkg_key = _normalize_package_name(eco, candidate.name)
+        if pkg_key in eco_policy.packages:
+            effective = _merge_rule(effective, eco_policy.packages[pkg_key])
+            source = f"dependabot.{eco}.packages.{pkg_key}"
         return effective, source
 
     target_rule = getattr(policy.targets, candidate.target)
@@ -217,29 +263,21 @@ def _evaluate_version_gate(rule: AutoMergeRule, candidate: UpdateCandidate, sour
     except ValueError as error:
         return None, str(error)
 
-    if new_parsed <= old_parsed:
-        return None, f"Expected a forward version bump, got {candidate.old_version!r} -> {candidate.new_version!r}"
-
     allow_prereleases = rule.allow_prereleases is True
-    if not allow_prereleases and (new_parsed.is_prerelease or new_parsed.is_devrelease):
-        return None, f"{candidate.name} {candidate.new_version} is a prerelease or dev release ({source})"
-
-    if new_parsed.epoch != old_parsed.epoch or new_parsed.major != old_parsed.major:
-        bump: BumpKind = "major"
-    elif new_parsed.minor != old_parsed.minor:
-        bump = "minor"
-    else:
-        bump = "patch"
-
-    if rule.allow is not None:
-        spec = SpecifierSet(rule.allow)
-        if not spec.contains(new_parsed, prereleases=allow_prereleases):
-            return None, f"{candidate.name} {candidate.new_version} does not match allow {rule.allow!r} ({source})"
-
     max_bump: BumpKind = rule.max_bump or "minor"
-    if BUMP_ORDER[bump] > BUMP_ORDER[max_bump]:
-        return None, f"{candidate.name} {bump} bump exceeds max_bump {max_bump!r} ({source})"
-    return bump, ""
+    bump = _classify_parsed_bump(old_parsed, new_parsed)
+    failure = ""
+    if old_parsed.local is not None or new_parsed.local is not None:
+        failure = f"Local versions are not allowed for {candidate.name} ({source})"
+    elif new_parsed <= old_parsed:
+        failure = f"Expected a forward version bump, got {candidate.old_version!r} -> {candidate.new_version!r}"
+    elif not allow_prereleases and (new_parsed.is_prerelease or new_parsed.is_devrelease):
+        failure = f"{candidate.name} {candidate.new_version} is a prerelease or dev release ({source})"
+    elif rule.allow is not None and not SpecifierSet(rule.allow).contains(new_parsed, prereleases=allow_prereleases):
+        failure = f"{candidate.name} {candidate.new_version} does not match allow {rule.allow!r} ({source})"
+    elif BUMP_ORDER[bump] > BUMP_ORDER[max_bump]:
+        failure = f"{candidate.name} {bump} bump exceeds max_bump {max_bump!r} ({source})"
+    return (None, failure) if failure else (bump, "")
 
 
 def evaluate_update(policy: AutoMergePolicy, candidate: UpdateCandidate) -> AutoMergeDecision:
@@ -312,12 +350,19 @@ def _is_safe_relpath(raw: str) -> PurePosixPath | None:
     return path
 
 
+def _is_allowed_uv_path(path: PurePosixPath) -> bool:
+    parts = path.parts
+    if parts in {("uv.lock",), ("pyproject.toml",)}:
+        return True
+    return len(parts) == 4 and parts[:2] == ("src", "python") and parts[3] == "pyproject.toml"
+
+
 def _is_allowed_github_actions_path(path: PurePosixPath) -> bool:
     parts = path.parts
     if parts == (".github", "workflows", "actions.lock"):
         return True
     if len(parts) == 3 and parts[:2] == (".github", "workflows"):
-        return path.suffix in {".yml", ".yaml"}
+        return path.suffix in {".yml", ".yaml"} and path.name not in PROTECTED_WORKFLOWS
     if len(parts) == 4 and parts[:2] == (".github", "actions"):
         return path.name in {"action.yml", "action.yaml"}
     return False
@@ -341,7 +386,7 @@ def _allowed_dependabot_files(files: Sequence[str], ecosystem: str | None) -> tu
             return False, f"unsafe file path: {raw!r}"
         safe_paths.append(parsed)
     if eco == "uv":
-        bad = [str(p) for p in safe_paths if p.parts not in {("uv.lock",), ("pyproject.toml",)}]
+        bad = [str(p) for p in safe_paths if not _is_allowed_uv_path(p)]
         return (False, f"unexpected files for uv: {bad}") if bad else (True, "uv allowlist matched")
     if eco == "github_actions":
         bad = [str(p) for p in safe_paths if not _is_allowed_github_actions_path(p)]
@@ -354,6 +399,18 @@ def _allowed_dependabot_files(files: Sequence[str], ecosystem: str | None) -> tu
         bad = [str(p) for p in safe_paths if not _is_allowed_docker_path(p)]
         return (False, f"unexpected files for docker: {bad}") if bad else (True, "docker allowlist matched")
     return False, f"unknown dependabot ecosystem: {ecosystem}"
+
+
+def _allowed_catalog_files(files: Sequence[str], target: TargetKind, expected_catalog: str | None) -> tuple[bool, str]:
+    if expected_catalog is None:
+        return False, "missing expected catalog path"
+    safe_expected = _is_safe_relpath(expected_catalog)
+    if safe_expected is None:
+        return False, f"unsafe expected catalog path: {expected_catalog!r}"
+    safe_files = [_is_safe_relpath(raw) for raw in files]
+    if any(p is None for p in safe_files) or safe_files != [safe_expected]:
+        return False, f"unexpected files for {target}: {list(files)}"
+    return True, "catalog allowlist matched"
 
 
 def is_allowed_files(
@@ -369,17 +426,13 @@ def is_allowed_files(
     if len(files) >= MAX_PR_FILES:
         return False, f"changed file list reached GitHub cap ({MAX_PR_FILES}); failing closed"
     if target in {"bin", "mise", "ai_plugin"}:
-        if expected_catalog is None:
-            return False, "missing expected catalog path"
-        if list(files) != [expected_catalog]:
-            return False, f"unexpected files for {target}: {list(files)}"
-        return True, "catalog allowlist matched"
+        return _allowed_catalog_files(files, target, expected_catalog)
     return _allowed_dependabot_files(files, ecosystem)
 
 
 def _extract_file_paths(raw_files: object) -> list[str]:
     if not isinstance(raw_files, list):
-        raise ValueError("--files-json must be a JSON array")
+        raise ValueError("changed files input must be a JSON array")
     paths: list[str] = []
     for entry in raw_files:
         if isinstance(entry, str):
@@ -390,8 +443,17 @@ def _extract_file_paths(raw_files: object) -> list[str]:
             if isinstance(previous, str) and previous != "":
                 paths.append(previous)
         else:
-            raise ValueError("--files-json entries must be strings or GitHub PR file objects")
+            raise ValueError("changed files entries must be strings or GitHub PR file objects")
     return paths
+
+
+def _load_files_input(files_json: str | None, files_file: Path | None) -> list[str]:
+    if files_json is not None and files_file is not None:
+        raise ValueError("specify either --files-json or --files-file, not both")
+    raw_text = files_file.read_text(encoding="utf-8") if files_file is not None else files_json
+    if raw_text is None:
+        raise ValueError("missing changed files input")
+    return _extract_file_paths(json.loads(raw_text))
 
 
 def _check_batch_consistency(
@@ -414,50 +476,118 @@ def _check_batch_consistency(
     return target, ""
 
 
+def _invalid_input(policy: AutoMergePolicy, reason: str, rule_source: str = "input") -> AutoMergeDecision:
+    return AutoMergeDecision(
+        eligible=False,
+        reason=reason,
+        mode=policy.mode,
+        rule_source=rule_source,
+        reason_code="invalid-input",
+    )
+
+
+def _validate_cli_files(
+    policy: AutoMergePolicy,
+    candidates: Sequence[UpdateCandidate],
+    files_json: str | None,
+    files_file: Path | None,
+    ecosystem: str | None,
+    expected_catalog: str | None,
+) -> AutoMergeDecision | None:
+    target, consistency_error = _check_batch_consistency(candidates, ecosystem)
+    if target is None:
+        return _invalid_input(policy, consistency_error, "batch")
+    try:
+        files = _load_files_input(files_json, files_file)
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        return _invalid_input(policy, f"invalid changed files input: {error}", "files")
+    allowed, file_reason = is_allowed_files(files, target, ecosystem=ecosystem, expected_catalog=expected_catalog)
+    if not allowed:
+        return AutoMergeDecision(
+            eligible=False,
+            reason=file_reason,
+            mode=policy.mode,
+            rule_source="files",
+            reason_code="files",
+        )
+    return None
+
+
 def _evaluate_cli(
     policy: AutoMergePolicy,
     raw_input: str,
     files_json: str | None,
+    files_file: Path | None,
     ecosystem: str | None,
     expected_catalog: str | None,
 ) -> AutoMergeDecision:
-    if not raw_input:
+    if policy.mode == "off":
         return AutoMergeDecision(
             eligible=False,
-            reason="no update candidates provided on stdin",
+            reason="auto-merge mode is off",
             mode=policy.mode,
-            rule_source="stdin",
-            reason_code="invalid-input",
+            rule_source="mode",
+            reason_code="mode-off",
         )
-    payload = json.loads(raw_input)
-    items = payload if isinstance(payload, list) else [payload]
-    candidates = [UpdateCandidate.model_validate(item) for item in items]
-    if files_json is not None:
-        target, consistency_error = _check_batch_consistency(candidates, ecosystem)
-        if target is None:
-            return AutoMergeDecision(
-                eligible=False,
-                reason=consistency_error,
-                mode=policy.mode,
-                rule_source="batch",
-                reason_code="invalid-input",
-            )
-        files = _extract_file_paths(json.loads(files_json))
-        allowed, file_reason = is_allowed_files(
-            files,
-            target,
-            ecosystem=ecosystem,
-            expected_catalog=expected_catalog,
-        )
-        if not allowed:
-            return AutoMergeDecision(
-                eligible=False,
-                reason=file_reason,
-                mode=policy.mode,
-                rule_source="files",
-                reason_code="files",
-            )
+    if not raw_input:
+        return _invalid_input(policy, "no update candidates provided on stdin", "stdin")
+    try:
+        payload = json.loads(raw_input)
+        items = payload if isinstance(payload, list) else [payload]
+        candidates = [UpdateCandidate.model_validate(item) for item in items]
+    except (json.JSONDecodeError, ValidationError, ValueError) as error:
+        return _invalid_input(policy, f"invalid candidate input: {error}", "stdin")
+    if not candidates:
+        return _invalid_input(policy, "no update candidates provided", "empty")
+    if files_json is not None or files_file is not None:
+        file_failure = _validate_cli_files(policy, candidates, files_json, files_file, ecosystem, expected_catalog)
+        if file_failure is not None:
+            return file_failure
     return evaluate_group(policy, candidates)
+
+
+def _evaluate_files_only(
+    policy: AutoMergePolicy,
+    files_json: str | None,
+    files_file: Path | None,
+    ecosystem: str | None,
+    expected_catalog: str | None,
+) -> AutoMergeDecision:
+    if policy.mode == "off":
+        return AutoMergeDecision(
+            eligible=False,
+            reason="auto-merge mode is off",
+            mode=policy.mode,
+            rule_source="mode",
+            reason_code="mode-off",
+        )
+    try:
+        files = _load_files_input(files_json, files_file)
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        return _invalid_input(policy, f"invalid changed files input: {error}", "files")
+    target: TargetKind = "dependabot" if ecosystem is not None else "bin"
+    allowed, file_reason = is_allowed_files(
+        files,
+        target,
+        ecosystem=ecosystem,
+        expected_catalog=expected_catalog,
+    )
+    if not allowed:
+        return AutoMergeDecision(
+            eligible=False,
+            reason=file_reason,
+            mode=policy.mode,
+            rule_source="files",
+            reason_code="files",
+        )
+    # Files-only checks never return eligible=True because rule and version gates were not evaluated.
+    return AutoMergeDecision(
+        eligible=False,
+        reason=f"{file_reason} (rule and version gates not evaluated)",
+        mode=policy.mode,
+        rule_source="files",
+        reason_code="files-only",
+    )
 
 
 @app.command()
@@ -468,6 +598,9 @@ def main(
     files_json: Annotated[
         str | None, typer.Option("--files-json", help="JSON array of file paths or GitHub PR file objects.")
     ] = None,
+    files_file: Annotated[
+        Path | None, typer.Option("--files-file", help="Path to a JSON file containing changed PR file entries.")
+    ] = None,
     ecosystem: Annotated[
         str | None, typer.Option("--ecosystem", help="Dependabot ecosystem for file allowlist checks.")
     ] = None,
@@ -475,32 +608,16 @@ def main(
         str | None, typer.Option("--expected-catalog", help="Expected single catalog path for bin/mise/ai_plugin.")
     ] = None,
     check_files_only: Annotated[
-        bool, typer.Option("--check-files-only", help="Validate --files-json without parsing PR body candidates.")
+        bool, typer.Option("--check-files-only", help="Validate changed files only without marking eligible.")
     ] = False,
     output_json: Annotated[bool, typer.Option("--json", help="Emit decision as JSON.")] = False,
 ) -> None:
     """Evaluate update candidates from stdin or validate changed files only."""
     policy = load_auto_merge_policy_from_toml(policy_file)
     if check_files_only:
-        if files_json is None:
-            raise typer.BadParameter("--files-json is required with --check-files-only")
-        files = _extract_file_paths(json.loads(files_json))
-        target: TargetKind = "dependabot" if ecosystem is not None else "bin"
-        allowed, file_reason = is_allowed_files(
-            files,
-            target,
-            ecosystem=ecosystem,
-            expected_catalog=expected_catalog,
-        )
-        decision = AutoMergeDecision(
-            eligible=allowed,
-            reason=file_reason if not allowed else f"{file_reason} (version evaluation pending structured metadata)",
-            mode=policy.mode,
-            rule_source="files",
-            reason_code=None if allowed else "files",
-        )
+        decision = _evaluate_files_only(policy, files_json, files_file, ecosystem, expected_catalog)
     else:
-        decision = _evaluate_cli(policy, sys.stdin.read().strip(), files_json, ecosystem, expected_catalog)
+        decision = _evaluate_cli(policy, sys.stdin.read().strip(), files_json, files_file, ecosystem, expected_catalog)
 
     if output_json:
         typer.echo(decision.model_dump_json())

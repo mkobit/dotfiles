@@ -64,16 +64,17 @@ enabled = false
 
 # Dependabot ecosystems (defaults fail-closed; exact package names only)
 # Note: 0.x minor bumps classify as "minor", so use explicit `allow` bounds such as "<1.0.0".
+# Note: `uv` itself is managed via mise, not uv.lock; `ruff` and `ty` are in the `astral` group.
 [bin_updates.auto_merge.dependabot.uv]
 enabled = false
 max_bump = "minor"
 
-[bin_updates.auto_merge.dependabot.uv.packages.uv]
+[bin_updates.auto_merge.dependabot.uv.packages.ruff]
 enabled = true
 max_bump = "minor"
 allow = "<1.0.0"
 
-[bin_updates.auto_merge.dependabot.uv.packages.ruff]
+[bin_updates.auto_merge.dependabot.uv.packages.ty]
 enabled = true
 max_bump = "minor"
 allow = "<1.0.0"

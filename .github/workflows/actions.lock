@@ -3,6 +3,10 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/auto-merge.yml':
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949'
     '.github/workflows/binary-tool-updates.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
