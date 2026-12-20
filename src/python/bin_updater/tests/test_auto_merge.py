@@ -48,8 +48,10 @@ def test_ruff_and_ty_version_gates_block_major_one(pytestconfig: pytest.Config) 
             UpdateCandidate(target="dependabot", ecosystem="uv", name=pkg, old_version="0.11.0", new_version="1.0.0"),
         )
         assert minor.eligible is True
+        assert minor.allow_merge is False  # dry-run mode must never allow live merge
         assert minor.reason_code is None
         assert major.eligible is False
+        assert major.allow_merge is False
         assert major.reason_code == "version-gate"
         assert "<1.0.0" in major.reason
 
@@ -171,6 +173,7 @@ def test_mode_off_prereleases_local_empty_allow_and_invalid_versions_fail_closed
         ("0.10.0", "0.10.1.dev1"),
         ("0.10.0", "0.10.0+local1"),
         ("0.10.1", "0.10.0"),
+        ("vv0.10.0", "vv0.10.1"),
         ("not-a-version", "0.10.1"),
     ]:
         assert (
@@ -205,6 +208,7 @@ def test_unknown_policy_key_is_rejected() -> None:
     [
         ([], "bin", None, "src/chezmoi/.chezmoidata/bin/fzf.toml", False),
         (["src/chezmoi/.chezmoidata/bin/fzf.toml"], "bin", None, "src/chezmoi/.chezmoidata/bin/fzf.toml", True),
+        (["."], "bin", None, ".", False),
         (["../fzf.toml"], "bin", None, "../fzf.toml", False),
         (
             ["src/chezmoi/.chezmoidata/bin/fzf.toml", "README.md"],
@@ -214,19 +218,36 @@ def test_unknown_policy_key_is_rejected() -> None:
             False,
         ),
         (["uv.lock"], "dependabot", "uv", None, True),
+        (["./uv.lock"], "dependabot", "uv", None, False),
+        (["uv.lock/"], "dependabot", "uv", None, False),
         (["pyproject.toml", "uv.lock"], "dependabot", "uv", None, True),
-        (["uv.lock", "src/python/bin_updater/pyproject.toml"], "dependabot", "uv", None, True),
+        (["uv.lock", "src/python/termbud/pyproject.toml"], "dependabot", "uv", None, True),
+        (["uv.lock", "src/python/bin_updater/pyproject.toml"], "dependabot", "uv", None, False),
+        (["uv.lock", "src/python/chezmoi_cli/pyproject.toml"], "dependabot", "uv", None, False),
         (["uv.lock", ".github/workflows/ci.yml"], "dependabot", "uv", None, False),
         (["../uv.lock"], "dependabot", "uv", None, False),
         (["/uv.lock"], "dependabot", "uv", None, False),
-        ([".github/workflows/ci.yml", ".github/workflows/actions.lock"], "dependabot", "github-actions", None, True),
+        (
+            [".github/workflows/openshell-image.yml", ".github/workflows/actions.lock"],
+            "dependabot",
+            "github-actions",
+            None,
+            True,
+        ),
         ([".github/workflows/auto-merge.yml"], "dependabot", "github-actions", None, False),
+        ([".github/workflows/auto-merge.yaml"], "dependabot", "github-actions", None, False),
         ([".github/workflows/binary-tool-updates.yml"], "dependabot", "github-actions", None, False),
+        ([".github/workflows/verify-lockfile.yml"], "dependabot", "github-actions", None, False),
+        ([".github/workflows/ci-retry-unallocated.yml"], "dependabot", "github-actions", None, False),
+        ([".github/workflows/ci.yml"], "dependabot", "github-actions", None, False),
         ([".github/workflows/nested/ci.yml"], "dependabot", "github-actions", None, False),
-        ([".github/actions/setup-mise/action.yml"], "dependabot", "github-actions", None, True),
-        ([".github/actions/setup-mise/evil-action.yml"], "dependabot", "github-actions", None, False),
+        ([".github/actions/setup-mise/action.yml"], "dependabot", "github-actions", None, False),
+        ([".github/actions/setup-chezmoi/action.yml"], "dependabot", "github-actions", None, False),
+        ([".github/actions/custom/action.yml"], "dependabot", "github-actions", None, True),
+        ([".github/actions/custom/evil-action.yml"], "dependabot", "github-actions", None, False),
         (["src/openshell/images/shared/Dockerfile"], "dependabot", "docker", None, True),
         (["src/openshell/images/shared/Dockerfile.base"], "dependabot", "docker", None, True),
+        (["src/openshell/images/shared/Dockerfile.\nfoo"], "dependabot", "docker", None, False),
         (["src/openshell/images/shared/entrypoint.sh"], "dependabot", "docker", None, False),
         (["src/openshell/other/Dockerfile"], "dependabot", "docker", None, False),
         (["foo.txt"], "dependabot", "npm", None, False),
@@ -304,6 +325,60 @@ def test_cli_checks_files_file_mode_off_and_invalid_inputs(tmp_path: Path, pytes
     bad_json_result = runner.invoke(app, ["--policy-file", str(policy_file), "--json"], input="{not json")
     assert bad_json_result.exit_code == 0
     assert json.loads(bad_json_result.stdout)["reason_code"] == "invalid-input"
+
+    # Non-check-files-only CLI requires --files-json or --files-file.
+    missing_files_result = runner.invoke(
+        app,
+        ["--policy-file", str(policy_file), "--json"],
+        input=json.dumps(
+            [
+                {
+                    "target": "dependabot",
+                    "ecosystem": "uv",
+                    "name": "ruff",
+                    "old_version": "0.15.0",
+                    "new_version": "0.15.1",
+                }
+            ]
+        ),
+    )
+    assert missing_files_result.exit_code == 0
+    assert json.loads(missing_files_result.stdout)["reason_code"] == "invalid-input"
+
+    # Non-string, non-null previous_filename is rejected.
+    bad_prev = json.dumps([{"filename": "uv.lock", "previous_filename": 123}])
+    bad_prev_result = runner.invoke(
+        app,
+        [
+            "--policy-file",
+            str(policy_file),
+            "--files-json",
+            bad_prev,
+            "--ecosystem",
+            "uv",
+            "--check-files-only",
+            "--json",
+        ],
+    )
+    assert bad_prev_result.exit_code == 0
+    assert json.loads(bad_prev_result.stdout)["reason_code"] == "invalid-input"
+
+    # Code-fence breakout characters are sanitized in format_line().
+    fence_result = runner.invoke(
+        app,
+        [
+            "--policy-file",
+            str(policy_file),
+            "--files-json",
+            json.dumps(["evil\n```\n# spoof"]),
+            "--ecosystem",
+            "uv",
+            "--check-files-only",
+        ],
+    )
+    assert fence_result.exit_code == 0
+    assert "```" not in fence_result.stdout
+    assert "\n" not in fence_result.stdout.strip()
 
     # Rename from outside allowlist is blocked.
     renamed = json.dumps([{"filename": "uv.lock", "previous_filename": "evil.py"}])

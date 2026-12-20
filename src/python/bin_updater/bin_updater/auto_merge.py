@@ -21,7 +21,22 @@ ReasonCode = Literal["mode-off", "disabled", "version-gate", "files", "files-onl
 
 BUMP_ORDER: dict[BumpKind, int] = {"patch": 0, "minor": 1, "major": 2}
 SUPPORTED_DEPENDABOT_ECOSYSTEMS = frozenset({"uv", "github_actions", "docker"})
-PROTECTED_WORKFLOWS = frozenset({"auto-merge.yml", "binary-tool-updates.yml"})
+PROTECTED_WORKFLOWS = frozenset(
+    {
+        "auto-merge.yml",
+        "auto-merge.yaml",
+        "binary-tool-updates.yml",
+        "binary-tool-updates.yaml",
+        "verify-lockfile.yml",
+        "verify-lockfile.yaml",
+        "ci-retry-unallocated.yml",
+        "ci-retry-unallocated.yaml",
+        "ci.yml",
+        "ci.yaml",
+    }
+)
+PROTECTED_ACTIONS = frozenset({"setup-mise", "setup-chezmoi"})
+PROTECTED_UV_PACKAGES = frozenset({"bin_updater", "chezmoi_cli"})
 DEFAULT_POLICY_FILE = Path("src/chezmoi/.chezmoidata/bin-updates.toml")
 MAX_PR_FILES = 100
 _TEMURIN_VERSION = re.compile(r"^temurin-(\d+\.\d+\.\d+)\+(\d+)\.0\.LTS$")
@@ -149,9 +164,16 @@ class AutoMergeDecision(BaseModel):
     rule_source: str
     reason_code: ReasonCode | None = None
 
+    @property
+    def allow_merge(self) -> bool:
+        """True only when the update passed every gate AND mode is live ('on')."""
+        return self.eligible and self.mode == "on"
+
     def format_line(self) -> str:
         status = "eligible" if self.eligible else "blocked"
-        return f"Auto-merge [{self.mode}]: {status} - {self.reason}"
+        # Strip newlines/control chars so untrusted filenames cannot break Markdown code fences.
+        safe_reason = re.sub(r"[\x00-\x1f\x7f]+", " ", self.reason).replace("```", "'''")
+        return f"Auto-merge [{self.mode}]: {status} - {safe_reason}"
 
 
 def parse_auto_merge_policy(raw: Mapping[str, Any]) -> AutoMergePolicy:
@@ -178,9 +200,10 @@ def _parse_version(raw: str) -> Version:
     temurin = _TEMURIN_VERSION.fullmatch(stripped)
     if temurin is not None:
         return Version(f"{temurin.group(1)}.{temurin.group(2)}")
-    cleaned = stripped.removeprefix("v")
+    if len(stripped) >= 2 and stripped[0] in {"v", "V"} and stripped[1] in {"v", "V"}:
+        raise ValueError(f"Unsupported version format: {raw!r}")
     try:
-        return Version(cleaned)
+        return Version(stripped)
     except InvalidVersion as error:
         raise ValueError(f"Unsupported version format: {raw!r}") from error
 
@@ -342,10 +365,10 @@ def evaluate_group(policy: AutoMergePolicy, candidates: Sequence[UpdateCandidate
 
 
 def _is_safe_relpath(raw: str) -> PurePosixPath | None:
-    if raw == "" or raw.startswith("/") or "\\" in raw:
+    if raw == "" or raw.startswith("/") or "\\" in raw or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
         return None
     path = PurePosixPath(raw)
-    if path.is_absolute() or ".." in path.parts or "." in path.parts:
+    if not path.parts or path.is_absolute() or ".." in path.parts or "." in path.parts or str(path) != raw:
         return None
     return path
 
@@ -354,7 +377,12 @@ def _is_allowed_uv_path(path: PurePosixPath) -> bool:
     parts = path.parts
     if parts in {("uv.lock",), ("pyproject.toml",)}:
         return True
-    return len(parts) == 4 and parts[:2] == ("src", "python") and parts[3] == "pyproject.toml"
+    return (
+        len(parts) == 4
+        and parts[:2] == ("src", "python")
+        and parts[2] not in PROTECTED_UV_PACKAGES
+        and parts[3] == "pyproject.toml"
+    )
 
 
 def _is_allowed_github_actions_path(path: PurePosixPath) -> bool:
@@ -364,7 +392,7 @@ def _is_allowed_github_actions_path(path: PurePosixPath) -> bool:
     if len(parts) == 3 and parts[:2] == (".github", "workflows"):
         return path.suffix in {".yml", ".yaml"} and path.name not in PROTECTED_WORKFLOWS
     if len(parts) == 4 and parts[:2] == (".github", "actions"):
-        return path.name in {"action.yml", "action.yaml"}
+        return parts[2] not in PROTECTED_ACTIONS and path.name in {"action.yml", "action.yaml"}
     return False
 
 
@@ -440,8 +468,11 @@ def _extract_file_paths(raw_files: object) -> list[str]:
         elif isinstance(entry, dict) and isinstance(entry.get("filename"), str):
             paths.append(entry["filename"])
             previous = entry.get("previous_filename")
-            if isinstance(previous, str) and previous != "":
-                paths.append(previous)
+            if previous is not None:
+                if not isinstance(previous, str):
+                    raise ValueError("previous_filename must be a string or null")
+                if previous != "":
+                    paths.append(previous)
         else:
             raise ValueError("changed files entries must be strings or GitHub PR file objects")
     return paths
@@ -494,6 +525,8 @@ def _validate_cli_files(
     ecosystem: str | None,
     expected_catalog: str | None,
 ) -> AutoMergeDecision | None:
+    if files_json is None and files_file is None:
+        return _invalid_input(policy, "changed files input (--files-json or --files-file) is required", "files")
     target, consistency_error = _check_batch_consistency(candidates, ecosystem)
     if target is None:
         return _invalid_input(policy, consistency_error, "batch")
@@ -539,10 +572,9 @@ def _evaluate_cli(
         return _invalid_input(policy, f"invalid candidate input: {error}", "stdin")
     if not candidates:
         return _invalid_input(policy, "no update candidates provided", "empty")
-    if files_json is not None or files_file is not None:
-        file_failure = _validate_cli_files(policy, candidates, files_json, files_file, ecosystem, expected_catalog)
-        if file_failure is not None:
-            return file_failure
+    file_failure = _validate_cli_files(policy, candidates, files_json, files_file, ecosystem, expected_catalog)
+    if file_failure is not None:
+        return file_failure
     return evaluate_group(policy, candidates)
 
 
