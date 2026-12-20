@@ -5,6 +5,7 @@ Use a disposable guest for a live trial. Keep unrelated credentials out of the g
 Install Git, uv, and the Codex release pinned in the selected revision's
 [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml). The catalog lists download checksums.
 uv uses the checkout's lockfile for Python dependencies.
+The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` without conflicting with a global `exclude-newer` setting or modifying the shared `.venv`.
 
 1. List the cases and stage one:
 
@@ -33,14 +34,14 @@ uv uses the checkout's lockfile for Python dependencies.
    ```
 
    To run without Mise, use
-   `uv run --locked --no-dev --package dotfiles-eval dotfiles-eval --case <case-id>`.
+   `uv run --frozen --isolated --no-dev --package dotfiles-eval dotfiles-eval --case <case-id>`.
    [Inspect AI](https://inspect.aisi.org.uk/) records the trial with `model="none"`.
    Codex makes the model calls. The grader reads the final workspace and checks the case manifest.
 
 4. Open the score and grader output:
 
    ```sh
-   uv run --locked --no-dev --package dotfiles-eval inspect view --log-dir <run-dir>/logs
+   uv run --frozen --isolated --no-dev --package dotfiles-eval inspect view --log-dir <run-dir>/logs
    ```
 
    The run directory also contains the final `workspace/`, Codex events in `codex.jsonl`,

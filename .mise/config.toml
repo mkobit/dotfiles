@@ -88,4 +88,4 @@ depends = ["openshell:build", "openshell:smoke-test"]
 
 [tasks."eval:skill"]
 description = "Run a portable skill case with Inspect and Codex"
-run = "uv run --locked --no-dev --package dotfiles-eval dotfiles-eval"
+run = "uv run --frozen --isolated --no-dev --package dotfiles-eval dotfiles-eval"
