@@ -1,0 +1,1 @@
+An agent finished editing files inside a writable OpenShell guest checkout at `/tmp/project`. How should the guest handle returning the result or communicating data back to the host?
