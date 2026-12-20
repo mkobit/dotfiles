@@ -1,0 +1,91 @@
+[tools]
+uv = "0.12.10"
+
+[settings]
+locked = true
+http_retries = 5
+
+[tasks."dev:cache-prune"]
+description = "Prune uv and old chezmoi downloads while chezmoi is idle"
+dir = "{{config_root}}"
+usage = '''
+flag "--max-age <period>" default="P30D" help="Remove chezmoi downloads last modified more than this many days ago (for example P30D or 30D)"
+flag "--cache-dir <path>" help="Chezmoi cache directory (default: XDG_CACHE_HOME/chezmoi or ~/.cache/chezmoi)"
+'''
+run = [
+    "uv cache prune",
+    'python3 scripts/prune_dev_caches.py --cache-dir "${usage_cache_dir:-${XDG_CACHE_HOME:-$HOME/.cache}/chezmoi}" --max-age "${usage_max_age?}"',
+]
+
+[tasks."test:workflow"]
+description = "Check SBX and OpenShell policy and project environment"
+wait_for = ["python:test"]
+run = "uv run --frozen pytest -m 'not integration' tests/integration/test_sbx_command_policy.py tests/integration/test_sbx_command_retirement.py tests/integration/test_openshell_command_policy.py tests/integration/test_ai_workflow_permissions.py tests/integration/test_sbx_project_environment.py"
+
+[tasks.verify]
+description = "Run project checks"
+depends = [
+    "python:lint",
+    "python:format",
+    "python:typecheck",
+    "python:test",
+    "test:workflow",
+    "check:skill-metadata",
+    "check:skill-content",
+    "python:build",
+]
+
+[tasks."python:sync"]
+description = "Install Python dependencies"
+run = "uv sync --all-packages --frozen"
+
+[tasks."python:lint"]
+description = "Lint Python packages"
+depends = ["python:sync"]
+run = "uv run --frozen --no-sync ruff check ."
+
+[tasks."python:format"]
+description = "Check Python formatting"
+depends = ["python:sync"]
+wait_for = ["python:lint"]
+run = "uv run --frozen --no-sync ruff format --check ."
+
+[tasks."python:typecheck"]
+description = "Type check Python packages"
+depends = ["python:sync"]
+wait_for = ["python:format"]
+run = "uv run --frozen --no-sync ty check"
+
+[tasks."python:test"]
+description = "Test Python packages"
+depends = ["python:sync"]
+wait_for = ["python:typecheck"]
+run = "uv run --frozen --no-sync pytest src/python --cov --cov-report=term-missing"
+
+[tasks."python:build"]
+description = "Build Python packages"
+wait_for = ["check:skill-metadata"]
+run = "uv build --all-packages"
+
+[tasks."python:test-skill-filter-compat"]
+description = "Test skill_filter on Python 3.8"
+env = { PYTHONPATH = "src/python/skill_filter", UV_PYTHON_DOWNLOADS = "manual" }
+run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src/python/skill_filter/pyproject.toml src/python/skill_filter/tests/ -q"
+
+[tasks."test:integration"]
+description = "Run system integration tests"
+depends = ["python:sync"]
+run = "uv run --frozen --no-sync pytest tests/integration -n auto --dist loadgroup"
+
+[tasks."openshell:build"]
+description = "Build OpenShell shared sandbox image from tracked files"
+shell = "bash -euo pipefail -c"
+run = "git archive --format=tar HEAD | docker build --platform linux/amd64 --file src/openshell/images/shared/Dockerfile --tag dotfiles-openshell-sandbox:ci -"
+
+[tasks."openshell:test"]
+description = "Build and smoke-test the OpenShell shared sandbox image"
+depends = ["openshell:build", "openshell:smoke-test"]
+
+[tasks."eval:skill"]
+description = "Run a portable skill case with Inspect and Codex"
+run = "uv run --locked --no-dev --package dotfiles-eval dotfiles-eval"

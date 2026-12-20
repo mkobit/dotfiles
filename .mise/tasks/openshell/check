@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Lint and check the OpenShell Dockerfile"
+set -euo pipefail
+
+hadolint src/openshell/images/shared/Dockerfile
+git archive HEAD | docker build --check --file src/openshell/images/shared/Dockerfile -

@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+#MISE description="Smoke-test the OpenShell shared sandbox image"
+#MISE wait_for=["openshell:build"]
+set -eu
+
+docker run --rm --network none --user 1000:1000 dotfiles-openshell-sandbox:ci sh -ec '
+  test "$HOME" = /sandbox
+  test -w "$HOME"
+  git --version
+  test "$(git config --global --get gpg.format)" = ssh
+  agy --version
+  codex --version
+  claude --version
+  fzf --version
+  starship --version
+  plugin=/sandbox/.local/share/agent-plugins/marketplace/plugins/code-writing
+  test -s "$plugin/.claude-plugin/plugin.json"
+  test -s "$plugin/.codex-plugin/plugin.json"
+  test -s "$plugin/plugin.json"
+  test -s "$plugin/skills/black-box-testing/SKILL.md"
+  test ! -e "$plugin/.cursor-plugin/plugin.json"
+'

@@ -18,7 +18,7 @@ Run the metadata check for the base configuration:
 mise run check:skill-metadata
 ```
 
-The task uses the PyYAML requirement pinned in [mise.toml](../../mise.toml), which is separate from `uv.lock`.
+The task uses the PyYAML requirement pinned in [check:skill-metadata](../../.mise/tasks/check/skill-metadata), which is separate from `uv.lock`.
 To check a different source and rendered configuration, set `PYYAML_SPEC` to that requirement.
 Set `AI_CHEZMOI_SOURCE`, `AI_CHEZMOI_CONFIG`, and `AI_CHEZMOI_DESTINATION` to the intended chezmoi paths.
 Set `AI_SOURCE_ROOT` to the source directory that contains the plugin folders.

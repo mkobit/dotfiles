@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Check Codex skill display names"
+#MISE wait_for=["test:workflow"]
+set -euo pipefail
+
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/skill-metadata.XXXXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+mkdir "$scratch/dest"
+chezmoi --source . --destination "$scratch/dest" --config "$scratch/config.toml" init --promptDefaults
+chezmoi --source . --destination "$scratch/dest" --config "$scratch/config.toml" data --format json | uv run --frozen --with 'PyYAML==6.0.3' python scripts/check_skill_metadata.py --source-root src/chezmoi --host codex --config -
+uv run --frozen --with 'PyYAML==6.0.3' pytest -p no:cacheprovider -m 'not integration' tests/integration/test_skill_metadata.py

@@ -12,7 +12,7 @@ if [[ ! -x "$MISE" ]]; then
     exit 0
 fi
 
-"$MISE" trust "{{ $root }}/mise.toml"
+"$MISE" trust "{{ $root }}/.mise/config.toml"
 
 {{ range $name, $tool := (default dict (get . "local_bin_tools")) -}}
 {{- $method := dig "installation_method" "none" $tool -}}
