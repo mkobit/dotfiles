@@ -235,11 +235,6 @@ jobs:
           path: ${{ env.APT_CACHE_DIR }}/*.deb
           key: ${{ steps.chezmoi-apply.outcome == 'success' && steps.apt-cache.outputs.cache-primary-key || format('{0}-{1}-{2}', steps.apt-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
 
-      - name: Report chezmoi cache size
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        continue-on-error: true
-        run: .github/scripts/ci-chezmoi-apply.sh cache-report
-
       - name: Prune mise cache
         if: steps.checkout.outcome == 'success'
         run: .github/scripts/ci-chezmoi-apply.sh mise-prune
