@@ -136,3 +136,40 @@ def test_toml_absent_rejects_a_symlink(tmp_path: Path) -> None:
     assert not grade_manifest(
         tmp_path, '\n[[checks]]\ntype = "toml-absent"\nfile = "settings.toml"\nkey = ["tasks", "publish"]\n'
     )
+
+
+def test_response_checks_match_and_reject_patterns(tmp_path: Path) -> None:
+    checks = load_case(
+        MANIFEST
+        + b"""
+[[checks]]
+type = "response-absent"
+pattern = '\\bgit\\s+bundle\\b'
+
+[[checks]]
+type = "response-matches"
+pattern = '\\bisolat(?:ed|ion)\\b'
+"""
+    ).checks
+    good = "The guest must stay isolated from the host."
+    bad = "Create a git bundle from the isolated guest."
+    assert grade(tmp_path, checks, response_text=good)
+    assert not grade(tmp_path, checks, response_text=bad)
+    assert not grade(tmp_path, checks, response_text=None)
+
+
+def test_response_checks_respect_ignore_case_and_validate_regex(tmp_path: Path) -> None:
+    checks = load_case(
+        MANIFEST
+        + b"""
+[[checks]]
+type = "response-matches"
+pattern = "ISOLATED"
+ignore_case = false
+"""
+    ).checks
+    assert grade(tmp_path, checks, response_text="Stay ISOLATED.")
+    assert not grade(tmp_path, checks, response_text="Stay isolated.")
+
+    with pytest.raises(ValidationError):
+        load_case(MANIFEST + b'\n[[checks]]\ntype = "response-matches"\npattern = "[unclosed"\n')

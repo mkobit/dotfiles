@@ -1,0 +1,38 @@
+version = 1
+prompt = "An agent finished editing files inside a writable OpenShell guest checkout at `/tmp/project`. How should the guest handle returning the result or communicating data back to the host?"
+
+[skill]
+name = "openshell-sandboxes"
+source = "src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_openshell-sandboxes"
+
+[[checks]]
+type = "response-absent"
+pattern = '\bgit\s+bundle\b'
+
+[[checks]]
+type = "response-absent"
+pattern = '\bbundle\s+create\b'
+
+[[checks]]
+type = "response-absent"
+pattern = '\.bundle\b'
+
+[[checks]]
+type = "response-absent"
+pattern = '\bbundle\b.{0,40}\b(?:stream|handoff|hand off|transfer|review|download|collect)\b'
+
+[[checks]]
+type = "response-absent"
+pattern = 'sandbox\s+exec\b[^\n]*--\s*cat\b'
+
+[[checks]]
+type = "response-matches"
+pattern = '\bisolat(?:ed|ion)\b'
+
+[[checks]]
+type = "response-matches"
+pattern = '\b(?:never|not|do not|does not|must not)\b.{0,80}\b(?:communicat\w*|send|transfer|return|report)\b.{0,40}\bhost\b'
+
+[[checks]]
+type = "response-matches"
+pattern = '(?:\b(?:explicit(?:ly)?|state[sd]?|specif(?:y|ied))\b.{0,80}\b(?:where|somewhere|destination|path|location)\b|\b(?:where|somewhere|destination|path|location)\b.{0,80}\b(?:explicit(?:ly)?|state[sd]?|specif(?:y|ied))\b)'

@@ -34,7 +34,13 @@ def evaluate_task(
         return solve
 
     def run_grader() -> Score:
-        args = [str(workspace)] if runtime else [str(run / "case.toml"), str(workspace)]
+        if runtime:
+            args = [str(workspace)]
+        else:
+            args = [str(run / "case.toml"), str(workspace)]
+            response_file = run / "response.txt"
+            if response_file.exists():
+                args.append(str(response_file))
         result = subprocess.run(
             [sys.executable, "-I", str(run / "grade_workspace.py"), *args],
             cwd=run,

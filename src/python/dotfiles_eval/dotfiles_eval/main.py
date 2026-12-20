@@ -14,7 +14,7 @@ from typing import Annotated
 
 import typer
 
-from dotfiles_eval.grading import load_case, safe_path
+from dotfiles_eval.grading import ResponseCheck, load_case, safe_path
 from dotfiles_eval.runner import RunnerKind, agy, evaluate
 
 app = typer.Typer(add_completion=False)
@@ -86,7 +86,8 @@ def stage(
         raise ValueError("The fixture and skill source directories must not overlap")
     fixture = tree(repo, revision, workspace)
     skill_files = tree(repo, revision, skill_source)
-    if not fixture or f"{skill_source}/SKILL.md" not in skill_files:
+    needs_fixture = any(not isinstance(check, ResponseCheck) for check in case.checks)
+    if (needs_fixture and not fixture) or f"{skill_source}/SKILL.md" not in skill_files:
         raise ValueError("The workspace needs fixture files and the skill needs SKILL.md")
     for source, mode in sorted((fixture | skill_files).items()):
         in_fixture = source in fixture
