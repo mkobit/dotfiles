@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -122,3 +123,63 @@ def test_apply_failure_is_not_retried(retry_workflow):
     assert "result=42" in apply.stdout
     assert len(calls) == 2
     assert sleeps == []
+
+
+def test_cache_prune_keeps_archives_used_since_restore(tmp_path):
+    cache = tmp_path / "cache"
+    archives = cache / "external"
+    responses = cache / "httpcache" / "redirect"
+    archives.mkdir(parents=True)
+    responses.mkdir(parents=True)
+    used = archives / ("a" * 64)
+    superseded = archives / ("b" * 64)
+    downloaded = archives / ("c" * 64)
+    old_response = responses / "old-response"
+    new_response = responses / "new-response"
+    for file in (used, superseded, old_response, new_response):
+        file.write_bytes(b"example")
+    # An old archive can still be current. A new HTTP response can have an old parent.
+    os.utime(used, (1, 1))
+    os.utime(old_response, (1, 1))
+    os.utime(responses, (1, 1))
+    summary = tmp_path / "summary"
+    env = {
+        **os.environ,
+        "CHEZMOI_CACHE_DIR": str(cache),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    script = CI_CHEZMOI_SCRIPT.with_name("ci-chezmoi-cache.py")
+
+    subprocess.run([sys.executable, str(script), "prepare"], env=env, check=True)
+    used.read_bytes()
+    downloaded.write_bytes(b"current")
+    subprocess.run([sys.executable, str(script), "preview"], env=env, check=True)
+    assert superseded.is_file() and old_response.is_file()
+    assert "1 unused" in summary.read_text()
+    assert used.stat().st_mtime == 1
+
+    subprocess.run([sys.executable, str(script), "prune"], env=env, check=True)
+    assert used.is_file() and downloaded.is_file() and new_response.is_file()
+    assert not superseded.exists() and not old_response.exists()
+
+
+def test_cache_prune_keeps_external_archives_without_tracking(tmp_path):
+    cache = tmp_path / "cache"
+    archives = cache / "external"
+    archives.mkdir(parents=True)
+    archive = archives / ("a" * 64)
+    archive.write_bytes(b"example")
+    summary = tmp_path / "summary"
+    env = {
+        **os.environ,
+        "CHEZMOI_CACHE_DIR": str(cache),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    script = CI_CHEZMOI_SCRIPT.with_name("ci-chezmoi-cache.py")
+
+    subprocess.run([sys.executable, str(script), "prune"], env=env, check=True)
+
+    assert archive.is_file()
+    assert "read tracking unavailable" in summary.read_text()
