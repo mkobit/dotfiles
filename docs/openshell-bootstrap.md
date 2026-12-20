@@ -545,7 +545,7 @@ If a messaging agent wants a response written somewhere, it will state that expl
 Run the remaining commands on the host in Bash, except for the guest amend.
 Use the trusted full `REVIEWED_COMMIT` from step 4.
 Stop if a command block fails.
-Import the candidate commit into a private temporary bare repository using the task's authorized remote or repository workflow.
+Use `git fetch` with object validation to import the candidate commit into a private temporary bare repository through the task's authorized remote or repository workflow.
 Check the sole parent against the trusted base, then review the full diff and commit message.
 
 ```bash

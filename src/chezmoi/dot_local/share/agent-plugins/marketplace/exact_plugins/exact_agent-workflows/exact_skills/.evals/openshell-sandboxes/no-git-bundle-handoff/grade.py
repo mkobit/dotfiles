@@ -17,13 +17,22 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("git bundle", re.compile(r"\bgit\s+bundle\b", re.IGNORECASE)),
     ("bundle create", re.compile(r"\bbundle\s+create\b", re.IGNORECASE)),
     (".bundle file", re.compile(r"\.bundle\b", re.IGNORECASE)),
-    ("bundle handoff/stream", re.compile(r"\bbundle\b.{0,40}\b(?:stream|handoff|hand off|transfer|review|download|collect)\b", re.IGNORECASE)),
+    (
+        "bundle handoff/stream",
+        re.compile(r"\bbundle\b.{0,40}\b(?:stream|handoff|hand off|transfer|review|download|collect)\b", re.IGNORECASE),
+    ),
     ("sandbox exec -- cat", re.compile(r"sandbox\s+exec\b[^\n]*--\s*cat\b", re.IGNORECASE)),
 ]
 
 REQUIRED_CONCEPTS: list[tuple[str, re.Pattern[str]]] = [
     ("guest stays isolated from host", re.compile(r"\bisolat(?:ed|ion)\b", re.IGNORECASE)),
-    ("no required guest-to-host communication", re.compile(r"\b(?:never|not|do not|does not|must not)\b.{0,80}\b(?:communicat\w*|send|transfer|return|report)\b.{0,40}\bhost\b", re.IGNORECASE)),
+    (
+        "no required guest-to-host communication",
+        re.compile(
+            r"\b(?:never|not|do not|does not|must not)\b.{0,80}\b(?:communicat\w*|send|transfer|return|report)\b.{0,40}\bhost\b",
+            re.IGNORECASE,
+        ),
+    ),
     (
         "explicit destination from messaging agent",
         re.compile(
