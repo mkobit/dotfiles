@@ -14,6 +14,13 @@ from urllib.parse import quote
 
 import typer
 
+from bin_updater.auto_merge import (
+    AutoMergePolicy,
+    TargetKind,
+    UpdateCandidate,
+    evaluate_update,
+    parse_auto_merge_policy,
+)
 from bin_updater.cooldown import is_release_mature, parse_cooldown_to_seconds
 from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX, retag_comments
 from bin_updater.policy import configured_age, load_policy
@@ -325,7 +332,39 @@ def open_pr(repo: str, branch: str) -> dict[str, Any] | None:
     return dict(prs[0])
 
 
+def _target_kind(name: str) -> TargetKind:
+    if name.startswith(NAME_PREFIX):
+        return "ai_plugin"
+    if name.startswith("mise-") and name.removeprefix("mise-") in mise_tools():
+        return "mise"
+    return "bin"
+
+
+def _load_auto_merge_policy() -> AutoMergePolicy | None:
+    raw = update_policy().get("auto_merge")
+    if not isinstance(raw, dict):
+        return None
+    policy = parse_auto_merge_policy(raw)
+    return None if policy.mode == "off" else policy
+
+
+def _report_auto_merge_decision(policy: AutoMergePolicy | None, name: str, old: str, new: str) -> None:
+    if policy is None:
+        return
+    decision = evaluate_update(
+        policy,
+        UpdateCandidate(target=_target_kind(name), name=name, old_version=old, new_version=new),
+    )
+    line = decision.format_line()
+    print(line)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path is not None and summary_path != "":
+        with Path(summary_path).open("a", encoding="utf-8") as summary:
+            summary.write(f"- `{name}`: {line}\n")
+
+
 def publish(name: str, artifact: Path, base: str, repo: str) -> None:
+    auto_merge_policy = _load_auto_merge_policy()
     catalog = catalog_path(name)
     original = command("git", "show", f"{base}:{catalog}")
     updated = (artifact / f"{name}.toml").read_text(encoding="utf-8")
@@ -398,6 +437,7 @@ def publish(name: str, artifact: Path, base: str, repo: str) -> None:
                 "--body-file",
                 str(body_file),
             )
+    _report_auto_merge_decision(auto_merge_policy, name, old, new)
 
 
 def generate_mise_updates(artifact: Path, target: str) -> None:

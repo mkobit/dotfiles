@@ -16,6 +16,7 @@ dependencies = [
 [project.scripts]
 bin-updater = "bin_updater.main:app"
 bin-updater-publish = "bin_updater.publisher:app"
+bin-updater-auto-merge = "bin_updater.auto_merge:app"
 
 [build-system]
 requires = ["hatchling"]

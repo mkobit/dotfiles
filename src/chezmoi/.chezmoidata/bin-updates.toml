@@ -41,3 +41,47 @@ release_notes_url = "https://github.com/ollama/ollama/releases/tag/v{version}"
 request = "python@3.14"
 version_pattern = '3\.14\.[0-9]{1,9}'
 release_notes_url = "https://docs.python.org/release/{version}/whatsnew/changelog.html"
+
+[bin_updates.auto_merge]
+mode = "dry-run"
+max_bump = "minor"
+
+# Per-target defaults (all fail-closed unless enabled = true)
+[bin_updates.auto_merge.targets.bin]
+enabled = false
+
+[bin_updates.auto_merge.targets.mise]
+enabled = false
+max_bump = "patch"
+
+[bin_updates.auto_merge.targets.ai_plugin]
+enabled = false
+
+# Per-tool overrides (bin catalog tools, mise-<tool>, ai-plugin-<name>)
+# [bin_updates.auto_merge.tools.fzf]
+# enabled = true
+# max_bump = "minor"
+
+# Dependabot ecosystems (defaults fail-closed; exact package names only)
+# Note: 0.x minor bumps classify as "minor", so use explicit `allow` bounds such as "<1.0.0".
+[bin_updates.auto_merge.dependabot.uv]
+enabled = false
+max_bump = "minor"
+
+[bin_updates.auto_merge.dependabot.uv.packages.uv]
+enabled = true
+max_bump = "minor"
+allow = "<1.0.0"
+
+[bin_updates.auto_merge.dependabot.uv.packages.ruff]
+enabled = true
+max_bump = "minor"
+allow = "<1.0.0"
+
+[bin_updates.auto_merge.dependabot.github_actions]
+enabled = false
+max_bump = "patch"
+
+[bin_updates.auto_merge.dependabot.docker]
+enabled = false
+

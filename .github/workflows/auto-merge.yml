@@ -1,0 +1,90 @@
+name: Evaluate auto-merge (dry-run)
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: auto-merge-eval-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  evaluate-dependabot:
+    if: >-
+      github.repository == 'mkobit/dotfiles' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'dependabot/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      UV_CACHE_DIR: /tmp/.uv-cache
+    steps:
+      - name: Checkout trusted main revision
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Restore uv cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            uv-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install evaluator dependencies
+        run: uv sync --package bin-updater --frozen
+
+      - name: Validate Dependabot PR file allowlist (dry-run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          live_head_sha="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          if [[ "$live_head_sha" != "$EXPECTED_HEAD_SHA" ]]; then
+            echo "PR head changed from ${EXPECTED_HEAD_SHA} to ${live_head_sha}; skipping stale evaluation."
+            exit 0
+          fi
+          files_json="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '[.[] | {filename, previous_filename}]')"
+          ecosystem="$(python3 -c '
+          import os
+          ref = os.environ["HEAD_REF"]
+          parts = ref.split("/")
+          print(parts[1] if len(parts) >= 2 else "")
+          ')"
+          # Do not parse PR body text for version eligibility.
+          # Before enabling live auto-merge, wire structured update metadata from a
+          # locked dependabot/fetch-metadata step or a lockfile diff parser.
+          decision="$(uv run --frozen --no-sync --package bin-updater bin-updater-auto-merge \
+            --policy-file src/chezmoi/.chezmoidata/bin-updates.toml \
+            --files-json "$files_json" \
+            --ecosystem "$ecosystem" \
+            --check-files-only)"
+          echo "$decision"
+          {
+            printf '### Auto-merge evaluation (dry-run)\n\n```text\n'
+            printf '%s\n' "$decision"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Minimize uv cache
+        if: ${{ !cancelled() }}
+        run: uv cache prune --ci
