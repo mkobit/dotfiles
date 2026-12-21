@@ -115,7 +115,14 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ env.CHEZMOI_CACHE_DIR }}/external
-          key: chezmoi-external-v5-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/chezmoi/.chezmoidata/bin/**', 'src/chezmoi/.chezmoidata/ai/agents.toml', 'src/chezmoi/.chezmoidata/ai/plugins/**', 'src/chezmoi/.chezmoidata/ai/plugin-bridge.toml', 'src/chezmoi/.chezmoidata/ai/skills/**', 'src/chezmoi/.chezmoidata/fonts/**', 'src/chezmoi/.chezmoidata/zellij/plugins/**', 'src/chezmoi/.chezmoidata/fzf_plugins_data.toml', 'src/chezmoi/.chezmoidata/github_releases.toml', 'src/chezmoi/.chezmoidata.toml', 'src/chezmoi/.chezmoi.toml.tmpl', 'src/chezmoi/**/.chezmoiexternals/**') }}
+          key: >-
+            chezmoi-external-v5-${{ runner.os }}-${{ runner.arch }}-${{
+            hashFiles('src/chezmoi/**/.chezmoidata/**',
+            'src/chezmoi/**/.chezmoidata.*',
+            'src/chezmoi/**/.chezmoiexternals/**',
+            'src/chezmoi/**/.chezmoiexternal.*',
+            'src/chezmoi/.chezmoitemplates/**',
+            'src/chezmoi/.chezmoi.toml.tmpl') }}
           restore-keys: ${{ github.event_name == 'pull_request' && format('chezmoi-external-v5-{0}-{1}-', runner.os, runner.arch) || '' }}
 
       - name: Cache skill-filter output
