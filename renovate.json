@@ -1,0 +1,120 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "automerge": false,
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 1,
+  "internalChecksFilter": "strict",
+  "minimumReleaseAge": "7d",
+  "includePaths": [
+    "pyproject.toml",
+    "src/python/*/pyproject.toml",
+    "uv.lock",
+    ".mise/config.toml",
+    ".mise/mise.lock",
+    "src/openshell/images/shared/Dockerfile",
+    "src/chezmoi/.chezmoidata/mise_global_tools.toml",
+    "src/chezmoi/.chezmoidata/bin/*.toml",
+    "src/chezmoi/.chezmoidata/ai/plugins/*.toml"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "src/chezmoi/.chezmoidata/mise_global_tools.toml",
+        "src/chezmoi/.chezmoidata/bin/*.toml",
+        "src/chezmoi/.chezmoidata/ai/plugins/*.toml"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)[ \\t]*# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)[ \\t]*\\r?\\n[ \\t]*version[ \\t]*=[ \\t]*\"(?:temurin-)?(?<currentValue>[^\"\\r\\n]+?)(?:\\.0\\.LTS)?\""
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "pep621"
+      ],
+      "minimumReleaseAge": "14d"
+    },
+    {
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "minimumReleaseAge": "21d"
+    },
+    {
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "minimumReleaseAge": "14d"
+    },
+    {
+      "matchFileNames": [
+        "src/chezmoi/.chezmoidata/bin/agy.toml",
+        "src/chezmoi/.chezmoidata/bin/codex.toml",
+        "src/chezmoi/.chezmoidata/bin/sbx.toml"
+      ],
+      "minimumReleaseAge": "5d"
+    },
+    {
+      "matchFileNames": [
+        "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml",
+        "src/chezmoi/.chezmoidata/bin/openshell.toml"
+      ],
+      "minimumReleaseAge": "10d"
+    },
+    {
+      "matchFileNames": [
+        "src/chezmoi/.chezmoidata/bin/zellij.toml"
+      ],
+      "minimumReleaseAge": "14d"
+    },
+    {
+      "matchFileNames": [
+        "src/chezmoi/.chezmoidata/bin/fzf.toml",
+        "src/chezmoi/.chezmoidata/bin/gh-stack.toml",
+        "src/chezmoi/.chezmoidata/bin/mise.toml",
+        "src/chezmoi/.chezmoidata/mise_global_tools.toml",
+        ".mise/config.toml"
+      ],
+      "minimumReleaseAge": "21d"
+    },
+    {
+      "matchFileNames": [
+        "src/chezmoi/.chezmoidata/bin/bkt.toml"
+      ],
+      "minimumReleaseAge": "60d"
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "adoptium/temurin21-binaries"
+      ],
+      "versioning": "regex:^(?<major>21)\\.(?<minor>[0-9]{1,9})\\.(?<patch>[0-9]{1,9})\\+(?<build>[0-9]{1,9})$"
+    },
+    {
+      "matchManagers": [
+        "mise",
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "uv",
+        "astral-sh/uv"
+      ],
+      "groupName": "uv runtime pins"
+    },
+    {
+      "matchCurrentVersion": "/^v?0\\./",
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "automerge": false
+    }
+  ]
+}
