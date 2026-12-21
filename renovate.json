@@ -106,7 +106,8 @@
         "uv",
         "astral-sh/uv"
       ],
-      "groupName": "uv runtime pins"
+      "groupName": "uv runtime pins",
+      "minimumGroupSize": 2
     },
     {
       "matchCurrentVersion": "/^v?0\\./",
