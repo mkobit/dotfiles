@@ -9,6 +9,7 @@ This directory defines the repository-owned Docker Sandbox (SBX) environment for
 - [pilot-checklist.md](pilot-checklist.md): manual host checklist for signing-subkey and tracker inputs.
 
 For the host SBX version pin and checksums, see [src/chezmoi/.chezmoidata/bin/sbx.toml](../src/chezmoi/.chezmoidata/bin/sbx.toml).
+See the [locked sandbox requirements](../docs/designs/openshell-setup.md#locked-sandbox-requirements-openshell--sbx) for shared OpenShell and SBX goals, empirical probes (including `sbx v0.56.0`), and inventories.
 On macOS, use the official `docker/tap/sbx` cask.
 
 ## Workload and tools
