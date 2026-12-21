@@ -1,6 +1,7 @@
 # OpenShell repository files
 
 Use the runbook to build an image, start a sandbox, and deliver a reviewed commit.
+See the [locked sandbox requirements](../../docs/designs/openshell-setup.md#locked-sandbox-requirements-openshell--sbx) for shared OpenShell and SBX goals, empirical probes, and inventories.
 Docker and OpenShell read the files here from the checkout.
 Chezmoi applies the separate source tree under `src/chezmoi/`.
 Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance. [Runbook](../../docs/openshell-bootstrap.md) · [Local skill](../chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_openshell-sandboxes/SKILL.md)

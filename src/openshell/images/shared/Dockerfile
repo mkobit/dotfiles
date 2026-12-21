@@ -10,6 +10,7 @@ ARG SANDBOX_GID=1000
 ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/sandbox \
     TMPDIR=/tmp \
+    CODEX_HOME=/sandbox/.codex-dispatch \
     PATH="/sandbox/.local/bin:/sandbox/.local/bin/dotfiles:${PATH}" \
     AGY_CLI_DISABLE_AUTO_UPDATE=true \
     GIT_CONFIG_GLOBAL=/sandbox/.config/ai-policy/git/sandbox.gitconfig
