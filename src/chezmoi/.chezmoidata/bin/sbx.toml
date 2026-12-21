@@ -1,5 +1,5 @@
 [bin.sbx]
-version = "0.56.0"
+version = "0.57.0"
 
 [bin.sbx.homebrew]
 name = "docker/tap/sbx"
@@ -24,5 +24,5 @@ linux_amd64 = "tar.gz"
 linux_arm64 = "tar.gz"
 
 [bin.sbx.github_releases.checksums]
-linux_amd64 = "4fae2e0517af832b9a202ca1d26fa59292ee58be312559cc9b2225e29b455ed8"
-linux_arm64 = "a4d4bd73f543b4e1a31804f3c48569c51311aebeec94eb72096d98fc68ff6985"
+linux_amd64 = "115ff8ba8d12d5fab74e82191ca21219acb34f203674c11f6eef71ed745c6089"
+linux_arm64 = "1de54a3b0beb65ab00305b995ac11255e50f9b761a23ee542f18e97319575e1c"
