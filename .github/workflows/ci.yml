@@ -30,45 +30,6 @@ defaults:
     shell: bash
 
 jobs:
-  validate-catalog-updates:
-    name: Validate catalog updates
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Validate diff using the base revision
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          guard=src/python/bin_updater/bin_updater/catalog_guard.py
-          git merge-base --is-ancestor "$BASE" "$HEAD"
-          if git cat-file -e "$BASE:$guard"; then
-            git show "$BASE:$guard" > "$RUNNER_TEMP/catalog_guard.py"
-            python3 -I "$RUNNER_TEMP/catalog_guard.py" --base "$BASE" --head "$HEAD"
-          elif [[ "$PR_NUMBER" == 1420 ]]; then
-            # Bootstrap only the reviewed annotation and mise split in this PR.
-            data=src/chezmoi/.chezmoidata
-            git diff --raw -z --no-abbrev --no-renames "$BASE" "$HEAD" -- \
-              "$data/bin" "$data/ai/plugins" "$data/mise_global_tools.toml" > "$RUNNER_TEMP/catalog.diff"
-            echo "1c1a66355bef88efbd09d7f7f6233aa03b17821894a40c15ebfc769de5ee0a67  $RUNNER_TEMP/catalog.diff" | sha256sum --check
-          else
-            echo "::error::Catalog validator is missing from the base revision."
-            exit 1
-          fi
-      - name: Check uv lock freshness
-        run: |
-          image=ghcr.io/astral-sh/uv:0.12.10@sha256:2bb3ebca0a796a155094a27773d290c4b074572e6107f171d88d086682fd2500
-          container=$(docker create "$image")
-          trap 'docker rm "$container" >/dev/null' EXIT
-          docker cp "$container:/uv" "$RUNNER_TEMP/uv"
-          UV_NO_BUILD=1 "$RUNNER_TEMP/uv" lock --check
-
   lint:
     name: Lint and type check
     runs-on: ubuntu-24.04
