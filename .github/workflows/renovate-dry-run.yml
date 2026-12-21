@@ -1,0 +1,55 @@
+name: Renovate dry run
+
+on:
+  schedule:
+    - cron: '41 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: renovate-dry-run
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: >-
+      github.repository == 'mkobit/dotfiles' &&
+      github.ref == 'refs/heads/main' &&
+      vars.RENOVATE_DRY_RUN_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: renovate
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Build the pilot image
+        run: docker build --iidfile "$RUNNER_TEMP/renovate-image" -f src/renovate/Dockerfile .
+
+      - name: Run Renovate in full dry-run mode
+        shell: bash
+        env:
+          BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
+          RENOVATE_TOKEN: ${{ github.token }}
+        run: |
+          read -r current_main _ < <(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "$current_main" != "$BIN_UPDATER_TRUSTED_MAIN" ]]; then
+            echo 'Main advanced since this run was queued. Start a new run from main.' >&2
+            exit 1
+          fi
+
+          image_id=$(cat "$RUNNER_TEMP/renovate-image")
+          docker run --rm --init --pull=never \
+            --mount "type=bind,source=$PWD/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly" \
+            --env BIN_UPDATER_TRUSTED_MAIN \
+            --env RENOVATE_TOKEN \
+            --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts \
+            --env LOG_LEVEL=debug \
+            "$image_id" \
+            --dry-run=full --automerge=false
