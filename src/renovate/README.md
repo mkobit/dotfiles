@@ -10,7 +10,11 @@ runs independently of the image build.
 Set `BIN_UPDATER_TRUSTED_MAIN` to the full commit ID of `main` from the trusted
 runner before Renovate can edit the checkout. Keep that value under runner
 control. Run `/opt/bin-updater/bin-updater-sync --file <catalog-path>` from the
-repository root after the version edit. The helper uses anonymous HTTP requests.
+repository root after the version edit. The pilot mounts its read-only Actions
+token for the helper. The helper uses it for GitHub API metadata requests and
+downloads assets without credentials. It does not send the token on redirects.
+The helper uses anonymous requests when the mount is absent. Keep this mount
+out of the live Renovate job.
 Claude uses the asset's HTTP `Last-Modified` date because its binaries come from
 the vendor rather than GitHub release assets.
 

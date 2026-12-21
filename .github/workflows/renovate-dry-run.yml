@@ -35,18 +35,26 @@ jobs:
       - name: Run Renovate in full dry-run mode
         shell: bash
         env:
+          BIN_UPDATER_DRY_RUN_GITHUB_TOKEN: ${{ github.token }}
           BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
           RENOVATE_TOKEN: ${{ github.token }}
         run: |
+          : "${BIN_UPDATER_DRY_RUN_GITHUB_TOKEN:?GitHub Actions token is required}"
           read -r current_main _ < <(git ls-remote --exit-code origin refs/heads/main)
           if [[ "$current_main" != "$BIN_UPDATER_TRUSTED_MAIN" ]]; then
             echo 'Main advanced since this run was queued. Start a new run from main.' >&2
             exit 1
           fi
 
+          secret_dir=$(mktemp -d "$RUNNER_TEMP/renovate.XXXXXXXX")
+          trap 'rm -rf -- "$secret_dir"' EXIT
+          printf '%s' "$BIN_UPDATER_DRY_RUN_GITHUB_TOKEN" > "$secret_dir/github-token"
+          chmod 0444 "$secret_dir/github-token"
+
           image_id=$(cat "$RUNNER_TEMP/renovate-image")
           docker run --rm --init --pull=never \
             --mount "type=bind,source=$PWD/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly" \
+            --mount "type=bind,source=$secret_dir/github-token,target=/run/secrets/bin-updater-dry-run-github-token,readonly" \
             --env BIN_UPDATER_TRUSTED_MAIN \
             --env RENOVATE_TOKEN \
             --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts \

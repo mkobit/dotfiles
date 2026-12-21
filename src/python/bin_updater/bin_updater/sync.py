@@ -12,7 +12,7 @@ from collections.abc import Generator, Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from email.utils import parsedate_to_datetime
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
@@ -39,6 +39,7 @@ GITHUB_HOSTS = frozenset(
 METADATA_LIMIT = 8 * 1024**2
 ASSET_LIMIT = 512 * 1024**2
 FILE_LIMIT = 1024**2
+GITHUB_API_TOKEN_FILE = Path("/run/secrets/bin-updater-dry-run-github-token")
 
 
 def segment(value: str) -> str:
@@ -53,14 +54,17 @@ def mature(timestamp: str, cooldown: int) -> None:
 
 
 class Downloads:
-    def __init__(self, client: httpx2.Client, *, claude: bool = False) -> None:
+    def __init__(self, client: httpx2.Client, *, claude: bool = False, github_api_token: str | None = None) -> None:
         self.client = client
+        self.github_api_token = github_api_token
         self.hosts = GITHUB_HOSTS | {"downloads.claude.ai"} if claude else GITHUB_HOSTS
 
     @contextmanager
-    def stream(self, url: str, limit: int) -> Generator[tuple[httpx2.Response, Iterator[bytes]]]:
+    def stream(
+        self, url: str, limit: int, *, github_metadata: bool = False
+    ) -> Generator[tuple[httpx2.Response, Iterator[bytes]]]:
         target = httpx2.URL(url)
-        for _ in range(6):
+        for hop in range(6):
             if (
                 target.scheme != "https"
                 or target.host not in self.hosts
@@ -74,6 +78,8 @@ class Downloads:
                 target,
                 headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache", "User-Agent": USER_AGENT},
             )
+            if hop == 0 and github_metadata and target.host == "api.github.com" and bool(self.github_api_token):
+                request.headers["Authorization"] = f"Bearer {self.github_api_token}"
             response = self.client.send(request, stream=True, auth=None, follow_redirects=False)
             try:
                 if response.status_code in {301, 302, 303, 307, 308}:
@@ -94,6 +100,10 @@ class Downloads:
         with self.stream(url, METADATA_LIMIT) as (_, chunks):
             return b"".join(chunks).decode()
 
+    def fetch_github_metadata(self, url: str) -> str:
+        with self.stream(url, METADATA_LIMIT, github_metadata=True) as (_, chunks):
+            return b"".join(chunks).decode()
+
     def compute_asset_hash(self, url: str, *, cooldown: int | None = None) -> str:
         with self.stream(url, ASSET_LIMIT) as (response, chunks):
             if cooldown is not None:
@@ -102,6 +112,14 @@ class Downloads:
             for chunk in chunks:
                 digest.update(chunk)
             return digest.hexdigest()
+
+
+class GitHubMetadata:
+    def __init__(self, downloads: Downloads) -> None:
+        self.downloads = downloads
+
+    def fetch_text(self, url: str) -> str:
+        return self.downloads.fetch_github_metadata(url)
 
 
 def bounded_chunks(response: httpx2.Response, limit: int) -> Iterator[bytes]:
@@ -117,7 +135,7 @@ def bounded_chunks(response: httpx2.Response, limit: int) -> Iterator[bytes]:
 
 def release_info(downloads: Downloads, repo: str, tag: str, cooldown: int) -> dict[str, Any]:
     url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
-    release = json.loads(downloads.fetch_text(url))
+    release = json.loads(downloads.fetch_github_metadata(url))
     if release["draft"] is not False or release["prerelease"] is not False or segment(release["tag_name"]) != tag:
         raise ValueError("Expected the exact stable release")
     mature(release["published_at"], cooldown)
@@ -254,7 +272,7 @@ def write_local(directory: int, name: str, content: str, original: tuple[os.stat
             os.unlink(temporary, dir_fd=directory)
 
 
-def sync(path: str, baseline: str, client: httpx2.Client) -> None:
+def sync(path: str, baseline: str, client: httpx2.Client, *, github_api_token: str | None = None) -> None:
     with catalog_directory(path) as (directory, name):
         original = read_local(directory, name)
         before = read_blob(baseline, path)
@@ -265,14 +283,16 @@ def sync(path: str, baseline: str, client: httpx2.Client) -> None:
         policy = tomllib.loads(read_blob(baseline, f"{DATA}/bin-updates.toml"))["bin_updates"]
         key = f"ai-plugin-{catalog.name}" if catalog.plugin else catalog.name
         cooldown = parse_cooldown_to_seconds(configured_age(policy, key))
-        downloads = Downloads(client, claude=catalog.name == "claude" and not catalog.plugin)
+        downloads = Downloads(
+            client, claude=catalog.name == "claude" and not catalog.plugin, github_api_token=github_api_token
+        )
         owner, project = catalog.metadata["repo"].split("/")
         repo = f"{segment(owner)}/{segment(project)}"
         tag = segment(catalog.tag_format.format(version=version))
         if catalog.plugin:
             release_info(downloads, repo, tag, cooldown)
-            ref = resolve_tag_commit(downloads, repo, tag)
-            commit = json.loads(downloads.fetch_text(f"https://api.github.com/repos/{repo}/commits/{ref}"))
+            ref = resolve_tag_commit(GitHubMetadata(downloads), repo, tag)
+            commit = json.loads(downloads.fetch_github_metadata(f"https://api.github.com/repos/{repo}/commits/{ref}"))
             if commit["sha"] != ref:
                 raise ValueError("Plugin commit mismatch")
             mature(commit["commit"]["committer"]["date"], cooldown)
@@ -293,8 +313,19 @@ def main() -> None:
     parser.add_argument("--file", required=True)
     args = parser.parse_args()
     try:
+        try:
+            github_api_token = GITHUB_API_TOKEN_FILE.read_text().strip()
+        except FileNotFoundError:
+            github_api_token = None
+        if github_api_token == "":
+            raise ValueError("GitHub API token file is empty")
         with httpx2.Client(timeout=60, trust_env=False) as client:
-            sync(args.file, os.environ["BIN_UPDATER_TRUSTED_MAIN"], client)
+            sync(
+                args.file,
+                os.environ["BIN_UPDATER_TRUSTED_MAIN"],
+                client,
+                github_api_token=github_api_token,
+            )
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError, httpx2.HTTPError) as error:
         parser.exit(1, f"bin-updater-sync: {error}\n")
 
