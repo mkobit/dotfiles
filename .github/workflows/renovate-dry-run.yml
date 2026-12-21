@@ -46,10 +46,10 @@ jobs:
           fi
 
           docker run --rm --init --pull=always \
-            --mount "type=bind,source=$PWD/src/renovate/config.js,target=/opt/renovate-config.js,readonly" \
+            --mount "type=bind,source=$PWD/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly" \
             --env BIN_UPDATER_TRUSTED_MAIN \
             --env RENOVATE_TOKEN \
-            --env RENOVATE_CONFIG_FILE=/opt/renovate-config.js \
+            --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts \
             --env LOG_LEVEL=debug \
             "ghcr.io/mkobit/dotfiles-renovate@$IMAGE_DIGEST" \
             --dry-run=full --automerge=false
