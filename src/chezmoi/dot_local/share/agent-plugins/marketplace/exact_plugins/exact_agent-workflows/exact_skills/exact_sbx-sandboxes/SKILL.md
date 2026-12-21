@@ -13,4 +13,4 @@ Read [permissions](references/permissions.md) before requesting an approval, and
 Use [CLI automation](references/cli-automation.md) for lifecycle commands and tool quirks.
 For project changes, use [repository setup](references/repository-setup.md), [environment files](references/environment-files.md), and [repository bootstrap](../repo-bootstrap/SKILL.md).
 For a harness change or AGY setup, read [agents](references/agents.md) and [upstream pins](references/upstream-pins.md).
-See the [locked sandbox requirements](https://github.com/mkobit/dotfiles/blob/main/docs/designs/openshell-setup.md#locked-sandbox-requirements-openshell--sbx) for shared isolation, egress, autonomy, guest signing, and fast tool/plugin ingestion requirements.
+See the [sandbox isolation design](https://github.com/mkobit/dotfiles/blob/main/docs/designs/sandbox-isolation.md) for shared isolation, egress, autonomy, guest signing, and fast tool/plugin ingestion requirements.
