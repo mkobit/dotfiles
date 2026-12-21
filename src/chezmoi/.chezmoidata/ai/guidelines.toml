@@ -10,13 +10,3 @@ content = """
 - Use `code-writing:test-invariants` before writing tests for ambiguous or high-risk behavior. Use `code-writing:black-box-testing` when adding tests.
 - In projects that require `modern-web-guidance`, track `.agents/skills/modern-web-guidance/` in `skills-lock.json` and add the package as a local dev dependency so `bun x modern-web-guidance` runs offline in under one second after installation. Do not bypass `minimumReleaseAge` globally.
 """
-
-[[ai.guidelines.sections]]
-content = """
-## Command-line automation
-
-- Use existing commands or Mise tasks when possible. Use Mise to coordinate multiple steps.
-- If you need a new shell script, use POSIX `sh` with `#!/bin/sh` and keep the script under 50 lines.
-- If you need Python, use `argparse` for scripts that use only the standard library. Use Click when uv manages the script's dependencies.
-- Give each script one purpose and keep business logic to a minimum. Prefer documented, named command-line flags over environment variables for script configuration.
-"""
