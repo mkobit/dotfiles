@@ -428,7 +428,7 @@ def test_sandbox_dockerfile_pins_external_images_by_digest() -> None:
 )
 def test_github_policy_limits_access_to_git_transport(policy_path: Path, expected_rules: set[tuple[str, str]]) -> None:
     policy = yaml.safe_load(policy_path.read_text(encoding="utf-8"))
-    assert set(policy["filesystem_policy"]["read_write"]) == {"/tmp", "/dev/null"}
+    assert set(policy["filesystem_policy"]["read_write"]) == {"/sandbox/.codex-dispatch", "/tmp", "/dev/null"}
     assert "/sandbox" in policy["filesystem_policy"]["read_only"]
     assert policy["landlock"]["compatibility"] == "hard_requirement"
 

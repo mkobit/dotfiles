@@ -12,6 +12,7 @@ filesystem_policy:
     - /var/log
     - /sandbox
   read_write:
+    - /sandbox/.codex-dispatch
     - /tmp
     - /dev/null
 
