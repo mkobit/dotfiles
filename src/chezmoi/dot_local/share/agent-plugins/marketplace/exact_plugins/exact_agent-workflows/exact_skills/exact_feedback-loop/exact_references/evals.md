@@ -3,6 +3,8 @@
 ## Choose the case and check
 
 Look for a case in the target suite that already checks the decision. Extend it if that preserves its purpose.
+For a new case or a change to what counts as a pass, prefer a more capable case author when the host supports model selection and delegation is permitted. Give the author the behavior to test and ask for an observable check and a plausible near miss. Use the current model for routine fixture edits or when a stronger author is unavailable. This preference applies only to authoring; keep the trial and judge settings separate.
+
 Use a short, natural prompt and the smallest synthetic fixture that makes the expected action observable. Put hints, expected results, and checks outside the agent's inputs unless they belong in the real task.
 
 - **Selection:** Use requests that should select the skill and similar requests that should not. Do not name the skill in a case that tests implicit selection. Check what the host selected and loaded.
