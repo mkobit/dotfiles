@@ -109,13 +109,14 @@ jobs:
           restore-keys: |
             apt-v1-${{ matrix.os }}-${{ runner.arch }}-
 
-      # Use only the current key so retired downloads do not carry into new caches.
+      # PRs can reuse unchanged downloads. Main starts fresh when the key changes.
       - name: Restore chezmoi downloads
         id: chezmoi-cache
         uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ env.CHEZMOI_CACHE_DIR }}/external
           key: chezmoi-external-v5-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/chezmoi/.chezmoidata/bin/**', 'src/chezmoi/.chezmoidata/ai/agents.toml', 'src/chezmoi/.chezmoidata/ai/plugins/**', 'src/chezmoi/.chezmoidata/ai/plugin-bridge.toml', 'src/chezmoi/.chezmoidata/ai/skills/**', 'src/chezmoi/.chezmoidata/fonts/**', 'src/chezmoi/.chezmoidata/zellij/plugins/**', 'src/chezmoi/.chezmoidata/fzf_plugins_data.toml', 'src/chezmoi/.chezmoidata/github_releases.toml', 'src/chezmoi/.chezmoidata.toml', 'src/chezmoi/.chezmoi.toml.tmpl', 'src/chezmoi/**/.chezmoiexternals/**') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('chezmoi-external-v5-{0}-{1}-', runner.os, runner.arch) || '' }}
 
       - name: Cache skill-filter output
         uses: actions/cache@v6.1.0
