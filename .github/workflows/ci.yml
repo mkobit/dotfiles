@@ -109,14 +109,21 @@ jobs:
           restore-keys: |
             apt-v1-${{ matrix.os }}-${{ runner.arch }}-
 
+      # PRs can reuse unchanged downloads. Main starts fresh when the key changes.
       - name: Restore chezmoi downloads
         id: chezmoi-cache
         uses: actions/cache/restore@v6.1.0
         with:
-          path: ${{ env.CHEZMOI_CACHE_DIR }}
-          key: chezmoi-cache-v4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/chezmoi/.chezmoidata/bin/**', 'src/chezmoi/.chezmoidata/ai/agents.toml', 'src/chezmoi/.chezmoidata/ai/plugins/**', 'src/chezmoi/.chezmoidata/ai/plugin-bridge.toml', 'src/chezmoi/.chezmoidata/ai/skills/**', 'src/chezmoi/.chezmoidata/fonts/**', 'src/chezmoi/.chezmoidata/zellij/plugins/**', 'src/chezmoi/.chezmoidata/fzf_plugins_data.toml', 'src/chezmoi/.chezmoidata/github_releases.toml', 'src/chezmoi/.chezmoidata.toml', 'src/chezmoi/.chezmoi.toml.tmpl', 'src/chezmoi/**/.chezmoiexternals/**') }}
-          restore-keys: |
-            chezmoi-cache-v4-${{ runner.os }}-${{ runner.arch }}-
+          path: ${{ env.CHEZMOI_CACHE_DIR }}/external
+          key: >-
+            chezmoi-external-v5-${{ runner.os }}-${{ runner.arch }}-${{
+            hashFiles('src/chezmoi/**/.chezmoidata/**',
+            'src/chezmoi/**/.chezmoidata.*',
+            'src/chezmoi/**/.chezmoiexternals/**',
+            'src/chezmoi/**/.chezmoiexternal.*',
+            'src/chezmoi/.chezmoitemplates/**',
+            'src/chezmoi/.chezmoi.toml.tmpl') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('chezmoi-external-v5-{0}-{1}-', runner.os, runner.arch) || '' }}
 
       - name: Cache skill-filter output
         uses: actions/cache@v6.1.0
@@ -193,25 +200,6 @@ jobs:
           path: ${{ env.APT_CACHE_DIR }}/*.deb
           key: ${{ steps.chezmoi-apply.outcome == 'success' && steps.apt-cache.outputs.cache-primary-key || format('{0}-{1}-{2}', steps.apt-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
 
-      # Only main saves chezmoi downloads.
-      # Prune entries older than 30 days so stale downloads do not accumulate across version bumps.
-      - name: Prune stale chezmoi downloads
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (steps.chezmoi-prefetch.outcome == 'failure' || steps.chezmoi-apply.outcome == 'success' || steps.chezmoi-apply.outcome == 'failure') && steps.chezmoi-cache.outputs.cache-hit != 'true' }}
-        run: |
-          for dir in "$CHEZMOI_CACHE_DIR/external" "$CHEZMOI_CACHE_DIR/httpcache"; do
-            [[ -d "$dir" ]] || continue
-            find "$dir" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} +
-          done
-
-      # Save completed downloads even if apply fails or later integration steps fail.
-      # Only failed applies use unique keys, so complete caches do not grow on every run.
-      - name: Save chezmoi downloads
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (steps.chezmoi-prefetch.outcome == 'failure' || steps.chezmoi-apply.outcome == 'success' || steps.chezmoi-apply.outcome == 'failure') && steps.chezmoi-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: ${{ env.CHEZMOI_CACHE_DIR }}
-          key: ${{ steps.chezmoi-apply.outcome == 'success' && steps.chezmoi-cache.outputs.cache-primary-key || format('{0}-{1}-{2}', steps.chezmoi-cache.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
-
       - name: Prune mise cache
         run: .github/scripts/ci-chezmoi-apply.sh mise-prune
 
@@ -274,3 +262,11 @@ jobs:
           path: ${{ runner.temp }}/integration-reports/
           retention-days: 7
           if-no-files-found: ignore
+
+      # PRs restore these archives. Only a successful main run publishes them.
+      - name: Save chezmoi downloads
+        if: github.ref == 'refs/heads/main' && steps.chezmoi-apply.outcome == 'success' && steps.chezmoi-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ env.CHEZMOI_CACHE_DIR }}/external
+          key: ${{ steps.chezmoi-cache.outputs.cache-primary-key }}
