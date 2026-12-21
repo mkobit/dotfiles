@@ -238,7 +238,16 @@ def write_local(directory: int, name: str, content: str, original: tuple[os.stat
         with os.fdopen(fd, "wb") as file:
             file.write(content.encode())
             os.fchmod(file.fileno(), stat.S_IMODE(original[0].st_mode) & 0o777)
-        if read_local(directory, name) != original:
+        expected, expected_content = original
+        current, current_content = read_local(directory, name)
+        # A read can update atime without a change to the catalog.
+        if (
+            not os.path.samestat(expected, current)
+            or expected.st_mode != current.st_mode
+            or expected.st_mtime_ns != current.st_mtime_ns
+            or expected.st_ctime_ns != current.st_ctime_ns
+            or expected_content != current_content
+        ):
             raise ValueError("Catalog changed during sync")
         os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
     finally:

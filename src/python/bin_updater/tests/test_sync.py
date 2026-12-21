@@ -144,6 +144,10 @@ def test_sync_version_only_checkout(checkout, failure):
         headers = {"content-length": str(513 * 1024**2)} if failure == "oversize" else {}
         return httpx2.Response(200, headers=headers, stream=httpx2.ByteStream(b"abc"))
 
+    if failure is None:
+        stat_result = path.stat()
+        os.utime(path, (0, stat_result.st_mtime))
+
     with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
         if failure is None:
             sync(PATH, commit, client)
