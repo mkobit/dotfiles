@@ -28,28 +28,27 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Build the pilot image
+        run: docker build --iidfile "$RUNNER_TEMP/renovate-image" -f src/renovate/Dockerfile .
+
       - name: Run Renovate in full dry-run mode
         shell: bash
         env:
-          IMAGE_DIGEST: ${{ vars.RENOVATE_DRY_RUN_IMAGE_DIGEST }}
           BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
           RENOVATE_TOKEN: ${{ github.token }}
         run: |
-          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
-            echo 'Set RENOVATE_DRY_RUN_IMAGE_DIGEST to the published image digest.' >&2
-            exit 1
-          fi
           read -r current_main _ < <(git ls-remote --exit-code origin refs/heads/main)
           if [[ "$current_main" != "$BIN_UPDATER_TRUSTED_MAIN" ]]; then
             echo 'Main advanced since this run was queued. Start a new run from main.' >&2
             exit 1
           fi
 
-          docker run --rm --init --pull=always \
+          image_id=$(cat "$RUNNER_TEMP/renovate-image")
+          docker run --rm --init --pull=never \
             --mount "type=bind,source=$PWD/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly" \
             --env BIN_UPDATER_TRUSTED_MAIN \
             --env RENOVATE_TOKEN \
             --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts \
             --env LOG_LEVEL=debug \
-            "ghcr.io/mkobit/dotfiles-renovate@$IMAGE_DIGEST" \
+            "$image_id" \
             --dry-run=full --automerge=false

@@ -30,14 +30,13 @@ Before enabling the pilot, complete these steps in order.
 
 1. Create the `renovate` GitHub environment and restrict deployments to the
    `main` branch. The workflow uses the built-in token with `contents: read`.
-2. From a reviewed checkout of `main`, build the [custom image](Dockerfile)
-   for Linux AMD64. Publish it as `ghcr.io/mkobit/dotfiles-renovate` and make
-   the package public so the workflow can pull it anonymously. Use the
-   published manifest digest in the form `sha256:<64 lowercase hex digits>`
-   for the repository variable `RENOVATE_DRY_RUN_IMAGE_DIGEST`.
-3. Set the repository variable `RENOVATE_DRY_RUN_ENABLED` to `true`. Dispatch
+2. Set the repository variable `RENOVATE_DRY_RUN_ENABLED` to `true`. Dispatch
    **Renovate dry run** from `main`. If the branch advances while the job is
    queued, dispatch a new run from `main`.
+
+The workflow builds the image from its trusted checkout and runs it by its local
+image ID. The Dockerfile pins the base images by digest. The runner discards
+the local image when the job ends.
 
 The runner supplies the event commit ID to the helper. Renovate clones the
 target repository separately. The helper stops if its clone cannot resolve the
