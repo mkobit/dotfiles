@@ -104,6 +104,7 @@ def test_sync_version_only_checkout(checkout, failure):
                 "prerelease": False,
                 "published_at": OLD,
                 "assets": [
+                    {"name": "checksums.txt", "browser_download_url": f"{MANIFEST_URL}.other", "updated_at": OLD},
                     {"name": "SHA256SUMS", "browser_download_url": MANIFEST_URL, "updated_at": OLD},
                     {
                         "name": ASSET_NAME,

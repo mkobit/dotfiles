@@ -139,7 +139,9 @@ def binary_hashes(
     by_name = {asset["name"]: asset for asset in assets}
     if len(assets) != len(by_name):
         raise ValueError("Duplicate release asset names")
-    manifest = find_checksum_manifest_asset(assets)
+    manifest = by_name.get("SHA256SUMS")
+    if manifest is None:
+        manifest = find_checksum_manifest_asset(assets)
     published = {}
     if manifest is not None:
         mature(manifest["updated_at"], cooldown)
