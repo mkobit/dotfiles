@@ -18,3 +18,45 @@ The PR check starts enforcing the trusted catalog diff after the validator lands
 on `main`. It checks pin structure and diff scope. The sync command checks the
 downloaded bytes and cooldown. Chafa uses a different download host. OpenShell
 has multiple version fields. Neither catalog has a Renovate annotation.
+
+## Hosted dry-run pilot
+
+The [Renovate dry run workflow](../../.github/workflows/renovate-dry-run.yml)
+runs on `mkobit/dotfiles` at `refs/heads/main`. It runs daily at 13:41 UTC
+and supports manual dispatch. The job stays skipped until the repository
+variable `RENOVATE_DRY_RUN_ENABLED` is set to `true`.
+
+Before enabling the pilot, complete these steps in order.
+
+1. Create the `renovate` GitHub environment and restrict deployments to the
+   `main` branch. The workflow uses the built-in token with `contents: read`.
+2. From a reviewed checkout of `main`, build the [custom image](Dockerfile)
+   for Linux AMD64. Publish it as `ghcr.io/mkobit/dotfiles-renovate` and make
+   the package public so the workflow can pull it anonymously. Use the
+   published manifest digest in the form `sha256:<64 lowercase hex digits>`
+   for the repository variable `RENOVATE_DRY_RUN_IMAGE_DIGEST`.
+3. Set the repository variable `RENOVATE_DRY_RUN_ENABLED` to `true`. Dispatch
+   **Renovate dry run** from `main`. If the branch advances while the job is
+   queued, dispatch a new run from `main`.
+
+The runner supplies the event commit ID to the helper. Renovate clones the
+target repository separately. The helper stops if its clone cannot resolve the
+runner's commit. The runner mounts the global config from its trusted checkout
+read-only and starts Renovate with `--dry-run=full --automerge=false`.
+
+In the debug log, verify extraction and lookup for uv, Docker images, mise
+global tools, the `agy`, `codex`, `fzf`, and Claude catalogs, and the egm
+plugin. Compare detected releases and any age-based filtering with the
+[update policy](../chezmoi/.chezmoidata/bin-updates.toml) and
+[repository rules](../../renovate.json). Check the configured mise release
+series and the 14-day uv and 14- or 21-day Docker cooldowns. A dependency
+can have no eligible newer release. Record the extraction and lookup evidence
+for it when that happens.
+
+Check that Renovate logs its proposed operations and that the run creates no
+branches, pull requests, or issues. Full dry run does not prove that
+post-upgrade commands regenerate the expected files. Clear
+`RENOVATE_DRY_RUN_ENABLED` to skip future jobs.
+
+See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+and [Renovate dry-run modes](https://docs.renovatebot.com/self-hosted-configuration/#dryrun).

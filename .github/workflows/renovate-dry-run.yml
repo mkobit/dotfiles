@@ -1,0 +1,55 @@
+name: Renovate dry run
+
+on:
+  schedule:
+    - cron: '41 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-dry-run
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: >-
+      github.repository == 'mkobit/dotfiles' &&
+      github.ref == 'refs/heads/main' &&
+      vars.RENOVATE_DRY_RUN_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: renovate
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Run Renovate in full dry-run mode
+        shell: bash
+        env:
+          IMAGE_DIGEST: ${{ vars.RENOVATE_DRY_RUN_IMAGE_DIGEST }}
+          BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
+          RENOVATE_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo 'Set RENOVATE_DRY_RUN_IMAGE_DIGEST to the published image digest.' >&2
+            exit 1
+          fi
+          read -r current_main _ < <(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "$current_main" != "$BIN_UPDATER_TRUSTED_MAIN" ]]; then
+            echo 'Main advanced since this run was queued. Start a new run from main.' >&2
+            exit 1
+          fi
+
+          docker run --rm --init --pull=always \
+            --mount "type=bind,source=$PWD/src/renovate/config.js,target=/opt/renovate-config.js,readonly" \
+            --env BIN_UPDATER_TRUSTED_MAIN \
+            --env RENOVATE_TOKEN \
+            --env RENOVATE_CONFIG_FILE=/opt/renovate-config.js \
+            --env LOG_LEVEL=debug \
+            "ghcr.io/mkobit/dotfiles-renovate@$IMAGE_DIGEST" \
+            --dry-run=full --automerge=false
