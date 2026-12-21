@@ -51,11 +51,19 @@ jobs:
           if [[ -f "$guard" ]]; then
             python3 -I "$guard" --base "$BASE" --head "$HEAD"
           elif [[ "$PR_NUMBER" == 1420 ]]; then
-            # Bootstrap only the reviewed annotation and mise split in this PR.
+            # The first PR adds the validator itself. Allow only annotations and the mise split.
             data=src/chezmoi/.chezmoidata
-            git diff --raw -z --no-abbrev --no-renames "$BASE" "$HEAD" -- \
-              "$data/bin" "$data/ai/plugins" "$data/mise_global_tools.toml" > "$RUNNER_TEMP/catalog.diff"
-            echo "1c1a66355bef88efbd09d7f7f6233aa03b17821894a40c15ebfc769de5ee0a67  $RUNNER_TEMP/catalog.diff" | sha256sum --check
+            git diff --exit-code --no-renames -I '^# renovate: ' "$BASE" "$HEAD" -- \
+              "$data/bin" "$data/ai/plugins" ":(exclude)$data/bin/mise.toml"
+            for file in bin/mise.toml mise_global_tools.toml; do
+              [[ $(git ls-tree "$HEAD" -- "$data/$file") == "100644 blob "* ]]
+            done
+            {
+              git show "$HEAD:$data/bin/mise.toml"
+              echo
+              git show "$HEAD:$data/mise_global_tools.toml"
+            } | sed '/^[[:blank:]]*# renovate: /d' > "$RUNNER_TEMP/mise.toml"
+            git show "$BASE:$data/bin/mise.toml" | diff -u - "$RUNNER_TEMP/mise.toml"
           else
             echo "::error::Catalog validator is missing from the base revision."
             exit 1

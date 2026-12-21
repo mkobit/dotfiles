@@ -1,4 +1,4 @@
-name: CI
+name: Test Python tools and chezmoi
 
 on:
   push:

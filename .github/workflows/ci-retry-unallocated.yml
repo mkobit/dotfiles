@@ -3,7 +3,7 @@ name: Retry unallocated CI runners
 on:
   workflow_run:
     workflows:
-      - CI
+      - Test Python tools and chezmoi
     types:
       - completed
 
