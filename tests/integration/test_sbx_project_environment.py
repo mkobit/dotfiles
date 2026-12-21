@@ -87,7 +87,7 @@ def test_project_bootstrap_selects_a_release_old_enough_for_npm(tmp_path, shell)
     npm.chmod(0o755)
     date = binaries / "date"
     date.write_text(
-        '#!/bin/sh\n[ "$*" = "-u -d 21 days ago +%Y-%m-%dT%H:%M:%SZ" ] || exit 2\nprintf "%s\\n" 2026-10-24T05:50:09Z\n'
+        '#!/bin/sh\n[ "$*" = "-u -d 21 days ago +%Y-%m-%dT%H:%M:%SZ" ] || exit 2\nprintf "%s\\n" 2026-11-30T20:33:01Z\n'
     )
     date.chmod(0o755)
     result = subprocess.run(
@@ -100,11 +100,11 @@ def test_project_bootstrap_selects_a_release_old_enough_for_npm(tmp_path, shell)
     )
     assert result.returncode == 73, result.stderr
     requested = arguments.read_text().splitlines()
-    assert "--before=2026-10-24T05:50:09Z" in requested
+    assert "--before=2026-11-30T20:33:01Z" in requested
     # npm publication dates, not the release dates in the version names.
     published = {
-        "mise@2026.10.18": "2026-10-23T11:58:40.295Z",
-        "mise@2026.10.23": "2026-10-29T10:15:06.412Z",
+        "mise@2026.11.14": "2026-11-24T11:04:26.860Z",
+        "mise@2026.11.15": "2026-11-29T15:42:50.430Z",
     }
     selected = next(argument for argument in requested if argument.startswith("mise@"))
-    assert published[selected] < "2026-10-24T05:50:09Z"
+    assert published[selected] < "2026-11-30T20:33:01Z"

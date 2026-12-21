@@ -29,8 +29,8 @@ This design targets four isolation properties (enforced only once verified in th
 ### Functional requirements
 
 - **Ephemeral lifecycle**: Start one disposable sandbox per task from a reviewed repository revision and remove it after the task ends.
-- **Autonomous agent execution**: Run Codex and Antigravity CLI (AGY) without interactive approval prompts inside the sandbox.
-- **Direct guest commit signing**: Sign commits inside the guest with a dedicated, passphrase-free signing-only subkey. Do not use a host-side signing relay. See [Guest signing key boundary](#guest-signing-key-boundary).
+- **Autonomous agent execution**: Run Codex, Claude (subscription returning for the next year; SBX `0.57.0` includes built-in `claude` and `anthropic` service secret support), and Antigravity CLI (AGY, once upstream login/file-binding issues are fixed) without interactive approval prompts inside the sandbox. Keep SBX kits multi-agent rather than Codex-only.
+- **Commit signing and VCS-agnostic provenance**: Do not use a host-side signing relay. Prefer a **GitHub App** with a separate identity from the human account so commits created via the GitHub API or merged/squashed on GitHub receive GitHub-managed signatures (`Verified`) without copying a human private key into worker guests. Treat **authorization and provenance** (originating prompt reference or hash, Beads issue ID, and approval metadata) as VCS-agnostic metadata separate from the Git signature so provenance survives any future move off Git. See [Guest signing key boundary](#guest-signing-key-boundary).
 - **Optional direct GitHub access**: When a task is authorized, let the guest read repositories, push, open pull requests, and merge on GitHub using a short-lived, fine-grained GitHub personal access token (PAT) scoped to named repositories. Protect branches with GitHub rulesets that enforce non-author review approval, disallow bypass actors (including the PAT owner), require passing CI checks, and block self-merging agent-authored pull requests.
 - **Fast tool, skill, and plugin ingestion**: Add, evaluate, or remove CLI tools, skills, and agent plugins (such as the Agent Plugins 1.1 specification, which packages reusable skills, hooks, and MCP configs) behind a review/pinning gate so future sandbox runs use them immediately.
 - **Observability**: Inspect guest diffs, commands, and egress denials from the host. In-guest commands are convenience only and are not a trusted audit source.
@@ -117,17 +117,9 @@ SBX `0.57.0` probes (`sbx-proof-057`, `docker.io/sbx/codex@sha256:53110f994db3cf
 
 ### Guest signing key boundary
 
-- **Selection rule**: Use a dedicated, passphrase-free signing-only subkey inside the ephemeral guest (`sec#` GPG Ed25519 subkey per [`.sbx/README.md`](../../.sbx/README.md#prepare-a-dedicated-gpg-signing-subkey-from-keepass), where `sec#` means only the subkey secret is exported and the primary secret key stays offline, or a dedicated SSH signing key). Never use the primary key or a normal workstation key. Do not fall back to a host-side signing relay.
-- **Exposure and lifecycle controls**:
-  - A passphrase-free private key inside a writable guest can be read and exfiltrated over any bidirectional allowlisted endpoint (for example, an inference payload or PR body).
-  - Bind the guest signing key to short-lived expiry with revocation/rotation on teardown or suspected compromise.
-  - Exclude key files from workspace mounts, shell history, and diagnostic bundles (`sbx diagnose`, `journalctl`).
-- **Failure modes**:
-  - Expired or revoked subkey (must fail fast in preflight).
-  - Unexpected passphrase prompt in headless runs (use `--batch --pinentry-mode error` for GPG subkeys).
-  - Key leakage into Git state or logs (copy only via native transfer outside the workspace; never log key contents).
-- **Status**: `[⚠️ UNVERIFIED]` on OpenShell. Documented procedure exists for SBX in [`.sbx/README.md`](../../.sbx/README.md), not yet end-to-end verified in an automated guest run.
-- **Signing identity principal** (decided `2026-12-21`): Use a dedicated, passphrase-free signing-only subkey attached to the primary human GitHub account for now (commits remain signed as the human user). A separate bot/agent GitHub account or GitHub App remains a future option.
+- **Preferred direction (decided `2026-12-21`)**: Do **not** use a host-side signing relay and avoid copying a human private key into worker guests. Use a **GitHub App** with its own identity (separate from the human account) so commits created via the GitHub API or merged/squashed on GitHub receive GitHub-managed signatures (`Verified`). Branch rulesets keep the human account as the required non-author approver with no bypass actors.
+- **VCS-agnostic authorization and provenance**: Separate *who produced the commit* (the GitHub App signature) from *who authorized the work* (originating prompt reference/hash, Beads issue ID, or approval metadata attached to the commit or pull request).
+- **Verified fallback (Option A, direct SSH)**: Direct guest signing with a dedicated, passphrase-free ED25519 SSH key (`~/.ssh/sandbox-commit-signing`, `SHA256:WIYbsHaPfw9jXqxchCNAPV4EjbEdHB84zxfHuzz/ZX4`) copied via `sbx cp` outside the workspace was verified on `SBX 0.57.0` (`2026-12-21`), but a compromised guest can read the private key bytes. Keep GPG `sec#` notes in [`.sbx/README.md`](../../.sbx/README.md) as historical reference only.
 
 ### AGY shell boundary
 
@@ -138,7 +130,7 @@ SBX `0.57.0` probes (`sbx-proof-057`, `docker.io/sbx/codex@sha256:53110f994db3cf
 ### Open unknowns
 
 - `[⚠️ UNVERIFIED]` **Auth token rotation and expiry**: Short-lived provider token renewal and fail-closed abort behavior during long autonomous OpenShell and SBX runs.
-- `[⚠️ UNVERIFIED]` **Stale `.sbx/` pins and retired kit ref**: [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) pins the retired `docker.io/docker/sbx-kit-codex` ref (HTTP 404/401); built-in `codex` resolves to `docker.io/sbx/codex:latest`. [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins `mise@2026.10.18` and `python = "3.14.7"`, behind host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`v2026.11.15`, `python = "3.14.10"`). Updating both requires updating [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) as well. Container images should move away from `docker.io` to alternate non-login hosts (such as `ghcr.io`) to avoid Docker Hub login prompts and 401/404 churn.
+- `[⚠️ UNVERIFIED]` **Non-`docker.io` kit ref in `.sbx/sbxenv.yaml`**: [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins are now aligned with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`mise@2026.11.15`, `python = "3.14.10"`), and [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) passes the updated 21-day npm cutoff. [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) still references the retired `docker.io/docker/sbx-kit-codex` ref until a real non-`docker.io` (`ghcr.io` or local OCI/directory) multi-agent kit artifact is published.
 - `[⚠️ UNVERIFIED]` **Agent Plugins 1.1 runtime format**: Confirm whether existing chezmoi/image builds are actually a bottleneck (vs. `3.58 s` cached OpenShell or `65.2 s` SBX cold start) before building dynamic plugin reload.
 - `[⚠️ UNVERIFIED]` **Zero-network task path**: Confirm whether zero-network tasks remain required once `sidekick.py` is retired, and how native OpenShell/SBX policies express zero egress.
 - **Multi-sandbox scale (`~10x` parallel)**: Neither runtime has been benchmarked provisioning ~10 concurrent disposable sandboxes coordinating over a shared Beads backlog and lightweight message board.
