@@ -16,15 +16,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    shell: bash
-
 jobs:
   validate-catalog-updates:
     name: Validate catalog updates
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      GUARD: src/python/bin_updater/bin_updater/catalog_guard.py
     steps:
       - name: Check out trusted tool configuration
         uses: actions/checkout@v7.0.1
@@ -38,43 +37,19 @@ jobs:
           path: candidate
           fetch-depth: 2
           persist-credentials: false
-      - name: Validate diff using the base revision
-        if: github.event_name == 'pull_request'
+      - name: Validate catalog updates with the trusted checkout
+        if: github.event_name == 'pull_request' && github.event.pull_request.number != 1420
         working-directory: candidate
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          HEAD: ${{ github.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 -I "../$GUARD" --pr-head "$PR_HEAD"
+      - name: Verify the first migration before the validator lands on main
+        if: github.event.pull_request.number == 1420
+        working-directory: candidate
         run: |
-          # The event base can lag behind the main commit in GitHub's test merge.
-          [[ $(git rev-parse "$HEAD^2") == "$PR_HEAD" ]]
-          BASE=$(git rev-parse "$HEAD^1")
-          guard=src/python/bin_updater/bin_updater/catalog_guard.py
-          if git cat-file -e "$BASE:$guard"; then
-            git show "$BASE:$guard" > "$RUNNER_TEMP/catalog_guard.py"
-            python3 -I "$RUNNER_TEMP/catalog_guard.py" --base "$BASE" --head "$HEAD"
-          elif [[ "$PR_NUMBER" == 1420 ]]; then
-            # The first PR adds the validator itself. Allow only annotations and the mise split.
-            data=src/chezmoi/.chezmoidata
-            git diff --exit-code --no-renames -I '^# renovate: ' "$BASE" "$HEAD" -- \
-              "$data/bin" "$data/ai/plugins" ":(exclude)$data/bin/mise.toml"
-            for file in bin/mise.toml mise_global_tools.toml; do
-              [[ $(git ls-tree "$HEAD" -- "$data/$file") == "100644 blob "* ]]
-            done
-            {
-              git show "$HEAD:$data/bin/mise.toml"
-              echo
-              git show "$HEAD:$data/mise_global_tools.toml"
-            } | sed '/^[[:blank:]]*# renovate: /d' > "$RUNNER_TEMP/mise.toml"
-            git show "$BASE:$data/bin/mise.toml" | diff -u - "$RUNNER_TEMP/mise.toml"
-          else
-            echo "::error::Catalog validator is missing from the base revision."
-            exit 1
-          fi
+          echo "e13b68d7d46ca27eebe311d316ddfeca4ece494ec7cb3f16fd081295965e3d34  $GUARD" | sha256sum --check
+          python3 -I "$GUARD" --pr-head "$PR_HEAD" --migration
       - name: Check uv lock freshness
         env:
           UV_NO_BUILD: "1"
         run: |
           [[ -f candidate/pyproject.toml && -f candidate/uv.lock ]]
-          uv=$(mise which uv)
-          "$uv" --directory candidate lock --check
+          mise exec -- uv --directory candidate lock --check

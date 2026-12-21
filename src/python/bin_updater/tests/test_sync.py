@@ -2,6 +2,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -43,6 +44,20 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+def commit(message):
+    git("add", ".")
+    git("commit", "-qm", message)
+    return git("rev-parse", "HEAD")
+
+
+def release(tag, assets=()):
+    return {"tag_name": tag, "draft": False, "prerelease": False, "published_at": OLD, "assets": assets}
+
+
+def json_response(data):
+    return httpx2.Response(200, stream=httpx2.ByteStream(json.dumps(data).encode()))
+
+
 @pytest.fixture
 def checkout(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -55,29 +70,12 @@ def checkout(tmp_path, monkeypatch):
     path.parent.mkdir(parents=True)
     path.write_text(PIN)
     Path(DATA, "bin-updates.toml").write_text(POLICY)
-    git("add", ".")
-    git("commit", "-qm", "Trusted catalog")
-    return path, git("rev-parse", "HEAD")
+    return path, commit("Trusted catalog")
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        None,
-        "extra edit",
-        "invalid version",
-        "parent symlink",
-        "leaf symlink",
-        "fifo",
-        "redirect",
-        "recent asset",
-        "manifest mismatch",
-        "oversize",
-        "asset id changed",
-    ],
-)
-def test_sync_version_only_checkout(checkout, failure):
-    path, commit = checkout
+@pytest.mark.parametrize("failure", ["extra edit", "invalid version", "parent symlink", "leaf symlink", "fifo"])
+def test_unsafe_input_fails_before_download(checkout, failure):
+    path, baseline = checkout
     candidate = UPDATED
     if failure == "extra edit":
         candidate = UPDATED.replace("junegunn/fzf", "example/wrong")
@@ -94,6 +92,21 @@ def test_sync_version_only_checkout(checkout, failure):
         path.unlink()
         os.mkfifo(path)
 
+    transport = httpx2.MockTransport(lambda _: pytest.fail("Unexpected download"))
+    with httpx2.Client(transport=transport) as client, pytest.raises((ValueError, OSError)):
+        sync(PATH, baseline, client)
+    if failure == "fifo":
+        assert path.is_fifo()
+    else:
+        assert path.read_text() == candidate
+
+
+@pytest.mark.parametrize(
+    "failure", [None, "redirect", "recent asset", "manifest mismatch", "oversize", "asset id changed"]
+)
+def test_sync_version_only_checkout(checkout, failure):
+    path, baseline = checkout
+    path.write_text(UPDATED)
     calls = []
 
     def respond(request):
@@ -102,39 +115,28 @@ def test_sync_version_only_checkout(checkout, failure):
         assert "authorization" not in request.headers
         if url == RELEASE_URL:
             release_reads = calls.count(RELEASE_URL)
-            release = {
-                "tag_name": "v0.76.0",
-                "draft": False,
-                "prerelease": False,
-                "published_at": OLD,
-                "assets": [
-                    {
-                        "id": 10,
-                        "name": "checksums.txt",
-                        "size": 3,
-                        "download_count": 0,
-                        "browser_download_url": f"{MANIFEST_URL}.other",
-                        "updated_at": OLD,
-                    },
-                    {
-                        "id": 11,
-                        "name": "SHA256SUMS",
-                        "size": 3,
-                        "download_count": release_reads - 1,
-                        "browser_download_url": MANIFEST_URL,
-                        "updated_at": OLD,
-                    },
-                    {
-                        "id": 99 if failure == "asset id changed" and release_reads > 1 else 12,
-                        "name": ASSET_NAME,
-                        "size": 3,
-                        "download_count": release_reads - 1,
-                        "browser_download_url": ASSET_URL,
-                        "updated_at": "2999-01-01T00:00:00Z" if failure == "recent asset" else OLD,
-                    },
-                ],
-            }
-            return httpx2.Response(200, stream=httpx2.ByteStream(json.dumps(release).encode()))
+
+            def asset(asset_id, name, url):
+                return {
+                    "id": asset_id,
+                    "name": name,
+                    "size": 3,
+                    "download_count": release_reads - 1,
+                    "browser_download_url": url,
+                    "updated_at": OLD,
+                }
+
+            binary = asset(12, ASSET_NAME, ASSET_URL)
+            if failure == "asset id changed" and release_reads > 1:
+                binary["id"] = 99
+            if failure == "recent asset":
+                binary["updated_at"] = "2999-01-01T00:00:00Z"
+            assets = [
+                asset(10, "checksums.txt", f"{MANIFEST_URL}.other"),
+                asset(11, "SHA256SUMS", MANIFEST_URL),
+                binary,
+            ]
+            return json_response(release("v0.76.0", assets))
         if url == MANIFEST_URL:
             checksum = "0" * 64 if failure == "manifest mismatch" else HASH.upper()
             return httpx2.Response(200, stream=httpx2.ByteStream(f"{checksum}  {ASSET_NAME}\n".encode()))
@@ -150,21 +152,18 @@ def test_sync_version_only_checkout(checkout, failure):
 
     with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
         if failure is None:
-            sync(PATH, commit, client)
+            sync(PATH, baseline, client)
             assert path.read_text() == UPDATED.replace("a" * 64, HASH)
             assert calls == [RELEASE_URL, MANIFEST_URL, ASSET_URL, RELEASE_URL]
         else:
             with pytest.raises((ValueError, OSError)):
-                sync(PATH, commit, client)
-            if failure == "fifo":
-                assert path.is_fifo()
-            else:
-                assert path.read_text() == candidate
-            if failure in {"extra edit", "invalid version", "parent symlink", "leaf symlink", "fifo"}:
-                assert calls == []
+                sync(PATH, baseline, client)
+            assert path.read_text() == UPDATED
 
 
-@pytest.mark.parametrize("failure", [None, "extra platform", "bad digest", "stale", "metadata", "mode"])
+@pytest.mark.parametrize(
+    "failure", [None, "extra platform", "bad digest", "stale", "metadata", "mode", "mismatch", "nonmerge"]
+)
 def test_catalog_diff(checkout, failure):
     path, base = checkout
     candidate = UPDATED.replace("a" * 64, HASH)
@@ -179,14 +178,14 @@ def test_catalog_diff(checkout, failure):
     if failure == "mode":
         path.chmod(0o755)
     path.write_text(candidate)
-    git("add", ".")
-    git("commit", "-qm", "Candidate")
-    head = git("rev-parse", "HEAD")
-    if failure is None:
-        validate_diff(base, head)
-    else:
-        with pytest.raises(ValueError):
-            validate_diff(base, head)
+    pr_head = commit("Candidate")
+    if failure != "nonmerge":
+        git("checkout", "-qb", "base", base)
+        git("merge", "--no-ff", "-qm", "PR merge", pr_head)
+    guard = ROOT / "src/python/bin_updater/bin_updater/catalog_guard.py"
+    command = [sys.executable, "-I", str(guard), "--pr-head", "0" * 40 if failure == "mismatch" else pr_head]
+    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    assert (result.returncode != 0) is (failure is not None)
 
 
 @pytest.mark.parametrize("path", sorted((*ROOT.glob(f"{DATA}/bin/*.toml"), *ROOT.glob(f"{DATA}/ai/plugins/*.toml"))))
@@ -195,7 +194,6 @@ def test_catalog_annotations_match_metadata(path):
 
 
 def test_plugin_sync_preserves_review_comments(checkout):
-    _, _ = checkout
     path = Path(DATA, "ai/plugins/egm.toml")
     path.parent.mkdir(parents=True)
     old = """[ai.plugins.egm]
@@ -206,21 +204,14 @@ ref = "1111111111111111111111111111111111111111"
 sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 """
     path.write_text(old)
-    git("add", ".")
-    git("commit", "-qm", "Trusted plugin pin")
-    base = git("rev-parse", "HEAD")
+    base = commit("Trusted plugin pin")
     candidate = old.replace('version = "0.2.0"', 'version = "0.3.0"')
     path.write_text(candidate)
     api = "https://api.github.com/repos/google/elephant-goldfish-model"
     ref = "2" * 40
     archive = f"https://codeload.github.com/google/elephant-goldfish-model/tar.gz/{ref}"
     responses = {
-        f"{api}/releases/tags/v0.3.0": {
-            "tag_name": "v0.3.0",
-            "draft": False,
-            "prerelease": False,
-            "published_at": OLD,
-        },
+        f"{api}/releases/tags/v0.3.0": release("v0.3.0"),
         f"{api}/git/ref/tags/v0.3.0": {"object": {"sha": ref, "type": "commit"}},
         f"{api}/commits/{ref}": {"sha": ref, "commit": {"committer": {"date": OLD}}},
     }
@@ -234,19 +225,16 @@ sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         sync(path.as_posix(), base, client)
     assert path.read_text() == candidate.replace("1" * 40, ref).replace("a" * 64, HASH)
     path.write_text(path.read_text().replace("# Reviewed at v0.2.0.", "# Reviewed at v0.3.0."))
-    git("add", ".")
-    git("commit", "-qm", "Retagged review")
+    head = commit("Retagged review")
     with pytest.raises(ValueError, match="Unexpected source edits"):
-        validate_diff(base, git("rev-parse", "HEAD"))
+        validate_diff(base, head)
 
 
 def test_multiversion_catalog_fails_closed(checkout):
     path, _ = checkout
     before = PIN + '\n[bin.fzf.another]\nversion = "1.0.0"\n'
     path.write_text(before)
-    git("add", ".")
-    git("commit", "-qm", "Multiple versions")
-    baseline = git("rev-parse", "HEAD")
+    baseline = commit("Multiple versions")
     path.write_text(before.replace("0.75.0", "0.76.0"))
     transport = httpx2.MockTransport(lambda _: pytest.fail("Unexpected download"))
     with httpx2.Client(transport=transport) as client, pytest.raises(ValueError, match="Expected one managed version"):
@@ -270,9 +258,7 @@ darwin_arm64 = "darwin-arm64"
 darwin_arm64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 """
     path.write_text(old)
-    git("add", ".")
-    git("commit", "-qm", "Trusted Claude catalog")
-    baseline = git("rev-parse", "HEAD")
+    baseline = commit("Trusted Claude catalog")
     revised = old.replace('version = "2.1.346"', 'version = "2.1.347"')
     assert revised != old
     path.write_text(revised)
@@ -286,22 +272,10 @@ darwin_arm64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         assert "authorization" not in request.headers
         assert "cookie" not in request.headers
         if url == api:
-            return httpx2.Response(
-                200,
-                stream=httpx2.ByteStream(
-                    json.dumps(
-                        {
-                            "tag_name": "v2.1.347",
-                            "draft": False,
-                            "prerelease": False,
-                            "published_at": OLD,
-                        }
-                    ).encode()
-                ),
-            )
+            return json_response(release("v2.1.347"))
         if url == f"{vendor}/manifest.json":
             body = {"version": "2.1.347", "platforms": {"darwin-arm64": {"binary": "claude", "checksum": HASH}}}
-            return httpx2.Response(200, stream=httpx2.ByteStream(json.dumps(body).encode()))
+            return json_response(body)
         if url == f"{vendor}/darwin-arm64/claude":
             return httpx2.Response(302, headers={"location": f"{vendor}/asset"})
         assert url == f"{vendor}/asset"
@@ -326,17 +300,13 @@ def test_manual_chafa_update_uses_trusted_checksum_platforms(checkout):
     path = Path(DATA, "bin/chafa.toml")
     content = (ROOT / path).read_text()
     path.write_text(content)
-    git("add", ".")
-    git("commit", "-qm", "Trusted Chafa catalog")
-    baseline = git("rev-parse", "HEAD")
+    baseline = commit("Trusted Chafa catalog")
     trusted = tomllib.loads(content)["bin"]["chafa"]
     version = trusted["version"]
     checksum = trusted["direct_release"]["checksums"]["linux_amd64"]
     candidate = content.replace(f'version = "{version}"', 'version = "999.0.0"').replace(checksum, HASH)
     path.write_text(candidate)
-    git("add", ".")
-    git("commit", "-qm", "Manual Chafa update")
-    validate_diff(baseline, git("rev-parse", "HEAD"))
+    validate_diff(baseline, commit("Manual Chafa update"))
     path.write_text(candidate.replace(HASH, checksum))
     transport = httpx2.MockTransport(lambda _: pytest.fail("Unexpected download"))
     with httpx2.Client(transport=transport) as client, pytest.raises(ValueError, match="no supported GitHub"):

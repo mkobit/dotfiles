@@ -3,7 +3,6 @@
 import json
 import tomllib
 from collections.abc import Mapping, Sequence
-from functools import reduce
 from pathlib import Path
 from typing import Any
 
@@ -35,21 +34,6 @@ class PluginPin(ToolCatalog):
 def archive_url(repo: str, ref: str) -> str:
     """Return the archive that chezmoi downloads for a plugin pin."""
     return f"https://codeload.github.com/{repo}/tar.gz/{ref}"
-
-
-def retag_comments(content: str, old_version: str, new_version: str) -> str:
-    """Move the version in review and release comments, leaving other lines unchanged."""
-    swaps = (
-        (f"reviewed at v{old_version}", f"reviewed at v{new_version}"),
-        (f"/releases/tag/v{old_version}", f"/releases/tag/v{new_version}"),
-    )
-
-    def retag(line: str) -> str:
-        if not line.lstrip().startswith("#"):
-            return line
-        return reduce(lambda text, swap: text.replace(*swap), swaps, line)
-
-    return "".join(retag(line) for line in content.splitlines(keepends=True))
 
 
 def load_plugin_pins(directory: Path, policy: Mapping[str, Any]) -> Sequence[PluginPin]:
@@ -93,9 +77,9 @@ def resolve_tag_commit(client: TextFetcher, repo: str, tag: str) -> str:
     raise ValueError(f"Tag {tag} in {repo} does not resolve to a commit")
 
 
-def update_pin_content(content: str, pin: PluginPin, version: str, ref: str, sha256: str) -> str:
+def update_pin_content(content: str, key: str, version: str, ref: str, sha256: str) -> str:
     doc = tomlkit.parse(content)
-    table = doc["ai"]["plugins"][pin.key]
+    table = doc["ai"]["plugins"][key]
     table["version"] = version
     table["ref"] = ref
     table["sha256"] = sha256
@@ -113,7 +97,7 @@ def update_plugin(pin: PluginPin, client: ReleaseClient, dry_run: bool = False) 
     sha256 = client.compute_asset_hash(archive_url(pin.repo, ref))
     if not dry_run:
         content = pin.path.read_text(encoding="utf-8")
-        pin.path.write_text(update_pin_content(content, pin, version, ref, sha256), encoding="utf-8")
+        pin.path.write_text(update_pin_content(content, pin.key, version, ref, sha256), encoding="utf-8")
     notes = _release_notes(pin, releases, version, str(release["published_at"]), cooldown)
     return ToolUpdateResult(
         tool_name=pin.name,

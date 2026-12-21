@@ -20,6 +20,7 @@ ASSIGNMENT = r'(?m)^(\s*(?:{keys})[ \t]*=[ \t]*)"[^"\r\n]*"(?=[ \t]*(?:#|$))'
 class Catalog:
     name: str
     plugin: bool
+    document: dict[str, Any]
     entry: dict[str, Any]
     metadata: dict[str, Any]
     download: dict[str, Any]
@@ -50,11 +51,11 @@ def parse_catalog(path: str, content: str) -> Catalog:
         raise ValueError(f"Expected one managed version in {path}")
     entry = entries[name]
     if plugin:
-        return Catalog(name, plugin, entry, entry, entry)
+        return Catalog(name, plugin, data, entry, entry, entry)
     if name == "claude":
-        return Catalog(name, plugin, entry, entry["updater"], entry["direct_release"])
+        return Catalog(name, plugin, data, entry, entry["updater"], entry["direct_release"])
     download = entry["direct_release"] if name == "chafa" else entry["github_releases"]
-    return Catalog(name, plugin, entry, download, download)
+    return Catalog(name, plugin, data, entry, download, download)
 
 
 def annotation(catalog: Catalog) -> str:
@@ -98,13 +99,7 @@ def validate_update(path: str, before: str, after: str, *, version_only: bool = 
                 candidate.entry[key] = baseline.entry[key]
         else:
             candidate.download["checksums"] = baseline.download["checksums"]
-    original = tomllib.loads(before)
-    proposed = tomllib.loads(after)
-    if baseline.plugin:
-        proposed["ai"]["plugins"][baseline.name] = candidate.entry
-    else:
-        proposed["bin"][baseline.name] = candidate.entry
-    if original != proposed:
+    if baseline.document != candidate.document:
         raise ValueError(f"Unexpected metadata edits in {path}")
     return version
 
@@ -149,12 +144,30 @@ def validate_diff(base: str, head: str) -> None:
             validate_update(path, read_blob(base, path), read_blob(head, path))
 
 
+def validate_migration(base: str, head: str) -> None:
+    """Check the one-time split before main has a catalog validator."""
+    mise = f"{DATA}/bin/mise.toml"
+    paths = [f"{DATA}/bin", f"{DATA}/ai/plugins", f":(exclude){mise}"]
+    git("diff", "--exit-code", "--no-renames", "-I", "^# renovate: ", base, head, "--", *paths)
+    joined = read_blob(head, mise) + "\n" + read_blob(head, f"{DATA}/mise_global_tools.toml")
+    if re.sub(r"(?m)^[ \t]*# renovate: .*\n", "", joined) != read_blob(base, mise):
+        raise ValueError("The mise split changed catalog data")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", required=True)
-    parser.add_argument("--head", required=True)
+    parser.add_argument("--pr-head", required=True)
+    parser.add_argument("--migration", action="store_true")
     args = parser.parse_args()
-    validate_diff(args.base, args.head)
+    # The event base can lag behind the main commit in GitHub's test merge.
+    parents = git("rev-list", "--parents", "-n", "1", "HEAD").split()
+    if len(parents) != 3 or parents[2] != args.pr_head:
+        parser.error("Expected a test merge with the PR head as its second parent")
+    merge, base, _ = parents
+    if args.migration:
+        validate_migration(base, merge)
+    else:
+        validate_diff(base, merge)
 
 
 if __name__ == "__main__":

@@ -17,14 +17,13 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx2
-import tomlkit
 
 from bin_updater.catalog import update_catalog_content
 from bin_updater.catalog_guard import CATALOG_PATH, DATA, Catalog, parse_catalog, read_blob, validate_update
 from bin_updater.checksums import find_checksum_manifest_asset, parse_checksum_manifest
 from bin_updater.client import USER_AGENT
 from bin_updater.cooldown import is_release_mature, parse_cooldown_to_seconds
-from bin_updater.plugins import archive_url, resolve_tag_commit
+from bin_updater.plugins import archive_url, resolve_tag_commit, update_pin_content
 from bin_updater.policy import configured_age
 from bin_updater.release import resolve_release_filename
 
@@ -278,10 +277,7 @@ def sync(path: str, baseline: str, client: httpx2.Client) -> None:
                 raise ValueError("Plugin commit mismatch")
             mature(commit["commit"]["committer"]["date"], cooldown)
             sha = downloads.compute_asset_hash(archive_url(repo, ref))
-            doc = tomlkit.parse(before)
-            pin = doc["ai"]["plugins"][catalog.name]
-            pin.update(version=version, ref=ref, sha256=sha)
-            content = tomlkit.dumps(doc)
+            content = update_pin_content(before, catalog.name, version, ref, sha)
         else:
             hashes = binary_hashes(catalog, version, repo, tag, cooldown, downloads)
             content = update_catalog_content(before, version, hashes)

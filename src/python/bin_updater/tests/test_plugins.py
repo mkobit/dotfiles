@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 
 from bin_updater import main as main_module
 from bin_updater.main import app
-from bin_updater.plugins import load_plugin_pins, retag_comments, update_plugin
+from bin_updater.plugins import load_plugin_pins, update_plugin
 
 POLICY = {"minimum_release_age": "7d", "tools": {}}
 OLD_REF = "a" * 40
@@ -120,10 +120,6 @@ def test_dry_run_does_not_write(plugin_dir: Path) -> None:
 def test_ineligible_releases_are_ignored(plugin_dir: Path, candidate: dict[str, Any]) -> None:
     pin = load_plugin_pins(plugin_dir, POLICY)[0]
     assert update_plugin(pin, FakeClient([candidate, release("v1.0.0")])).changed is False
-
-
-def test_retag_comments_only_touches_comments() -> None:
-    assert retag_comments(PIN, "1.0.0", "2.0.0").count("v2.0.0") == 2
 
 
 def test_cli_updates_one_plugin(plugin_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
