@@ -1,0 +1,9 @@
+# Pi data defaults. Overlay environments may override via [data.pi.*].
+[pi]
+offline = true
+skip_version_check = true
+
+[pi.settings]
+cacheWarming = "off"
+enableAnalytics = false
+sessionShareDestination = "radius"
