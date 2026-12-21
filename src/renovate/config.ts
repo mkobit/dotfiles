@@ -30,7 +30,7 @@ const catalogs = {
   "ai/plugins": ["chezmoi", "egm", "obsidian"],
 };
 
-module.exports = {
+export default {
   platform: "github",
   repositories: ["mkobit/dotfiles"],
   dryRun: "full",
