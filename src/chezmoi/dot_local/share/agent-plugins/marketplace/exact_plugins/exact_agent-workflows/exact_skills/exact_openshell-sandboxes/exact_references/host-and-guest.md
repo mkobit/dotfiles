@@ -16,7 +16,7 @@ openshell sandbox template create -g openshell-microvm dotfiles-task \
 
 - **Image tags and sizing**: Use `dotfiles-openshell-interactive:<sha>` (for example `dotfiles-openshell-interactive:bc60774d`) or `dotfiles-openshell-sandbox:local`. Pass `--cpu 4 --memory 4Gi` and `MISE_JOBS=2` when running `mise` or project builds inside the microVM.
 - **Non-interactive Codex isolation**: Attach a provider created from `codex-dispatch.json` (which permits REST plus the `/backend-api/codex/responses` WebSocket endpoint), use isolated writable `CODEX_HOME=/sandbox/.codex-dispatch`, and invoke `codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
-- **Session signing**: Use `sign-commit.py --session` against the guest checkout when creating multiple commits before host review (up to 10 commits and 3600s by default; requires host `user.name`, `user.email`, and passphrase-free SSH `user.signingkey`), or single-commit verified mode (`--expected-parent`, `--expected-tree`, `--expected-message-sha256`) when gating one pre-reviewed candidate commit. [Optional templates](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#optional-templates-and-services)
+- **Commit signing**: Sign commits directly inside the guest with a dedicated signing-only key (see [Guest signing key boundary](https://github.com/mkobit/dotfiles/blob/main/docs/designs/openshell-setup.md#guest-signing-key-boundary)). `sign-commit.py` is retired/legacy and is not the target design.
 
 ## Start a terminal in a guest
 

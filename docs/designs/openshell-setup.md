@@ -9,6 +9,7 @@ Use native OpenShell and SBX paradigms before adding any custom workaround.
 - **Autonomy**: Codex and AGY run fully autonomously inside the sandbox.
 - **Guest signing**: Commits are signed by a dedicated signing key inside the guest (target requirement; see [Guest signing key boundary](#guest-signing-key-boundary)).
 - **GitHub access**: When allowed, guests can read repos, push, open PRs, and merge on GitHub.
+- **Fast tool/skill/plugin ingestion**: Quickly and easily ingest and apply new agentic tools, CLI tools, skills, and agent plugins (such as the Agent Plugins 1.1 spec, or adding, evaluating, and removing tools) into guests so future runs use them immediately.
 - **Future**: Agent-to-agent communication via message passing, message boards, or shared whiteboards (no custom code-handover or state-coordination plumbing).
 - **Security model**: Define and enforce the isolation boundaries that protect the host so agents can be opened up safely to new communication and chaining methods as they evolve.
 - **Soft NFRs**:
