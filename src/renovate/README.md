@@ -29,7 +29,7 @@ variable `RENOVATE_DRY_RUN_ENABLED` is set to `true`.
 Before enabling the pilot, complete these steps in order.
 
 1. Create the `renovate` GitHub environment and restrict deployments to the
-   `main` branch. The workflow uses the built-in token with `contents: read`.
+   `main` branch. The workflow uses the built-in token with read access to contents and pull requests.
 2. Set the repository variable `RENOVATE_DRY_RUN_ENABLED` to `true`. Dispatch
    **Renovate dry run** from `main`. If the branch advances while the job is
    queued, dispatch a new run from `main`.
