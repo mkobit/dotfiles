@@ -11,7 +11,7 @@ For agent tasks, the host launches native Codex or AGY in the guest with one pro
 The host launches sessions and sets isolation and egress boundaries. Sign commits inside the guest with a dedicated signing-only key; keep host worktrees, primary private keys, agent sockets, and raw host tokens outside the guest.
 Use a separate writable guest clone and default to read-only Git remote access. Use anonymous access for public repositories. For authorized guest delivery, follow the runbook; enable the exact-PR merge route only when that PR's merge is authorized.
 
-- [Locked sandbox requirements](https://github.com/mkobit/dotfiles/blob/main/docs/designs/openshell-setup.md#locked-sandbox-requirements-openshell--sbx): isolation, egress, autonomy, guest signing, fast tool/plugin ingestion, and NFRs.
+- [Sandbox isolation design](https://github.com/mkobit/dotfiles/blob/main/docs/designs/sandbox-isolation.md): isolation, egress, autonomy, guest signing, fast tool/plugin ingestion, and NFRs.
 - [Runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md): setup, task dispatch, templates, and host delivery.
 - [Host and guest workflow](references/host-and-guest.md): local Gateway, templates, guest shells, and guest isolation.
 - [Refresh sandbox skills](references/refresh-skills.md): draft tests and guest deployment.

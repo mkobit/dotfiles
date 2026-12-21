@@ -1,69 +1,7 @@
 # OpenShell rollout plan
 
-## Locked sandbox requirements (OpenShell & SBX)
-
-Use native OpenShell and SBX paradigms before adding any custom workaround.
-
-- **Purpose**: Isolate fully autonomous (potentially rogue) agents from the host computer, **block unrestricted internet access** (strict egress allowlisting only), and keep their actions observable.
-- **Lifecycle**: Sandboxes are ephemeral (disposable; no long-lived guest state required).
-- **Autonomy**: Codex and AGY run fully autonomously inside the sandbox.
-- **Guest signing**: Commits are signed by a dedicated signing key inside the guest (target requirement; see [Guest signing key boundary](#guest-signing-key-boundary)).
-- **GitHub access**: When allowed, guests can read repos, push, open PRs, and merge on GitHub.
-- **Fast tool/skill/plugin ingestion**: Quickly and easily ingest and apply new agentic tools, CLI tools, skills, and agent plugins (such as the Agent Plugins 1.1 spec, or adding, evaluating, and removing tools) into guests so future runs use them immediately.
-- **Future**: Agent-to-agent communication via message passing, message boards, or shared whiteboards (no custom code-handover or state-coordination plumbing).
-- **Security model**: Define and enforce the isolation boundaries that protect the host so agents can be opened up safely to new communication and chaining methods as they evolve.
-- **Soft NFRs**:
-  1. Zero or minimal custom scripts.
-  2. Minimal personal development skills in chezmoi.
-  3. Minimize custom runtime options (prefer native defaults).
-
-### Empirical probes (2026-12-20)
-
-- **Codex `login --with-access-token` with OpenShell placeholder**: Failed (`EXIT=1`, `failed to decode agent identity JWT: invalid agent identity JWT format`). Codex v0.177.4 validates the access token as a JWT during login, so `auth.json` synthesis (currently in `src/openshell/pilots/chezmoi-skills/run.py:55`) remains necessary while OpenShell injects non-JWT env placeholders.
-- **SBX `0.56.0` offline validation**: `sbx kit validate --offline ./.sbx/kit` still fails on `v0.56.0` (`v3 source kit and this load path has no kit builder configured`).
-- **SBX `0.56.0` worktree source**: `sbx env plan .sbx/sbxenv.yaml --name sbx-probe-056` succeeded from a Git worktree; `sbx env create` from a worktree remains `[⚠️ UNVERIFIED]` because `0.53.0` also passed `plan` before rejecting `create`.
-- **`CODEX_HOME=/sandbox/.codex-dispatch` policy writability**: Added to `ENV` in `src/openshell/images/shared/Dockerfile`. Only `src/openshell/policies/chezmoi-skills/task.yaml` grants `read_write` access to `/sandbox/.codex-dispatch`. `github-read-only.yaml`, `github-push.yaml`, and `agy.yaml` do not grant `read_write` access to `/sandbox/.codex-dispatch` (`agy.yaml` keeps `/sandbox` read-only except `/sandbox/.gemini`). Any policy that runs Codex must add `/sandbox/.codex-dispatch` to `filesystem_policy.read_write`.
-
-### Script inventory (no deletions until reviewed)
-
-| Path | Role | Classification |
-| --- | --- | --- |
-| `src/openshell/tools/sign-commit.py` | Host-side signing relay (`GUEST_SIGNER` shim) | **Retire** in favor of guest-side signing (no host-side signing relay wanted) |
-| `src/openshell/tools/sidekick.py` | Zero-network source snapshot launcher and collector | **Retire** (custom code-handover/state-coordination path; prefer native guest clones and message-based coordination) |
-| `src/openshell/tools/github-check.py` | Disposable read-only GitHub checkout helper | **Keep or replace** with native `openshell sandbox create` + read-only policy |
-| `src/openshell/tools/github-delivery-profile.py` | Renders per-repo GitHub provider profile JSON | **Keep** (narrow profile generator) |
-| `src/openshell/tools/task-checkpoint.py` | Validates host task/progress checkpoint JSON | **Retire** (custom state-coordination plumbing; prefer native sessions and message passing) |
-| `src/openshell/guest/github-delivery/delivery.py` | Guest Git/Beads delivery runner | **Retire** in favor of native `git` / `gh` / `bd` under scoped policy |
-| `src/openshell/guest/github-delivery/github-askpass` | Supplies OpenShell placeholder to Git over HTTPS | **Keep** (minimal 149-byte helper) |
-| `src/openshell/pilots/chezmoi-skills/run.py` | Pilot launcher including `auth.json` synthesis | **Keep as reference** until OpenShell supports native Codex auth injection |
-| `src/openshell/pilots/chezmoi-skills/setup.sh` | Pilot tool setup script | **Keep with pilot** |
-
-### Personal sandbox skill inventory (no deletions until reviewed)
-
-Under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/` (all 9 skills):
-
-- `exact_openshell-sandboxes`: keep as the single OpenShell runtime reference (remove host-signer defaults in favor of guest signing).
-- `exact_sbx-sandboxes`: keep as the single SBX runtime reference.
-- `exact_sbx-orchestrator`, `exact_worker-handoff`, `exact_repo-bootstrap`, `exact_architect-scoping`: candidates to merge into fewer task-focused skills once one sandbox workflow stabilizes.
-- `exact_delegating-tasks`: keep; should discover and use whichever delegation or agent-to-agent mechanism is available in the current environment (host or guest).
-- `exact_feedback-loop`: keep; runnable inside guests as well as on the host.
-- `exact_write-agent-context`: keep; usable inside guests and on the host.
-
-### Guest signing key boundary
-
-- **Selection rule**: Use a dedicated, passphrase-free signing-only subkey inside the ephemeral guest (`sec#` GPG Ed25519 subkey per [`.sbx/README.md`](../../.sbx/README.md) or a dedicated SSH signing key), never the primary key or normal workstation key. Do not use a host-side signing relay as a fallback.
-- **Failure modes**: Expired or revoked subkey (must fail fast in preflight), unexpected passphrase prompt in headless runs (`--batch --pinentry-mode error` for GPG), and key leakage into Git state or logs (copy only via native transfer outside the workspace; never log key contents).
-- **Status**: `[⚠️ UNVERIFIED]` on OpenShell.
-
-### AGY shell boundary
-
-- **Known failure**: Autonomous AGY shell commands failed opening `/dev/ptmx` inside OpenShell (see [section 4](#4-verify-skills-and-subagents-in-coding-tasks)).
-- **Fallback**: Use AGY native file tools with host-run Git/checks, or run shell-dependent autonomous tasks in Codex or SBX until OpenShell terminal access for AGY is verified (`[⏳ ACK]`).
-
-### Observability path
-
-- **OpenShell**: `openshell -g openshell-microvm sandbox list`, `openshell -g openshell-microvm sandbox exec --no-tty <name> -- git status / git diff`, and `journalctl --user -u openshell-microvm.service`. Native per-request network-denial log inspection remains `[⚠️ UNVERIFIED]`.
-- **SBX**: `sbx diagnose --format json`, `sbx env exec --name <name> .sbx/sbxenv.yaml -- git status / git diff`, and host recovery remote `sandbox-<name>`. Native per-request network-denial log inspection remains `[⚠️ UNVERIFIED]`.
+Shared OpenShell and SBX requirements, the 2026-12-20 empirical probes, boundaries, script and skill inventories, and the verification plan are now in [Sandbox isolation design](sandbox-isolation.md).
+This document keeps the OpenShell-specific rollout history and remaining runtime trials.
 
 ## 1. Run repository tasks in the guest
 
@@ -73,7 +11,7 @@ Attach a short-lived, fine-grained GitHub PAT configured for that repository.
 Use OpenShell policies to allow the Git and GitHub API requests that the task needs.
 The guest checks out the code, changes it, runs project checks, and creates a commit.
 
-Sign commits directly inside the guest with a dedicated signing-only subkey (see [Guest signing key boundary](#guest-signing-key-boundary)). Do not use a host-side signing relay.
+Sign commits directly inside the guest with a dedicated signing-only subkey (see [Guest signing key boundary](sandbox-isolation.md#guest-signing-key-boundary)). Do not use a host-side signing relay.
 When the policy and repository rules permit publication, the guest pushes the signed commit and opens a pull request directly on GitHub.
 Return the pull request URL and check results as the task handoff.
 
