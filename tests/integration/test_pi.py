@@ -1,9 +1,7 @@
 """Check the installed Pi executable and configured settings."""
 
 import json
-import os
 import shlex
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -65,23 +63,23 @@ def test_pi_disabled_settings_absent(host, chezmoi_dest):
     [
         (
             "{}",
+            ["export PI_OFFLINE=1", "export PI_SKIP_VERSION_CHECK=1"],
+            [],
+        ),
+        (
+            '{"pi":{"offline":false,"skip_version_check":false}}',
             [],
             ["export PI_OFFLINE=1", "export PI_SKIP_VERSION_CHECK=1"],
         ),
         (
-            '{"pi":{"offline":true}}',
+            '{"pi":{"skip_version_check":false}}',
             ["export PI_OFFLINE=1"],
             ["export PI_SKIP_VERSION_CHECK=1"],
         ),
         (
-            '{"pi":{"skip_version_check":true}}',
+            '{"pi":{"offline":false}}',
             ["export PI_SKIP_VERSION_CHECK=1"],
             ["export PI_OFFLINE=1"],
-        ),
-        (
-            '{"pi":{"offline":true,"skip_version_check":true}}',
-            ["export PI_OFFLINE=1", "export PI_SKIP_VERSION_CHECK=1"],
-            [],
         ),
     ],
 )
@@ -100,51 +98,49 @@ def test_shell_telemetry_gates_pi_env_exports(override_data, expected_lines, une
         assert line not in lines
 
 
-def test_base_chezmoi_config_disables_pi_telemetry_and_public_sharing(tmp_path):
-    template = Path.cwd() / "src/chezmoi/.chezmoi.toml.tmpl"
-    source = tmp_path / "source"
-    source.mkdir()
-    (source / ".chezmoi.toml.tmpl").write_text(template.read_text())
-    config = tmp_path / "chezmoi.toml"
-    result = (
-        ChezmoiCli(
-            config=config,
-            config_format="toml",
-            source=source,
-            destination=tmp_path / "dest",
-            cache=tmp_path / "cache",
-            persistent_state=tmp_path / "state.db",
-        )
-        .init(no_tty=True)
-        .run(env={**os.environ, "CI": "true"})
+def test_pi_chezmoidata_defaults_and_overlay_override(tmp_path):
+    source = Path.cwd() / "src/chezmoi"
+    default_result = (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=source)
+        .execute_template()
+        .run(input="{{ .pi | toJson }}")
     )
-    assert result.returncode == 0, result.stderr
-    pi_data = tomllib.loads(config.read_text())["data"]["pi"]
-    assert pi_data["offline"] is True
-    assert pi_data["skip_version_check"] is True
-    assert pi_data["settings"] == {
-        "cacheWarming": "off",
-        "enableAnalytics": False,
-        "sessionShareDestination": "radius",
+    assert default_result.returncode == 0, default_result.stderr
+    assert json.loads(default_result.stdout) == {
+        "offline": True,
+        "skip_version_check": True,
+        "settings": {
+            "cacheWarming": "off",
+            "enableAnalytics": False,
+            "sessionShareDestination": "radius",
+        },
+    }
+
+    config = tmp_path / "chezmoi.toml"
+    config.write_text("[data.pi]\noffline = false\n")
+    override_result = (
+        ChezmoiCli(config=config, config_format="toml", source=source)
+        .execute_template()
+        .run(input="{{ .pi | toJson }}")
+    )
+    assert override_result.returncode == 0, override_result.stderr
+    assert json.loads(override_result.stdout) == {
+        "offline": False,
+        "skip_version_check": True,
+        "settings": {
+            "cacheWarming": "off",
+            "enableAnalytics": False,
+            "sessionShareDestination": "radius",
+        },
     }
 
 
 def test_pi_settings_modifier_merges_privacy_defaults():
-    template = Path.cwd() / "src/chezmoi/dot_pi/agent/modify_settings.json"
-    override_data = json.dumps(
-        {
-            "pi": {
-                "settings": {
-                    "cacheWarming": "off",
-                    "enableAnalytics": False,
-                    "sessionShareDestination": "radius",
-                }
-            }
-        }
-    )
+    source = Path.cwd() / "src/chezmoi"
+    template = source / "dot_pi/agent/modify_settings.json"
     result = (
-        ChezmoiCli(config="/dev/null", config_format="toml", source=Path.cwd())
-        .execute_template(file=template, with_stdin=True, override_data=override_data)
+        ChezmoiCli(config="/dev/null", config_format="toml", source=source)
+        .execute_template(file=template, with_stdin=True)
         .run(input='{"theme":"dark","enableAnalytics":true}\n')
     )
     assert result.returncode == 0, result.stderr
