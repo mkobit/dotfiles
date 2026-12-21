@@ -21,6 +21,22 @@ Goals:
 - Share one authoritative Beads backlog and one lightweight message board without exposing either service to the host LAN or the public internet.
 - Mix deterministic flows (CI/check runners, GitHub App delivery broker, state transitions) with agentic workers through the same task state.
 - Keep host-side audit logs persistent after worker teardown.
+- Use minimal custom code and keep the logical coordination contract **completely decoupled from SBX and OpenShell**.
+
+### Runtime-neutral coordination principle
+
+The coordination topology below is one possible isolated SBX deployment of a broader, runtime-neutral contract.
+Workers and deterministic tools should interact with a minimal logical contract (task claim/update, artifact pointer, append-only status message) that does **not** depend on SBX or OpenShell internals.
+That contract can sit on any suitable transport or harness feature:
+
+- Plain HTTP/`curl` calls between shells against a single allowlisted endpoint.
+- Shared text files or git-backed logs where filesystem isolation allows.
+- An existing open-source message board, queue, or Beads (`bd serve`) server.
+- Reusable agent skills defining handoff formats.
+- Native harness message passing or shared whiteboards (such as AGY swarm) when dispatching remotely.
+- External session/remote-dispatch tools (such as `rex`/`herdr`).
+
+Runtime isolation (network boundary, default-deny egress, host-side audit logs) wraps whichever transport is selected.
 
 Non-goals for this document:
 

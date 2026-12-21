@@ -60,7 +60,16 @@ However, on SBX `0.57.0` with default shortcuts:
 - Built-in `agent: shell` resolves internally to `docker.io/sbx/shell@sha256:f75a445b85f15e0713b935c684c37b90acfa25569b0c1e095d28a9b6612adbe6`.
 - The local `sbx-kit-builder` sandbox uses `docker.io/docker/sbx-kit-builder:1` internally.
 
-To eliminate `docker.io/` completely once `ghcr.io` publishing is authorized, grant `write:packages` (or use CI with `packages: write`), publish pre-built OCI kit artifacts to `ghcr.io`, add `ghcr.io/` to `kit.allowedSources`, and configure `kit.shortcuts.codex` and `kit.shortcuts.claude` (or use `ghcr.io/...` refs in `sbxenv.yaml`).
+To eliminate `docker.io/` completely once `ghcr.io` publishing is authorized, grant `write:packages` (or use CI automation with `packages: write` to publish kits from `main` or separate kit repos), add `ghcr.io/` (or `github.com/mkobit/` for source kits) to `kit.allowedSources`, and configure `kit.shortcuts.codex` and `kit.shortcuts.claude` (or use `ghcr.io/...` refs in `sbxenv.yaml`).
+
+### SBX settings and declarative configuration
+
+CLI introspection (`sbx --help`, `sbx settings --help`, `sbx settings ls --format json`) and Docker Sandboxes documentation show:
+
+- Host-level settings (`kit.allowedSources`, `kit.shortcuts.*`, `kit.allowLocalKits`, `kit.trustedSigners`, etc.) are managed dynamically through the local `sandboxd` daemon via `sbx settings set` / `unset` / `get` / `ls`, **not** via a documented flat user-edited config file.
+- `kit.allowedSources` defaults to `["docker.io/", "dhi.io/"]` and is currently overridden on this host to `["docker.io/", "github.com/docker/"]`. Its CLI description explicitly supports prefixes such as `ghcr.io/docker/` or `["*"]`.
+- `kit.shortcuts.codex` and `kit.shortcuts.claude` are available and currently empty (default).
+- For declarative files owned by `chezmoi`, Docker Sandboxes supports user-level defaults in `~/.sbxenv.yaml` and project-level `.sbx/sbxenv.yaml`. Host-level `sbx settings` overrides must use shell commands (for example, a `chezmoi` `run_onchange_` script invoking `sbx settings set`).
 
 ## Security boundary
 
