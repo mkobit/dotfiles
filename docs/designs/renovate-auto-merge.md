@@ -1,7 +1,7 @@
 # Unified self-hosted Renovate for dependencies, binaries, mise tools, and AI plugins
 
 * **Author:** Mike Kobit
-* **Status:** Proposed (hardened after dual security review)
+* **Status:** Accepted
 * **Date:** 2026-12-21
 * **Prior exploration:** Closed [PR #1408](https://github.com/mkobit/dotfiles/pull/1408) (`Add dry-run auto-merge policy and evaluator`)
 
@@ -17,7 +17,7 @@ This document defines a hardened strategy to consolidate version management and 
 * `mise.global_tools` (split out of `bin/mise.toml` into `src/chezmoi/.chezmoidata/mise_global_tools.toml`: `python`, `java`, `bun`, `node`, `uv`, `ollama`)
 * AI plugin pins (`src/chezmoi/.chezmoidata/ai/plugins/*.toml`, including `egm`, `chezmoi`, `obsidian`)
 
-Note: upstream Renovate's `github-actions` manager **already supports `.github/workflows/actions.lock`**. Keeping `github-actions` on Dependabot (or a separate manual-only job) remains an explicit least-privilege choice so Renovate's main token never needs `workflows: write`.
+Note: upstream Renovate's `github-actions` manager **already supports `.github/workflows/actions.lock`**. `github-actions` stays on Dependabot for now so Renovate's main token never needs `workflows: write` (Renovate's native `actions.lock` support remains an optional future follow-up).
 
 Live auto-merge is **blocked until the Minimum approval criteria** below are met. Two independent security reviews — **Gemini Neon (High)** (`egm-design`) and **Codex `gpt-6.3-astra`** — confirmed that collapsing `.github/workflows/binary-tool-updates.yml`'s existing two-job split (`generate` read-only -> `publish` with write secret) into one write-enabled Renovate container introduces concrete privilege-escalation and fail-open risks unless every mitigation below is enforced.
 
@@ -97,7 +97,7 @@ flowchart LR
 ### 4. Isolate `bin-updater`'s full dependency graph (`uv.lock`)
 
 * **Block sdist code execution and fresh transitive deps:** Set `UV_NO_BUILD=1` (wheels only, no PEP 517 build-backend execution) and `UV_EXCLUDE_NEWER` aligned with `minimumReleaseAge`.
-* **Protect transitive dependencies:** `pytest` shares `packaging` and `pygments` (`typer` -> `rich`) with `bin-updater` in the root `uv.lock`, alongside unpinned `hatchling`. Either give `bin-updater` a separate reviewed lockfile and pinned build environment, or keep `automerge: false` on any `uv.lock` change touching `bin-updater`'s complete transitive dependency closure. Require `uv lock --check` in CI (`--frozen` alone skips freshness validation).
+* **Protect transitive dependencies:** `pytest` shares `packaging` and `pygments` (`typer` -> `rich`) with `bin-updater` in the root `uv.lock`, alongside unpinned `hatchling`. **Decision:** keep `bin-updater` in the root `uv.lock` (no second standalone lockfile) and enforce `automerge: false` on any `uv.lock` change touching `bin-updater`'s complete transitive dependency closure (verified by CI). Require `uv lock --check` in CI (`--frozen` alone skips freshness validation).
 * **Exclude Trusted Computing Base (TCB) tools:** Keep `python`, `uv`, `mise`, `chezmoi`, `hadolint`, `gh-actions-lock`, and `src/chezmoi/.chezmoidata/ai/plugins/**` under `automerge: false`.
 
 ### 5. Enforce safety rules outside `renovate.json` and fix version gates
@@ -113,6 +113,12 @@ flowchart LR
 * Make `verify` (`Verify Actions lockfile`) a required check on `main`.
 * Align `openshell-image.yml`'s `pull_request.paths` filter with its `push.paths` filter (which consumes `src/chezmoi/**`, `src/python/*/pyproject.toml`, `.chezmoiroot`, and `.gitattributes`), digest-pin BuildKit, and require `Build and smoke-test shared image` before opting image-affecting paths into auto-merge.
 * Do **not** add `# renovate:` or `bin-updater-sync` editing to `src/openshell/images/shared/Dockerfile`'s hardcoded `chezmoi` v2.74.0 pin; read it from `bin/chezmoi.toml` or keep it manual.
+
+## GitHub pre-actions (manual)
+
+1. Merge [PR #1411](https://github.com/mkobit/dotfiles/pull/1411) and remove `.worktrees/renovate-auto-merge-design`.
+2. Update the `main` branch ruleset in GitHub Settings: enable **Require branches to be up to date** (or merge queue) and require **`verify`** (`Verify Actions lockfile`).
+3. Before Phase 2: create the dedicated GitHub App (installed only on `mkobit/dotfiles`: `contents: write`, `pull-requests: write`, `checks: read`, `statuses: read`; **no** `workflows: write`, **no** ruleset bypass) and the `renovate` GitHub Environment restricted to `main`.
 
 ## Phased rollout plan
 
@@ -132,7 +138,7 @@ flowchart LR
    * Remove `uv` and `docker` from `.github/dependabot.yml` and disable `.github/workflows/binary-tool-updates.yml` in one cutover PR.
    * **Rollback:** Disable the Renovate workflow schedule, re-enable `binary-tool-updates.yml`, and restore `uv`/`docker` in `.github/dependabot.yml`.
 5. **Phase 4 — Selective `platformAutomerge: true`**
-   * Opt in only non-TCB, CI-exercised tools with verified checksums/provenance (for example, low-risk `uv` dev packages and non-privileged catalog binaries; note `darwin_amd64` is not exercised by CI and `fzf` output runs during shell initialization).
+   * **Initial allowlist:** includes patch bumps for **`agy`, `codex`, and `fzf`** (explicitly accepting that `darwin_amd64` checksums are verified by direct asset hash only and not executed in CI, and that `fzf` output runs during shell initialization), alongside non-TCB `uv` dev packages and non-privileged catalog patch bumps.
    * Keep `claude`, `mise`, `openshell`, TCB tools, `bin-updater`'s transitive dependency closure, `ai/plugins/**`, `docker`, `github-actions`, and `major`/`0.x minor` bumps manual until explicitly opted in.
 
 ## Minimum approval criteria before enabling auto-merge
@@ -146,6 +152,4 @@ flowchart LR
 
 ## Open questions
 
-* Confirm the initial Phase 4 `platformAutomerge: true` opt-in list (especially whether tools like `fzf` — whose output executes during shell init — or tools with untested `darwin_amd64` checksums stay PR-only).
-* Decide whether to keep `github-actions` on Dependabot or run Renovate's native `actions.lock` support in a separate manual-only workflow.
-* Decide whether `bin-updater` should move to a dedicated lockfile outside the root `uv.lock` workspace.
+* None. All design decisions for Phases 0–4 are resolved.
