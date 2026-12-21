@@ -238,7 +238,7 @@ backend = {{ $gitHooksBackend | quote }}
 installation_method = "chezmoi"
 
 # Mise global tools BOM. Catalog (versions, metadata) lives in
-# .chezmoidata/bin/mise.toml; per-machine opt-in is here.
+# .chezmoidata/mise_global_tools.toml. Each machine opts in here.
 # Mirror of .local.bin.* convention but for mise-managed tools.
 [data.local.mise.global_tools.python]
 installation_method = "mise"

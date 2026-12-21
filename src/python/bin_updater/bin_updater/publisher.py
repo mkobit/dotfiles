@@ -15,7 +15,7 @@ from urllib.parse import quote
 import typer
 
 from bin_updater.cooldown import is_release_mature, parse_cooldown_to_seconds
-from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX, retag_comments
+from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX
 from bin_updater.policy import configured_age, load_policy
 from bin_updater.pr_summary import (
     RELEASE_NOTES_CLOSE,
@@ -28,6 +28,7 @@ from bin_updater.pr_summary import (
 app = typer.Typer(help="Validate data from the binary updater and publish catalog-only pull requests.")
 
 CATALOGS = Path("src/chezmoi/.chezmoidata/bin")
+MISE_CATALOG = Path("src/chezmoi/.chezmoidata/mise_global_tools.toml")
 TOOL = re.compile(r"[a-z0-9][a-z0-9_-]*")
 VERSION = re.compile(r"v?[0-9]{1,9}(?:\.[0-9]{1,9}){1,5}")
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
@@ -93,7 +94,9 @@ def catalog_path(name: str) -> Path:
     if name.startswith(NAME_PREFIX):
         return DEFAULT_PLUGIN_DIR / f"{name.removeprefix(NAME_PREFIX)}.toml"
     tool = name.removeprefix("mise-")
-    return CATALOGS / f"{'mise' if name.startswith('mise-') and tool in mise_tools() else name}.toml"
+    if name.startswith("mise-") and tool in mise_tools():
+        return MISE_CATALOG
+    return CATALOGS / f"{name}.toml"
 
 
 def catalog_fields(document: dict[str, Any], name: str) -> tuple[dict[str, Any], str, dict[str, Any]]:
@@ -169,8 +172,7 @@ def approved_plugin_catalog(
     if original != proposed:
         raise ValueError("Catalog edit exceeds version, ref, and checksum fields")
     replacements = {f"ai.plugins.{key}": {field: new[field] for field in ("version", "ref", "sha256")}}
-    text = retag_comments(base, old_version, new_version)
-    return rebuild_catalog(text, original, replacements), old_version, new_version
+    return rebuild_catalog(base, original, replacements), old_version, new_version
 
 
 def approved_binary_catalog(
@@ -401,7 +403,7 @@ def publish(name: str, artifact: Path, base: str, repo: str) -> None:
 
 
 def generate_mise_updates(artifact: Path, target: str) -> None:
-    source = command("git", "show", f"HEAD:{CATALOGS / 'mise.toml'}")
+    source = command("git", "show", f"HEAD:{MISE_CATALOG}")
     tools = tuple(mise_tools()) if target == "all" else (target.removeprefix("mise-"),)
     for tool in tools:
         name = f"mise-{tool}"

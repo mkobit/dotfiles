@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from bin_updater.catalog_guard import DATA, validate_annotation, validate_diff
+from bin_updater.catalog_guard import DATA, validate_annotation, validate_diff, validate_update
 from bin_updater.sync import sync
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -72,6 +73,7 @@ def checkout(tmp_path, monkeypatch):
         "recent asset",
         "manifest mismatch",
         "oversize",
+        "asset id changed",
     ],
 )
 def test_sync_version_only_checkout(checkout, failure):
@@ -99,16 +101,34 @@ def test_sync_version_only_checkout(checkout, failure):
         calls.append(url)
         assert "authorization" not in request.headers
         if url == RELEASE_URL:
+            release_reads = calls.count(RELEASE_URL)
             release = {
                 "tag_name": "v0.76.0",
                 "draft": False,
                 "prerelease": False,
                 "published_at": OLD,
                 "assets": [
-                    {"name": "checksums.txt", "browser_download_url": f"{MANIFEST_URL}.other", "updated_at": OLD},
-                    {"name": "SHA256SUMS", "browser_download_url": MANIFEST_URL, "updated_at": OLD},
                     {
+                        "id": 10,
+                        "name": "checksums.txt",
+                        "size": 3,
+                        "download_count": 0,
+                        "browser_download_url": f"{MANIFEST_URL}.other",
+                        "updated_at": OLD,
+                    },
+                    {
+                        "id": 11,
+                        "name": "SHA256SUMS",
+                        "size": 3,
+                        "download_count": release_reads - 1,
+                        "browser_download_url": MANIFEST_URL,
+                        "updated_at": OLD,
+                    },
+                    {
+                        "id": 99 if failure == "asset id changed" and release_reads > 1 else 12,
                         "name": ASSET_NAME,
+                        "size": 3,
+                        "download_count": release_reads - 1,
                         "browser_download_url": ASSET_URL,
                         "updated_at": "2999-01-01T00:00:00Z" if failure == "recent asset" else OLD,
                     },
@@ -317,3 +337,55 @@ def test_manual_chafa_update_uses_trusted_checksum_platforms(checkout):
     transport = httpx2.MockTransport(lambda _: pytest.fail("Unexpected download"))
     with httpx2.Client(transport=transport) as client, pytest.raises(ValueError, match="no supported GitHub"):
         sync(path.as_posix(), baseline, client)
+
+
+@pytest.mark.parametrize(
+    "after,version_only",
+    [
+        (UPDATED.replace(f'linux_amd64 = "{"a" * 64}"', ""), False),
+        (UPDATED.replace("0.76.0", "0.76.0-rc1").replace("a" * 64, HASH), False),
+        (UPDATED.replace("a" * 64, HASH), True),
+    ],
+)
+def test_validate_update_rejects_invalid_candidate(after, version_only):
+    with pytest.raises(ValueError):
+        validate_update(PATH, PIN, after, version_only=version_only)
+
+
+@pytest.mark.parametrize("kind", ["missing", "duplicate", "wrong depName", "permissive extractVersion"])
+def test_validate_annotation_rejects_invalid_fzf_annotation(kind):
+    content = (ROOT / PATH).read_text()
+    annotation = next(line for line in content.splitlines() if line.startswith("# renovate:"))
+    if kind == "missing":
+        content = content.replace(annotation + "\n", "")
+    elif kind == "duplicate":
+        content = content.replace(annotation + "\n", annotation + "\n" + annotation + "\n")
+    elif kind == "wrong depName":
+        content = content.replace("depName=junegunn/fzf", "depName=example/fzf")
+    else:
+        content = content.replace("[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}", ".*")
+    with pytest.raises(ValueError):
+        validate_annotation(PATH, content)
+
+
+def test_runtime_annotations_match_upstream_tags():
+    content = (ROOT / DATA / "mise_global_tools.toml").read_text()
+    tools = tomllib.loads(content)["mise"]["global_tools"]
+    expected = {
+        "python": ("python-version", "python", "3.14.10", "3.14.10"),
+        "java": ("github-releases", "adoptium/temurin21-binaries", "jdk-21.0.13+9", "21.0.13+9"),
+        "bun": ("github-releases", "oven-sh/bun", "bun-v1.4.5", "1.4.5"),
+        "node": ("node-version", "node", "22.23.5", "22.23.5"),
+        "uv": ("github-releases", "astral-sh/uv", "0.12.10", "0.12.10"),
+        "ollama": ("github-releases", "ollama/ollama", "v0.40.19", "0.40.19"),
+    }
+    assert set(tools) == set(expected)
+    assert content.count("# renovate:") == len(expected)
+    for tool, (datasource, repo, tag, version) in expected.items():
+        annotation, pin = content.split(f"[mise.global_tools.{tool}]\n", 1)[1].splitlines()[:2]
+        prefix = f"# renovate: datasource={datasource} depName={repo} extractVersion="
+        assert annotation.strip().startswith(prefix)
+        assert pin.strip() == f'version = "{tools[tool]["version"]}"'
+        pattern = annotation.strip().removeprefix(prefix).replace("(?<version>", "(?P<version>")
+        match = re.fullmatch(pattern, tag)
+        assert match and match["version"] == version

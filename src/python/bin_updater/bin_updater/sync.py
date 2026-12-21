@@ -147,9 +147,13 @@ def binary_hashes(
         mature(manifest["updated_at"], cooldown)
         published = parse_checksum_manifest(downloads.fetch_text(manifest["browser_download_url"]))
     hashes = {}
+    checked = set()
+    if manifest is not None:
+        checked.add(manifest["name"])
     for platform in configured:
         filename = resolve_release_filename(catalog.name, catalog.download, version, platform)
         asset = by_name[filename]
+        checked.add(filename)
         mature(asset["updated_at"], cooldown)
         url = catalog.download["url_format"].format(
             base="https://github.com", repo=repo, tag=tag, filename=segment(filename)
@@ -160,7 +164,21 @@ def binary_hashes(
         if manifest is not None and sha != published.get(filename, "").lower():
             raise ValueError(f"Release manifest checksum mismatch: {filename}")
         hashes[platform] = sha
-    if release_info(downloads, repo, tag, cooldown)["assets"] != assets:
+
+    # Ignore counters and other mutable release fields. Recheck only assets used
+    # for this update, including the selected checksum manifest.
+    def identities(items: list[dict[str, Any]]) -> dict[str, tuple[Any, ...]]:
+        selected = [item for item in items if item["name"] in checked]
+        if len(selected) != len(checked):
+            raise ValueError("Release assets changed during download")
+        if len({item["name"] for item in selected}) != len(selected):
+            raise ValueError("Duplicate release asset names")
+        return {
+            item["name"]: tuple(item.get(key) for key in ("id", "browser_download_url", "size", "updated_at", "digest"))
+            for item in selected
+        }
+
+    if identities(release_info(downloads, repo, tag, cooldown)["assets"]) != identities(assets):
         raise ValueError("Release assets changed during download")
     return hashes
 
