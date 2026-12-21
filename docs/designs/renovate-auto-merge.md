@@ -1,7 +1,7 @@
 # Unified self-hosted Renovate for dependencies, binaries, mise tools, and AI plugins
 
 * **Author:** Mike Kobit
-* **Status:** Proposed (after EGM review)
+* **Status:** Proposed (hardened after dual security review)
 * **Date:** 2026-12-21
 * **Prior exploration:** Closed [PR #1408](https://github.com/mkobit/dotfiles/pull/1408) (`Add dry-run auto-merge policy and evaluator`)
 
@@ -9,143 +9,143 @@
 
 ## Overview
 
-This document defines how to consolidate version management and green-CI auto-merge into **one tool: self-hosted Renovate** running in a scheduled GitHub Actions workflow.
-Renovate owns update discovery, cooldowns (`minimumReleaseAge`), grouping, per-target and per-tool policies (`packageRules`), version gates, PR creation, and requesting GitHub native auto-merge (`platformAutomerge: true`) across:
+This document defines a hardened strategy to consolidate version management and green-CI auto-merge into **self-hosted Renovate** running in GitHub Actions across:
 
 * `uv` Python dependencies (`pyproject.toml`, `src/python/*/pyproject.toml`, `uv.lock`)
 * `docker` base images (`src/openshell/images/shared/Dockerfile`)
 * All 27 binary catalogs (`src/chezmoi/.chezmoidata/bin/*.toml`, including `agy`, `codex`, `fzf`, `claude`, `mise`, `zellij`, `sbx`, `openshell`)
-* `mise.global_tools` (`src/chezmoi/.chezmoidata/bin/mise.toml`: `python`, `java`, `bun`, `node`, `uv`, `ollama`)
+* `mise.global_tools` (split out of `bin/mise.toml` into `src/chezmoi/.chezmoidata/mise_global_tools.toml`: `python`, `java`, `bun`, `node`, `uv`, `ollama`)
 * AI plugin pins (`src/chezmoi/.chezmoidata/ai/plugins/*.toml`, including `egm`, `chezmoi`, `obsidian`)
 
-Existing `bin_updater` Python code shrinks to a single narrow helper (`bin-updater-sync`) invoked by Renovate `postUpgradeTasks` solely to compute and commit content-addressed checksums, Claude vendor manifest hashes, and AI plugin commit `ref` + tarball `sha256` pins.
+Note: upstream Renovate's `github-actions` manager **already supports `.github/workflows/actions.lock`**. Keeping `github-actions` on Dependabot (or a separate manual-only job) remains an explicit least-privilege choice so Renovate's main token never needs `workflows: write`.
 
-**One explicit exception:** `github-actions` stays on Dependabot until Renovate supports `.github/workflows/actions.lock` natively, so Renovate's token never needs `workflows: write`.
+Live auto-merge is **blocked until the Minimum approval criteria** below are met. Two independent security reviews — **Gemini Neon (High)** (`egm-design`) and **Codex `gpt-6.3-astra`** — confirmed that collapsing `.github/workflows/binary-tool-updates.yml`'s existing two-job split (`generate` read-only -> `publish` with write secret) into one write-enabled Renovate container introduces concrete privilege-escalation and fail-open risks unless every mitigation below is enforced.
+
+## Current repository security baseline (verified live)
+
+Live `main` branch ruleset state:
+
+| Control | Current state |
+| :--- | :--- |
+| Repository auto-merge | Enabled |
+| Required approvals | 0 |
+| Required CI checks | 5 |
+| Require current base branch | **Disabled** |
+| Actions lockfile verification (`verify`) | **Not required** |
+| OpenShell image verification (`Build and smoke-test shared image`) | **Not required** |
+| Ruleset bypass actors | None |
+
+CI coverage note: `.github/workflows/ci.yml` verifies that changed versions install and pass integration tests on `ubuntu-24.04`, `ubuntu-24.04-arm`, and `macos-15`. However, CI does **not** currently exercise `darwin_amd64` checksums or independently verify release age / asset `updated_at` timestamps.
 
 ## Terms
 
-* **Binary catalogs (`src/chezmoi/.chezmoidata/bin/*.toml`):** TOML files defining upstream binary downloads and 4-platform SHA-256 checksums (`darwin_arm64`, `darwin_amd64`, `linux_amd64`, `linux_arm64`).
-* **`claude.toml`:** Binary catalog that discovers versions from `anthropics/claude-code` GitHub releases and reads 4-platform checksums from Anthropic's vendor `manifest.json` on `downloads.claude.ai`.
-* **`mise.global_tools` (`src/chezmoi/.chezmoidata/bin/mise.toml`):** Six global runtimes (`python`, `java` using Temurin LTS tags, `bun`, `node`, `uv`, `ollama`). Note that `uv` is also pinned in `.mise/config.toml`.
+* **Binary catalogs (`src/chezmoi/.chezmoidata/bin/*.toml`):** TOML files defining upstream binary downloads and per-platform SHA-256 checksums (most have 4 platforms; six catalogs such as `btop`, `chafa`, `openshell`, and `sbx` have fewer configured platforms, and `openshell.toml` also contains `[bin.openshell.microvm]`).
+* **`claude.toml`:** Binary catalog that discovers versions from `anthropics/claude-code` GitHub releases and reads platform checksums from Anthropic's vendor `manifest.json` on `downloads.claude.ai`.
+* **`mise.global_tools`:** Six global runtimes (`python`, `java` using Temurin LTS tags, `bun`, `node`, `uv`, `ollama`), currently co-located inside `src/chezmoi/.chezmoidata/bin/mise.toml` alongside `[bin.mise]`. `uv` is also pinned in `.mise/config.toml` (`locked = true`, `.mise/mise.lock`).
 * **AI plugin pins (`src/chezmoi/.chezmoidata/ai/plugins/*.toml`):** Content-addressed plugin files pinning `version`, dereferenced Git commit `ref`, `codeload.github.com` tarball `sha256`, and review/release comments.
 * **`actions.lock`:** Workflow dependency lockfile (`.github/workflows/actions.lock`) verified by `.github/workflows/verify-lockfile.yml` via `gh actions-lock --verify`.
-* **`automerge` vs. `platformAutomerge`:** `automerge: true` marks a PR eligible for auto-merge under Renovate rules; `platformAutomerge: true` delegates the actual merge to GitHub's native auto-merge queue behind branch protection rulesets.
-* **`allowedVersions` vs. `automerge: false`:** `allowedVersions` filters out disallowed versions so **no PR is opened**. To **open a PR while blocking auto-merge** (for example, `uv 1.0.0` or `ruff 1.0.0`), use `matchCurrentVersion` / `matchUpdateTypes` with `automerge: false`.
-
-## Lessons from closed PR #1408 and EGM review
-
-[PR #1408](https://github.com/mkobit/dotfiles/pull/1408) was closed after prototyping custom Dependabot auto-merge orchestration. Three code security reviews and a four-reviewer EGM pass (`egm-design`, `egm-zoom-out`, `egm-comprehension`, `egm-implementation-readiness`) established the hard security requirements this Renovate design must satisfy:
-
-1. **Preserve the trust boundary when using `postUpgradeTasks`:** Running `bin-updater-sync` inside the Renovate job must not allow a PR to execute modified workspace code or leak Renovate's write token. Install `bin-updater-sync` from trusted `main` (`github.workflow_sha`) into an immutable path outside the repo checkout (for example, `/opt/bin-updater`) before Renovate runs, and strip Renovate's write token from the subprocess environment.
-2. **Prevent template/argument injection in `allowedCommands`:** Never interpolate untrusted upstream version strings (`{{{newVersion}}}`) into shell commands. Pass only `--file {{{packageFile}}}` and validate the command with an anchored global `allowedCommands` regex (`^...$`).
-3. **Keep `workflows: write` off Renovate's token:** Leaving `github-actions` on Dependabot avoids granting Renovate permission to rewrite `.github/workflows/*.yml` and preserves `.github/workflows/actions.lock` verification.
-4. **Enforce `packageRules` last-match-wins safety exclusions:** Always place mandatory `automerge: false` rules **last** in `renovate.json` covering `renovate.json`, `src/python/bin_updater/**`, `src/python/chezmoi_cli/**`, `bin-updater`'s direct runtime dependencies (`chezmoi-cli`, `typer`, `pydantic`, `httpx2`, `tomlkit`, `packaging`, `tenacity`), major bumps, `claude`, `mise`, `openshell`, and `docker` (until `openshell-image.yml` required checks align).
-5. **Account for heterogeneous version formats in catalogs:** Catalogs mix bare versions (`agy`, `fzf`), `v`-prefixed versions (`mise`, `zellij`), custom tag prefixes (`codex` `rust-v{version}`, `jq` `jq-{version}`), and Temurin LTS strings (`java` `temurin-21.0.13+9.0.LTS`).
+* **`automerge` vs. `platformAutomerge`:** `automerge: true` marks a PR eligible for auto-merge under Renovate rules; `platformAutomerge: true` delegates the merge to GitHub's native auto-merge queue behind branch protection rulesets.
+* **`allowedVersions` vs. `automerge: false`:** `allowedVersions` filters out disallowed versions so **no PR is opened**. To **open a PR while blocking auto-merge**, use `matchCurrentVersion` / `matchUpdateTypes` with `automerge: false`.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    S["Scheduled GHA workflow on main"] --> SETUP["Install bin-updater-sync from main into /opt/bin-updater"]
-    SETUP --> R["Digest-pinned self-hosted Renovate container"]
-    R -->|"Built-in managers"| STD["uv + docker"]
-    R -->|"Single # renovate: customManager"| MISE["mise.global_tools + .mise/config.toml"]
+    S["Scheduled GHA on main (env: renovate)"] --> R["Custom digest-pinned Renovate image (binarySource: global)"]
+    R -->|"Built-in managers"| STD["uv (UV_NO_BUILD=1) + docker"]
+    R -->|"Single # renovate: customManager"| MISE["mise_global_tools.toml + mise manager"]
     R -->|"Single # renovate: customManager"| CAT["bin/*.toml, claude.toml, ai/plugins/*.toml"]
-    CAT -->|"postUpgradeTasks (stripped write token)"| SYNC["/opt/bin-updater/bin-updater-sync --file <path>"]
-    SYNC -->|"4-platform sha256 / manifest / ref+tarball sha256"| PR["Complete PR commit"]
+    CAT -->|"postUpgradeTasks (fileFilters: packageFile)"| SYNC["/opt/bin-updater/bin-updater-sync --file <path>"]
+    SYNC -->|"Trusted main baseline + host allowlist + direct hashing"| PR["PR commit"]
     STD --> PR
     MISE --> PR
     DEP["Dependabot (github-actions + actions.lock)"] --> PR
-    PR -->|"platformAutomerge: true (opted-in rules only)"| GH["GitHub native auto-merge"]
-    GH -->|"All required CI checks green"| MAIN["main (protected by ruleset)"]
+    PR -->|"Independent required CI check (diff, checksums, age)"| CHECK["Required status checks + up-to-date branch"]
+    CHECK -->|"platformAutomerge: true (global force rules)"| MAIN["main (protected by ruleset)"]
 ```
 
-## Technical design
+## Required security mitigations
 
-### 1. Single `# renovate:` `customManager` for all catalogs, `mise`, and AI plugins
+### 1. Credential and container boundary isolation
 
-Instead of maintaining fragile multi-line TOML regexes per tool, place a single standardized `# renovate:` annotation immediately above `version = "..."` in each managed TOML file:
+* **Do not rely on unsetting `RENOVATE_TOKEN` in a wrapper script.** Renovate executes `postUpgradeTasks` through `withGitEnvironment()`, which injects platform credentials via `GIT_CONFIG_*` environment variables in the same container, UID, PID namespace, and git workspace as Renovate.
+* **Custom digest-pinned image:** Build `bin-updater-sync` into a custom digest-pinned image extending `ghcr.io/renovatebot/renovate:full@sha256:...` with `binarySource: "global"` (prevents runtime containerbase downloads and eliminates host Python 3.14 venv symlink mismatches). Mount `/opt/bin-updater` root-owned and `:ro`.
+* **Disable dynamic execution:** In global Renovate config, set `allowShellExecutorForPostUpgradeCommands: false`, `allowPlugins: false`, `allowScripts: false`, `allowCustomCrateRegistries: false`, `onboarding: false`, `requireConfig: "required"`, and explicit `enabledManagers`.
+* **No silent failure on `postUpgradeTasks`:** Renovate records nonzero post-upgrade command exits as artifact errors and can still commit changes and open a PR once a release is older than two hours (every repo cooldown is at least 5 days). In addition, `statuses: read` prevents Renovate from publishing its own commit status. **Therefore, require an independent CI validation check** that verifies every changed version, checksum, plugin `ref`, and diff against trusted `main` before auto-merge can proceed.
+* **Preserve least privilege:** Restrict the workflow with `if: github.repository == 'mkobit/dotfiles' && github.ref == 'refs/heads/main'`, `persist-credentials: false`, and `environment: renovate` restricted to `main`. Use a dedicated GitHub App installation token scoped only to `mkobit/dotfiles` (`contents: write`, `pull-requests: write`, `checks: read`, `statuses: read`; **no** `workflows: write`, **no** ruleset bypass).
 
-```toml
-# Examples across the repository's version formats:
+### 2. Trusted `main` baseline and strict validation in `bin-updater-sync`
 
-# src/chezmoi/.chezmoidata/bin/fzf.toml (standard v-tag stripped by Renovate)
-# renovate: datasource=github-releases depName=junegunn/fzf
-version = "0.75.0"
+* **Never read metadata from the PR working tree.** Read `repo`, `tag_format`, `url_format`, `manifest_url_format`, `platforms`, and `old_version` exclusively from a read-only trusted `main` baseline (`git show <trusted-sha>:<file>` or a `:ro` baseline mount).
+* **Fail closed on extra edits:** Diff the working-tree file against the `main` baseline and exit nonzero if anything other than the single `version = "..."` field changed before syncing.
+* **Canonical path and symlink rejection:** Validate every parent directory component (not just the leaf) and require regular files (`S_ISREG` / `O_NOFOLLOW`) inside canonical `src/chezmoi/.chezmoidata/{bin,ai/plugins}/*.toml`.
+* **Strict version and URL handling:** Replace `.*` in `extractVersion` (`codex` `rust-v`, `mise` `v`) with strict per-tool version regexes inside both `# renovate:` annotations and `bin-updater-sync`. URL-encode path segments and enforce HTTPS host allowlists across redirects (`api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `codeload.github.com`, and `downloads.claude.ai` for `claude.toml` only) with a hard download size cap.
+* **Exact platform sets and multi-version catalogs:** Validate the exact configured platform set defined in each trusted catalog (do not hardcode 4 platforms — 6 catalogs including `btop`, `chafa`, `openshell`, and `sbx` have fewer). Fail closed on multi-version catalogs such as `openshell.toml` (`[bin.openshell.microvm]`) until explicitly handled.
+* **Direct asset hashing and mutable-asset cooldown:** Hash all configured platform assets directly in `bin-updater-sync` (cross-checking `SHA256SUMS` when present instead of trusting manifests blindly, with case-insensitive hex normalization). Check `asset.updated_at` (or dereferenced commit date for plugins) against cooldown so mutable release assets cannot bypass `minimumReleaseAge`.
+* **Preserve human review records for AI plugins:** Do **not** run `retag_comments()` automatically on unreviewed AI plugin PRs. Keep the last human-reviewed revision distinct from the proposed revision until reviewed.
 
-# src/chezmoi/.chezmoidata/bin/agy.toml (bare version tag)
-# renovate: datasource=github-releases depName=google-antigravity/antigravity-cli
-version = "1.5.30"
+### 3. Split `mise_global_tools.toml` and tighten `fileFilters`
 
-# src/chezmoi/.chezmoidata/bin/codex.toml (rust-v tag prefix)
-# renovate: datasource=github-releases depName=openai/codex extractVersion=^rust-v(?<version>.*)$
-version = "0.177.4"
-
-# src/chezmoi/.chezmoidata/bin/mise.toml ([bin.mise], retains leading v)
-# renovate: datasource=github-releases depName=jdx/mise extractVersion=^(?<version>v.*)$
-version = "v2026.11.14"
-
-# src/chezmoi/.chezmoidata/bin/claude.toml (discovers releases via GitHub; postUpgradeTasks reads manifest.json)
-# renovate: datasource=github-releases depName=anthropics/claude-code
-version = "2.1.346"
-
-# src/chezmoi/.chezmoidata/ai/plugins/egm.toml (postUpgradeTasks resolves ref + tarball sha256 + comments)
-# renovate: datasource=github-releases depName=google/elephant-goldfish-model
-version = "0.2.0"
-```
-
-One `customManagers` regex in `renovate.json` matches all `src/chezmoi/.chezmoidata/{bin,ai/plugins}/*.toml` files (and `.mise/config.toml` for `uv`), reading `datasource`, `depName`, optional `extractVersion`, and optional `versioning` (for `java` Temurin LTS tags).
-
-### 2. Narrow, isolated `postUpgradeTasks` contract (`bin-updater-sync`)
-
-Add a single subcommand `bin-updater-sync` to `src/python/bin_updater/` (reusing existing `checksums.py`, Claude manifest validation, and `plugins.py` without duplicating logic):
-
-* **Command signature:** `/opt/bin-updater/bin-updater-sync --file {{{packageFile}}}`
-* **Global Renovate `allowedCommands` regex** (stored outside `renovate.json` in the workflow's global config):
+* **Split `src/chezmoi/.chezmoidata/bin/mise.toml`:** Move `[mise.global_tools]` into `src/chezmoi/.chezmoidata/mise_global_tools.toml` so bumping `bun` or `node` never runs `bin-updater-sync` on `[bin.mise]` (which would risk rewriting `mise`'s checksums inside an auto-merging PR).
+* **Single-file `fileFilters`:** Set `postUpgradeTasks.fileFilters` to `["{{{packageFile}}}"]` (never directory globs like `src/chezmoi/.chezmoidata/bin/*.toml`).
+* **Anchored `allowedCommands` regex** (in global config, never `renovate.json`; never interpolate `{{{newVersion}}}`):
   ```text
   ^/opt/bin-updater/bin-updater-sync --file src/chezmoi/\.chezmoidata/(bin|ai/plugins)/[a-z0-9][a-z0-9_-]*\.toml$
   ```
-* **`postUpgradeTasks` settings:** `executionMode: "update"`, `fileFilters: ["src/chezmoi/.chezmoidata/bin/*.toml", "src/chezmoi/.chezmoidata/ai/plugins/*.toml"]`.
-* **Behavior by file type:**
-  * **`bin/*.toml` (GitHub releases):** reads bumped `version` from the file, fetches/verifies all 4 platform SHA-256 checksums, and rewrites only `[bin.<tool>.github_releases.checksums]`.
-  * **`bin/claude.toml`:** reads bumped `version`, fetches `downloads.claude.ai/.../manifest.json` with **no** GitHub credentials, validates all 4 platforms and binary name, and rewrites `[bin.claude.direct_release.checksums]`.
-  * **`ai/plugins/*.toml`:** reads bumped `version`, dereferences the release tag to a commit `ref`, downloads and hashes the `codeload.github.com` tarball into `sha256`, and updates the review/release comment lines (`retag_comments`).
-* **Fail-closed contract:**
-  * Rejects any path outside canonical `src/chezmoi/.chezmoidata/{bin,ai/plugins}/*.toml` (no `..`, no symlinks).
-  * Exits non-zero if any platform checksum, manifest entry, tag dereference, or archive hash fails, so Renovate **aborts** the branch/PR rather than committing stale hashes.
-* **Credential isolation:** The workflow pre-installs `/opt/bin-updater` from `github.workflow_sha` (`main`) before invoking Renovate, and the wrapper script unsets `RENOVATE_TOKEN` so `bin-updater-sync` never holds write credentials (using only an optional read-only token for GitHub API rate limits).
+* **`mise` lock and release series:** Avoid duplicate extraction on `.mise/config.toml` (`locked = true`). Preserve explicit release series from `src/chezmoi/.chezmoidata/bin-updates.toml`: Python `3.14`, Node `22`, Java Temurin `21` LTS (with custom `versioning`), Bun `1`, and the 21-day default `mise` cooldown. Update `.mise/mise.lock` atomically when `uv` updates.
 
-### 3. Runtime, auth, and `renovate.json` controls
+### 4. Isolate `bin-updater`'s full dependency graph (`uv.lock`)
 
-* **Runtime:** Digest-pinned Renovate container (`ghcr.io/renovatebot/renovate@sha256:...`) in a scheduled GitHub Actions workflow on `main` with `concurrency` (`cancel-in-progress: false`), `workflow_dispatch` `dry_run` input (`full` / `lookup`), and `actions.lock` verification (`gh actions-lock --verify`).
-* **Global config (outside `renovate.json`):** `onboarding: false`, `requireConfig: "required"`, `repositories: ["mkobit/dotfiles"]`, anchored `allowedCommands`, and `allowScripts: false`.
-* **Auth:** Dedicated GitHub App installation token in a `renovate` GitHub Environment on `main` with minimum permissions: `contents: write`, `pull-requests: write`, `checks: read`, `statuses: read` — explicitly **no** `workflows: write` and **no** ruleset bypass. (Using a GitHub App token ensures Renovate PRs trigger CI workflows, unlike default `GITHUB_TOKEN`.)
-* **CI load limits:** Configure `prConcurrentLimit` and `prHourlyLimit` so Renovate does not saturate the 50-minute `macos-15` integration matrix leg in `ci.yml`.
-* **Policy parity & version gates (`renovate.json`):**
-  * Global defaults: `automerge: false`, `platformAutomerge: true`.
-  * Cooldowns (`minimumReleaseAge`): preserve per-tool cooldowns from `src/chezmoi/.chezmoidata/bin-updates.toml` (`agy`/`codex`/`sbx` `5d`, `claude` `7d`, `gh-actions-lock`/`openshell` `10d`, `zellij` `14d`, `fzf`/`gh-stack`/`mise` `21d`, `bkt` `60d`, `uv` `14d`, plus a new `14d` or `21d` cooldown for `docker`).
-  * Version gates (open PR, block auto-merge): for pre-1.0 tools such as `uv`, `ruff`, `ty`, `codex`, or `fzf`, use `matchCurrentVersion: "/^0\\./"` with `matchUpdateTypes: ["major"]` and `automerge: false` so `1.0.0` opens a PR without auto-merging.
-  * **Last-match-wins safety tail:** Place `automerge: false` overrides **last** in `packageRules` for `renovate.json`, `src/python/bin_updater/**`, `src/python/chezmoi_cli/**`, `bin-updater`'s direct runtime deps, `major` bumps, `claude`, `mise`, `openshell`, and `docker` (until `openshell-image.yml` required checks align).
+* **Block sdist code execution and fresh transitive deps:** Set `UV_NO_BUILD=1` (wheels only, no PEP 517 build-backend execution) and `UV_EXCLUDE_NEWER` aligned with `minimumReleaseAge`.
+* **Protect transitive dependencies:** `pytest` shares `packaging` and `pygments` (`typer` -> `rich`) with `bin-updater` in the root `uv.lock`, alongside unpinned `hatchling`. Either give `bin-updater` a separate reviewed lockfile and pinned build environment, or keep `automerge: false` on any `uv.lock` change touching `bin-updater`'s complete transitive dependency closure. Require `uv lock --check` in CI (`--frozen` alone skips freshness validation).
+* **Exclude Trusted Computing Base (TCB) tools:** Keep `python`, `uv`, `mise`, `chezmoi`, `hadolint`, `gh-actions-lock`, and `src/chezmoi/.chezmoidata/ai/plugins/**` under `automerge: false`.
+
+### 5. Enforce safety rules outside `renovate.json` and fix version gates
+
+* **Global `force` rules (not only `renovate.json`):** Enforce mandatory `automerge: false` exclusions in Renovate's global config `force` block (plus a required CI policy test on `renovate.json`), covering `renovate.json`, the Renovate workflow, `binary-tool-updates.yml`, `verify-lockfile.yml`, `ci-retry-unallocated.yml`, `ci.yml`, `openshell-image.yml`, `.github/scripts/**`, `setup-mise`, `setup-chezmoi`, `src/python/bin_updater/**`, `src/python/chezmoi_cli/**`, `src/chezmoi/.chezmoidata/ai/plugins/**`, `claude`, `mise`, `openshell`, TCB tools, `major` bumps, and `docker` until image checks align.
+* **Fix pre-1.0 version gates:** Use `matchCurrentVersion: "/^v?0\\./"` (covers `v`-prefixed versions such as `zellij` `v0.46.1`) with `matchUpdateTypes: ["major", "minor"]` and `automerge: false` so breaking `0.x -> 0.(x+1)` and `0.x -> 1.0.0` bumps open PRs without auto-merging.
+* **Annotation parity:** Add a CI test asserting 1:1 parity between `# renovate:` annotations (`depName`, `extractVersion`) and TOML fields (`repo`, `tag_format`) so Renovate and `bin-updater-sync` cannot drift.
+* **CI load limits:** Set `prConcurrentLimit` and `prHourlyLimit` plus workflow `concurrency` (`cancel-in-progress: false`) so Renovate does not saturate the 50-minute `macos-15` matrix leg in `ci.yml`.
+
+### 6. Harden live `main` ruleset and OpenShell image checks
+
+* Enable **require branches to be up to date** (or merge queue) on `main`.
+* Make `verify` (`Verify Actions lockfile`) a required check on `main`.
+* Align `openshell-image.yml`'s `pull_request.paths` filter with its `push.paths` filter (which consumes `src/chezmoi/**`, `src/python/*/pyproject.toml`, `.chezmoiroot`, and `.gitattributes`), digest-pin BuildKit, and require `Build and smoke-test shared image` before opting image-affecting paths into auto-merge.
+* Do **not** add `# renovate:` or `bin-updater-sync` editing to `src/openshell/images/shared/Dockerfile`'s hardcoded `chezmoi` v2.74.0 pin; read it from `bin/chezmoi.toml` or keep it manual.
 
 ## Phased rollout plan
 
-1. **Build `bin-updater-sync` and annotate catalogs (`# renovate:`)**
-   * Implement and unit-test `bin-updater-sync` (binary checksums, `claude.toml` manifest, AI plugin `ref` + `sha256` + comment retag, path/symlink rejection, non-zero exit on partial failure).
-   * Add `# renovate:` annotations to `src/chezmoi/.chezmoidata/{bin,ai/plugins}/*.toml` and `.mise/config.toml`.
-2. **Dry-run pilot across all targets (`dryRun: "full"`)**
-   * Add the digest-pinned Renovate workflow, `/opt/bin-updater` bootstrap from `main`, global config with anchored `allowedCommands`, `renovate.json` (`automerge: false`), and `actions.lock` entries.
-   * **Exit criteria:** Dry-run logs detect updates across `uv`, `docker`, `mise.global_tools`, binary catalogs (`agy`, `codex`, `fzf`, `claude`), and AI plugins (`egm`) with matching cooldowns and zero `github-actions` edits.
-3. **Parity validation and single-PR cutover**
-   * Validate live PRs (with `automerge: false`) on one catalog binary (`fzf`), `claude`, one AI plugin (`egm`), and `uv` to confirm diff shape, checksums, and automatic CI triggers (`Lint and type check`, `skill-filter-compat`, 3 `integration` matrix legs, `verify`).
-   * Remove `uv` and `docker` from `.github/dependabot.yml` and disable `.github/workflows/binary-tool-updates.yml` in one cutover PR (preventing duplicate PRs).
+1. **Phase 0 — Prerequisites**
+   * Update the live `main` branch ruleset: enable up-to-date branch checks and require `verify` (`actions.lock`).
+   * Split `[mise.global_tools]` out of `src/chezmoi/.chezmoidata/bin/mise.toml` into `src/chezmoi/.chezmoidata/mise_global_tools.toml`.
+   * Add an independent required CI validation check that verifies changed versions, checksums, plugin `ref`s, and diff scope against trusted `main`.
+2. **Phase 1 — Hardened helper and custom Renovate image**
+   * Implement `bin-updater-sync` with trusted `main` baseline reading, strict diff/path/symlink checks, exact platform sets, strict HTTPS host allowlists, direct asset hashing, `asset.updated_at` cooldown enforcement, and no automatic `retag_comments()`.
+   * Package `bin-updater-sync` inside the digest-pinned custom Renovate image (`binarySource: "global"`, `UV_NO_BUILD=1`, `UV_EXCLUDE_NEWER`).
+   * Add `# renovate:` annotations to managed TOML files plus a CI parity test against TOML metadata.
+3. **Phase 2 — Dry-run pilot (`dryRun: "full"`)**
+   * Add the scheduled workflow (`environment: renovate` restricted to `main`, `if:` repo/`main` guard, `persist-credentials: false`, `actions.lock` entries), global config with `force` exclusions and anchored `allowedCommands`, and `renovate.json` (`automerge: false`).
+   * Verify dry-run logs detect updates across `uv`, `docker`, `mise_global_tools.toml`, binary catalogs (`agy`, `codex`, `fzf`, `claude`), and AI plugins (`egm`) with matching cooldowns (`agy`/`codex`/`sbx` `5d`, `claude` `7d`, `gh-actions-lock`/`openshell` `10d`, `zellij` `14d`, `fzf`/`gh-stack`/`mise` `21d`, `bkt` `60d`, `uv` `14d`, `docker` `14d`/`21d`) and release series.
+4. **Phase 3 — Live PR parity and single-PR cutover**
+   * Validate live PRs (`automerge: false`) on `fzf`, `claude`, `egm`, `uv`, and a deliberate failing `postUpgradeTasks` case (confirming the independent required CI check blocks merge).
+   * Remove `uv` and `docker` from `.github/dependabot.yml` and disable `.github/workflows/binary-tool-updates.yml` in one cutover PR.
    * **Rollback:** Disable the Renovate workflow schedule, re-enable `binary-tool-updates.yml`, and restore `uv`/`docker` in `.github/dependabot.yml`.
-4. **Enable `platformAutomerge: true` selectively**
-   * Verify exact GitHub check-run names in the `main` branch ruleset (and confirm no bypass for the Renovate App).
-   * Opt in low-risk tools first (for example, `fzf`, `bat`, `fd`, `ripgrep`, `mise.global_tools` patches, and `pytest` patches), then expand per tool (for example, `agy`, `codex` with explicit version gates).
-   * Keep `claude`, `mise`, `openshell`, `bin-updater` runtime deps, `docker`, `github-actions`, and major bumps manual until explicitly opted in.
+5. **Phase 4 — Selective `platformAutomerge: true`**
+   * Opt in only non-TCB, CI-exercised tools with verified checksums/provenance (for example, low-risk `uv` dev packages and non-privileged catalog binaries; note `darwin_amd64` is not exercised by CI and `fzf` output runs during shell initialization).
+   * Keep `claude`, `mise`, `openshell`, TCB tools, `bin-updater`'s transitive dependency closure, `ai/plugins/**`, `docker`, `github-actions`, and `major`/`0.x minor` bumps manual until explicitly opted in.
+
+## Minimum approval criteria before enabling auto-merge
+
+1. Preserved isolation between read-only/unprivileged validation and credentialed publication (no token theft via `GIT_CONFIG_*`, `.git/config`, `/proc`, or sdist builds).
+2. Independent required CI check validates the complete proposed diff (version, checksums, plugin `ref`, allowed fields) so a failed `postUpgradeTasks` run can never merge.
+3. Full isolation and protection of `bin-updater`'s complete transitive dependency graph (`UV_NO_BUILD=1`, `UV_EXCLUDE_NEWER`, separate lock or `automerge: false` closure).
+4. Live `main` ruleset requires up-to-date branches (or merge queue), `verify`, and all relevant image checks with zero Renovate App bypass.
+5. Mandatory `automerge: false` exclusions enforced via global `force` config (including `ai/plugins/**`, TCB tools, and `^v?0\.` `minor`/`major` gates).
+6. Verified failure-path tests proving failed helpers, unexpected file edits, stale branches, and unverified platform checksums cannot auto-merge.
 
 ## Open questions
 
-* Confirm the initial `platformAutomerge: true` opt-in list for Phase 4 (which binary tools like `agy`, `codex`, `fzf` should auto-merge on patch/minor vs. stay PR-only).
-* Decide whether to align `openshell-image.yml`'s `pull_request.paths` filter with its `push.paths` filter so `Build and smoke-test shared image` can safely gate `docker` auto-merge later.
-* Confirm whether `src/openshell/images/shared/Dockerfile`'s hardcoded `chezmoi` v2.74.0 pin should also get a `# renovate:` annotation.
+* Confirm the initial Phase 4 `platformAutomerge: true` opt-in list (especially whether tools like `fzf` — whose output executes during shell init — or tools with untested `darwin_amd64` checksums stay PR-only).
+* Decide whether to keep `github-actions` on Dependabot or run Renovate's native `actions.lock` support in a separate manual-only workflow.
+* Decide whether `bin-updater` should move to a dedicated lockfile outside the root `uv.lock` workspace.
