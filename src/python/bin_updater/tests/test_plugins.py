@@ -86,7 +86,7 @@ def test_current_release_is_unchanged(plugin_dir: Path) -> None:
 
 
 @pytest.mark.parametrize("annotated", [False, True])
-def test_new_release_rewrites_pin_and_comments(plugin_dir: Path, annotated: bool) -> None:
+def test_new_release_rewrites_pin_and_preserves_comments(plugin_dir: Path, annotated: bool) -> None:
     pin = load_plugin_pins(plugin_dir, POLICY)[0]
     client = FakeClient([release("v1.1.0"), release("v1.0.0")], annotated=annotated)
     result = update_plugin(pin, client)
@@ -94,13 +94,9 @@ def test_new_release_rewrites_pin_and_comments(plugin_dir: Path, annotated: bool
     assert client.downloads == [f"https://codeload.github.com/example/demo/tar.gz/{NEW_REF}"]
     updated = (plugin_dir / "demo.toml").read_text(encoding="utf-8")
     assert updated == (
-        PIN.replace('version = "1.0.0"', 'version = "1.1.0"')
-        .replace("# Skills reviewed at v1.0.0.", "# Skills reviewed at v1.1.0.")
-        .replace("releases/tag/v1.0.0", "releases/tag/v1.1.0")
-        .replace(OLD_REF, NEW_REF)
-        .replace(OLD_SHA, NEW_SHA)
+        PIN.replace('version = "1.0.0"', 'version = "1.1.0"').replace(OLD_REF, NEW_REF).replace(OLD_SHA, NEW_SHA)
     )
-    assert "releases/tag/v1.1.0" in updated
+    assert "releases/tag/v1.0.0" in updated
     assert "Reviewed at v1.0.0 stays in non-comment text." in updated
     assert "https://github.com/example/demo/releases/tag/v1.1.0" in result.pr_body
     assert NEW_REF in result.pr_body

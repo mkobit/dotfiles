@@ -10,7 +10,8 @@ from typing import Any
 import tomlkit
 
 from bin_updater.catalog import ToolCatalog
-from bin_updater.client import ReleaseClient
+from bin_updater.catalog_guard import COMMIT
+from bin_updater.client import ReleaseClient, TextFetcher
 from bin_updater.policy import configured_age
 from bin_updater.pr_summary import update_title
 from bin_updater.service import (
@@ -77,15 +78,18 @@ def load_plugin_pins(directory: Path, policy: Mapping[str, Any]) -> Sequence[Plu
     return pins
 
 
-def resolve_tag_commit(client: ReleaseClient, repo: str, tag: str) -> str:
+def resolve_tag_commit(client: TextFetcher, repo: str, tag: str) -> str:
     """Resolve a tag to its commit, dereferencing annotated tags."""
     obj = json.loads(client.fetch_text(f"https://api.github.com/repos/{repo}/git/ref/tags/{tag}"))["object"]
     for _ in range(MAX_TAG_DEPTH):
+        sha = obj["sha"]
+        if not isinstance(sha, str) or not COMMIT.fullmatch(sha):
+            raise ValueError("Expected a full Git object ID")
         if obj["type"] == "commit":
-            return str(obj["sha"])
+            return sha
         if obj["type"] != "tag":
             break
-        obj = json.loads(client.fetch_text(f"https://api.github.com/repos/{repo}/git/tags/{obj['sha']}"))["object"]
+        obj = json.loads(client.fetch_text(f"https://api.github.com/repos/{repo}/git/tags/{sha}"))["object"]
     raise ValueError(f"Tag {tag} in {repo} does not resolve to a commit")
 
 
@@ -95,7 +99,7 @@ def update_pin_content(content: str, pin: PluginPin, version: str, ref: str, sha
     table["version"] = version
     table["ref"] = ref
     table["sha256"] = sha256
-    return retag_comments(tomlkit.dumps(doc), pin.version, version)
+    return tomlkit.dumps(doc)
 
 
 def update_plugin(pin: PluginPin, client: ReleaseClient, dry_run: bool = False) -> ToolUpdateResult:

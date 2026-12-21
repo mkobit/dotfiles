@@ -1,4 +1,5 @@
 [bin.hadolint]
+# renovate: datasource=github-releases depName=hadolint/hadolint extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "2.16.1"
 
 [bin.hadolint.github_releases]

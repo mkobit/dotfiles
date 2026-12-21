@@ -30,6 +30,40 @@ defaults:
     shell: bash
 
 jobs:
+  validate-catalog-updates:
+    name: Validate catalog updates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate diff using the base revision
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+        run: |
+          guard=src/python/bin_updater/bin_updater/catalog_guard.py
+          git merge-base --is-ancestor "$BASE" "$HEAD"
+          if git cat-file -e "$BASE:$guard"; then
+            git show "$BASE:$guard" > "$RUNNER_TEMP/catalog_guard.py"
+            python3 -I "$RUNNER_TEMP/catalog_guard.py" --base "$BASE" --head "$HEAD"
+          elif [[ $(git diff --diff-filter=A --name-only "$BASE" "$HEAD" -- "$guard") == "$guard" ]]; then
+            echo "::notice::Catalog diff validation starts after the guard lands on main."
+          else
+            echo "::error::Catalog validator is missing from the base revision."
+            exit 1
+          fi
+      - name: Check uv lock freshness
+        run: |
+          image=ghcr.io/astral-sh/uv:0.12.10@sha256:2bb3ebca0a796a155094a27773d290c4b074572e6107f171d88d086682fd2500
+          container=$(docker create "$image")
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker cp "$container:/uv" "$RUNNER_TEMP/uv"
+          UV_NO_BUILD=1 "$RUNNER_TEMP/uv" lock --check
+
   lint:
     name: Lint and type check
     runs-on: ubuntu-24.04
@@ -141,9 +175,9 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ env.CHEZMOI_DEST }}/.local/share/mise
-          key: mise-data-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise/mise.lock', 'src/chezmoi/.chezmoidata/bin/mise.toml', 'src/chezmoi/.chezmoi.toml.tmpl') }}
+          key: mise-data-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise/mise.lock', 'src/chezmoi/.chezmoidata/bin/mise.toml', 'src/chezmoi/.chezmoidata/mise_global_tools.toml', 'src/chezmoi/.chezmoi.toml.tmpl') }}
           restore-keys: |
-            mise-data-v1-${{ runner.os }}-${{ runner.arch }}-
+            mise-data-v2-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Restore uv cache
         uses: actions/cache@v6.1.0

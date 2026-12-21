@@ -1,4 +1,5 @@
 [bin.gh-stack]
+# renovate: datasource=github-releases depName=github/gh-stack extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "0.3.0"
 
 [bin.gh-stack.github_releases]

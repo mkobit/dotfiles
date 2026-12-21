@@ -1,4 +1,5 @@
 [bin.agy]
+# renovate: datasource=github-releases depName=google-antigravity/antigravity-cli extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "1.6.1"
 
 [bin.agy.github_releases]

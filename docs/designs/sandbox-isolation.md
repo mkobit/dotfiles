@@ -106,7 +106,7 @@ SBX probes:
 - `[⚠️ UNVERIFIED]` **Auth token rotation and expiry**: Short-lived provider token renewal and fail-closed abort behavior during long autonomous OpenShell and SBX runs.
 - `[⚠️ UNVERIFIED]` **Native egress-denial log inspection**: Exact host-side commands, formats, and log-redaction guarantees to inspect blocked outbound traffic in both OpenShell and SBX after teardown.
 - `[⚠️ UNVERIFIED]` **SBX `env create` from a Git worktree**: Must be tested on `0.56.0` before removing the standalone-clone rule in [`.sbx/README.md`](../../.sbx/README.md).
-- `[⚠️ UNVERIFIED]` **Stale `.sbx/` tool pins**: [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins `mise@2026.10.18` and `python = "3.14.7"`, behind host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`v2026.11.14`, `python = "3.14.10"`). Confirm whether `.sbx/kit/install.sh` should track chezmoi pins or update independently.
+- `[⚠️ UNVERIFIED]` **Stale `.sbx/` tool pins**: [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins `mise@2026.10.18` and `python = "3.14.7"`, behind host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) (`v2026.11.14`, `python = "3.14.10"`). Confirm whether `.sbx/kit/install.sh` should track chezmoi pins or update independently.
 - `[⚠️ UNVERIFIED]` **Agent Plugins 1.1 runtime format**: Confirm whether existing chezmoi/image builds are actually a bottleneck (vs. `1m25s` OpenShell cold start) before building dynamic plugin reload.
 - `[⚠️ UNVERIFIED]` **Zero-network task path**: Confirm whether zero-network tasks remain required once `sidekick.py` is retired, and how native OpenShell/SBX policies express zero egress.
 - `[⏳ ACK]` **OpenShell AGY `/dev/ptmx` terminal access**: Pending decision on whether routine AGY tasks require guest shell access or stay on native file tools.
@@ -136,7 +136,7 @@ No scripts or skills are deleted by this document. Classifications guide cleanup
 | [`.sbx/sbxenv.yaml`](../../.sbx/sbxenv.yaml) | Private-clone environment pinning `sbx-kit-codex` and `./kit` | **Keep** while SBX is evaluated |
 | [`.sbx/kit/spec.yaml`](../../.sbx/kit/spec.yaml) | v3 mixin defining domain allowlists and install lifecycle hooks | **Keep** while SBX is evaluated |
 | [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) | Packages `install.sh` inside the kit image (`FROM scratch`) | **Keep** while SBX is evaluated |
-| [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) | Installs system packages, `mise`, pinned tools, and frozen `uv` deps | **Update pins** or align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) |
+| [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) | Installs system packages, `mise`, pinned tools, and frozen `uv` deps | **Update pins** or align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) |
 | [`.sbx/pilot-checklist.md`](../../.sbx/pilot-checklist.md) | Manual host checklist for signing-subkey and tracker inputs | **Keep** as manual preflight reference |
 
 ### Personal sandbox skills

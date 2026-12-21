@@ -1,4 +1,5 @@
 [bin.ripgrep]
+# renovate: datasource=github-releases depName=BurntSushi/ripgrep extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "16.0.0"
 
 [bin.ripgrep.github_releases]

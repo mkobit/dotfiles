@@ -11,12 +11,12 @@ def test_mise_cache_key_is_shared_and_tracks_tool_inputs():
     workflow = (Path.cwd() / ".github/workflows/ci.yml").read_text()
     step = workflow.split("      - name: Restore mise data\n", 1)[1].split("\n      - name:", 1)[0]
     expected_key = (
-        "key: mise-data-v1-${{ runner.os }}-${{ runner.arch }}-"
-        "${{ hashFiles('.mise/mise.lock', 'src/chezmoi/.chezmoidata/bin/mise.toml', "
+        "key: mise-data-v2-${{ runner.os }}-${{ runner.arch }}-"
+        "${{ hashFiles('.mise/mise.lock', 'src/chezmoi/.chezmoidata/bin/mise.toml', 'src/chezmoi/.chezmoidata/mise_global_tools.toml', "
         "'src/chezmoi/.chezmoi.toml.tmpl') }}"
     )
     assert expected_key in step
-    prefix = "mise-data-v1-${{ runner.os }}-${{ runner.arch }}-"
+    prefix = "mise-data-v2-${{ runner.os }}-${{ runner.arch }}-"
     restore_keys = step.split("restore-keys: |", 1)[1]
     assert prefix in restore_keys
     save_step = workflow.split("      - name: Save mise data\n", 1)[1].split("\n      - name:", 1)[0]

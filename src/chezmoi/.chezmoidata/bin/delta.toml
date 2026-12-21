@@ -1,4 +1,5 @@
 [bin.delta]
+# renovate: datasource=github-releases depName=dandavison/delta extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "0.23.0"
 
 [bin.delta.github_releases]

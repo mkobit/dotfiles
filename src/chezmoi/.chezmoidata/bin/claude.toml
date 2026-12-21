@@ -1,4 +1,5 @@
 [bin.claude]
+# renovate: datasource=github-releases depName=anthropics/claude-code extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "2.1.346"
 
 [bin.claude.updater]

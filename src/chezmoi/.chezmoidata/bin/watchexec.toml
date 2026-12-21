@@ -1,4 +1,5 @@
 [bin.watchexec]
+# renovate: datasource=github-releases depName=watchexec/watchexec extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "2.9.1"
 
 [bin.watchexec.github_releases]

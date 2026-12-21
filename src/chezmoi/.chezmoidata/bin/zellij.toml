@@ -1,5 +1,6 @@
 [bin.zellij]
 # version already includes "v" prefix — tag_format uses {version} directly
+# renovate: datasource=github-releases depName=zellij-org/zellij extractVersion=^(?<version>v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "v0.46.1"
 
 [bin.zellij.github_releases]
