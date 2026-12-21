@@ -2,9 +2,12 @@
 
 import json
 import shlex
+from pathlib import Path
 
 import pytest
 from chezmoi_test_data import required_installation_method
+
+from chezmoi_cli import ChezmoiCli
 
 pi_enabled = pytest.mark.chezmoi_installation("local.bin.pi", methods={"github_releases", "existing"})
 
@@ -53,3 +56,97 @@ def test_pi_configured_settings(host, chezmoi_dest, chezmoi_data):
 @pytest.mark.chezmoi_installation("local.bin.pi", methods={"none"})
 def test_pi_disabled_settings_absent(host, chezmoi_dest):
     assert not host.file(str(chezmoi_dest / ".pi/agent/settings.json")).exists
+
+
+@pytest.mark.parametrize(
+    ("override_data", "expected_lines", "unexpected_lines"),
+    [
+        (
+            "{}",
+            ["export PI_OFFLINE=1", "export PI_SKIP_VERSION_CHECK=1"],
+            [],
+        ),
+        (
+            '{"pi":{"offline":false,"skip_version_check":false}}',
+            [],
+            ["export PI_OFFLINE=1", "export PI_SKIP_VERSION_CHECK=1"],
+        ),
+        (
+            '{"pi":{"skip_version_check":false}}',
+            ["export PI_OFFLINE=1"],
+            ["export PI_SKIP_VERSION_CHECK=1"],
+        ),
+        (
+            '{"pi":{"offline":false}}',
+            ["export PI_SKIP_VERSION_CHECK=1"],
+            ["export PI_OFFLINE=1"],
+        ),
+    ],
+)
+def test_shell_telemetry_gates_pi_env_exports(override_data, expected_lines, unexpected_lines):
+    source = Path.cwd() / "src/chezmoi"
+    result = (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=source)
+        .execute_template(override_data=override_data)
+        .run(input='{{ template "shell/telemetry.sh" . }}')
+    )
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    for line in expected_lines:
+        assert line in lines
+    for line in unexpected_lines:
+        assert line not in lines
+
+
+def test_pi_chezmoidata_defaults_and_overlay_override(tmp_path):
+    source = Path.cwd() / "src/chezmoi"
+    default_result = (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=source)
+        .execute_template()
+        .run(input="{{ .pi | toJson }}")
+    )
+    assert default_result.returncode == 0, default_result.stderr
+    assert json.loads(default_result.stdout) == {
+        "offline": True,
+        "skip_version_check": True,
+        "settings": {
+            "cacheWarming": "off",
+            "enableAnalytics": False,
+            "sessionShareDestination": "radius",
+        },
+    }
+
+    config = tmp_path / "chezmoi.toml"
+    config.write_text("[data.pi]\noffline = false\n")
+    override_result = (
+        ChezmoiCli(config=config, config_format="toml", source=source)
+        .execute_template()
+        .run(input="{{ .pi | toJson }}")
+    )
+    assert override_result.returncode == 0, override_result.stderr
+    assert json.loads(override_result.stdout) == {
+        "offline": False,
+        "skip_version_check": True,
+        "settings": {
+            "cacheWarming": "off",
+            "enableAnalytics": False,
+            "sessionShareDestination": "radius",
+        },
+    }
+
+
+def test_pi_settings_modifier_merges_privacy_defaults():
+    source = Path.cwd() / "src/chezmoi"
+    template = source / "dot_pi/agent/modify_settings.json"
+    result = (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=source)
+        .execute_template(file=template, with_stdin=True)
+        .run(input='{"theme":"dark","enableAnalytics":true}\n')
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "theme": "dark",
+        "cacheWarming": "off",
+        "enableAnalytics": False,
+        "sessionShareDestination": "radius",
+    }
