@@ -144,30 +144,16 @@ def validate_diff(base: str, head: str) -> None:
             validate_update(path, read_blob(base, path), read_blob(head, path))
 
 
-def validate_migration(base: str, head: str) -> None:
-    """Check the one-time split before main has a catalog validator."""
-    mise = f"{DATA}/bin/mise.toml"
-    paths = [f"{DATA}/bin", f"{DATA}/ai/plugins", f":(exclude){mise}"]
-    git("diff", "--exit-code", "--no-renames", "-I", "^# renovate: ", base, head, "--", *paths)
-    joined = read_blob(head, mise) + "\n" + read_blob(head, f"{DATA}/mise_global_tools.toml")
-    if re.sub(r"(?m)^[ \t]*# renovate: .*\n", "", joined) != read_blob(base, mise):
-        raise ValueError("The mise split changed catalog data")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pr-head", required=True)
-    parser.add_argument("--migration", action="store_true")
     args = parser.parse_args()
     # The event base can lag behind the main commit in GitHub's test merge.
     parents = git("rev-list", "--parents", "-n", "1", "HEAD").split()
     if len(parents) != 3 or parents[2] != args.pr_head:
         parser.error("Expected a test merge with the PR head as its second parent")
     merge, base, _ = parents
-    if args.migration:
-        validate_migration(base, merge)
-    else:
-        validate_diff(base, merge)
+    validate_diff(base, merge)
 
 
 if __name__ == "__main__":

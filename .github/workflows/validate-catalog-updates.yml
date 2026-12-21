@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 10
     env:
       PR_HEAD: ${{ github.event.pull_request.head.sha }}
-      GUARD: src/python/bin_updater/bin_updater/catalog_guard.py
     steps:
       - name: Check out trusted tool configuration
         uses: actions/checkout@v7.0.1
@@ -38,15 +37,9 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Validate catalog updates with the trusted checkout
-        if: github.event_name == 'pull_request' && github.event.pull_request.number != 1420
+        if: github.event_name == 'pull_request'
         working-directory: candidate
-        run: python3 -I "../$GUARD" --pr-head "$PR_HEAD"
-      - name: Verify the first migration before the validator lands on main
-        if: github.event.pull_request.number == 1420
-        working-directory: candidate
-        run: |
-          echo "e13b68d7d46ca27eebe311d316ddfeca4ece494ec7cb3f16fd081295965e3d34  $GUARD" | sha256sum --check
-          python3 -I "$GUARD" --pr-head "$PR_HEAD" --migration
+        run: python3 -I ../src/python/bin_updater/bin_updater/catalog_guard.py --pr-head "$PR_HEAD"
       - name: Check uv lock freshness
         env:
           UV_NO_BUILD: "1"
