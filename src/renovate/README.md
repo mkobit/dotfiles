@@ -48,7 +48,7 @@ In the debug log, verify extraction and lookup for uv, Docker images, mise
 global tools, the `agy`, `codex`, `fzf`, and Claude catalogs, and the egm
 plugin. Compare detected releases and any age-based filtering with the
 [update policy](../chezmoi/.chezmoidata/bin-updates.toml) and
-[repository rules](../../renovate.json). Check the configured mise release
+[repository rules](../../.github/renovate.json). Check the configured mise release
 series and the 14-day uv and 14- or 21-day Docker cooldowns. A dependency
 can have no eligible newer release. Record the extraction and lookup evidence
 for it when that happens.
