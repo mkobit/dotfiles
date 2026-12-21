@@ -1,5 +1,6 @@
 # mise version already includes "v" prefix — tag_format = "{version}" (no added v)
 [bin.mise]
+# renovate: datasource=github-releases depName=jdx/mise extractVersion=^(?<version>v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,9})$
 version = "v2026.11.15"
 
 [bin.mise.github_releases]
@@ -36,30 +37,3 @@ minimum_release_age = "7d"
 log_level     = "warn"
 [mise.settings.npm]
 package_manager = "bun"
-
-[mise.global_tools]
-
-# Catalog only — version + tool-specific metadata. Per-machine opt-in
-# (installation_method) lives in the BOM at
-# [data.local.mise.global_tools.<tool>] in .chezmoi.toml.tmpl, matching
-# the .local.bin.* convention. Overlays can flip individual tools off by
-# setting installation_method = "none" in their own BOM entry.
-
-  [mise.global_tools.python]
-  version = "3.14.10"
-
-  [mise.global_tools.java]
-  version = "temurin-21.0.13+9.0.LTS"
-
-  [mise.global_tools.bun]
-  version = "1.4.5"
-
-  [mise.global_tools.node]
-  version = "22.23.5"
-
-  [mise.global_tools.uv]
-  version = "0.12.10"
-
-  # Native Linux installation; WSL uses the Windows client instead.
-  [mise.global_tools.ollama]
-  version = "0.40.20"

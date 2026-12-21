@@ -1,4 +1,5 @@
 [bin.sbx]
+# renovate: datasource=github-releases depName=docker/sbx-releases extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "0.57.0"
 
 [bin.sbx.homebrew]

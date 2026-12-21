@@ -1,4 +1,5 @@
 [ai.plugins.egm]
+# renovate: datasource=github-releases depName=google/elephant-goldfish-model extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "0.2.0"
 repo = "google/elephant-goldfish-model"
 # Skills, reviewer personas, standards, and host adapters reviewed at v0.2.0.

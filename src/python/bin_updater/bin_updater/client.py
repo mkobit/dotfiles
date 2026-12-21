@@ -21,15 +21,17 @@ def _is_transient_error(exc: BaseException) -> bool:
     return isinstance(exc, httpx2.HTTPStatusError) and exc.response.status_code in TRANSIENT_STATUS_CODES
 
 
-class ReleaseClient(Protocol):
+class TextFetcher(Protocol):
+    def fetch_text(self, url: str) -> str: ...
+
+
+class ReleaseClient(TextFetcher, Protocol):
     def list_releases(
         self,
         repo: str,
         *,
         stop_when: Callable[[Mapping[str, Any]], bool] | None = None,
     ) -> Sequence[Mapping[str, Any]]: ...
-
-    def fetch_text(self, url: str) -> str: ...
 
     def compute_asset_hash(self, url: str) -> str: ...
 

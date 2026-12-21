@@ -144,6 +144,7 @@ version = "3.14.10"
 
     def command(*args: str) -> str:
         if args[0] == "git":
+            assert args == ("git", "show", "HEAD:src/chezmoi/.chezmoidata/mise_global_tools.toml")
             return source
         assert args[:5] == ("mise", "ls-remote", "--json", "--minimum-release-age", "21d")
         if args[5] == "ollama":
@@ -367,7 +368,7 @@ PLUGIN_NEW = PLUGIN_BASE.replace('"1.0.0"', '"1.1.0"').replace("a" * 40, "b" * 4
 
 
 def test_publisher_approves_plugin_pin_with_trusted_bytes() -> None:
-    approved = PLUGIN_NEW.replace("v1.0.0", "v1.1.0")
+    approved = PLUGIN_NEW
     assert approved_catalog(PLUGIN_BASE, PLUGIN_NEW + "# injected\n", "ai-plugin-demo") == (approved, "1.0.0", "1.1.0")
 
 
@@ -388,3 +389,8 @@ def test_publisher_rejects_disallowed_plugin_edit(candidate: str) -> None:
 
 def test_publisher_maps_plugin_name_to_data_file() -> None:
     assert publisher.catalog_path("ai-plugin-egm") == Path("src/chezmoi/.chezmoidata/ai/plugins/egm.toml")
+
+
+def test_publisher_maps_mise_runtime_and_binary_to_separate_files() -> None:
+    assert publisher.catalog_path("mise-python") == Path("src/chezmoi/.chezmoidata/mise_global_tools.toml")
+    assert publisher.catalog_path("mise") == Path("src/chezmoi/.chezmoidata/bin/mise.toml")

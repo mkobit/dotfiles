@@ -49,7 +49,7 @@ Version pins verified in this repository:
 - OpenShell: `0.1.12` ([`openshell.toml`](../../src/chezmoi/.chezmoidata/bin/openshell.toml))
 - SBX: `0.57.0` ([`sbx.toml`](../../src/chezmoi/.chezmoidata/bin/sbx.toml))
 - Codex (host): `0.178.0` ([`codex.toml`](../../src/chezmoi/.chezmoidata/bin/codex.toml)); the built-in SBX `docker.io/sbx/codex:latest` kit image shipped `codex-cli 0.179.0` during the `2026-12-21` probe
-- Host `mise`: `v2026.11.15`, Python `3.14.10` ([`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml))
+- Host `mise`: `v2026.11.15`, Python `3.14.10` ([`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml))
 
 ### Capability matrix
 
@@ -130,7 +130,7 @@ SBX `0.57.0` probes (`sbx-proof-057`, `docker.io/sbx/codex@sha256:53110f994db3cf
 ### Open unknowns
 
 - `[⚠️ UNVERIFIED]` **Auth token rotation and expiry**: Short-lived provider token renewal and fail-closed abort behavior during long autonomous OpenShell and SBX runs.
-- `[⚠️ UNVERIFIED]` **Non-`docker.io` kit ref in `.sbx/sbxenv.yaml`**: [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins are now aligned with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`mise@2026.11.15`, `python = "3.14.10"`), and [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) passes the updated 21-day npm cutoff. [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) still references the retired `docker.io/docker/sbx-kit-codex` ref until a real non-`docker.io` (`ghcr.io` or local OCI/directory) multi-agent kit artifact is published.
+- `[⚠️ UNVERIFIED]` **Non-`docker.io` kit ref in `.sbx/sbxenv.yaml`**: [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins are now aligned with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) (`mise@2026.11.15`, `python = "3.14.10"`), and [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) passes the updated 21-day npm cutoff. [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) still references the retired `docker.io/docker/sbx-kit-codex` ref until a real non-`docker.io` (`ghcr.io` or local OCI/directory) multi-agent kit artifact is published.
 - `[⚠️ UNVERIFIED]` **Agent Plugins 1.1 runtime format**: Confirm whether existing chezmoi/image builds are actually a bottleneck (vs. `3.58 s` cached OpenShell or `65.2 s` SBX cold start) before building dynamic plugin reload.
 - `[⚠️ UNVERIFIED]` **Zero-network task path**: Confirm whether zero-network tasks remain required once `sidekick.py` is retired, and how native OpenShell/SBX policies express zero egress.
 - **Multi-sandbox scale (`~10x` parallel)**: Neither runtime has been benchmarked provisioning ~10 concurrent disposable sandboxes coordinating over a shared Beads backlog and lightweight message board.
@@ -191,7 +191,7 @@ Trade-off caveats:
 Open SBX remediation items before or during direct signing and delivery verification:
 
 - **Do not use `docker.io` or Docker-hosted images**: Replace the retired `docker.io/docker/sbx-kit-codex` ref (which now returns HTTP 404/401) in [`sbxenv.yaml`](../../.sbx/sbxenv.yaml), and avoid `docker.io` and Docker-hosted images anywhere as long as SBX supports kits and overlays from alternate non-login registries (such as `ghcr.io`). Verify alternate-registry kit/overlay loading before updating the kit spec.
-- Update stale `mise@2026.10.18` and `python = "3.14.7"` pins in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) to align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`v2026.11.15`, `python = "3.14.10"`).
+- Update stale `mise@2026.10.18` and `python = "3.14.7"` pins in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) to align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) (`v2026.11.15`, `python = "3.14.10"`).
 - Update [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) to match the updated kit ref and `mise` pin cutoff.
 - Run `sbx env create --clone` from a standalone clone or the main repository (not from a Git worktree), and document that rule clearly.
 - Mitigate domain-only `github.com` egress with a short-lived, fine-grained GitHub PAT scoped only to named target repositories and protected by GitHub branch rulesets.
@@ -230,7 +230,7 @@ No scripts or skills are deleted by this document. Classifications guide cleanup
 | [`.sbx/sbxenv.yaml`](../../.sbx/sbxenv.yaml) | Private-clone environment pinning `sbx-kit-codex` and `./kit` | **Keep** while SBX is evaluated |
 | [`.sbx/kit/spec.yaml`](../../.sbx/kit/spec.yaml) | v3 mixin defining domain allowlists and install lifecycle hooks | **Keep** while SBX is evaluated |
 | [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) | Packages `install.sh` inside the kit image (`FROM scratch`) | **Keep** while SBX is evaluated |
-| [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) | Installs system packages, `mise`, pinned tools, and frozen `uv` deps | **Update pins** or align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) |
+| [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) | Installs system packages, `mise`, pinned tools, and frozen `uv` deps | **Update pins** or align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) |
 | [`.sbx/pilot-checklist.md`](../../.sbx/pilot-checklist.md) | Manual host checklist for signing-subkey and tracker inputs | **Keep** as manual preflight reference |
 
 ### Personal sandbox skills

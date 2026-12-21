@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 
 from bin_updater import main as main_module
 from bin_updater.main import app
-from bin_updater.plugins import load_plugin_pins, retag_comments, update_plugin
+from bin_updater.plugins import load_plugin_pins, update_plugin
 
 POLICY = {"minimum_release_age": "7d", "tools": {}}
 OLD_REF = "a" * 40
@@ -86,7 +86,7 @@ def test_current_release_is_unchanged(plugin_dir: Path) -> None:
 
 
 @pytest.mark.parametrize("annotated", [False, True])
-def test_new_release_rewrites_pin_and_comments(plugin_dir: Path, annotated: bool) -> None:
+def test_new_release_rewrites_pin_and_preserves_comments(plugin_dir: Path, annotated: bool) -> None:
     pin = load_plugin_pins(plugin_dir, POLICY)[0]
     client = FakeClient([release("v1.1.0"), release("v1.0.0")], annotated=annotated)
     result = update_plugin(pin, client)
@@ -94,13 +94,9 @@ def test_new_release_rewrites_pin_and_comments(plugin_dir: Path, annotated: bool
     assert client.downloads == [f"https://codeload.github.com/example/demo/tar.gz/{NEW_REF}"]
     updated = (plugin_dir / "demo.toml").read_text(encoding="utf-8")
     assert updated == (
-        PIN.replace('version = "1.0.0"', 'version = "1.1.0"')
-        .replace("# Skills reviewed at v1.0.0.", "# Skills reviewed at v1.1.0.")
-        .replace("releases/tag/v1.0.0", "releases/tag/v1.1.0")
-        .replace(OLD_REF, NEW_REF)
-        .replace(OLD_SHA, NEW_SHA)
+        PIN.replace('version = "1.0.0"', 'version = "1.1.0"').replace(OLD_REF, NEW_REF).replace(OLD_SHA, NEW_SHA)
     )
-    assert "releases/tag/v1.1.0" in updated
+    assert "releases/tag/v1.0.0" in updated
     assert "Reviewed at v1.0.0 stays in non-comment text." in updated
     assert "https://github.com/example/demo/releases/tag/v1.1.0" in result.pr_body
     assert NEW_REF in result.pr_body
@@ -124,10 +120,6 @@ def test_dry_run_does_not_write(plugin_dir: Path) -> None:
 def test_ineligible_releases_are_ignored(plugin_dir: Path, candidate: dict[str, Any]) -> None:
     pin = load_plugin_pins(plugin_dir, POLICY)[0]
     assert update_plugin(pin, FakeClient([candidate, release("v1.0.0")])).changed is False
-
-
-def test_retag_comments_only_touches_comments() -> None:
-    assert retag_comments(PIN, "1.0.0", "2.0.0").count("v2.0.0") == 2
 
 
 def test_cli_updates_one_plugin(plugin_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

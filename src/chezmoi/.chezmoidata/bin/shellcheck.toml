@@ -1,4 +1,5 @@
 [bin.shellcheck]
+# renovate: datasource=github-releases depName=koalaman/shellcheck extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "0.12.0"
 
 [bin.shellcheck.github_releases]

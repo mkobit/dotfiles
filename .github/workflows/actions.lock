@@ -22,6 +22,9 @@ workflows:
         - 'docker/build-push-action@v7.4.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949'
+    '.github/workflows/validate-catalog-updates.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
 dependencies:

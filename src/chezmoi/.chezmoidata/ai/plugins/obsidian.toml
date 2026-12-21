@@ -1,4 +1,5 @@
 [ai.plugins.obsidian]
+# renovate: datasource=github-releases depName=obsidianmd/obsidian-skills extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "1.2.3"
 repo = "obsidianmd/obsidian-skills"
 # The upstream archive includes the Claude Code and Codex marketplace manifests and the Antigravity plugin manifest.

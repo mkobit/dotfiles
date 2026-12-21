@@ -1,4 +1,4 @@
-name: CI
+name: Test Python tools and chezmoi
 
 on:
   push:
@@ -141,9 +141,9 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ env.CHEZMOI_DEST }}/.local/share/mise
-          key: mise-data-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise/mise.lock', 'src/chezmoi/.chezmoidata/bin/mise.toml', 'src/chezmoi/.chezmoi.toml.tmpl') }}
+          key: mise-data-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise/mise.lock', 'src/chezmoi/.chezmoidata/bin/mise.toml', 'src/chezmoi/.chezmoidata/mise_global_tools.toml', 'src/chezmoi/.chezmoi.toml.tmpl') }}
           restore-keys: |
-            mise-data-v1-${{ runner.os }}-${{ runner.arch }}-
+            mise-data-v2-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Restore uv cache
         uses: actions/cache@v6.1.0
