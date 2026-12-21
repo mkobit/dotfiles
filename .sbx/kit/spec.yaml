@@ -3,7 +3,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: Dotfiles toolchain
 version: "0.1.0"
-description: Install the dotfiles project tools and frozen dependencies
+description: Shared multi-agent mixin that installs dotfiles project tools and frozen dependencies
 dockerfile: Dockerfile
 
 capabilities:

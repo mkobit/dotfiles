@@ -2,19 +2,27 @@
 
 This directory defines the repository-owned Docker Sandbox (SBX) environment for unattended coding work:
 
-- [sbxenv.yaml](sbxenv.yaml): private-clone environment using a pinned `sbx-kit-codex` workload digest and the local mixin.
-- [kit/spec.yaml](kit/spec.yaml): v3 mixin defining network allowlists and install hooks.
+- [sbxenv.yaml](sbxenv.yaml): private-clone environment using the built-in `codex` agent selector and the local multi-agent v3 mixin (`./kit`). It contains no `docker.io` image references.
+- [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, `shell`, and future `agy` guests.
 - [kit/Dockerfile](kit/Dockerfile): packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
 - [kit/install.sh](kit/install.sh): installs system packages, bootstraps `mise`, installs pinned tools, and runs `uv sync --all-packages --frozen`.
 - [pilot-checklist.md](pilot-checklist.md): manual host checklist for signing-subkey and tracker inputs.
 
 For the host SBX version pin and checksums, see [src/chezmoi/.chezmoidata/bin/sbx.toml](../src/chezmoi/.chezmoidata/bin/sbx.toml).
-See the [sandbox isolation design](../docs/designs/sandbox-isolation.md) for shared OpenShell and SBX requirements, empirical probes (including `sbx v0.56.0`), boundaries, and inventories.
+See the [sandbox isolation design](../docs/designs/sandbox-isolation.md) for shared OpenShell and SBX requirements, empirical probes, boundaries, and inventories.
+See the [SBX multi-agent kit design](../docs/designs/sandbox-sbx-kit.md) for the non-`docker.io` kit layout, probe results, and `[UNVERIFIED]` items.
 On macOS, use the official `docker/tap/sbx` cask.
 
 ## Workload and tools
 
-The mixin keeps the workload's native launch command and runs in a private Git clone (`clone: true`).
+The mixin keeps the selected workload's native launch command and runs in a private Git clone (`clone: true`).
+The same `./kit` mixin supports multiple agents:
+
+- `codex`: default active runner in [sbxenv.yaml](sbxenv.yaml).
+- `claude`: supported with the same mixin via `sbx create claude --kit ./.sbx/kit` or by setting `agent: claude` in a local environment file.
+- `shell`: supported for manual debugging via `sbx create shell --kit ./.sbx/kit`.
+- `agy`: planned placeholder only until upstream login, file-binding, and file-copying issues are fixed.
+
 Keep one active writer per clone.
 Native SBX creates a `sandbox-NAME` Git remote on the host for change recovery.
 Preserve guest changes and logs before removing or recreating a guest.
@@ -26,8 +34,8 @@ See [kit compatibility](https://docs.docker.com/ai/sandboxes/customize/use-kits/
 
 ## Create and check a guest
 
-SBX `0.53.0` rejects private clone creation from a Git worktree (retest on newer host `sbx` versions before removing this rule).
-Run creation from a separate standalone clone of the committed feature branch.
+SBX `0.57.0` rejects private clone creation from a Git worktree (`--clone is not supported when run from a Git worktree`).
+Run creation from a separate standalone clone of the committed feature branch or from the main repository.
 Uncommitted host files are not included in the private clone.
 
 Pass an explicit environment path and consistent guest name.
@@ -35,13 +43,15 @@ For `sbx env exec`, put flags before the environment path.
 Use `sbx help <command path>` to check CLI syntax.
 
 ```sh
+sbx kit validate ./.sbx/kit
 sbx env plan .sbx/sbxenv.yaml --name dotfiles-guest
 sbx env create .sbx/sbxenv.yaml --name dotfiles-guest
 sbx kit inspect ./.sbx/kit --format json
 ```
 
 `sbx env plan` does not build or validate the v3 source kit.
-`sbx kit validate --offline` does not accept v3 source kits on SBX `0.53.0`; follow the [v3 migration guide](https://github.com/docker/sandbox-kit-spec/blob/main/skills/migrate-kit-to-v3/SKILL.md#known-gaps) by building via `env create` and inspecting the built artifact with `sbx kit inspect`.
+On SBX `0.57.0`, `sbx kit validate ./.sbx/kit` builds and validates the local v3 source kit using the `sbx-kit-builder` sandbox (exit 0).
+`sbx kit validate --offline ./.sbx/kit` exits 1 because `--offline` disables the kit builder.
 
 `sbx env create` prepares the guest without starting a coding task.
 Verify the guest directly with `sbx env exec`:
@@ -95,10 +105,13 @@ Before unattended guest work, supply:
 - Repository-scoped GitHub access via native SBX service-secret bindings.
   The token itself must restrict repository access; the sandbox binding does not do that.
   Do not mount a host credential resolver in a guest-writable path.
-- Only the dedicated secret signing subkey, copied with native `sbx cp` into the private guest GnuPG directory.
-  Keep the primary secret key, exports, and passphrases out of Git, images, command arguments, logs, and task records.
+- Do not copy human signing keys or `github-app.pem` into worker guests.
+  The preferred signing direction is a GitHub App with GitHub-managed `Verified` signatures (see [sandbox-isolation.md](../docs/designs/sandbox-isolation.md#guest-signing-key-boundary)).
+  Keep primary secret keys, exports, and passphrases out of Git, images, command arguments, logs, and task records.
 
-## Prepare a dedicated GPG signing subkey from KeePass
+## Prepare a dedicated GPG signing subkey from KeePass (historical reference)
+
+This procedure is kept as historical reference only. Do not copy human signing keys or `github-app.pem` into worker guests.
 
 Run these steps in one trusted host terminal outside every sandbox and repository mount.
 Keep the original KeePass backup unchanged.

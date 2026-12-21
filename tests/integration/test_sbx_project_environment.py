@@ -15,22 +15,26 @@ def _packaged_source(tmp_path):
     return Path(shutil.copytree(KIT_SOURCE, tmp_path / "kit"))
 
 
-def test_private_clone_uses_immutable_native_workload():
-    environment = yaml.safe_load((REPO_ROOT / ".sbx" / "sbxenv.yaml").read_text())
+def test_private_clone_uses_local_mixin_without_docker_io_refs():
+    raw_environment = (REPO_ROOT / ".sbx" / "sbxenv.yaml").read_text()
+    assert "docker.io/" not in raw_environment
+    assert "sbx-kit-codex" not in raw_environment
+    environment = yaml.safe_load(raw_environment)
     assert environment["workspace"]["clone"] is True
     assert environment["workspace"]["path"] == ".."
-    assert environment["agent"] == "sbx-kit-codex"
-    workload, mixin = environment["kits"]
-    assert re.fullmatch(r"docker.io/docker/sbx-kit-codex@sha256:[a-f0-9]{64}", workload)
-    assert mixin == "./kit"
+    assert environment["agent"] in {"codex", "claude"}
+    assert environment["kits"] == ["./kit"]
     assert "sandboxOptions" not in environment
 
 
 def test_local_kit_packages_its_bootstrap(tmp_path):
     package = _packaged_source(tmp_path)
-    spec = yaml.safe_load((package / "spec.yaml").read_text())
+    spec_text = (package / "spec.yaml").read_text()
+    spec = yaml.safe_load(spec_text)
     assert spec["schemaVersion"] == "3"
     assert spec["kind"] == "mixin"
+    assert "sandbox" not in spec
+    assert "github-app.pem" not in spec_text
     recipe = (package / spec["dockerfile"]).read_text()
     assert "FROM scratch" in recipe
     assert not re.search(r"^(ENTRYPOINT|CMD|USER|WORKDIR)\b", recipe, re.MULTILINE)
@@ -44,9 +48,11 @@ def test_local_kit_packages_its_bootstrap(tmp_path):
         assert "COPY install.sh /opt/dotfiles/install.sh" in recipe
         if command[-1] == "project":
             assert "WORKSPACE_DIR" in hook["env"]
+    install_text = (package / "install.sh").read_text()
     parsed = subprocess.run(["sh", "-n", str(package / "install.sh")], capture_output=True, text=True, check=False)
     assert parsed.returncode == 0, parsed.stderr
-    assert "$WORKSPACE_DIR/.sbx" not in (package / "install.sh").read_text()
+    assert "$WORKSPACE_DIR/.sbx" not in install_text
+    assert "github-app.pem" not in install_text
 
 
 @pytest.mark.parametrize("shell", ["/bin/sh", "/bin/bash"])
