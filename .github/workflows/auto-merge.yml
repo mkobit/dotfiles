@@ -70,7 +70,7 @@ jobs:
           fi
           files_file="$RUNNER_TEMP/pr-files.json"
           gh api --paginate --slurp "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100" \
-            --jq '[.[][] | {filename, previous_filename}]' > "$files_file"
+            | jq '[.[][] | {filename, previous_filename}]' > "$files_file"
           live_state_after="$(check_pr_state)"
           if [[ "$live_state_after" != "$expected_state" ]]; then
             echo "PR state changed during file fetch (${live_state_after}); expected (${expected_state}). Skipping stale evaluation."

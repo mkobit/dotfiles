@@ -49,7 +49,9 @@ def _validate_allow_specifier(value: str | None) -> str | None:
         return None
     if value.strip() == "":
         raise ValueError("allow specifier must not be empty or whitespace-only")
-    SpecifierSet(value)
+    spec = SpecifierSet(value)
+    if len(spec) == 0:
+        raise ValueError(f"allow specifier must contain at least one constraint: {value!r}")
     return value
 
 
@@ -164,15 +166,15 @@ class AutoMergeDecision(BaseModel):
     rule_source: str
     reason_code: ReasonCode | None = None
 
-    @property
-    def allow_merge(self) -> bool:
-        """True only when the update passed every gate AND mode is live ('on')."""
-        return self.eligible and self.mode == "on"
-
     def format_line(self) -> str:
         status = "eligible" if self.eligible else "blocked"
-        # Strip newlines/control chars so untrusted filenames cannot break Markdown code fences.
-        safe_reason = re.sub(r"[\x00-\x1f\x7f]+", " ", self.reason).replace("```", "'''")
+        # Neutralize control chars, Markdown code fences, and GitHub Actions workflow commands.
+        safe_reason = (
+            re.sub(r"[\x00-\x1f\x7f]+", " ", self.reason)
+            .replace("```", "'''")
+            .replace("##[", "# #[")
+            .replace("::", ": :")
+        )
         return f"Auto-merge [{self.mode}]: {status} - {safe_reason}"
 
 
@@ -270,13 +272,27 @@ def resolve_rule(policy: AutoMergePolicy, candidate: UpdateCandidate) -> tuple[A
             source = f"dependabot.{eco}.packages.{pkg_key}"
         return effective, source
 
+    return _resolve_tool_rule(policy, candidate, effective)
+
+
+def _tool_matches_target(target: TargetKind, name: str) -> bool:
+    if target == "mise":
+        return name.startswith("mise-")
+    if target == "ai_plugin":
+        return name.startswith("ai-plugin-")
+    return not name.startswith(("mise-", "ai-plugin-"))
+
+
+def _resolve_tool_rule(
+    policy: AutoMergePolicy, candidate: UpdateCandidate, effective: AutoMergeRule
+) -> tuple[AutoMergeRule, str]:
     target_rule = getattr(policy.targets, candidate.target)
-    effective = _merge_rule(effective, target_rule)
+    merged = _merge_rule(effective, target_rule)
     source = f"targets.{candidate.target}"
-    if candidate.name in policy.tools:
-        effective = _merge_rule(effective, policy.tools[candidate.name])
-        source = f"tools.{candidate.name}"
-    return effective, source
+    # Prevent bare catalog tool overrides (e.g. tools.fzf) from matching mise/ai_plugin targets.
+    if _tool_matches_target(candidate.target, candidate.name) and candidate.name in policy.tools:
+        return _merge_rule(merged, policy.tools[candidate.name]), f"tools.{candidate.name}"
+    return merged, source
 
 
 def _evaluate_version_gate(rule: AutoMergeRule, candidate: UpdateCandidate, source: str) -> tuple[BumpKind | None, str]:
@@ -294,8 +310,10 @@ def _evaluate_version_gate(rule: AutoMergeRule, candidate: UpdateCandidate, sour
         failure = f"Local versions are not allowed for {candidate.name} ({source})"
     elif new_parsed <= old_parsed:
         failure = f"Expected a forward version bump, got {candidate.old_version!r} -> {candidate.new_version!r}"
-    elif not allow_prereleases and (new_parsed.is_prerelease or new_parsed.is_devrelease):
-        failure = f"{candidate.name} {candidate.new_version} is a prerelease or dev release ({source})"
+    elif not allow_prereleases and (
+        new_parsed.is_prerelease or new_parsed.is_devrelease or new_parsed.is_postrelease
+    ):
+        failure = f"{candidate.name} {candidate.new_version} is a prerelease, dev, or post release ({source})"
     elif rule.allow is not None and not SpecifierSet(rule.allow).contains(new_parsed, prereleases=allow_prereleases):
         failure = f"{candidate.name} {candidate.new_version} does not match allow {rule.allow!r} ({source})"
     elif BUMP_ORDER[bump] > BUMP_ORDER[max_bump]:
@@ -387,8 +405,6 @@ def _is_allowed_uv_path(path: PurePosixPath) -> bool:
 
 def _is_allowed_github_actions_path(path: PurePosixPath) -> bool:
     parts = path.parts
-    if parts == (".github", "workflows", "actions.lock"):
-        return True
     if len(parts) == 3 and parts[:2] == (".github", "workflows"):
         return path.suffix in {".yml", ".yaml"} and path.name not in PROTECTED_WORKFLOWS
     if len(parts) == 4 and parts[:2] == (".github", "actions"):

@@ -48,10 +48,8 @@ def test_ruff_and_ty_version_gates_block_major_one(pytestconfig: pytest.Config) 
             UpdateCandidate(target="dependabot", ecosystem="uv", name=pkg, old_version="0.11.0", new_version="1.0.0"),
         )
         assert minor.eligible is True
-        assert minor.allow_merge is False  # dry-run mode must never allow live merge
         assert minor.reason_code is None
         assert major.eligible is False
-        assert major.allow_merge is False
         assert major.reason_code == "version-gate"
         assert "<1.0.0" in major.reason
 
@@ -163,6 +161,8 @@ def test_mode_off_prereleases_local_empty_allow_and_invalid_versions_fail_closed
     with pytest.raises(ValidationError):
         parse_auto_merge_policy({"allow": ""})
     with pytest.raises(ValidationError):
+        parse_auto_merge_policy({"allow": ","})
+    with pytest.raises(ValidationError):
         parse_auto_merge_policy({"targets": {"bin": {"enabled": True, "allow": "   "}}})
 
     on_policy = parse_auto_merge_policy(
@@ -171,6 +171,7 @@ def test_mode_off_prereleases_local_empty_allow_and_invalid_versions_fail_closed
     for old, new in [
         ("0.10.0", "0.11.0a1"),
         ("0.10.0", "0.10.1.dev1"),
+        ("0.10.0", "0.10.0-1"),
         ("0.10.0", "0.10.0+local1"),
         ("0.10.1", "0.10.0"),
         ("vv0.10.0", "vv0.10.1"),
@@ -194,6 +195,28 @@ def test_classify_bump_supports_semver_calver_epoch_and_temurin() -> None:
     assert classify_bump("2026.12.1", "2027.1.1") == "major"
     assert classify_bump("temurin-21.0.5+11.0.LTS", "temurin-21.0.5+12.0.LTS") == "patch"
     assert classify_bump("temurin-21.0.5+11.0.LTS", "temurin-21.0.6+7.0.LTS") == "patch"
+
+
+def test_tool_overrides_do_not_cross_target_boundaries() -> None:
+    policy = parse_auto_merge_policy({"mode": "dry-run", "tools": {"fzf": {"enabled": True, "max_bump": "minor"}}})
+    assert (
+        evaluate_update(
+            policy, UpdateCandidate(target="bin", name="fzf", old_version="0.60.0", new_version="0.61.0")
+        ).eligible
+        is True
+    )
+    assert (
+        evaluate_update(
+            policy, UpdateCandidate(target="ai_plugin", name="fzf", old_version="0.60.0", new_version="0.61.0")
+        ).eligible
+        is False
+    )
+    assert (
+        evaluate_update(
+            policy, UpdateCandidate(target="mise", name="fzf", old_version="0.60.0", new_version="0.61.0")
+        ).eligible
+        is False
+    )
 
 
 def test_unknown_policy_key_is_rejected() -> None:
@@ -228,11 +251,18 @@ def test_unknown_policy_key_is_rejected() -> None:
         (["../uv.lock"], "dependabot", "uv", None, False),
         (["/uv.lock"], "dependabot", "uv", None, False),
         (
-            [".github/workflows/openshell-image.yml", ".github/workflows/actions.lock"],
+            [".github/workflows/openshell-image.yml"],
             "dependabot",
             "github-actions",
             None,
             True,
+        ),
+        (
+            [".github/workflows/openshell-image.yml", ".github/workflows/actions.lock"],
+            "dependabot",
+            "github-actions",
+            None,
+            False,
         ),
         ([".github/workflows/auto-merge.yml"], "dependabot", "github-actions", None, False),
         ([".github/workflows/auto-merge.yaml"], "dependabot", "github-actions", None, False),
@@ -363,14 +393,14 @@ def test_cli_checks_files_file_mode_off_and_invalid_inputs(tmp_path: Path, pytes
     assert bad_prev_result.exit_code == 0
     assert json.loads(bad_prev_result.stdout)["reason_code"] == "invalid-input"
 
-    # Code-fence breakout characters are sanitized in format_line().
+    # Code-fence breakout characters and Actions runner commands are sanitized in format_line().
     fence_result = runner.invoke(
         app,
         [
             "--policy-file",
             str(policy_file),
             "--files-json",
-            json.dumps(["evil\n```\n# spoof"]),
+            json.dumps(["evil\n```\n##[error]spoof ::set-output::x"]),
             "--ecosystem",
             "uv",
             "--check-files-only",
@@ -378,6 +408,8 @@ def test_cli_checks_files_file_mode_off_and_invalid_inputs(tmp_path: Path, pytes
     )
     assert fence_result.exit_code == 0
     assert "```" not in fence_result.stdout
+    assert "##[" not in fence_result.stdout
+    assert "::" not in fence_result.stdout
     assert "\n" not in fence_result.stdout.strip()
 
     # Rename from outside allowlist is blocked.
