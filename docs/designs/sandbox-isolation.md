@@ -1,14 +1,14 @@
 # Sandbox isolation design
 
 This document defines the canonical isolation design, requirements, empirical comparison, inventory, and verification plan for autonomous coding agent sandboxes in this repository.
-It covers both NVIDIA OpenShell (`0.1.12`) and Docker Sandboxes / SBX (`0.56.0`).
+It covers both NVIDIA OpenShell (`0.1.12`) and Docker Sandboxes / SBX (`0.57.0`).
 Runtime-specific rollout history and operator guides remain in the [OpenShell rollout plan](openshell-setup.md), the [OpenShell files README](../../src/openshell/README.md), and the [SBX environment README](../../.sbx/README.md).
 
 Use built-in OpenShell and SBX features before adding any custom workaround.
 
 Status markers used in this document:
 
-- `[⚠️ UNVERIFIED]`: Not yet verified on the pinned runtime version (`OpenShell 0.1.12` or `SBX 0.56.0`).
+- `[⚠️ UNVERIFIED]`: Not yet verified on the pinned runtime version (`OpenShell 0.1.12` or `SBX 0.57.0`).
 - `[⏳ ACK]`: Known limitation or open question awaiting a user decision.
 - Unmarked statements are directly observed in this repository or its recorded probes.
 
@@ -47,40 +47,73 @@ This design targets four isolation properties (enforced only once verified in th
 Version pins verified in this repository:
 
 - OpenShell: `0.1.12` ([`openshell.toml`](../../src/chezmoi/.chezmoidata/bin/openshell.toml))
-- SBX: `0.56.0` ([`sbx.toml`](../../src/chezmoi/.chezmoidata/bin/sbx.toml))
-- Codex: `0.177.4` ([`codex.toml`](../../src/chezmoi/.chezmoidata/bin/codex.toml))
-- Host `mise`: `v2026.11.14`, Python `3.14.10` ([`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml))
+- SBX: `0.57.0` ([`sbx.toml`](../../src/chezmoi/.chezmoidata/bin/sbx.toml))
+- Codex (host): `0.178.0` ([`codex.toml`](../../src/chezmoi/.chezmoidata/bin/codex.toml)); the built-in SBX `docker.io/sbx/codex:latest` kit image shipped `codex-cli 0.179.0` during the `2026-12-21` probe
+- Host `mise`: `v2026.11.15`, Python `3.14.10` ([`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml))
 
 ### Capability matrix
 
-| Capability | OpenShell (`0.1.12`) | SBX (`0.56.0`) |
+| Capability | OpenShell (`0.1.12`) | SBX (`0.57.0`) |
 | --- | --- | --- |
-| Guest isolation model | MicroVM gateway (`openshell-microvm`) with Landlock `hard_requirement` filesystem policies | Private-clone sandbox (`clone: true`) defined by [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) and v3 mixin kit (composable install/policy layer) in [`spec.yaml`](../../.sbx/kit/spec.yaml) |
-| Egress control | Per-policy host, port, path, HTTP method, and binary path allowlists (`enforcement: enforce`) | Domain-only allowlists at install and runtime via `com.docker.sandbox/network-policy@1`; broader than path/method rules (for example, `github.com` permits access to all public GitHub repos unless restricted by PAT scope) |
-| Credential injection | Gateway providers inject placeholder env vars and bearer headers ([`codex-dispatch.json`](../../src/openshell/provider-profiles/codex-dispatch.json), [`agy-dispatch.json`](../../src/openshell/provider-profiles/agy-dispatch.json)) | Native SBX service-secret bindings (host-configured secret injection into named services; token scope must restrict repository access) |
-| Codex auth friction | `codex login --with-access-token` rejects non-JWT placeholders; `auth.json` synthesis in [`run.py:55`](../../src/openshell/pilots/chezmoi-skills/run.py#L55) is still needed | Uses pinned `docker.io/docker/sbx-kit-codex` workload digest; end-to-end auth flow is `[⚠️ UNVERIFIED]` |
-| Guest writable Codex state | `/sandbox/.codex-dispatch` is created in [`Dockerfile`](../../src/openshell/images/shared/Dockerfile) without hardcoding `ENV CODEX_HOME`; only [`task.yaml`](../../src/openshell/policies/chezmoi-skills/task.yaml) grants `read_write` (untrusted guest zone) | Managed by the `sbx-kit-codex` workload image |
-| AGY shell execution | Fails opening `/dev/ptmx` inside OpenShell (see [AGY shell boundary](#agy-shell-boundary)) | `[⚠️ UNVERIFIED]` |
+| Guest isolation model | MicroVM gateway (`openshell-microvm`) with Landlock `hard_requirement` filesystem policies. Host `/home` returns `Permission denied`; `/home/mkobit`, `/sandbox/.ssh` are absent; `/sandbox/.gnupg` is empty. | Private-clone sandbox (`clone: true`) defined by [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) and v3 mixin kit (composable install/policy layer) in [`spec.yaml`](../../.sbx/kit/spec.yaml). Without a workspace mount, `/home/mkobit`, `/home/mkobit/.local/share/chezmoi`, `/home/agent/.ssh`, and `/home/agent/.gnupg` are absent. |
+| Egress control | Per-policy host, port, path, HTTP method, and binary path allowlists (`enforcement: enforce`). Blocks unallowlisted HTTPS (`curl` exit 7, `git` exit 128) and disallowed GitHub repo paths (HTTP 403). | Domain-only allowlists at install and runtime via `com.docker.sandbox/network-policy@1`. Blocks unallowlisted HTTPS with proxy `HTTP/1.1 403 Forbidden` (`Approval required for example.com:443.`). Broader than path/method rules (for example, `github.com` permits access to all public GitHub repos unless restricted by PAT scope). |
+| Credential injection | Gateway providers inject placeholder env vars and bearer headers ([`codex-dispatch.json`](../../src/openshell/provider-profiles/codex-dispatch.json), [`agy-dispatch.json`](../../src/openshell/provider-profiles/agy-dispatch.json)) | Native SBX service-secret bindings and stored OAuth credentials (`OpenAI — using stored OAuth credentials`). Token scope must restrict repository access. |
+| Codex auth friction | `codex login --with-access-token` rejects non-JWT placeholders; `auth.json` synthesis in [`run.py:55`](../../src/openshell/pilots/chezmoi-skills/run.py#L55) is still needed. No `auth.json` exists by default in `/sandbox/.codex` or `/sandbox/.codex-dispatch`. | Built-in `docker.io/sbx/codex` kit provisions `codex-cli 0.179.0` and `/home/agent/.codex/auth.json` (40 bytes) using stored OAuth credentials. Note: [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) still pins the retired `docker.io/docker/sbx-kit-codex` ref (HTTP 404/401). |
+| Guest writable Codex state | `/sandbox/.codex-dispatch` is created in [`Dockerfile`](../../src/openshell/images/shared/Dockerfile) without hardcoding `ENV CODEX_HOME`. [`task.yaml`](../../src/openshell/policies/chezmoi-skills/task.yaml), [`github-read-only.yaml`](../../src/openshell/policies/dotfiles/github-read-only.yaml), and [`github-push.yaml`](../../src/openshell/policies/dotfiles/github-push.yaml) now grant `read_write` (verified writable in guest; `pytest tests/integration/test_openshell.py` 41 passed). | Managed by the built-in `codex` kit workload image (`/home/agent/.codex`). |
+| AGY / PTY shell execution | Fails opening `/dev/ptmx` inside OpenShell: `/dev/ptmx` exists, `/dev/pts` returns `Permission denied`, and `pty.openpty()` raises `OSError: out of pty devices` (see [AGY shell boundary](#agy-shell-boundary)). | `pty.openpty()` succeeds (`/dev/ptmx -> pts/ptmx`, `PTY=OK`). `agy` is not installed in the stock `docker.io/sbx/codex` kit image. |
 | Guest commit signing | `[⚠️ UNVERIFIED]` | Documented GPG `sec#` (offline primary key, exported subkey secret only) Ed25519 subkey procedure copied via `sbx cp` ([`.sbx/README.md`](../../.sbx/README.md#prepare-a-dedicated-gpg-signing-subkey-from-keepass)); automated run is `[⚠️ UNVERIFIED]` |
-| Git worktree launch | Uses explicit repo clones or source snapshots | `sbx env plan` passes from a worktree; `sbx env create` from a worktree is `[⚠️ UNVERIFIED]` (rejected on `0.53.0`) |
-| Offline kit validation | Not applicable (Dockerfile + YAML policies) | `sbx kit validate --offline ./.sbx/kit` fails on `0.56.0` |
-| Cold-start latency | `1m25s` measured for the `2.83 GB` local image | `[⚠️ UNVERIFIED]` (not measured) |
+| Git worktree launch | Uses explicit repo clones or source snapshots | `sbx env plan` passes from a worktree, but `sbx env create --clone` explicitly rejects Git worktrees (exit 1: `--clone is not supported when run from a Git worktree`). Run from a standalone clone or the main repository. |
+| Offline kit validation | Not applicable (Dockerfile + YAML policies). `openshell policy lint` passes offline (exit 0) for `github-read-only.yaml`, `github-push.yaml`, and `chezmoi-skills/task.yaml`. | `sbx kit validate --offline ./.sbx/kit` fails on `0.57.0` (`exit 1`, v3 source kit has no kit builder configured). |
+| Cold-start latency | `3.58 s` (`ELAPSED_MS=3582`) for cached root disk (`512 MB`, `2026-12-21` probe); `1m25s` measured earlier for the `2.83 GB` local image (`2026-12-20` probe). | `65.2 s` (`ELAPSED_MS=65201`) for `sbx create` with `docker.io/sbx/codex` (`2026-12-21` probe). |
 | Host change inspection | `openshell -g openshell-microvm sandbox list` and `journalctl --user -u openshell-microvm.service`; in-guest `sandbox exec --no-tty <name> -- git status / git diff` is untrusted convenience only | `sbx diagnose --format json` and host recovery remote `sandbox-<name>` (fetch into a clean host repo with `core.hooksPath=/dev/null`); in-guest `sbx env exec -- git status / git diff` is untrusted convenience only |
-| Native egress-denial logs | `[⚠️ UNVERIFIED]` | `[⚠️ UNVERIFIED]` |
+| Native egress-denial logs | Structured `[OCSF ] [ocsf]` events available via `openshell -g openshell-microvm logs <name> --source sandbox` while running (query strings redacted). **Does not persist after teardown** (`sandbox not found`, exit 1); `journalctl --user -u openshell-microvm` logs gateway lifecycle/auth only. | Host-level JSON logs via `sbx policy log <name> --json` (paths and query strings redacted). **Persists after `sbx rm --force`** with identical `allowed` and `blocked` entries (exit 0). |
 
 ### Empirical probes (2026-12-20)
+
+These probes ran against the earlier `SBX 0.56.0`, `Codex 0.177.4`, and host `mise v2026.11.14` pins.
 
 OpenShell probes:
 
 - **Codex `login --with-access-token` with OpenShell placeholder**: Failed (`EXIT=1`, `failed to decode agent identity JWT: invalid agent identity JWT format`). OpenShell injects a non-JWT placeholder env var and substitutes the real bearer token in the gateway proxy. Codex `v0.177.4` validates the access token as a JWT during login. [`run.py:44-55`](../../src/openshell/pilots/chezmoi-skills/run.py#L44-L55) works around this by writing `CODEX_HOME/auth.json` with an unsigned `alg: "none"` placeholder `id_token`, the gateway placeholder `access_token`, `"refresh_token": "unused"`, and `account_id`.
-- **`CODEX_HOME=/sandbox/.codex-dispatch` policy writability**: `ENV CODEX_HOME=/sandbox/.codex-dispatch` was removed from [`Dockerfile`](../../src/openshell/images/shared/Dockerfile) because it broke `agent-plugin-bridge.sh` during image build (`/sandbox/.codex-dispatch` does not exist until after `chezmoi apply`) and hardcoded dispatch-specific state into the shared image. Only [`task.yaml`](../../src/openshell/policies/chezmoi-skills/task.yaml) grants `read_write` to `/sandbox/.codex-dispatch`. [`github-read-only.yaml`](../../src/openshell/policies/dotfiles/github-read-only.yaml), [`github-push.yaml`](../../src/openshell/policies/dotfiles/github-push.yaml), and [`agy.yaml`](../../src/openshell/policies/agents/agy.yaml) do not grant `read_write` to `/sandbox/.codex-dispatch` (`agy.yaml` keeps `/sandbox` read-only except `/sandbox/.gemini`). Any policy that runs Codex must include `/sandbox/.codex-dispatch` in `filesystem_policy.read_write`.
+- **`CODEX_HOME=/sandbox/.codex-dispatch` policy writability**: `ENV CODEX_HOME=/sandbox/.codex-dispatch` was removed from [`Dockerfile`](../../src/openshell/images/shared/Dockerfile) because it broke `agent-plugin-bridge.sh` during image build (`/sandbox/.codex-dispatch` does not exist until after `chezmoi apply`) and hardcoded dispatch-specific state into the shared image. On `2026-12-20`, only [`task.yaml`](../../src/openshell/policies/chezmoi-skills/task.yaml) granted `read_write` to `/sandbox/.codex-dispatch`; [`github-read-only.yaml`](../../src/openshell/policies/dotfiles/github-read-only.yaml) and [`github-push.yaml`](../../src/openshell/policies/dotfiles/github-push.yaml) were updated on `2026-12-21` (see below). [`agy.yaml`](../../src/openshell/policies/agents/agy.yaml) still keeps `/sandbox` read-only except `/sandbox/.gemini`. Any policy that runs Codex must include `/sandbox/.codex-dispatch` in `filesystem_policy.read_write`.
 - **OpenShell cold start**: Measured `1m25s` for the `2.83 GB` local image.
 
 SBX probes:
 
-- **SBX `0.56.0` offline validation**: `sbx kit validate --offline ./.sbx/kit` fails on `v0.56.0` (`v3 source kit and this load path has no kit builder configured`).
-- **SBX `0.56.0` worktree source**: `sbx env plan .sbx/sbxenv.yaml --name sbx-probe-056` succeeded from a Git worktree. `sbx env create` from a worktree remains `[⚠️ UNVERIFIED]` because `0.53.0` also passed `plan` before rejecting `create`.
-- **SBX cold start**: `[⚠️ UNVERIFIED]` (not measured).
+- **SBX `0.56.0` offline validation**: `sbx kit validate --offline ./.sbx/kit` failed on `v0.56.0` (`v3 source kit and this load path has no kit builder configured`).
+- **SBX `0.56.0` worktree source**: `sbx env plan .sbx/sbxenv.yaml --name sbx-probe-056` succeeded from a Git worktree. `sbx env create` from a worktree was not tested until `2026-12-21`.
+- **SBX cold start**: Not measured on `2026-12-20`.
+
+### Empirical probes (2026-12-21)
+
+These probes ran in the `feat/sandbox-isolation-step1` worktree against `OpenShell 0.1.12` and `SBX 0.57.0`.
+
+OpenShell `0.1.12` probes (`proof-boundary-0112`, `dotfiles-openshell-sandbox:local`, `github-read-only.yaml`):
+
+- **Version and gateway**: `openshell --version` returned `openshell 0.1.12` (exit 0). `openshell status` connected to `openshell-microvm` at `https://127.0.0.1:17671` (mTLS, exit 0). `openshell doctor check` passed with Docker `29.7.2` (exit 0).
+- **Policy updates and validation**: Added `/sandbox/.codex-dispatch` to `filesystem_policy.read_write` in [`github-read-only.yaml`](../../src/openshell/policies/dotfiles/github-read-only.yaml) and [`github-push.yaml`](../../src/openshell/policies/dotfiles/github-push.yaml), and updated [`tests/integration/test_openshell.py`](../../tests/integration/test_openshell.py). `openshell policy lint` exited 0 (`Policy is valid (offline)`) for `github-read-only.yaml`, `github-push.yaml`, and `chezmoi-skills/task.yaml`. `pytest tests/integration/test_openshell.py -q` exited 0 (`41 passed in 3.58s`).
+- **Cold start and guest state**: Cold start plus probe command exited 0 in `ELAPSED_MS=3582` (cached root disk, `512 MB`). `HOME=/sandbox`, `CODEX_HOME=<unset>`. `/sandbox/.codex-dispatch` was writable (`CODEX_DISPATCH_RW=OK`). No `auth.json` existed in `/sandbox/.codex` or `/sandbox/.codex-dispatch`.
+- **Host isolation**: `/home` returned `Permission denied`, `/home/mkobit` returned `No such file or directory`, `/sandbox/.ssh` was missing, and `/sandbox/.gnupg` was empty.
+- **PTY check**: `/dev/ptmx` exists (`crw-rw-rw- root:root 5, 2`), `/dev/pts` returned `Permission denied`, and `pty.openpty()` raised `OSError: out of pty devices`.
+- **Egress checks**:
+  - Unallowlisted `curl -sS -m 10 -i https://example.com`: exit 7 (`Failed to connect to example.com port 443 after 6 ms`).
+  - Unallowlisted `git ls-remote https://example.com/repo.git HEAD`: exit 128 (`Failed to connect to example.com port 443 after 4 ms`).
+  - Allowlisted `git ls-remote https://github.com/mkobit/dotfiles.git HEAD`: exit 0 (`caac290a4f0c77ce973fda88d2e100f9acd3dad3 HEAD`).
+  - Disallowed GitHub path `git ls-remote https://github.com/octocat/Hello-World.git HEAD`: exit 128 (`The requested URL returned error: 403`).
+- **Native denial logs and teardown persistence**: Before deletion, `openshell -g openshell-microvm logs proof-boundary-0112 --source sandbox -n 200` (exit 0) emitted structured `[OCSF ] [ocsf]` events (`NET:REFUSE` `policy_dns_ineligible`, `NET:OPEN` `transparent_tcp_policy_denied`, `HTTP:GET ALLOWED` for `dotfiles.git`, and `HTTP:GET DENIED` `L7_REQUEST` for `Hello-World.git`). Query strings (such as `?service=git-upload-pack`) were redacted and no credentials appeared. `journalctl --user -u openshell-microvm` logged gateway lifecycle, gRPC, and OCSF auth events only—not guest OPA/L7 denials. After `openshell -g openshell-microvm sandbox delete proof-boundary-0112` (exit 0), `logs proof-boundary-0112 --source sandbox -n 50` exited 1 (`sandbox not found`).
+
+SBX `0.57.0` probes (`sbx-proof-057`, `docker.io/sbx/codex@sha256:53110f994db3cf51591726d5f3381bc7c0d8d2c456cad4e805aa13280e2c3e05`, no workspace mount, no `.sbx/kit` mixin):
+
+- **Version and daemon**: `sbx --version` returned `sbx version v0.57.0 9d19048e5ee8fb0caeefbb564ec858260a6ce6dc (build 49778848696.1)` (exit 0), matching [`sbx.toml`](../../src/chezmoi/.chezmoidata/bin/sbx.toml). `sbx diagnose` exited 0 (`17 passed · 4 skipped`, daemon healthy `v0.57.0`, global network policy `balanced, modified`).
+- **Pin and kit-ref drift**: [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) still pins `agent: sbx-kit-codex` and `docker.io/docker/sbx-kit-codex@sha256:f808ef79b5aae10dcfd896dc898e16cbfd806bcd16c9699d208ccb99001eaf76`, which now returns HTTP 404 on Docker Hub and HTTP 401 on `registry-1.docker.io`. Built-in `codex` now resolves to `docker.io/sbx/codex:latest` (`sha256:53110f994db3cf51591726d5f3381bc7c0d8d2c456cad4e805aa13280e2c3e05`). [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) still pins `mise@2026.10.18` (vs host `v2026.11.15`) and `python = "3.14.7"` (vs host `3.14.10`); `uv = "0.12.10"` matches. [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) passes (`10 passed in 0.07s`, exit 0) because it asserts the old `sbx-kit-codex` ref and `mise@2026.10.18` cutoff (`2026-10-24T05:50:09Z`). `chezmoi = "2.74.0"` and `github:gastownhall/beads = "1.3.2"` have no `src/chezmoi/.chezmoidata/bin/` entries.
+- **Offline validation and worktree launch**: `sbx kit validate --offline ./.sbx/kit` exited 1 (v3 source kit has no kit builder configured). `sbx env plan .sbx/sbxenv.yaml --name sbx-proof-057` exited 0. `sbx env create .sbx/sbxenv.yaml --name sbx-proof-057 --force --no-input` exited 1 (`ELAPSED_MS=659`) on the retired `docker.io/docker/sbx-kit-codex` ref (HTTP 401). A scratch `sbxenv.yaml` with `agent: codex` and `clone: true` exited 1 (`ELAPSED_MS=991`): `--clone is not supported when run from a Git worktree (...); run from the main repository instead`.
+- **Cold start and guest state**: `sbx create --name sbx-proof-057 --no-input --no-progress <kit>` exited 0 in `ELAPSED_MS=65201` (`OpenAI — using stored OAuth credentials`). Guest environment: `HOME=/home/agent`, `PWD=/home/agent/workspace`, `USER=uid=1000(agent)`. `codex-cli 0.179.0` was present at `/home/agent/.local/bin/codex` with `/home/agent/.codex/auth.json` (40 bytes). `agy` was not installed. `python3` `pty.openpty()` succeeded (`PTY=OK`, `/dev/ptmx -> pts/ptmx`, `crw-rw-rw- 5, 2`).
+- **Host isolation**: `/home/mkobit`, `/home/mkobit/.local/share/chezmoi`, `/home/agent/.ssh`, and `/home/agent/.gnupg` all returned `No such file or directory`.
+- **Egress checks**:
+  - Unallowlisted `curl -sS -m 10 -i "https://example.com/?token=redaction-test-123"`: exit 0, proxy returned `HTTP/1.1 403 Forbidden` with body `Approval required for example.com:443.` (fail closed).
+  - Allowlisted `curl -sS -m 10 -i "https://api.openai.com/v1/models"`: allowed by proxy (`api.openai.com:443`), reached OpenAI upstream (`Openai-Processing-Ms: 104`), returned upstream HTTP 403 (no auth header passed by `curl`).
+  - Allowlisted `curl -sS -m 10 -i "https://github.com/mkobit/dotfiles"`: allowed by proxy (`github.com:443`, `forward-bypass`), returned `HTTP/2 200`.
+- **Native denial logs and teardown persistence**: Before teardown, `sbx policy log sbx-proof-057 --json` (exit 0) listed `allowed` (`github.com:443`, `api.openai.com:443`) and `blocked` (`example.com:443`, `proxy_type: "forward"`, `reason: "No matching allow rule (default deny)"`, `count: 2`). Logs are host-level only; paths and query strings (`/?token=redaction-test-123`) were omitted. After `sbx rm --force sbx-proof-057` (exit 0) and `sbx policy approval ls` (exit 0, `No pending approvals.`), `sbx policy log sbx-proof-057 --json` still exited 0 with identical `allowed` and `blocked` entries.
 
 ### Guest signing key boundary
 
@@ -94,22 +127,85 @@ SBX probes:
   - Unexpected passphrase prompt in headless runs (use `--batch --pinentry-mode error` for GPG subkeys).
   - Key leakage into Git state or logs (copy only via native transfer outside the workspace; never log key contents).
 - **Status**: `[⚠️ UNVERIFIED]` on OpenShell. Documented procedure exists for SBX in [`.sbx/README.md`](../../.sbx/README.md), not yet end-to-end verified in an automated guest run.
-- `[⏳ ACK]` **Signing identity principal**: Confirm whether the guest signing subkey attaches to a separate bot/agent GitHub account (recommended to prevent forging commits as the human primary account) or to the human account.
+- **Signing identity principal** (decided `2026-12-21`): Use a dedicated, passphrase-free signing-only subkey attached to the primary human GitHub account for now (commits remain signed as the human user). A separate bot/agent GitHub account or GitHub App remains a future option.
 
 ### AGY shell boundary
 
-- **Known failure**: Autonomous AGY shell commands failed opening `/dev/ptmx` inside OpenShell (see [OpenShell rollout plan, section 4](openshell-setup.md#4-verify-skills-and-subagents-in-coding-tasks)).
-- **Fallback**: Use AGY native file tools, or run shell-dependent autonomous tasks in Codex or SBX until OpenShell terminal access for AGY is verified (`[⏳ ACK]`). Do not run arbitrary guest-edited build or test scripts directly on the host; inspect guest diffs on the host only with read-only Git commands (`core.hooksPath=/dev/null` and symlink checks).
+- **Decision (resolved)**: Routine AGY tasks **do** need guest shell access. OpenShell's `/dev/ptmx` failure (`/dev/pts` `Permission denied`, `pty.openpty()` raises `OSError: out of pty devices`) is therefore a real blocker for running AGY inside OpenShell.
+- **Current runner status**: AGY also has login, file-binding, and file-copying blockers pending an open upstream issue filed by the user. Codex is the initial autonomous guest runner while AGY remains tracked.
+- **Safety rule**: Do not run arbitrary guest-edited build or test scripts directly on the host; inspect guest diffs on the host only with read-only Git commands (`core.hooksPath=/dev/null` and symlink checks).
 
 ### Open unknowns
 
 - `[⚠️ UNVERIFIED]` **Auth token rotation and expiry**: Short-lived provider token renewal and fail-closed abort behavior during long autonomous OpenShell and SBX runs.
-- `[⚠️ UNVERIFIED]` **Native egress-denial log inspection**: Exact host-side commands, formats, and log-redaction guarantees to inspect blocked outbound traffic in both OpenShell and SBX after teardown.
-- `[⚠️ UNVERIFIED]` **SBX `env create` from a Git worktree**: Must be tested on `0.56.0` before removing the standalone-clone rule in [`.sbx/README.md`](../../.sbx/README.md).
-- `[⚠️ UNVERIFIED]` **Stale `.sbx/` tool pins**: [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins `mise@2026.10.18` and `python = "3.14.7"`, behind host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`v2026.11.14`, `python = "3.14.10"`). Confirm whether `.sbx/kit/install.sh` should track chezmoi pins or update independently.
-- `[⚠️ UNVERIFIED]` **Agent Plugins 1.1 runtime format**: Confirm whether existing chezmoi/image builds are actually a bottleneck (vs. `1m25s` OpenShell cold start) before building dynamic plugin reload.
+- `[⚠️ UNVERIFIED]` **Stale `.sbx/` pins and retired kit ref**: [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) pins the retired `docker.io/docker/sbx-kit-codex` ref (HTTP 404/401); built-in `codex` resolves to `docker.io/sbx/codex:latest`. [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins `mise@2026.10.18` and `python = "3.14.7"`, behind host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`v2026.11.15`, `python = "3.14.10"`). Updating both requires updating [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) as well. Container images should move away from `docker.io` to alternate non-login hosts (such as `ghcr.io`) to avoid Docker Hub login prompts and 401/404 churn.
+- `[⚠️ UNVERIFIED]` **Agent Plugins 1.1 runtime format**: Confirm whether existing chezmoi/image builds are actually a bottleneck (vs. `3.58 s` cached OpenShell or `65.2 s` SBX cold start) before building dynamic plugin reload.
 - `[⚠️ UNVERIFIED]` **Zero-network task path**: Confirm whether zero-network tasks remain required once `sidekick.py` is retired, and how native OpenShell/SBX policies express zero egress.
-- `[⏳ ACK]` **OpenShell AGY `/dev/ptmx` terminal access**: Pending decision on whether routine AGY tasks require guest shell access or stay on native file tools.
+- **Multi-sandbox scale (`~10x` parallel)**: Neither runtime has been benchmarked provisioning ~10 concurrent disposable sandboxes coordinating over a shared Beads backlog and lightweight message board.
+
+## Step 1 runtime selection rubric
+
+| Gate | OpenShell (`0.1.12`) | SBX (`0.57.0`) |
+| --- | --- | --- |
+| Egress fail-closed blocking | **PASS** — `curl -sS -m 10 -i https://example.com` (exit 7, `Failed to connect`); `git ls-remote https://example.com/repo.git HEAD` (exit 128); disallowed GitHub path `octocat/Hello-World.git` (exit 128, HTTP 403). | **PASS** — `curl -sS -m 10 -i "https://example.com/?token=redaction-test-123"` (exit 0, proxy `HTTP/1.1 403 Forbidden`, `Approval required for example.com:443.`). Domain-only policy (no L7 path/method rules). |
+| Host isolation | **PASS** — `/home` `Permission denied`, `/home/mkobit` missing, `/sandbox/.ssh` missing, `/sandbox/.gnupg` empty. | **PASS** — `/home/mkobit`, `/home/mkobit/.local/share/chezmoi`, `/home/agent/.ssh`, and `/home/agent/.gnupg` all `No such file or directory`. |
+| Allowlisted endpoints | **PASS** — `git ls-remote https://github.com/mkobit/dotfiles.git HEAD` (exit 0, `caac290a...`). | **PASS** — `curl https://github.com/mkobit/dotfiles` (`HTTP/2 200`); `curl https://api.openai.com/v1/models` allowed by proxy, reached upstream (HTTP 403 without auth header). |
+| Persistent host-side egress-denial logs after teardown | **FAIL** — Before delete: `openshell -g openshell-microvm logs proof-boundary-0112 --source sandbox -n 200` (exit 0, OCSF events, query strings redacted). After delete: exits 1 (`sandbox not found`). `journalctl --user -u openshell-microvm` has no guest denials. | **PASS** — `sbx policy log sbx-proof-057 --json` exits 0 both before and after `sbx rm --force sbx-proof-057` with identical `allowed` and `blocked` entries (host-level only; path/query redacted). |
+| Worktree / clone launch | **N/A** — Uses explicit repo clones or source snapshots rather than `--clone`. | **FAIL (worktree)** / **PASS (clone/main repo rule)** — `sbx env plan` exits 0; `sbx env create --clone` exits 1 from a Git worktree (`--clone is not supported when run from a Git worktree`). `sbx env create` on current `.sbx/sbxenv.yaml` exits 1 on the retired `sbx-kit-codex` ref (HTTP 401). |
+| Offline validation / pin hygiene | **PASS** — `openshell policy lint` exits 0 (`Policy is valid (offline)`) on all 3 policies; `pytest tests/integration/test_openshell.py -q` exits 0 (`41 passed`). | **FAIL** — `sbx kit validate --offline ./.sbx/kit` exits 1 (no kit builder configured). `.sbx/sbxenv.yaml` pins retired `docker.io/docker/sbx-kit-codex` (404/401). `.sbx/kit/install.sh` lags host `mise` and `python` pins. |
+| Cold-start latency | **PASS (faster cached)** — `ELAPSED_MS=3582` (`3.58 s`, cached `512 MB` root disk); earlier `2.83 GB` image took `1m25s`. | **WARN (uncached first run)** — `ELAPSED_MS=65201` (`65.2 s`) for first uncached pull and `sbx create` of `docker.io/sbx/codex`; warm/cached SBX startup is not yet measured. |
+| AGY / PTY shell boundary | **FAIL** — `/dev/pts` `Permission denied`; `pty.openpty()` raises `OSError: out of pty devices`. | **PASS (PTY)** — `pty.openpty()` succeeds (`PTY=OK`, `/dev/ptmx -> pts/ptmx`). `agy` is not installed in the stock `codex` kit image. |
+| Codex auth and writable state | **WARN** — `/sandbox/.codex-dispatch` is writable (`CODEX_DISPATCH_RW=OK`) after policy edit, but no `auth.json` exists by default and non-JWT placeholder still requires `auth.json` synthesis in `run.py:55`. | **PASS** — Built-in `docker.io/sbx/codex` kit provisions `codex-cli 0.179.0` and `/home/agent/.codex/auth.json` (40 bytes) using stored OAuth credentials. |
+| Direct guest commit signing | `[⚠️ UNVERIFIED]` — **Active immediate gate** (only sequenced as Step 2 in the prior draft; signing identity principal decided). | `[⚠️ UNVERIFIED]` — **Active immediate gate** (documented `sec#` GPG Ed25519 procedure in [`.sbx/README.md`](../../.sbx/README.md); signing identity principal decided). |
+
+### Verification methodology
+
+Each row in the Step 1 comparison table was measured on `2026-12-21` with one disposable guest per runtime:
+
+- **OpenShell (`proof-boundary-0112`)**: Image `dotfiles-openshell-sandbox:local` with `github-read-only.yaml` on gateway `openshell-microvm` (`https://127.0.0.1:17671`, Docker `29.7.2`).
+- **SBX (`sbx-proof-057`)**: Built-in kit `docker.io/sbx/codex@sha256:53110f994db3cf51591726d5f3381bc7c0d8d2c456cad4e805aa13280e2c3e05` with no workspace mount and no `.sbx/kit` mixin.
+- **Unallowlisted egress check**: Ran `curl -sS -m 10 -i https://example.com` and `git ls-remote https://example.com/repo.git HEAD` inside OpenShell; ran `curl -sS -m 10 -i "https://example.com/?token=redaction-test-123"` inside SBX (also testing query-string redaction).
+- **Allowlisted egress check**: Ran `git ls-remote https://github.com/mkobit/dotfiles.git HEAD` and disallowed `https://github.com/octocat/Hello-World.git` inside OpenShell; ran `curl -sS -m 10 -i "https://api.openai.com/v1/models"` and `curl -sS -m 10 -i "https://github.com/mkobit/dotfiles"` inside SBX.
+- **Host isolation check**: Probed `/home`, `/home/mkobit`, `/home/mkobit/.local/share/chezmoi`, and guest `.ssh`/`.gnupg` paths from inside each guest.
+- **Pre/post-teardown log check**:
+  - OpenShell: Ran `openshell -g openshell-microvm logs proof-boundary-0112 --source sandbox -n 200` before `sandbox delete`, checked `journalctl --user -u openshell-microvm`, and re-ran `logs proof-boundary-0112 --source sandbox -n 50` after delete.
+  - SBX: Ran `sbx policy log sbx-proof-057 --json` before `sbx rm --force sbx-proof-057`, checked `sbx policy approval ls`, and re-ran `sbx policy log sbx-proof-057 --json` after removal.
+- **Worktree and offline validation**: Ran `openshell policy lint` on the 3 policies and `pytest tests/integration/test_openshell.py -q`. Ran `sbx kit validate --offline ./.sbx/kit`, `sbx env plan`, and `sbx env create` from the worktree (plus a scratch `sbxenv.yaml` with `agent: codex`, `clone: true`).
+- **PTY and Codex state check**: Inspected `/dev/ptmx`, `/dev/pts`, ran Python `pty.openpty()`, checked `/sandbox/.codex-dispatch` writability (OpenShell), and checked `codex-cli` version and `auth.json` presence (both).
+- **Cold-start timing**: Recorded `ELAPSED_MS` for OpenShell cold start plus probe command (`3582 ms`, cached `512 MB` root disk) and `sbx create --name sbx-proof-057 --no-input --no-progress <kit>` (`65201 ms`).
+
+### Recommendation
+
+Select **SBX `0.57.0`** as the primary autonomous coding sandbox runtime for the target operating model: a simple, user-facing tool that can provision ~10 disposable sandboxes coordinating over a shared Beads backlog and lightweight message board, without enterprise gateway complexity.
+
+Reasons:
+
+- **Persistent post-teardown denial logs**: SBX meets the observability requirement out of the box (`sbx policy log <name> --json` exits 0 after `sbx rm --force`), whereas OpenShell `0.1.12` discards guest denial logs on sandbox deletion.
+- **Working PTY**: `pty.openpty()` succeeds inside SBX, removing the `/dev/ptmx` blocker that blocks routine AGY shell access in OpenShell. (AGY itself still has login, file-binding, and file-copying blockers pending an open upstream issue, so Codex is the initial autonomous guest runner.)
+- **Native Codex OAuth auth**: Built-in `docker.io/sbx/codex` configures `/home/agent/.codex/auth.json` without `auth.json` synthesis workarounds or JWT placeholder shims.
+- **Minimal custom plumbing**: SBX fits a lightweight multi-sandbox workflow without custom gateway provider profiles, `auth.json` synthesis, or `github-askpass` shims.
+
+Trade-off caveats:
+
+- OpenShell `0.1.12` beats SBX `0.57.0` on L7 path/method egress allowlisting (blocking `octocat/Hello-World.git` while allowing `mkobit/dotfiles.git`) and measured cached single-guest startup (`3.58 s` cached OpenShell vs `65.2 s` first uncached SBX pull/create).
+- Warm/cached SBX startup and cold-start latency at fleet scale (`~10` parallel disposable sandboxes) are not yet measured; confirm whether the `65.2 s` cost is only the first pull/build.
+
+Open SBX remediation items before or during direct signing and delivery verification:
+
+- **Do not use `docker.io` or Docker-hosted images**: Replace the retired `docker.io/docker/sbx-kit-codex` ref (which now returns HTTP 404/401) in [`sbxenv.yaml`](../../.sbx/sbxenv.yaml), and avoid `docker.io` and Docker-hosted images anywhere as long as SBX supports kits and overlays from alternate non-login registries (such as `ghcr.io`). Verify alternate-registry kit/overlay loading before updating the kit spec.
+- Update stale `mise@2026.10.18` and `python = "3.14.7"` pins in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) to align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) (`v2026.11.15`, `python = "3.14.10"`).
+- Update [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) to match the updated kit ref and `mise` pin cutoff.
+- Run `sbx env create --clone` from a standalone clone or the main repository (not from a Git worktree), and document that rule clearly.
+- Mitigate domain-only `github.com` egress with a short-lived, fine-grained GitHub PAT scoped only to named target repositories and protected by GitHub branch rulesets.
+
+### Phased retirement plan (pending user confirmation)
+
+Do not delete any OpenShell scripts, policies, or `agent-workflows` skills until the user confirms SBX `0.57.0` as the primary runtime.
+
+1. **After runtime confirmation**: Keep OpenShell files read-only as fallback documentation during Step 2. Freeze new OpenShell feature work.
+2. **During Step 2 (direct guest commit signing on SBX)**: Mark `src/openshell/tools/sign-commit.py` deprecated once SBX direct signing passes.
+3. **During Step 3 (scoped GitHub delivery on SBX)**: Retire `src/openshell/tools/sign-commit.py`, `src/openshell/tools/task-checkpoint.py`, `src/openshell/guest/github-delivery/delivery.py`, and (once zero-network requirements are settled) `src/openshell/tools/sidekick.py`.
+4. **After Step 3 passes**: Archive or remove the remaining OpenShell runtime wrappers (`github-check.py`, `github-delivery-profile.py`, `github-askpass`, pilot `run.py`/`setup.sh`) and consolidate `agent-workflows` skills (`exact_openshell-sandboxes`, `exact_sbx-orchestrator`, `exact_worker-handoff`, `exact_repo-bootstrap`, `exact_architect-scoping`).
 
 ## Script and skill inventory
 
@@ -157,7 +253,7 @@ All 9 skills under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_
 
 ## Verification and rollout plan
 
-1. **Prove egress deny, observability, and pick one primary runtime.** Update [`github-read-only.yaml`](../../src/openshell/policies/dotfiles/github-read-only.yaml) and [`github-push.yaml`](../../src/openshell/policies/dotfiles/github-push.yaml) to grant `read_write` to `/sandbox/.codex-dispatch` before testing Codex on OpenShell. Run a disposable probe on both OpenShell `0.1.12` and SBX `0.56.0` that attempts an unallowlisted outbound HTTPS request, verifies fail-closed blocking, and captures persistent host-side denial logs. Also test `sbx env create` from a Git worktree on `0.56.0`. Select one primary runtime using pass/fail gates: (a) verifiable host-side egress-denial logs, (b) direct guest commit signing, (c) reliable worktree or clone launch, and (d) AGY/Codex execution viability. Archive or retire the non-selected runtime's wrappers and runtime skill after selection.
-2. **Prove direct guest commit signing.** Decide the signing identity principal (`[⏳ ACK]` above). Import a dedicated, passphrase-free signing-only subkey (short-lived GPG `sec#` Ed25519 or dedicated SSH key) via native transfer outside the workspace into a fresh guest, create a signed commit (using `--batch --pinentry-mode error` for GPG subkeys), verify the signature on the host with safe Git config, and confirm the key never enters Git state, history, or diagnostic logs.
+1. **Prove egress deny, observability, and pick one primary runtime.** Completed on `2026-12-21` for OpenShell `0.1.12` and SBX `0.57.0` (see [Step 1 runtime selection rubric](#step-1-runtime-selection-rubric)). Recommended runtime: **SBX `0.57.0`**, pending user confirmation before deleting any OpenShell wrappers or skills.
+2. **Prove direct guest commit signing (active immediate gate).** This gate was only sequenced as Step 2 in the prior draft; the signing identity principal is decided (human account signing-only subkey for now; separate bot account or GitHub App remains a future option). Import a dedicated, passphrase-free signing-only subkey (short-lived GPG `sec#` Ed25519 or dedicated SSH key) via native transfer outside the workspace into a fresh guest, create a signed commit (using `--batch --pinentry-mode error` for GPG subkeys), verify the signature on the host with safe Git config, and confirm the key never enters Git state, history, or diagnostic logs.
 3. **Prove scoped GitHub delivery and retire legacy relays.** Run one end-to-end task in a repository protected by GitHub rulesets (non-author approval, no bypass actors, required CI checks) using a short-lived fine-grained PAT so the guest pushes, opens a PR, and (when authorized) merges directly. Retire `sign-commit.py`, `delivery.py`, and `task-checkpoint.py`; retire `sidekick.py` once zero-network requirements are settled.
 4. **Deferred: plugin reload and coordination endpoint.** Only after steps 1–3 pass, evaluate whether Agent Plugins 1.1 requires dynamic loading beyond existing image builds. When agent-to-agent coordination is needed, add one allowlisted, authenticated, per-task-scoped endpoint on top of the verified isolation boundary.
