@@ -234,6 +234,8 @@ def sync(path: str, baseline: str, client: httpx2.Client) -> None:
         before = read_blob(baseline, path)
         version = validate_update(path, before, original[1], version_only=True)
         catalog = parse_catalog(path, before)
+        if "repo" not in catalog.metadata:
+            raise ValueError("Catalog has no supported GitHub release source")
         policy = tomllib.loads(read_blob(baseline, f"{DATA}/bin-updates.toml"))["bin_updates"]
         key = f"ai-plugin-{catalog.name}" if catalog.plugin else catalog.name
         cooldown = parse_cooldown_to_seconds(configured_age(policy, key))

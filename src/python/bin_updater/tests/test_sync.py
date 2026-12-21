@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import tomllib
 from pathlib import Path
 
 import httpx2
@@ -295,3 +296,24 @@ darwin_arm64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         sync(path.as_posix(), baseline, client)
     assert contacted[-1] == f"{vendor}/asset"
     assert path.read_text() == revised
+
+
+def test_manual_chafa_update_uses_trusted_checksum_platforms(checkout):
+    path = Path(DATA, "bin/chafa.toml")
+    content = (ROOT / path).read_text()
+    path.write_text(content)
+    git("add", ".")
+    git("commit", "-qm", "Trusted Chafa catalog")
+    baseline = git("rev-parse", "HEAD")
+    trusted = tomllib.loads(content)["bin"]["chafa"]
+    version = trusted["version"]
+    checksum = trusted["direct_release"]["checksums"]["linux_amd64"]
+    candidate = content.replace(f'version = "{version}"', 'version = "999.0.0"').replace(checksum, HASH)
+    path.write_text(candidate)
+    git("add", ".")
+    git("commit", "-qm", "Manual Chafa update")
+    validate_diff(baseline, git("rev-parse", "HEAD"))
+    path.write_text(candidate.replace(HASH, checksum))
+    transport = httpx2.MockTransport(lambda _: pytest.fail("Unexpected download"))
+    with httpx2.Client(transport=transport) as client, pytest.raises(ValueError, match="no supported GitHub"):
+        sync(path.as_posix(), baseline, client)

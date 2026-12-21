@@ -53,7 +53,8 @@ def parse_catalog(path: str, content: str) -> Catalog:
         return Catalog(name, plugin, entry, entry, entry)
     if name == "claude":
         return Catalog(name, plugin, entry, entry["updater"], entry["direct_release"])
-    return Catalog(name, plugin, entry, entry["github_releases"], entry["github_releases"])
+    download = entry["direct_release"] if name == "chafa" else entry["github_releases"]
+    return Catalog(name, plugin, entry, download, download)
 
 
 def annotation(catalog: Catalog) -> str:
