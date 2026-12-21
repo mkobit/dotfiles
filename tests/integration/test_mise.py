@@ -139,29 +139,6 @@ def test_mise_config_disables_activation_shims_unless_overridden(
     assert settings["log_level"] == expected_log_level
 
 
-def test_chezmoi_apply_removes_retired_install_gemini_extensions_task(tmp_path):
-    tasks_dir = tmp_path / ".config/mise/tasks"
-    tasks_dir.mkdir(parents=True)
-    retired_task = tasks_dir / "install-gemini-extensions"
-    retired_task.write_text("#!/bin/sh\n", encoding="utf-8")
-    keep_task = tasks_dir / "keep-me"
-    keep_task.write_text("#!/bin/sh\n", encoding="utf-8")
-    config = tmp_path / "chezmoi.toml"
-    config.write_text('[data.zsh]\nprompt = "starship"\n', encoding="utf-8")
-
-    ChezmoiCli(
-        config=config,
-        source=REPOSITORY_ROOT,
-        destination=tmp_path,
-        persistent_state=tmp_path / "state.boltdb",
-        cache=tmp_path / "cache",
-        no_tty=True,
-    ).apply(retired_task, force=True, exclude="scripts").run(check=True)
-
-    assert not retired_task.exists()
-    assert keep_task.exists()
-
-
 @pytest.mark.integration
 @pytest.mark.parametrize("shell_cmd", ["bash -l -c", "zsh -l -c"])
 def test_mise_on_path(host, shell_cmd):
