@@ -12,7 +12,7 @@ ENV UV_NO_BUILD=1 \
 
 COPY pyproject.toml uv.lock ./
 COPY src/python/ src/python/
-RUN uv sync --frozen --no-dev --package bin-updater --python 3.14.10 --no-install-workspace \
+RUN uv sync --frozen --no-dev --package bin-updater --python 3.14.7 --no-install-workspace \
     && printf "%s\n" /opt/bin-updater/src/python/bin_updater /opt/bin-updater/src/python/chezmoi_cli \
         > .venv/lib/python3.14/site-packages/bin-updater-image.pth \
     && rm -rf /root/.cache/uv
