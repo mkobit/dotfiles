@@ -251,7 +251,7 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 | `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template. Agents now follow `ai.default_hosts`. To deliver them to a host that is not in it, set `hosts` on the source |
 | `ai.skills.hosts.<host>.url_format`, `github_archives.tar_gz_url_format` | Move to `ai.archive_hosts.<host>.url_format` |
 | `ai.plugin_bridge.marketplaces` and `capabilities` for upstream plugins | Delete |
-| `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`. `order` stays. Delete `source` |
+| `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`, with each plugin in `ai.marketplaces.<name>.plugins.<plugin>`. `order` stays. Delete `source` and `marketplace` |
 | `ai.plugin_bridge.marketplaces.<name>` with `authored = true` | Move to `ai.marketplaces.<name>`. Delete `source_type`, `source_locator`, `source`, and `trust_class` |
 | `capabilities.<authored plugin>`: `enabled`, `hosts`, `environments`, `skills.<name>` | Move to `ai.authored_plugins.<marketplace>.<plugin>` |
 | `host_paths`, `package_path` | Delete. The compiler sets paths |
