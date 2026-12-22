@@ -71,7 +71,8 @@ See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/dep
 
 ## Live PR pilot
 
-Dispatch [Renovate live pilot](../../.github/workflows/renovate-live.yml) from `main`.
+The [Renovate live pilot](../../.github/workflows/renovate-live.yml) runs on Tuesdays at 14:23 UTC.
+You can also dispatch it from `main`.
 It can open one PR at a time with the `dependencies` label.
 It groups the uv runtime pins and refreshes the mise lock.
 Both Renovate auto-merge settings are off.
@@ -97,4 +98,4 @@ Check that the PR changes only the uv pin in `.mise/config.toml`, the uv pin in 
 Check that both pins and the lock use the same version, that the lock contains entries for all seven platforms, and that the required CI checks run.
 These checks are part of the pilot review.
 A successful run with no eligible update does not verify PR publication.
-To pause the pilot, stop dispatching the live workflow.
+To pause the pilot, disable the live workflow in GitHub Actions.
