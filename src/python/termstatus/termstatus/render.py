@@ -102,6 +102,11 @@ _BODY_COLUMN = 1
 _BADGE_COLUMN = 2
 # Extra space that separates the trailing cell from the body.
 _TRAILING_GUTTER = "   "
+# Segments on this line and below go in the labeled stats grid.
+STATS_LINE = 9
+_STATS_COLUMNS = 4
+_STATS_GAP = 3
+_IDENTITY_GAP = 2
 
 
 def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text, Text, Text]:
@@ -125,6 +130,51 @@ def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text
     )
 
 
+def _identity_grid(rows: Sequence[tuple[Text, Text, Text]], max_width: int) -> Table:
+    """A narrow terminal puts each trailing cell below its body, so that neither is cut off."""
+    widths = [max((row[column].cell_len for row in rows), default=0) for column in range(3)]
+    if sum(widths) + _IDENTITY_GAP * 2 > max_width:
+        rows = [
+            folded
+            for lead, body, trailing in rows
+            for folded in (
+                (lead, body, Text("")),
+                *(
+                    [(Text(""), trailing[len(trailing.plain) - len(trailing.plain.lstrip()) :], Text(""))]
+                    if trailing.plain
+                    else []
+                ),
+            )
+        ]
+
+    grid = Table.grid(padding=(0, _IDENTITY_GAP))
+    grid.add_column(no_wrap=True)
+    grid.add_column(no_wrap=True, max_width=max_width, overflow="ellipsis")
+    grid.add_column(no_wrap=True)
+    for row in rows:
+        grid.add_row(*row)
+    return grid
+
+
+def _stats_grid(rows: Sequence[dict[int, str]], max_width: int) -> Table:
+    """A separate grid, so that a long path does not push the stat columns apart.
+    A narrow terminal gets one label and value pair on each row.
+    """
+    cells = [[Text.from_ansi(row.get(column, ""), no_wrap=True) for column in range(_STATS_COLUMNS)] for row in rows]
+    widths = [max((row[column].cell_len for row in cells), default=0) for column in range(_STATS_COLUMNS)]
+    column_count = _STATS_COLUMNS
+    if sum(widths) + _STATS_GAP * (_STATS_COLUMNS - 1) > max_width:
+        column_count = 2
+        cells = [row[start : start + 2] for row in cells for start in (0, 2) if row[start].plain]
+
+    grid = Table.grid(padding=(0, _STATS_GAP))
+    for _ in range(column_count):
+        grid.add_column(no_wrap=True, overflow="ellipsis")
+    for row in cells:
+        grid.add_row(*row)
+    return grid
+
+
 def render_lines(
     payload: StatusLineStdIn | None,
     git_info: GitInfo | None,
@@ -144,14 +194,19 @@ def render_lines(
 
     effective_width = _effective_width(terminal_width)
     lines_map = _group_segments_by_line(segments_list)
-    rows = [_build_row_cells(line_segs) for line_segs in lines_map.values()]
 
-    table = Table(show_header=False, show_edge=False, box=None, padding=(0, 1))
-    table.add_column("lead", justify="left", no_wrap=True)
-    table.add_column("body", justify="left", no_wrap=True, max_width=effective_width, overflow="ellipsis")
-    table.add_column("trailing", justify="left", no_wrap=True)
-    for lead, body, trailing in rows:
-        table.add_row(lead, body, trailing)
+    identity = _identity_grid(
+        [_build_row_cells(segs) for line, segs in lines_map.items() if line < STATS_LINE], effective_width
+    )
+
+    stats = _stats_grid(
+        [{s.column or 0: s.segment.text for s in segs} for line, segs in lines_map.items() if line >= STATS_LINE],
+        effective_width,
+    )
+
+    tables: list[Table | Text] = [identity]
+    if stats.row_count:
+        tables = [*tables, Text(""), stats] if identity.row_count else [stats]
 
     console = Console(
         width=effective_width,
@@ -163,9 +218,8 @@ def render_lines(
     if payload is not None and bool(payload.session_name):
         session_text = Text.from_ansi(f"{CYAN}#{payload.session_name}{RESET}", no_wrap=True)
         session_text.overflow = "ellipsis"
-        renderable = Group(session_text, table)
-    else:
-        renderable = table
+        tables = [session_text, *tables]
+    renderable = Group(*tables)
 
     with console.capture() as capture:
         console.print(Panel(renderable, border_style="dim", padding=(0, 2), expand=False))

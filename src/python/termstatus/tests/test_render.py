@@ -1,6 +1,8 @@
+import pytest
+
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.payload import StatusLineStdIn
-from termstatus.render import render_lines
+from termstatus.render import STATS_LINE, render_lines
 
 
 def test_render_lines_groups_by_line_and_aligns_columns():
@@ -41,3 +43,16 @@ def test_render_lines_narrow_terminal():
     # Output with Rich Panel should have borders (top and bottom) + content = at least 3 lines.
     assert len(lines) >= 3
     assert any(line.strip() for line in lines)
+
+
+@pytest.mark.parametrize(("width", "rows"), [(120, 1), (30, 2)])
+def test_stat_pairs_fold_on_a_narrow_terminal(width: int, rows: int) -> None:
+    segments = [
+        SegmentGenerationResult(
+            line=STATS_LINE, index=column, column=column, generator="test", segment=Segment(text=text)
+        )
+        for column, text in enumerate(("context", "25% left of the window", "compacts", "~400k"))
+    ]
+    lines = render_lines(None, None, segments, terminal_width=width)
+    assert len(lines) == rows + 2
+    assert any("~400k" in line for line in lines)

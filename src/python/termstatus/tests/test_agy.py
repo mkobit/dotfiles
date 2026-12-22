@@ -57,12 +57,13 @@ FULL_PAYLOAD = {
 
 
 def unframed(output: str) -> list[str]:
-    """Returns the row content, without the border and the lead icon column."""
-    return [
+    """Returns the row content, without the border, lead icons, blank rows, or repeated spaces."""
+    rows = [
         re.sub(r"^[\ue000-\uf8ff\U000f0000-\U000fffff]?\s*", "", re.sub(r"^│  | *│$", "", line))
         for line in strip_ansi(output).splitlines()
         if not line.startswith(("╭", "╰"))
     ]
+    return [re.sub(r" {2,}", " ", row) for row in rows if row]
 
 
 def rendered(raw: Mapping[str, object], vcs: VcsState | None = None) -> list[str]:
@@ -79,19 +80,12 @@ def _has_osc8_link(output: str, url: str, label: str) -> bool:
 def test_wide_render_uses_independent_semantic_bands() -> None:
     lines = rendered(FULL_PAYLOAD)
 
-    assert len(lines) == 7
+    assert len(lines) == 8
     assert all(" • " not in line for line in lines)
     assert lines[0] == "★ full ★"
-    assert all(
-        expected in lines[1]
-        for expected in (
-            "[working] [I]",
-            "GPT-5.6",
-            "high",
-            "autonomous",
-            "sandbox:no-net",
-        )
-    )
+    assert "[working] [I] GPT-5.6 effort high" in lines[1]
+    assert "mode autonomous" in lines[2]
+    assert "sandbox no-net" in lines[3]
     assert "full" not in lines[1]
     assert "think:" not in lines[1]
     assert "vim:" not in lines[1]
@@ -105,7 +99,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "!" in lines[3]
     assert "↑2" in lines[3] and "↓1" in lines[3]
 
-    assert "82% ctx" in lines[5]
+    assert "context ● 82% left" in lines[5]
     assert "5h ◕ 50%" in lines[4]
     assert "7d ◔ 10%" in lines[4]
     assert lines[4].index("5h ◕ 50%") < lines[4].index("7d ◔ 10%")
@@ -113,8 +107,8 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "full" not in lines[4]
     assert "plan:" not in lines[4]
 
-    assert lines[6].startswith("confirm")
-    assert "tasks:3" in lines[6] and "input:2" in lines[6]
+    assert lines[6].startswith("status confirm")
+    assert "tasks 3" in lines[6] and "input 2" in lines[7]
     assert "artifacts:" not in "\n".join(lines)
 
 
@@ -150,7 +144,7 @@ def test_quota_row_layout_without_brackets() -> None:
 
     assert len(lines) == 3
     assert "/work/repo" in lines[1]
-    assert "5h ● 81% ↻ 30m   7d ◔ 10% ↻ 2h" in lines[2]
+    assert "5h ● 81% ↻ 30m 7d ◔ 10% ↻ 2h" in lines[2]
     assert "[" not in lines[2] and "]" not in lines[2]
 
     solo_payload = {
@@ -174,7 +168,7 @@ def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -
     assert lines[0] == "★ full ★"
     assert "[working] [I]" in lines[1]
     assert "GPT-5.6" in lines[1]
-    assert "autonomous" not in lines[1] and "sandbox:no-net" not in lines[1] and "full" not in lines[1]
+    assert "autonomous" not in lines[1] and "sandbox no-net" not in lines[1] and "full" not in lines[1]
     assert all(display_width(line) <= 35 for line in lines)
     plain = "\n".join(lines)
     assert "5h ◕ 50%" in plain
@@ -206,14 +200,14 @@ def test_payload_display_text_cannot_inject_terminal_controls_or_rows() -> None:
 
 
 def test_disabled_sandbox_is_hidden() -> None:
-    assert "sandbox:off" not in "\n".join(rendered({"sandbox": {"enabled": False}, "terminal_width": 160}))
+    assert "sandbox off" not in "\n".join(rendered({"sandbox": {"enabled": False}, "terminal_width": 160}))
 
 
 def test_enabled_sandbox_is_rendered() -> None:
-    assert "sandbox:net" in "\n".join(
+    assert "sandbox net" in "\n".join(
         rendered({"sandbox": {"enabled": True, "allow_network": True}, "terminal_width": 160})
     )
-    assert "sandbox:no-net" in "\n".join(
+    assert "sandbox no-net" in "\n".join(
         rendered({"sandbox": {"enabled": True, "allow_network": False}, "terminal_width": 160})
     )
 
@@ -310,7 +304,7 @@ def test_live_agy_payload_field_aliases() -> None:
 def test_activity_task_count_never_invents_a_total() -> None:
     line = "\n".join(rendered({"tasks": 3, "terminal_width": 80}))
 
-    assert "tasks:3" in line
+    assert "tasks 3" in line
     assert "/" not in line
 
 
@@ -650,7 +644,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
             "terminal_width": 160,
         }
     )
-    assert "Gemini 3.8 Flash   effort medium" in no_icon_lines[0]
+    assert "Gemini 3.8 Flash effort medium" in no_icon_lines[0]
     assert "think:" not in no_icon_lines[0]
     assert "🧠" not in no_icon_lines[0]
 

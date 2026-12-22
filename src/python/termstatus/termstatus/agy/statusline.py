@@ -303,18 +303,15 @@ def format_reset_duration(reset_in: TimeDelta | None) -> str | None:
     return f"{DIM}{formatted}{RESET}"
 
 
-def _format_quota_badge(name: str, quota: Quota, base_label: str, *, is_ambiguous: bool) -> str:
-    label = _format_quota_label(name, disambiguate=is_ambiguous)
-    color = meter_color(quota.remaining)
-    icon = fullness_icon(quota.remaining)
-    meter = _format_meter(quota.remaining)
-    icon_text = f" {icon}" if use_icons() else ""
-    reset_str = format_reset_duration(quota.reset_in)
-    reset_text = f" {reset_str}" if reset_str is not None else ""
-    return f"{color}{label}{icon_text} {meter}{RESET}{reset_text}"
+def _format_quota_pair(name: str, quota: Quota, *, is_ambiguous: bool) -> tuple[str, str]:
+    label = _format_quota_label(name, disambiguate=is_ambiguous) or name
+    icon_text = f"{fullness_icon(quota.remaining)} " if use_icons() else ""
+    value = f"{meter_color(quota.remaining)}{icon_text}{_format_meter(quota.remaining)}{RESET}"
+    reset = format_reset_duration(quota.reset_in)
+    return f"{DIM}{label}{RESET}", f"{value} {reset}" if reset is not None else value
 
 
-def _ordered_quota_badges(payload: AgyPayload) -> list[str]:
+def _ordered_quota_pairs(payload: AgyPayload) -> list[tuple[str, str]]:
     five_hour: list[tuple[str, str, str | None]] = []
     other: list[tuple[str, str, str | None]] = []
     for name in payload.quotas:
@@ -334,12 +331,12 @@ def _ordered_quota_badges(payload: AgyPayload) -> list[str]:
         if interval is not None:
             interval_counts[interval] = interval_counts.get(interval, 0) + 1
 
-    badges: list[str] = []
+    pairs: list[tuple[str, str]] = []
     for name, base_label, interval in ordered:
         quota = payload.quotas[name]
         is_ambiguous = bool(interval and interval_counts.get(interval, 0) > 1 and base_label == interval)
-        badges.append(_format_quota_badge(name, quota, base_label, is_ambiguous=is_ambiguous))
-    return badges
+        pairs.append(_format_quota_pair(name, quota, is_ambiguous=is_ambiguous))
+    return pairs
 
 
 def _row_width(cells: Sequence[str], *, gap: int = _GAP_WIDTH) -> int:
@@ -353,16 +350,34 @@ def _fit_row(cells: Sequence[str], max_width: int, *, gap: int = _GAP_WIDTH) -> 
     return fitted
 
 
-def _grid(rows: Sequence[tuple[str, str]]) -> Table:
-    """One grid for all rows, so that every row starts in the same column after its icon."""
+def _identity_grid(rows: Sequence[tuple[str, str, str]]) -> Table:
+    """One grid for all identity rows, so that every row starts in the same column after its icon."""
     with_icons = use_icons()
     grid = Table.grid(padding=(0, _ICON_GAP))
-    for _ in range(2 if with_icons else 1):
+    columns = (1 if with_icons else 0) + 1 + (1 if any(row[2] for row in rows) else 0)
+    for _ in range(columns):
         grid.add_column(justify="left", no_wrap=True, overflow="ellipsis")
-    for icon, body in rows:
-        cells = (icon, body) if with_icons else (body,)
+    for row in rows:
+        cells = (row if with_icons else row[1:])[:columns]
         grid.add_row(*(Text.from_ansi(cell, no_wrap=True, overflow="ellipsis") for cell in cells))
     return grid
+
+
+def _stats_grid(rows: Sequence[Sequence[str]]) -> Table:
+    grid = Table.grid(padding=(0, len(_ITEM_GAP)))
+    column_count = max(len(row) for row in rows)
+    for _ in range(column_count):
+        grid.add_column(justify="left", no_wrap=True, overflow="ellipsis")
+    for row in rows:
+        cells = (*row, *("" for _ in range(column_count - len(row))))
+        grid.add_row(*(Text.from_ansi(cell, no_wrap=True, overflow="ellipsis") for cell in cells))
+    return grid
+
+
+def _grid_width(rows: Sequence[Sequence[str]]) -> int:
+    column_count = max(len(row) for row in rows)
+    widths = [max(display_width(row[i]) for row in rows if i < len(row)) for i in range(column_count)]
+    return sum(widths) + len(_ITEM_GAP) * (column_count - 1)
 
 
 _PLAN_STRIPE_COLORS: Final[tuple[str, ...]] = (SKY_BLUE, RED, YELLOW, GREEN)
@@ -395,17 +410,7 @@ def _harness_row(payload: AgyPayload, max_width: int) -> tuple[str, str]:
     lead = f"{color}[{state_parts}]{RESET} {_format_vim_mode(payload.vim_mode)}"
 
     model = _model_name(payload.model, payload.effort)
-    model_text = f"{BOLD}{model}{RESET}" if model is not None else None
-    # A separate cell, so that a narrow terminal drops the effort before the model.
-    effort_text = f"{DIM}effort{RESET} {payload.effort}" if payload.effort is not None else None
-
-    sandbox_text = None
-    if payload.sandbox is not None and payload.sandbox.enabled:
-        net_mode = "net" if payload.sandbox.allow_network else "no-net"
-        sandbox_text = f"{DIM}sandbox:{RESET}{net_mode}"
-
-    mode_text = _format_execution_mode(payload.execution_mode)
-    cells = [item for item in (lead, model_text, effort_text, mode_text, sandbox_text) if item is not None]
+    cells = [lead, *([f"{BOLD}{model}{RESET}"] if model is not None else [])]
     return state_icon(payload.state), _ITEM_GAP.join(_fit_row(cells, max_width, gap=len(_ITEM_GAP)))
 
 
@@ -422,38 +427,60 @@ def _vcs_row(payload: AgyPayload, vcs: VcsState | None) -> tuple[str, str] | Non
     return get_icon("branch" if normalized_text(effective_vcs.branch) is not None else "detached"), text
 
 
-def _quota_rows(payload: AgyPayload, max_width: int) -> list[tuple[str, str]]:
-    """Shows subscription quotas. Cost is the fallback for sessions that have no quotas."""
-    badges = _ordered_quota_badges(payload)
-    if not badges:
-        if payload.cost is None:
-            return []
-        return [(get_icon("cost"), f"{DIM}{_format_cost(payload.cost)}{RESET}")]
-    bodies = [_ITEM_GAP.join(badges)] if _row_width(badges, gap=len(_ITEM_GAP)) <= max_width else badges
-    return [(get_icon("limits") if index == 0 else "", body) for index, body in enumerate(bodies)]
-
-
-def _context_row(payload: AgyPayload) -> tuple[str, str] | None:
-    if payload.remaining_context is None:
-        return None
-    color = meter_color(payload.remaining_context)
-    meter = f"{fullness_icon(payload.remaining_context)} {_format_meter(payload.remaining_context)}"
-    return get_icon("tokens"), f"{color}{meter} ctx{RESET}"
-
-
-def _activity_row(payload: AgyPayload, max_width: int) -> tuple[str, str] | None:
-    items = [
-        text
-        for text in (
-            f"{BOLD}{RED}confirm{RESET}" if payload.confirmation_pending else None,
-            f"{CYAN}tasks:{payload.task_count}{RESET}" if payload.task_count is not None else None,
-            f"{YELLOW}input:{payload.pending_input_count}{RESET}" if payload.pending_input_count is not None else None,
-        )
-        if text is not None
+def _settings(payload: AgyPayload) -> list[str]:
+    """Values for the top right, in priority order."""
+    mode = _format_execution_mode(payload.execution_mode)
+    sandbox = payload.sandbox
+    net_mode = None
+    if sandbox is not None and sandbox.enabled:
+        net_mode = "net" if sandbox.allow_network else "no-net"
+    return [
+        f"{DIM}{label}{RESET} {value}"
+        for label, value in (("effort", payload.effort), ("mode", mode), ("sandbox", net_mode))
+        if value is not None
     ]
-    if not items:
-        return None
-    return "", _ITEM_GAP.join(_fit_row(items, max_width, gap=len(_ITEM_GAP)))
+
+
+def _identity_rows(
+    rows: Sequence[tuple[str, str]], settings: Sequence[str], max_width: int
+) -> list[tuple[str, str, str]]:
+    """Puts one setting to the right of each row. A setting that does not fit is omitted."""
+    left_width = max(display_width(body) for _, body in rows)
+    fitting = [item for item in settings if left_width + _ICON_GAP + display_width(item) <= max_width]
+    return [(icon, body, fitting[index] if index < len(fitting) else "") for index, (icon, body) in enumerate(rows)]
+
+
+def _stat_rows(payload: AgyPayload, max_width: int) -> list[list[str]]:
+    """Shows subscription quotas. Cost is the fallback for sessions that have no quotas."""
+    quotas = _ordered_quota_pairs(payload)
+    if not quotas and payload.cost is not None:
+        quotas = [(f"{DIM}cost{RESET}", _format_cost(payload.cost))]
+
+    context: list[tuple[str, str]] = []
+    if payload.remaining_context is not None:
+        color = meter_color(payload.remaining_context)
+        icon_text = f"{fullness_icon(payload.remaining_context)} " if use_icons() else ""
+        value = f"{color}{icon_text}{_format_meter(payload.remaining_context)} left{RESET}"
+        context = [(f"{DIM}context{RESET}", value)]
+
+    activity = [
+        (f"{DIM}{label}{RESET}", value)
+        for label, value in (
+            ("status", f"{BOLD}{RED}confirm{RESET}" if payload.confirmation_pending else None),
+            ("tasks", f"{CYAN}{payload.task_count}{RESET}" if payload.task_count is not None else None),
+            (
+                "input",
+                f"{YELLOW}{payload.pending_input_count}{RESET}" if payload.pending_input_count is not None else None,
+            ),
+        )
+        if value is not None
+    ]
+
+    groups = [group for group in (quotas, context, activity) if group]
+    paired = [[cell for pair in group[i : i + 2] for cell in pair] for group in groups for i in range(0, len(group), 2)]
+    if not paired or _grid_width(paired) <= max_width:
+        return paired
+    return [list(pair) for group in groups for pair in group]
 
 
 def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
@@ -461,20 +488,22 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     bordered = effective_width >= _MIN_BORDERED_WIDTH
     content_width = effective_width - (_BORDER_WIDTH if bordered else 0)
     body_width = max(1, content_width - (1 + _ICON_GAP if use_icons() else 0))
-    rows = [
+    identity = [
         row
         for row in (
             _harness_row(payload, body_width),
             _directory_row(payload, body_width),
             _vcs_row(payload, vcs),
-            *_quota_rows(payload, body_width),
-            _context_row(payload),
-            _activity_row(payload, body_width),
         )
         if row is not None
     ]
+    stats = _stat_rows(payload, content_width)
     banner = _plan_band(payload)
-    bands: list[RenderableType] = [*([banner] if banner is not None else []), _grid(rows)]
+    bands: list[RenderableType] = [
+        *([banner] if banner is not None else []),
+        _identity_grid(_identity_rows(identity, _settings(payload), body_width)),
+        *([Text(""), _stats_grid(stats)] if stats else []),
+    ]
 
     console = Console(
         width=effective_width,
