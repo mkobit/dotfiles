@@ -29,14 +29,24 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Build the pilot image
-        run: docker build --iidfile "$RUNNER_TEMP/renovate-image" -f src/renovate/Dockerfile .
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build and load the pilot image
+        id: image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: src/renovate/Dockerfile
+          load: true
+          cache-from: type=gha,scope=renovate-pilot
+          cache-to: type=gha,scope=renovate-pilot,mode=min,ignore-error=true
 
       - name: Run Renovate in full dry-run mode
         shell: bash
         env:
           BIN_UPDATER_DRY_RUN_GITHUB_TOKEN: ${{ github.token }}
           BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
+          IMAGE_ID: ${{ steps.image.outputs.imageid }}
           RENOVATE_TOKEN: ${{ github.token }}
         run: |
           : "${BIN_UPDATER_DRY_RUN_GITHUB_TOKEN:?GitHub Actions token is required}"
@@ -46,18 +56,11 @@ jobs:
             exit 1
           fi
 
-          secret_dir=$(mktemp -d "$RUNNER_TEMP/renovate.XXXXXXXX")
-          trap 'rm -rf -- "$secret_dir"' EXIT
-          printf '%s' "$BIN_UPDATER_DRY_RUN_GITHUB_TOKEN" > "$secret_dir/github-token"
-          chmod 0444 "$secret_dir/github-token"
-
-          image_id=$(cat "$RUNNER_TEMP/renovate-image")
           docker run --rm --init --pull=never \
             --mount "type=bind,source=$PWD/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly" \
-            --mount "type=bind,source=$secret_dir/github-token,target=/run/secrets/bin-updater-dry-run-github-token,readonly" \
+            --env BIN_UPDATER_DRY_RUN_GITHUB_TOKEN \
             --env BIN_UPDATER_TRUSTED_MAIN \
             --env RENOVATE_TOKEN \
             --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts \
-            --env LOG_LEVEL=debug \
-            "$image_id" \
+            "$IMAGE_ID" \
             --dry-run=full --automerge=false

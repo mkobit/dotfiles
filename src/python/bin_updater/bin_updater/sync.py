@@ -12,7 +12,7 @@ from collections.abc import Generator, Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from email.utils import parsedate_to_datetime
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
@@ -39,7 +39,6 @@ GITHUB_HOSTS = frozenset(
 METADATA_LIMIT = 8 * 1024**2
 ASSET_LIMIT = 512 * 1024**2
 FILE_LIMIT = 1024**2
-GITHUB_API_TOKEN_FILE = Path("/run/secrets/bin-updater-dry-run-github-token")
 
 
 def segment(value: str) -> str:
@@ -313,18 +312,12 @@ def main() -> None:
     parser.add_argument("--file", required=True)
     args = parser.parse_args()
     try:
-        try:
-            github_api_token = GITHUB_API_TOKEN_FILE.read_text().strip()
-        except FileNotFoundError:
-            github_api_token = None
-        if github_api_token == "":
-            raise ValueError("GitHub API token file is empty")
         with httpx2.Client(timeout=60, trust_env=False) as client:
             sync(
                 args.file,
                 os.environ["BIN_UPDATER_TRUSTED_MAIN"],
                 client,
-                github_api_token=github_api_token,
+                github_api_token=os.environ.get("BIN_UPDATER_DRY_RUN_GITHUB_TOKEN"),
             )
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError, httpx2.HTTPError) as error:
         parser.exit(1, f"bin-updater-sync: {error}\n")

@@ -10,11 +10,10 @@ runs independently of the image build.
 Set `BIN_UPDATER_TRUSTED_MAIN` to the full commit ID of `main` from the trusted
 runner before Renovate can edit the checkout. Keep that value under runner
 control. Run `/opt/bin-updater/bin-updater-sync --file <catalog-path>` from the
-repository root after the version edit. The pilot mounts its read-only Actions
-token for the helper. The helper uses it for GitHub API metadata requests and
-downloads assets without credentials. It does not send the token on redirects.
-The helper uses anonymous requests when the mount is absent. Keep this mount
-out of the live Renovate job.
+repository root after the version edit. The pilot passes its read-only Actions
+token in the helper environment. The helper uses it for GitHub API metadata
+requests. Redirects and asset downloads use no credentials. Keep any live
+Renovate token out of the helper environment.
 Claude uses the asset's HTTP `Last-Modified` date because its binaries come from
 the vendor rather than GitHub release assets.
 
@@ -40,14 +39,15 @@ Before enabling the pilot, complete these steps in order.
 
 The workflow builds the image from its trusted checkout and runs it by its local
 image ID. The Dockerfile pins the base images by digest. The runner discards
-the local image when the job ends.
+the local image when the job ends. GitHub Actions caches the build layers
+without publishing an image.
 
 The runner supplies the event commit ID to the helper. Renovate clones the
 target repository separately. The helper stops if its clone cannot resolve the
 runner's commit. The runner mounts the global config from its trusted checkout
 read-only and starts Renovate with `--dry-run=full --automerge=false`.
 
-In the debug log, verify extraction and lookup for uv, Docker images, mise
+In a diagnostic dry run, verify extraction and lookup for uv, Docker images, mise
 global tools, the `agy`, `codex`, `fzf`, and Claude catalogs, and the egm
 plugin. Compare detected releases and any age-based filtering with the
 [update policy](../chezmoi/.chezmoidata/bin-updates.toml) and
