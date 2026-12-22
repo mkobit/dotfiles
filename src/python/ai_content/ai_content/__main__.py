@@ -13,12 +13,15 @@ from ai_content.tree import ContentError
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="ai-content", description="Build AI tool content from pinned sources.")
+    parser = argparse.ArgumentParser(
+        prog="ai-content", description="Build AI tool content from pinned and authored sources."
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="write one tree for each host and marketplace")
     build.add_argument("--catalog", required=True, help="JSON file with the merged ai table, or - for stdin")
     build.add_argument("--archives", required=True, type=Path, help="directory with one <source>.tar.gz per source")
     build.add_argument("--output", required=True, type=Path, help="directory for the <host>/<marketplace> trees")
+    build.add_argument("--authored", type=Path, help="directory with <marketplace>/<plugin> authored sources")
     return parser.parse_args(argv)
 
 
@@ -27,7 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     try:
         text = sys.stdin.read() if args.catalog == "-" else Path(args.catalog).read_text(encoding="utf-8")
-        report = compile_catalog(json.loads(text), args.archives, args.output)
+        report = compile_catalog(json.loads(text), args.archives, args.output, args.authored)
     except (ContentError, OSError, ValueError) as error:
         print(f"ai-content: {error}", file=sys.stderr)
         return 1
