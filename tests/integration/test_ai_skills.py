@@ -17,8 +17,6 @@ DIRECT_SKILL_DIRS = [
 # Claude, Codex, and Cursor share each authored plugin folder; each reads its own manifest.
 PLUGINS_ROOT = Path(".local/share/agent-plugins/marketplace/plugins")
 AUTHORED_PLUGINS = ("beads-workflows", "code-writing", "agent-workflows", "writing-guidelines")
-CODE_WRITING_SKILLS = {"black-box-testing", "java-writing", "mise-writing", "test-invariants"}
-WRITING_GUIDELINES_SKILLS = {"technical-writing"}
 PLUGIN_HOSTS = ["claude", "codex", "cursor"]
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -78,6 +76,13 @@ async def _render(relative: str, config: Path) -> str:
     return result.stdout
 
 
+@pytest.fixture
+def declared_plugin_skills(deployed_chezmoi: ChezmoiCli) -> dict[str, dict[str, list[str]]]:
+    """Read expected skill membership from source and configuration, not the installed package."""
+    result = deployed_chezmoi.execute_template('{{ includeTemplate "ai/authored-plugins" . }}').run(check=True)
+    return {name: plugin["skills"] for name, plugin in json.loads(result.stdout).items() if plugin["enabled"]}
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(("relative_dir", "allowed_marker_files"), DIRECT_SKILL_DIRS)
 def test_direct_skill_dir_deployed_and_valid(chezmoi_data, chezmoi_dest, relative_dir, allowed_marker_files):
@@ -94,7 +99,7 @@ def test_direct_skill_dir_deployed_and_valid(chezmoi_data, chezmoi_dest, relativ
 @pytest.mark.integration
 @pytest.mark.parametrize("plugin_name", AUTHORED_PLUGINS)
 @pytest.mark.parametrize("plugin_host", PLUGIN_HOSTS)
-def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plugin_host):
+def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plugin_host, declared_plugin_skills):
     """Every host reads its own manifest in each plugin folder, and no direct copies remain."""
     plugin_dir = chezmoi_dest / PLUGINS_ROOT / plugin_name
     manifest = json.loads((plugin_dir / f".{plugin_host}-plugin/plugin.json").read_text(encoding="utf-8"))
@@ -106,10 +111,7 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
     for path in skills:
         assert_entries_are_valid_skills(plugin_dir / path)
     deployed_skill_names = {path.name for path in _entries(plugin_dir / "skills")}
-    if plugin_name == "code-writing":
-        assert deployed_skill_names == CODE_WRITING_SKILLS
-    if plugin_name == "writing-guidelines":
-        assert deployed_skill_names == WRITING_GUIDELINES_SKILLS
+    assert deployed_skill_names == set(declared_plugin_skills[plugin_name][plugin_host])
     if plugin_host == "codex":
         assert set(manifest["interface"]["capabilities"]) >= deployed_skill_names
     direct_skills_dir = chezmoi_dest / f".{plugin_host}" / "skills"
@@ -139,17 +141,16 @@ def test_codex_base_skill_display_name_and_id(chezmoi_dest, plugin_name, skill_n
 
 @pytest.mark.integration
 @pytest.mark.parametrize("plugin_name", AUTHORED_PLUGINS)
-def test_antigravity_plugin_manifest_deployed_and_valid(chezmoi_dest, plugin_name):
+def test_antigravity_plugin_manifest_deployed_and_valid(chezmoi_dest, plugin_name, declared_plugin_skills):
     """Antigravity reads the plugin root manifest and its skills."""
     plugin_dir = chezmoi_dest / PLUGINS_ROOT / plugin_name
     manifest = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == plugin_name
     assert manifest["skills"] == ["./skills"]
     assert manifest["version"].startswith("1.0.0+")
-    if plugin_name == "code-writing":
-        assert {path.name for path in _entries(plugin_dir / "skills")} == CODE_WRITING_SKILLS
-    if plugin_name == "writing-guidelines":
-        assert {path.name for path in _entries(plugin_dir / "skills")} == WRITING_GUIDELINES_SKILLS
+    assert {path.name for path in _entries(plugin_dir / "skills")} == set(
+        declared_plugin_skills[plugin_name]["antigravity"]
+    )
 
 
 @pytest.mark.integration
