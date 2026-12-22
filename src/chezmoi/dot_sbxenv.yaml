@@ -1,0 +1,8 @@
+schemaVersion: "1"
+args:
+  agent:
+    default: codex
+    description: Coding agent to run in the sandbox
+agent: ${{ env.args.agent }}
+kits:
+  - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base

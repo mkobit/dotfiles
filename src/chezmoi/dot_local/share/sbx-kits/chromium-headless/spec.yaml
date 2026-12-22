@@ -1,0 +1,28 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Headless Chromium runtime
+version: "0.1.0"
+description: Opt-in mixin pre-staging chrome-headless-shell with Chromium libraries, fonts, and Xvfb
+dockerfile: Dockerfile
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow:
+          - archive.ubuntu.com
+          - security.ubuntu.com
+          - ports.ubuntu.com
+          - deb.debian.org
+          - security.debian.org
+          - storage.googleapis.com
+      runtime:
+        allow:
+          - storage.googleapis.com
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: [sh, /opt/sbx-kits/chromium-headless/install.sh]
+          user: "0"
+          description: Install Chromium shared libraries, fonts, and Xvfb
