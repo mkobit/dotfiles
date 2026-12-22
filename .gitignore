@@ -6,6 +6,9 @@
 # Local git worktrees (superpowers:using-git-worktrees convention)
 .worktrees/
 
+# Local Beads lock; .beads/.gitignore covers the rest.
+.beads.gate.lock
+
 # Antigravity / agy editor artifacts (also in the chezmoi global gitignore)
 .antigravity/
 .antigravitycli/
