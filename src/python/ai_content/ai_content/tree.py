@@ -54,6 +54,9 @@ def resolve(tree: Mapping[str, Entry], path: str) -> str:
         if part == "..":
             if not real:
                 raise ContentError(f"path {path!r} leaves the package")
+            # On a case-insensitive file system, a name that is absent here can still match a link.
+            if "/".join(real) not in tree:
+                raise ContentError(f"path {path!r} goes up from a folder that is not in the package")
             real.pop()
             continue
         entry = tree.get("/".join([*real, part]))

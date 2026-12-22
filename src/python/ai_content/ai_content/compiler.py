@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import os
 import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generator, Mapping, Sequence
 
 from ai_content.archive import read_archive
@@ -14,8 +16,6 @@ from ai_content.marketplace import package_for_host
 from ai_content.tree import ContentError, Entry, digest, read_tree, write_tree
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from ai_content.catalog import Source
     from ai_content.marketplace import HostPackage
 
@@ -35,10 +35,27 @@ class _Build:
 
 
 def _remove(path: Path) -> None:
+    """Delete a working folder. A leftover must not fail a build that is complete."""
     if path.is_symlink() or path.is_file():
         path.unlink()
-    elif path.exists():
-        shutil.rmtree(path)
+    if not path.is_dir():
+        return
+    # A plugin that runs in place can leave read-only folders.
+    path.chmod(0o700)
+    for current, directories, _ in os.walk(path):
+        for name in directories:
+            directory = Path(current, name)
+            if not directory.is_symlink():
+                directory.chmod(0o700)
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def _remove_previous(output: Path, previous: Path) -> None:
+    """Delete one saved tree. Keep the others, because each can be the only copy."""
+    _remove(previous)
+    with contextlib.suppress(OSError):
+        previous.parent.rmdir()
+        (output / _PREVIOUS).rmdir()
 
 
 def _exists(path: Path) -> bool:
@@ -66,7 +83,7 @@ def _recover(output: Path) -> None:
         if not _exists(target):
             target.parent.mkdir(parents=True, exist_ok=True)
             previous.rename(target)
-    _remove(output / _PREVIOUS)
+        _remove_previous(output, previous)
 
 
 def _publish(tree: Mapping[str, Entry], output: Path, path: str) -> bool:
@@ -90,7 +107,7 @@ def _publish(tree: Mapping[str, Entry], output: Path, path: str) -> bool:
             raise
     finally:
         _remove(output / _STAGING)
-    _remove(output / _PREVIOUS)
+    _remove_previous(output, previous)
     return True
 
 
@@ -143,11 +160,11 @@ def compile_catalog(catalog: object, archives: Path, output: Path) -> Mapping[st
     A source that fails keeps its last good trees, and the other sources continue. The compiler does
     not delete the tree of a source that is not declared, because a host can still have it registered.
     """
-    if not isinstance(catalog, dict) or not isinstance(catalog.get("plugins", {}), dict):
-        raise ContentError("the catalog must be an object, and its plugins key must be a table")
+    if not isinstance(catalog, dict) or not isinstance(catalog.get("plugins"), dict):
+        raise ContentError("the catalog must be an object with a plugins table")
     errors: dict[str, str] = {}
     builds: dict[str, list[_Build]] = {}
-    for name, value in sorted(catalog.get("plugins", {}).items()):
+    for name, value in sorted(catalog["plugins"].items()):
         try:
             source = parse_source(name, value, catalog.get("default_hosts"))
             if source is not None:
@@ -165,7 +182,7 @@ def compile_catalog(catalog: object, archives: Path, output: Path) -> Mapping[st
             try:
                 # A generator keeps the packages that are complete when a later one fails.
                 packages.extend(_report(build, _publish(build.package.tree, output, build.path)) for build in items)
-            except (ContentError, OSError) as error:
+            except (ContentError, OSError, UnicodeError) as error:
                 errors[name] = str(error)
     return {
         "packages": packages,

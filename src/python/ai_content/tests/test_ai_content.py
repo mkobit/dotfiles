@@ -1,5 +1,6 @@
 """Tests for the public contract: archives and a catalog in, trees and a report out."""
 
+import gzip
 import hashlib
 import io
 import json
@@ -268,33 +269,54 @@ def test_selection_filters_hosts_and_reports_a_missing_plugin(workspace, build):
 
 
 @pytest.mark.parametrize(
-    "members",
+    ("members", "message"),
     [
-        pytest.param([_member("top/../../evil", b"x")], id="parent"),
-        pytest.param([_member("/top/evil", b"x")], id="absolute"),
-        pytest.param([_member("top/a\\..\\evil", b"x")], id="backslash"),
-        pytest.param([_member("top/a\nb", b"x")], id="control-character"),
-        pytest.param([_member("other/file", b"x")], id="second-top-directory"),
-        pytest.param([_link("top/link", "/etc/passwd")], id="absolute-link"),
-        pytest.param([_link("top/link", "../outside")], id="parent-link"),
+        pytest.param([_member("top/../../evil", b"x")], "unsafe archive path", id="parent"),
+        pytest.param([_member("/top/evil", b"x")], "unsafe archive path", id="absolute"),
+        pytest.param([_member("top/a\\..\\evil", b"x")], "unsafe archive path", id="backslash"),
+        pytest.param([_member("top/a\nb", b"x")], "unsafe archive path", id="control-character"),
+        pytest.param([_member("other/file", b"x")], "one top directory", id="second-top-directory"),
+        pytest.param([_member("top", b"x")], "not below a top directory", id="file-at-top"),
+        pytest.param([_link("top/link", "/etc/passwd")], "absolute link target", id="absolute-link"),
+        pytest.param([_link("top/link", "../outside")], "leaves the package", id="parent-link"),
         pytest.param(
-            [_member("top/d/e/f", b""), _link("top/d/e/up", "../.."), _link("top/link", "d/e/up/../outside")],
+            [_member("top/d/e/f"), _link("top/d/e/up", "../.."), _link("top/link", "d/e/up/../outside")],
+            "leaves the package",
             id="link-through-link",
         ),
-        pytest.param([_link("top/a", "b"), _link("top/b", "a")], id="link-loop"),
-        pytest.param([_link("top/link", "real"), _member("top/link/file", b"x")], id="write-through-link"),
-        pytest.param([_member("top/hard", kind=tarfile.LNKTYPE, link=f"top/{CLAUDE}")], id="hard-link"),
-        pytest.param([_member("top/pipe", kind=tarfile.FIFOTYPE)], id="fifo"),
-        pytest.param([_member("top/device", kind=tarfile.CHRTYPE)], id="device"),
-        pytest.param([_member("top/a", b"1"), _member("top/a", b"2")], id="duplicate"),
-        pytest.param([_member("top/README", b"1"), _member("top/readme", b"2")], id="case-collision"),
-        pytest.param([_member("top/\u00e9", b"1"), _member("top/e\u0301", b"2")], id="unicode-collision"),
+        pytest.param(
+            [_member("top/d/e/f"), _link("top/d/e/up", "../.."), _link("top/link", "d/e/UP/../outside")],
+            "not in the package",
+            id="link-through-case-variant",
+        ),
+        pytest.param([_link("top/a", "b"), _link("top/b", "a")], "link loop", id="link-loop"),
+        pytest.param([_link("top/link", "a\nb")], "unsafe link target", id="control-character-in-link"),
+        pytest.param(
+            [_link("top/link", "real"), _member("top/link/file", b"x")], "is not a directory", id="write-through-link"
+        ),
+        pytest.param(
+            [_member("top/hard", kind=tarfile.LNKTYPE, link="top/tool/a")], "unsupported archive entry", id="hard-link"
+        ),
+        pytest.param([_member("top/pipe", kind=tarfile.FIFOTYPE)], "unsupported archive entry", id="fifo"),
+        pytest.param([_member("top/device", kind=tarfile.CHRTYPE)], "unsupported archive entry", id="device"),
+        pytest.param([_member("top/a", b"1"), _member("top/a", b"2")], "duplicate path", id="duplicate"),
+        pytest.param(
+            [_member("top/README", b"1"), _member("top/readme", b"2")], "differ only in case", id="case-collision"
+        ),
+        pytest.param(
+            [_member("top/\u00e9", b"1"), _member("top/e\u0301", b"2")], "differ only in case", id="unicode-collision"
+        ),
+        pytest.param(
+            [_member("top/\u0390", b"1"), _member("top/\u0399\u0308\u0301", b"2")],
+            "differ only in case",
+            id="casefold-collision",
+        ),
     ],
 )
-def test_unsafe_archive_is_rejected(workspace, build, members, tmp_path):
+def test_unsafe_archive_is_rejected(workspace, build, members, message, tmp_path):
     before = {path for path in tmp_path.rglob("*") if workspace.output not in path.parents}
-    workspace.add("source", [*_files({CLAUDE: _marketplace()}), *members])
-    assert _error(build())
+    workspace.add("source", [*_files({CLAUDE: _marketplace(plugins=[("tool", "./tool")]), "tool/a": b""}), *members])
+    assert message in _error(build())
     assert not (workspace.output / "claude").exists()
     after = {path for path in tmp_path.rglob("*") if workspace.output not in path.parents}
     assert after - before == {workspace.output, workspace.catalog, workspace.archives / "source.tar.gz"}
@@ -392,7 +414,13 @@ def test_sources_with_the_same_marketplace_name_both_fail(workspace, build):
 
 @pytest.mark.parametrize(
     "keys",
-    [{"installation_method": "none"}, {"policy": "remove"}, {"policy": "ignore"}, {"retired": True}],
+    [
+        {"installation_method": "none"},
+        {"enabled": False},
+        {"policy": "remove"},
+        {"policy": "ignore"},
+        {"retired": True},
+    ],
 )
 def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
     workspace.add("source", _files({CLAUDE: _marketplace()}), **keys)
@@ -409,6 +437,11 @@ def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
         ({"policy": "purge"}, "policy"),
         ({"polcy": "remove"}, "polcy"),
         ({"kind": "skills"}, "not supported yet"),
+        ({"enabled": "banana"}, "enabled must be true or false"),
+        ({"retired": "yes"}, "retired must be true or false"),
+        ({"installation_method": "none", "policy": "purge"}, "policy"),
+        ({"installation_method": "none", "instalation_method": "x"}, "instalation_method"),
+        ({"select": {"tool": {"enabled": True, "hosts": ["codex"]}}}, "does not have: codex"),
         ({"kind": "other"}, "unknown kind"),
         ({"select": {"tool": True}}, "select.tool"),
         ({"select": {"tool": {}}}, "enabled"),
@@ -445,7 +478,7 @@ def test_default_hosts_come_from_the_catalog_on_stdin(workspace):
     assert [package["path"] for package in json.loads(result.stdout)["packages"]] == ["codex/market"]
 
 
-@pytest.mark.parametrize("text", ["[]", "{", '{"plugins": []}'])
+@pytest.mark.parametrize("text", ["[]", "{", "{}", '{"plugins": []}', '{"ai": {"plugins": {}}}'])
 def test_invalid_catalog_fails_without_output(tmp_path, text, capsys):
     catalog = tmp_path / "catalog.json"
     catalog.write_text(text)
@@ -454,3 +487,128 @@ def test_invalid_catalog_fails_without_output(tmp_path, text, capsys):
     assert captured.out == ""
     assert captured.err.startswith("ai-content: ")
     assert not (tmp_path / "o").exists()
+
+
+@pytest.mark.parametrize(
+    ("manifest", "message"),
+    [
+        ({"name": "m", "plugins": []}, "has no plugins"),
+        ({"name": "m", "plugins": [{"name": "a", "source": "./"}, {"name": "a", "source": "./"}]}, "duplicate"),
+        ({"name": "m", "metadata": {"pluginRoot": "./x"}, "plugins": [{"name": "a", "source": "./"}]}, "pluginRoot"),
+        ({"name": "m", "plugins": {}}, "must be a list"),
+        ([], "must contain an object"),
+    ],
+)
+def test_marketplace_that_cannot_be_used_is_rejected(workspace, build, manifest, message):
+    workspace.add("source", _files({CLAUDE: json.dumps(manifest).encode()}))
+    assert message in _error(build())
+
+
+def test_source_without_marketplace_or_manifest_is_rejected(workspace, build):
+    workspace.add("source", _files({"README.md": b""}))
+    assert "no marketplace or plugin manifest" in _error(build())
+
+
+def test_missing_hosts_and_unsafe_source_name_are_rejected(workspace, build):
+    workspace.add("source", _files({CLAUDE: _marketplace()}))
+    del workspace.plugins["source"]["hosts"]
+    assert "ai.default_hosts is not set" in _error(build())
+    workspace.plugins = {"../source": workspace.plugins["source"]}
+    assert "invalid name" in _error(build())
+
+
+def test_plugin_with_policy_remove_is_not_built(workspace, build):
+    select = {"tool": {"enabled": True, "policy": "remove"}}
+    workspace.add("source", _files({CLAUDE: _marketplace()}), select=select)
+    assert build() == {"errors": [], "packages": []}
+
+
+def _repin(workspace, name, data):
+    (workspace.archives / f"{name}.tar.gz").write_bytes(data)
+    workspace.plugins[name]["sha256"] = hashlib.sha256(data).hexdigest()
+
+
+def test_damaged_archive_is_rejected_and_others_continue(workspace, build):
+    members = _files({CLAUDE: _marketplace("bad-market"), "file": b""})
+    workspace.add("bad", members)
+    workspace.add("good", _files({CLAUDE: _marketplace("good-market")}))
+    content = bytearray(gzip.decompress(_tar(members)))
+    second = bytes(content).index(b"top/file")
+    content[second + 150] ^= 1
+    _repin(workspace, "bad", gzip.compress(bytes(content)))
+    report = build()
+    assert "damaged or incomplete" in _error(report)
+    assert [package["source"] for package in report["packages"]] == ["good"]
+    long_name = tarfile.TarInfo("././@LongLink")
+    long_name.type = tarfile.GNUTYPE_LONGNAME
+    _repin(workspace, "bad", gzip.compress(long_name.tobuf(tarfile.GNU_FORMAT) * 5000))
+    report = build()
+    assert [package["source"] for package in report["packages"]] == ["good"]
+    assert [error["source"] for error in report["errors"]] == ["bad"]
+
+
+def test_read_only_folder_from_a_plugin_does_not_block_updates(workspace, build):
+    for content in (b"old", b"new"):
+        workspace.add("source", _files({CLAUDE: _marketplace(), "file": content}))
+        assert build()["errors"] == []
+        if content == b"old":
+            cache = workspace.output / "claude/market/cache/inner"
+            cache.mkdir(parents=True)
+            (cache / "x").write_bytes(b"")
+            cache.chmod(0o555)
+            cache.parent.chmod(0o555)
+    assert sorted(path.name for path in workspace.output.iterdir()) == [".lock", "claude"]
+    assert (workspace.output / "claude/market/file").read_bytes() == b"new"
+
+
+def test_failed_rollback_is_recovered_after_a_good_source(workspace, build, monkeypatch):
+    def declare(content):
+        for name in ("a", "z"):
+            workspace.add(name, _files({CLAUDE: _marketplace(f"{name}-market"), "file": content}))
+
+    declare(b"old")
+    build()
+    declare(b"new")
+    rename = Path.rename
+
+    def fail_to_target(self, target):
+        if Path(target) == workspace.output / "claude/a-market":
+            raise OSError("disk full")
+        return rename(self, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", fail_to_target)
+        assert [error["source"] for error in build()["errors"]] == ["a"]
+    workspace.plugins["a"]["sha256"] = "0" * 64
+    build()
+    assert (workspace.output / "claude/a-market/file").read_bytes() == b"old"
+
+
+def test_symlink_at_the_target_is_replaced_and_not_followed(workspace, build, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_bytes(b"")
+    (workspace.output / "claude").mkdir(parents=True)
+    (workspace.output / "claude/market").symlink_to(outside)
+    workspace.add("source", _files({CLAUDE: _marketplace()}))
+    assert build()["errors"] == []
+    assert not (workspace.output / "claude/market").is_symlink()
+    assert [path.name for path in outside.iterdir()] == ["keep"]
+    assert sorted(path.name for path in workspace.output.iterdir()) == [".lock", "claude"]
+
+
+def test_unicode_file_name_does_not_depend_on_the_locale(workspace):
+    workspace.add("source", [*_files({CLAUDE: _marketplace()}), _member("top/caf\u00e9 \U0001fae9.md", b"x")])
+    env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), "HOME": os.environ["HOME"], "PATH": ""}
+    names = [
+        sorted(os.listdir(os.fsencode(workspace.output / "claude/market")))
+        for locale in ({"LC_ALL": "C.UTF-8"}, {"PYTHONUTF8": "1", "LC_ALL": "POSIX"})
+        if subprocess.run(
+            [sys.executable, "-S", "-B", "-m", "ai_content", *workspace.arguments()],
+            env={**env, **locale},
+            check=True,
+            capture_output=True,
+        )
+    ]
+    assert "caf\u00e9 \U0001fae9.md".encode() in names[0]
+    assert names[0] == names[1]

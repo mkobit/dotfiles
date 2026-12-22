@@ -5,6 +5,7 @@ Python 3.8 has no dependable ``tarfile`` filters, so nothing here calls ``extrac
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import posixpath
@@ -19,14 +20,19 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _is_safe_text(text: str) -> bool:
+    """Reject control characters and surrogates. ``str.isprintable`` depends on the Python version."""
+    return bool(text) and not any(
+        char < " " or "\x7f" <= char <= "\x9f" or "\ud800" <= char <= "\udfff" or char == "\\" for char in text
+    )
+
+
 def _split_name(name: str) -> tuple[str, str]:
     """Return the top directory of a member and the path below it."""
     path = name.rstrip("/")
     if (
-        not path
+        not _is_safe_text(path)
         or path.startswith("/")
-        or "\\" in path
-        or not path.isprintable()
         or posixpath.normpath(path) != path
         or path.split("/")[0] in (".", "..")
     ):
@@ -39,7 +45,7 @@ def _entry(archive: tarfile.TarFile, member: tarfile.TarInfo) -> Entry:
     if member.isdir():
         return Directory()
     if member.issym():
-        if not member.linkname or not member.linkname.isprintable():
+        if not _is_safe_text(member.linkname):
             raise ContentError(f"unsafe link target at {member.name!r}")
         return Link(member.linkname)
     content = archive.extractfile(member) if member.isreg() else None
@@ -52,7 +58,8 @@ def _check_case(paths: Iterable[str]) -> None:
     """Reject paths that are one file on a case-insensitive or normalizing file system."""
     seen: dict[str, str] = {}
     for path in sorted(paths):
-        other = seen.setdefault(unicodedata.normalize("NFC", path).casefold(), path)
+        folded = unicodedata.normalize("NFD", path).casefold()
+        other = seen.setdefault(unicodedata.normalize("NFD", folded), path)
         if other != path:
             raise ContentError(f"paths {other!r} and {path!r} differ only in case or Unicode form")
 
@@ -70,7 +77,8 @@ def read_archive(path: Path, sha256: str) -> Tree:
     tree: Tree = {}
     tops = set()
     try:
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        content = gzip.decompress(data)
+        with tarfile.open(fileobj=io.BytesIO(content), mode="r:", encoding="utf-8") as archive:
             for member in archive:
                 top, rest = _split_name(member.name)
                 tops.add(top)
@@ -79,7 +87,11 @@ def read_archive(path: Path, sha256: str) -> Tree:
                     add_entry(tree, rest, entry)
                 elif not isinstance(entry, Directory):
                     raise ContentError(f"archive entry {member.name!r} is not below a top directory")
-    except (tarfile.TarError, OSError, EOFError, ValueError, zlib.error) as error:
+            # tarfile stops without an error at a damaged header, which would drop the remaining files.
+            end = content[archive.offset :]
+            if not end or end.strip(b"\0"):
+                raise ContentError(f"archive {path} is damaged or incomplete")
+    except (tarfile.TarError, OSError, EOFError, RecursionError, ValueError, zlib.error) as error:
         raise ContentError(f"cannot read archive {path}: {error}") from error
     if len(tops) != 1:
         raise ContentError(f"archive {path} must have one top directory, found {len(tops)}")

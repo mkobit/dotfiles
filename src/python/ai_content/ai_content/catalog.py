@@ -32,7 +32,7 @@ _SELECTION_KEYS = {"enabled", "hosts", "policy"}
 @dataclass(frozen=True)
 class Selection:
     install: bool
-    hosts: tuple[str, ...] | None
+    hosts: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -79,6 +79,13 @@ def _installs(table: Mapping[str, Any], what: str) -> bool:
     return policy == "install"
 
 
+def _flag(table: Mapping[str, Any], key: str, default: bool, what: str) -> bool:
+    value = table.get(key, default)
+    if not isinstance(value, bool):
+        raise ContentError(f"{what}.{key} must be true or false")
+    return value
+
+
 def _pin(table: Mapping[str, Any], key: str, pattern: str, what: str) -> str:
     value = table.get(key)
     if not isinstance(value, str) or not re.fullmatch(pattern, value):
@@ -86,13 +93,16 @@ def _pin(table: Mapping[str, Any], key: str, pattern: str, what: str) -> str:
     return value
 
 
-def _selection(value: object, what: str) -> Selection:
+def _selection(value: object, source_hosts: tuple[str, ...], what: str) -> Selection:
     table = _table(value, what)
     _check_keys(table, _SELECTION_KEYS, what)
-    enabled = table.get("enabled")
-    if not isinstance(enabled, bool):
-        raise ContentError(f"{what}.enabled must be true or false")
-    hosts = _hosts(table["hosts"], f"{what}.hosts") if "hosts" in table else None
+    if "enabled" not in table:
+        raise ContentError(f"{what}.enabled is missing")
+    enabled = _flag(table, "enabled", False, what)
+    hosts = _hosts(table["hosts"], f"{what}.hosts") if "hosts" in table else source_hosts
+    extra = sorted(set(hosts) - set(source_hosts))
+    if extra:
+        raise ContentError(f"{what}.hosts has hosts that the source does not have: {', '.join(extra)}")
     return Selection(install=_installs(table, what) and enabled, hosts=hosts)
 
 
@@ -100,22 +110,23 @@ def parse_source(name: str, value: object, default_hosts: object) -> Source | No
     """Return one source, or None when the catalog does not select it for a build."""
     what = f"ai.plugins.{name}"
     table = _table(value, what)
-    if table.get("retired") is True:
-        return None
-    method = table.get("installation_method", "none")
-    if method == "none":
-        return None
-    if method != "chezmoi_external":
-        raise ContentError(f"{what}: unsupported installation_method {method!r}")
-    if not _installs(table, what):
-        return None
+    # Validate first, so a typing error cannot look like a source that is not selected.
     check_name(name, what)
     kind = table.get("kind", "plugins")
-    if kind in ("skills", "agents"):
-        raise ContentError(f"{what}: kind {kind!r} is not supported yet")
-    if kind != "plugins":
+    if kind not in ("plugins", "skills", "agents"):
         raise ContentError(f"{what}: unknown kind {kind!r}")
-    _check_keys(table, _SOURCE_KEYS, what)
+    if kind == "plugins":
+        _check_keys(table, _SOURCE_KEYS, what)
+    method = table.get("installation_method", "none")
+    if method not in ("none", "chezmoi_external"):
+        raise ContentError(f"{what}: unsupported installation_method {method!r}")
+    installs = _installs(table, what)
+    enabled = _flag(table, "enabled", True, what)
+    retired = _flag(table, "retired", False, what)
+    if method == "none" or retired or not (installs and enabled):
+        return None
+    if kind != "plugins":
+        raise ContentError(f"{what}: kind {kind!r} is not supported yet")
     version = table.get("version")
     if version is not None and not isinstance(version, str):
         raise ContentError(f"{what}.version must be a string")
@@ -123,7 +134,7 @@ def parse_source(name: str, value: object, default_hosts: object) -> Source | No
         raise ContentError(f"{what}.hosts is missing and ai.default_hosts is not set")
     hosts = _hosts(table.get("hosts", default_hosts), f"{what}.hosts" if "hosts" in table else "ai.default_hosts")
     select = {
-        check_name(plugin, f"{what}.select"): _selection(selection, f"{what}.select.{plugin}")
+        check_name(plugin, f"{what}.select"): _selection(selection, hosts, f"{what}.select.{plugin}")
         for plugin, selection in sorted(_table(table.get("select", {}), f"{what}.select").items())
     }
     return Source(
