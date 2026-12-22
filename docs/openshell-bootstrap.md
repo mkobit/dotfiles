@@ -110,14 +110,10 @@ git archive --format=tar HEAD | docker build --platform linux/amd64 \
 
 The [OpenShell image workflow](../.github/workflows/openshell-image.yml) builds the shared `linux/amd64` image from tracked files when its inputs change.
 It runs Git, Antigravity, Codex, and Claude as UID 1000 with networking disabled, and checks that `/sandbox` is writable and Git uses SSH signing format.
-The CI image job runs `mise run openshell:check`, which runs [hadolint](https://github.com/hadolint/hadolint) (configured in `.hadolint.yaml`) and Docker's build checks on the shared Dockerfile.
-The `hadolint` binary comes from the chezmoi binary catalog (`src/chezmoi/.chezmoidata/bin/hadolint.toml`).
-Run the Docker check on a reviewed commit with the tracked build context. [Docker build checks](https://docs.docker.com/build/checks/)
-
-```bash
-git archive --format=tar HEAD | docker build --check --platform linux/amd64 \
-  -f src/openshell/images/shared/Dockerfile -
-```
+The CI image job runs Docker's build checks and requires the Rego image policy.
+The policy requires digest pins and limits external images to AWS Public ECR.
+To run the same checks on a local commit, use `mise run openshell:check`.
+[Docker build checks](https://docs.docker.com/build/checks/)
 
 The image provides `/usr/bin/git` and the `/sandbox` environment, including `/sandbox/.codex-dispatch` (mode `0700`, owned by UID/GID `1000`) as the isolated writable `CODEX_HOME` for disposable Codex runs.
 Tag local builds as `dotfiles-openshell-sandbox:local` or by commit short SHA as `dotfiles-openshell-interactive:<sha>` (for example, `dotfiles-openshell-interactive:bc60774d`), and pass `--from <tag>` to `openshell sandbox create` or `--image <tag>` to `openshell sandbox template create`.

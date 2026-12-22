@@ -25,7 +25,6 @@ ZSH_CONFIG_TEMPLATE = CHEZMOI_SOURCE / "dot_dotfiles" / "zsh" / "config.zsh.tmpl
 SANDBOX_GITCONFIG_TEMPLATE = CHEZMOI_SOURCE / "dot_config" / "ai-policy" / "git" / "sandbox.gitconfig.tmpl"
 OPENSHELL_ROOT = REPO_ROOT / "src" / "openshell"
 SANDBOX_CHEZMOI_CONFIG = OPENSHELL_ROOT / "images" / "shared" / "sandbox-chezmoi.toml"
-SANDBOX_DOCKERFILE = OPENSHELL_ROOT / "images" / "shared" / "Dockerfile"
 GITHUB_READ_ONLY_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-read-only.yaml"
 GITHUB_PUSH_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-push.yaml"
 AGY_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "agy.yaml"
@@ -387,21 +386,6 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
         "pi",
     ):
         assert data["local"]["bin"][enabled_bin]["installation_method"] == "github_releases"
-
-
-def test_sandbox_dockerfile_pins_external_images_by_digest() -> None:
-    # Hadolint has no digest rule, so this is the only Dockerfile source check. Hadolint and
-    # `docker build --check` (`mise run openshell:check`) cover the rest of the Dockerfile.
-    stage_names = set()
-    for line in SANDBOX_DOCKERFILE.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"FROM\s+(?:--\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?$", line)
-        if match is None:
-            continue
-        image, stage = match.groups()
-        if image not in stage_names:
-            assert re.search(r"@sha256:[0-9a-f]{64}$", image), line
-        if stage:
-            stage_names.add(stage)
 
 
 @pytest.mark.parametrize(

@@ -12,8 +12,6 @@ on:
       - .chezmoiroot
       - .dockerignore
       - .gitattributes
-      - .hadolint.yaml
-      - .github/scripts/install-catalog-binary.py
       - .mise/config.toml
       - .mise/mise.lock
       - .mise/tasks/openshell/**
@@ -27,11 +25,8 @@ on:
     paths:
       - .github/workflows/openshell-image.yml
       - .dockerignore
-      - .hadolint.yaml
-      - .github/scripts/install-catalog-binary.py
       - .mise/config.toml
       - .mise/tasks/openshell/**
-      - src/chezmoi/.chezmoidata/bin/hadolint.toml
       - src/openshell/images/shared/**
       - src/python/skill_filter/**
   workflow_dispatch:
@@ -56,10 +51,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-mise
-      - name: Install hadolint from the binary catalog
-        run: |
-          .github/scripts/install-catalog-binary.py hadolint "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - uses: docker/setup-buildx-action@v4.4.1
         with:
           version: v0.36.1
@@ -69,8 +60,9 @@ jobs:
           context="$RUNNER_TEMP/openshell-context"
           mkdir -p "$context"
           git archive --format=tar HEAD | tar -xf - -C "$context"
-      - name: Lint and check the Dockerfile
-        run: mise run openshell:check
+      - name: Check the Dockerfile and image policy
+        working-directory: ${{ runner.temp }}/openshell-context
+        run: docker buildx build --check --policy strict=true -f src/openshell/images/shared/Dockerfile .
       - name: Build from tracked files
         uses: docker/build-push-action@v7.4.0
         with:

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Lint and check the OpenShell Dockerfile"
+#MISE description="Check the OpenShell Dockerfile and image policy"
 set -euo pipefail
 
-hadolint src/openshell/images/shared/Dockerfile
 context_dir=$(mktemp -d)
 trap 'rm -rf -- "$context_dir"' EXIT
 git archive HEAD | tar -xf - -C "$context_dir"
