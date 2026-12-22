@@ -83,8 +83,8 @@ async def probe_terminal_width(payload_width: int | None = None) -> int | None:
 
 
 def _effective_width(probed: int | None) -> int:
-    # Panel border + padding takes 4 chars (│ + space each side + │)
-    raw = (probed or 80) - 4
+    # Panel border + padding takes 6 chars (│ + two spaces each side + │)
+    raw = (probed or 80) - 6
     return max(20, min(raw, 90))
 
 
@@ -100,6 +100,8 @@ def _group_segments_by_line(
 _LEAD_COLUMN = 0
 _BODY_COLUMN = 1
 _BADGE_COLUMN = 2
+# Extra space that separates the trailing cell from the body.
+_TRAILING_GUTTER = "   "
 
 
 def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text, Text, Text]:
@@ -119,7 +121,7 @@ def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text
     return (
         Text.from_ansi(lead_text, no_wrap=True) if lead_text else Text(""),
         Text.from_ansi(body_text, no_wrap=True) if body_text else Text(""),
-        Text.from_ansi(trailing_text, no_wrap=True) if trailing_text else Text(""),
+        Text.from_ansi(_TRAILING_GUTTER + trailing_text, no_wrap=True) if trailing_text else Text(""),
     )
 
 
@@ -166,6 +168,6 @@ def render_lines(
         renderable = table
 
     with console.capture() as capture:
-        console.print(Panel(renderable, border_style="dim", expand=False))
+        console.print(Panel(renderable, border_style="dim", padding=(0, 2), expand=False))
 
     return [line.rstrip() for line in capture.get().splitlines() if line.strip()]

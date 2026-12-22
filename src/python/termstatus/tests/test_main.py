@@ -67,7 +67,7 @@ class TestMainSmoke:
         assert "Claude 3" in all_output
         assert "MySession" in all_output
         assert "0.42" in all_output
-        assert "/100k" in all_output
+        assert "of 100k" in all_output
 
     @patch.dict("os.environ", {"XDG_CACHE_HOME": "/tmp/termstatus_test_cache"})
     def test_runs_with_empty_payload(self) -> None:
@@ -90,12 +90,12 @@ class TestShortenPath:
         home = Path("/home/user")
         with patch.object(Path, "home", return_value=home):
             p = home / "src" / "github.com" / "org" / "repo" / "subdir"
-            assert shorten_path(p) == ".../repo/subdir"
+            assert shorten_path(p) == "…/repo/subdir"
 
     def test_absolute_long(self) -> None:
         home = Path("/home/user")
         with patch.object(Path, "home", return_value=home):
-            assert shorten_path(Path("/opt/tool/src/main")) == ".../src/main"
+            assert shorten_path(Path("/opt/tool/src/main")) == "…/src/main"
 
     def test_home_itself(self) -> None:
         home = Path("/home/user")

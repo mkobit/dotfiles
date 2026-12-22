@@ -16,9 +16,9 @@ from termstatus.agy.git import fallback_vcs, resolve_vcs
 from termstatus.agy.protocol import Quota, decode_payload
 from termstatus.agy.statusline import (
     _format_quota_label,
-    _format_quota_reset_duration,
     _thinking_cellular_graph,
     display_width,
+    format_reset_duration,
     git_branch,
     render_statusline,
     strip_ansi,
@@ -514,33 +514,33 @@ def test_format_quota_label_preserves_tier_and_normalizes_intervals() -> None:
     assert _format_quota_label("quota") == "quota"
 
 
-def test_format_quota_reset_duration(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _format_quota_reset_duration(None) is None
-    assert _format_quota_reset_duration(TimeDelta(seconds=0)) is None
-    assert _format_quota_reset_duration(TimeDelta(seconds=-1)) is None
+def testformat_reset_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert format_reset_duration(None) is None
+    assert format_reset_duration(TimeDelta(seconds=0)) is None
+    assert format_reset_duration(TimeDelta(seconds=-1)) is None
 
     assert (
-        strip_ansi(_format_quota_reset_duration(TimeDelta(days=5, hours=6, minutes=12, days_assumed_24h_ok=True)) or "")
+        strip_ansi(format_reset_duration(TimeDelta(days=5, hours=6, minutes=12, days_assumed_24h_ok=True)) or "")
         == "↻ 5d6h"
     )
     assert (
-        strip_ansi(_format_quota_reset_duration(TimeDelta(days=5, hours=0, minutes=12, days_assumed_24h_ok=True)) or "")
+        strip_ansi(format_reset_duration(TimeDelta(days=5, hours=0, minutes=12, days_assumed_24h_ok=True)) or "")
         == "↻ 5d"
     )
-    assert strip_ansi(_format_quota_reset_duration(TimeDelta(hours=2, minutes=15)) or "") == "↻ 2h15m"
-    assert strip_ansi(_format_quota_reset_duration(TimeDelta(hours=2)) or "") == "↻ 2h"
-    assert strip_ansi(_format_quota_reset_duration(TimeDelta(minutes=45)) or "") == "↻ 45m"
-    assert strip_ansi(_format_quota_reset_duration(TimeDelta(seconds=30)) or "") == "↻ 1m"
+    assert strip_ansi(format_reset_duration(TimeDelta(hours=2, minutes=15)) or "") == "↻ 2h15m"
+    assert strip_ansi(format_reset_duration(TimeDelta(hours=2)) or "") == "↻ 2h"
+    assert strip_ansi(format_reset_duration(TimeDelta(minutes=45)) or "") == "↻ 45m"
+    assert strip_ansi(format_reset_duration(TimeDelta(seconds=30)) or "") == "↻ 1m"
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
-    assert strip_ansi(_format_quota_reset_duration(TimeDelta(hours=2, minutes=15)) or "") == "↻ 2h15m"
+    assert strip_ansi(format_reset_duration(TimeDelta(hours=2, minutes=15)) or "") == "↻ 2h15m"
     monkeypatch.delenv("TERMSTATUS_NO_ICONS", raising=False)
 
-    short_reset = _format_quota_reset_duration(TimeDelta(seconds=1800))
+    short_reset = format_reset_duration(TimeDelta(seconds=1800))
     assert short_reset is not None
     assert CYAN in short_reset
 
-    long_reset = _format_quota_reset_duration(TimeDelta(seconds=1801))
+    long_reset = format_reset_duration(TimeDelta(seconds=1801))
     assert long_reset is not None
     assert DIM in long_reset
 
