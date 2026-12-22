@@ -25,9 +25,7 @@ _USAGE_LINE = 9
 _CONTEXT_LINE = 10
 _TOKENS_LINE = 11
 _DIRECTORY_LINE = 1
-# Below this usage, the rounded percentage is too coarse to give the compaction window.
-_MIN_PERCENT_FOR_WINDOW = 25
-_WINDOW_STEP = 25_000
+
 
 _BAR_WIDTH = 5
 _BAR_FILLED = "▰"
@@ -71,41 +69,31 @@ def _label(text: str) -> str:
     return f"{DIM}{text}{RESET}"
 
 
-def _compaction_window(cw: ContextWindowInfo) -> int | None:
-    """Claude Code does not send the auto-compact window, so derive it from the usage percentage."""
-    used_pct = cw.used_percentage or 0.0
-    if used_pct < _MIN_PERCENT_FOR_WINDOW:
-        return None
-    window = round((cw.total_input_tokens or 0) * 100 / used_pct / _WINDOW_STEP) * _WINDOW_STEP
-    if window == 0:
-        return None
-    return min(window, cw.context_window_size or window)
-
-
-def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]:
-    """Formats the context that remains, the compaction window, and the token counts."""
+def format_context_usage(cw: ContextWindowInfo, compaction_window: int | None = None) -> list[SegmentGenerationResult]:
+    """Formats the context that remains, the token counts, and the compaction window if it is configured."""
     used_pct = cw.used_percentage or 0.0
     remaining_pct = 100.0 - used_pct
     color = _context_color(remaining_pct)
     bar = _make_bar(used_pct, color)
+    size = cw.context_window_size or 0
 
     results = [
-        _segment(_CONTEXT_LINE, 0, _label("context")),
+        _segment(_CONTEXT_LINE, 0, _label(get_icon("context"))),
         _segment(_CONTEXT_LINE, 1, f"{bar} {color}{int(remaining_pct)}% left{RESET}"),
     ]
-    if (window := _compaction_window(cw)) is not None:
+    if compaction_window is not None:
+        window = min(compaction_window, size) if size > 0 else compaction_window
         results = [
             *results,
-            _segment(_CONTEXT_LINE, 2, _label("compacts")),
-            _segment(_CONTEXT_LINE, 3, f"~{_format_tokens_compact(window)}"),
+            _segment(_CONTEXT_LINE, 2, _label(get_icon("compacts"))),
+            _segment(_CONTEXT_LINE, 3, _format_tokens_compact(window)),
         ]
-    if (size := cw.context_window_size) is not None and size > 0:
+    if size > 0:
+        used = _format_tokens_compact(cw.total_input_tokens or 0)
         results = [
             *results,
-            _segment(_TOKENS_LINE, 0, _label("tokens")),
-            _segment(_TOKENS_LINE, 1, _format_tokens_compact(cw.total_input_tokens or 0)),
-            _segment(_TOKENS_LINE, 2, _label("window")),
-            _segment(_TOKENS_LINE, 3, _format_tokens_compact(size)),
+            _segment(_TOKENS_LINE, 0, _label(get_icon("used"))),
+            _segment(_TOKENS_LINE, 1, f"{used} of {_format_tokens_compact(size)}"),
         ]
     return results
 
@@ -127,7 +115,7 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
             ),
         ]
     if bool(payload.effort.level):
-        results = [*results, _segment(0, 2, f"{_label('effort')} {payload.effort.level}")]
+        results = [*results, _segment(0, 2, f"{_label(get_icon('effort'))} {payload.effort.level}")]
     return results
 
 
@@ -139,7 +127,7 @@ def format_session_info(payload: StatusLineStdIn) -> list[SegmentGenerationResul
     hours, remainder = divmod(elapsed_seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
     timer = f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours > 0 else f"{minutes:02d}:{seconds:02d}"
-    return [_segment(_DIRECTORY_LINE, 2, f"{_label('time')}   {timer}")]
+    return [_segment(_DIRECTORY_LINE, 2, f"{_label(get_icon('time'))}  {timer}")]
 
 
 def _format_limits(payload: StatusLineStdIn) -> list[tuple[str, str]]:
@@ -163,7 +151,7 @@ def format_usage(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
     """Shows subscription limits. Cost is the fallback for sessions that have no limits."""
     pairs = _format_limits(payload)
     if not pairs and bool(payload.cost.total_cost_usd):
-        pairs = [("cost", f"{GREEN}${payload.cost.total_cost_usd:.2f}{RESET}")]
+        pairs = [(get_icon("spend"), f"{GREEN}${payload.cost.total_cost_usd:.2f}{RESET}")]
     return [
         segment
         for position, (label, value) in enumerate(pairs)

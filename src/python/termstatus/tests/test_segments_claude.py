@@ -61,20 +61,15 @@ class TestFormatContextUsage:
         assert res is not None
         assert "78%" in " ".join([r.segment.text for r in res])
 
-    @pytest.mark.parametrize(
-        ("input_tokens", "used_pct", "expected"),
-        [
-            (298_700, 75.0, "~400k"),
-            (298_700, 30.0, "~1M"),
-        ],
-    )
-    def test_compaction_window_derived_from_usage(self, input_tokens: int, used_pct: float, expected: str) -> None:
-        cw = ContextWindowInfo(total_input_tokens=input_tokens, context_window_size=1_000_000, used_percentage=used_pct)
-        assert expected in " ".join([r.segment.text for r in format_context_usage(cw)])
+    @pytest.mark.parametrize(("configured", "shown"), [(400_000, "400k"), (2_000_000, "1M")])
+    def test_configured_compaction_window_shown(self, configured: int, shown: str) -> None:
+        cw = ContextWindowInfo(context_window_size=1_000_000, used_percentage=75.0)
+        res = format_context_usage(cw, configured)
+        assert [r.segment.text for r in res if r.line == 10 and r.column == 3] == [shown]
 
-    def test_compaction_window_omitted_at_low_usage(self) -> None:
-        cw = ContextWindowInfo(total_input_tokens=30_000, context_window_size=1_000_000, used_percentage=8.0)
-        assert "compacts" not in " ".join([r.segment.text for r in format_context_usage(cw)])
+    def test_unknown_compaction_window_is_not_guessed(self) -> None:
+        cw = ContextWindowInfo(total_input_tokens=298_700, context_window_size=1_000_000, used_percentage=75.0)
+        assert not [r for r in format_context_usage(cw) if r.line == 10 and r.column == 3]
 
     def test_token_counts_shown_when_window_known(self) -> None:
         cw = ContextWindowInfo(
@@ -91,7 +86,7 @@ class TestFormatContextUsage:
     def test_no_token_counts_without_window_size(self) -> None:
         res = format_context_usage(ContextWindowInfo(used_percentage=50.0))
         assert res is not None
-        assert "window" not in " ".join([r.segment.text for r in res])
+        assert " of " not in " ".join([r.segment.text for r in res])
 
     def test_zero_usage_defaults_to_bright_green(self) -> None:
         res = format_context_usage(ContextWindowInfo(used_percentage=None))

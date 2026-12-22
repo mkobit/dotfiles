@@ -83,9 +83,9 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert len(lines) == 8
     assert all(" • " not in line for line in lines)
     assert lines[0] == "★ full ★"
-    assert "[working] [I] GPT-5.6 effort high" in lines[1]
-    assert "mode autonomous" in lines[2]
-    assert "sandbox no-net" in lines[3]
+    assert "[working] [I] GPT-5.6 \U000f09d1 high" in lines[1]
+    assert "autonomous" in lines[2]
+    assert "\uf132 no-net" in lines[3]
     assert "full" not in lines[1]
     assert "think:" not in lines[1]
     assert "vim:" not in lines[1]
@@ -99,7 +99,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "!" in lines[3]
     assert "↑2" in lines[3] and "↓1" in lines[3]
 
-    assert "context ● 82% left" in lines[5]
+    assert "● 82% left" in lines[5]
     assert "5h ◕ 50%" in lines[4]
     assert "7d ◔ 10%" in lines[4]
     assert lines[4].index("5h ◕ 50%") < lines[4].index("7d ◔ 10%")
@@ -107,8 +107,8 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "full" not in lines[4]
     assert "plan:" not in lines[4]
 
-    assert lines[6].startswith("status confirm")
-    assert "tasks 3" in lines[6] and "input 2" in lines[7]
+    assert lines[6].startswith("confirm")
+    assert lines[6] == "confirm \uf0ae 3" and lines[7] == "2"
     assert "artifacts:" not in "\n".join(lines)
 
 
@@ -168,7 +168,7 @@ def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -
     assert lines[0] == "★ full ★"
     assert "[working] [I]" in lines[1]
     assert "GPT-5.6" in lines[1]
-    assert "autonomous" not in lines[1] and "sandbox no-net" not in lines[1] and "full" not in lines[1]
+    assert "autonomous" not in lines[1] and "\uf132 no-net" not in lines[1] and "full" not in lines[1]
     assert all(display_width(line) <= 35 for line in lines)
     plain = "\n".join(lines)
     assert "5h ◕ 50%" in plain
@@ -200,14 +200,14 @@ def test_payload_display_text_cannot_inject_terminal_controls_or_rows() -> None:
 
 
 def test_disabled_sandbox_is_hidden() -> None:
-    assert "sandbox off" not in "\n".join(rendered({"sandbox": {"enabled": False}, "terminal_width": 160}))
+    assert "\uf132" not in "\n".join(rendered({"sandbox": {"enabled": False}, "terminal_width": 160}))
 
 
 def test_enabled_sandbox_is_rendered() -> None:
-    assert "sandbox net" in "\n".join(
+    assert "\uf132 net" in "\n".join(
         rendered({"sandbox": {"enabled": True, "allow_network": True}, "terminal_width": 160})
     )
-    assert "sandbox no-net" in "\n".join(
+    assert "\uf132 no-net" in "\n".join(
         rendered({"sandbox": {"enabled": True, "allow_network": False}, "terminal_width": 160})
     )
 
@@ -304,7 +304,7 @@ def test_live_agy_payload_field_aliases() -> None:
 def test_activity_task_count_never_invents_a_total() -> None:
     line = "\n".join(rendered({"tasks": 3, "terminal_width": 80}))
 
-    assert "tasks 3" in line
+    assert line.endswith("\n3")
     assert "/" not in line
 
 
@@ -632,7 +632,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in lines[0]
-    assert "effort medium" in lines[0]
+    assert "\U000f09d1 medium" in lines[0]
     assert "think:" not in lines[0]
     assert "Gemini 3.8 Flash (Medium)" not in lines[0]
 

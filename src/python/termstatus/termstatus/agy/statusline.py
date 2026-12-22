@@ -35,6 +35,9 @@ from termstatus.segments.constants import (
     YELLOW,
     use_icons,
 )
+from termstatus.segments.constants import (
+    get_icon as label_icon,
+)
 from termstatus.terminal_text import normalized_text
 
 _ANSI_ESCAPE: Final[Pattern[str]] = re.compile(r"(?:\x1b\[[0-9;]*m|\x1b]8;[^;]*;.*?(?:\x1b\\|\x07))")
@@ -435,8 +438,12 @@ def _settings(payload: AgyPayload) -> list[str]:
     if sandbox is not None and sandbox.enabled:
         net_mode = "net" if sandbox.allow_network else "no-net"
     return [
-        f"{DIM}{label}{RESET} {value}"
-        for label, value in (("effort", payload.effort), ("mode", mode), ("sandbox", net_mode))
+        f"{DIM}{label}{RESET}  {value}" if label else value
+        for label, value in (
+            (label_icon("effort"), payload.effort),
+            ("", mode),
+            (label_icon("sandbox"), net_mode),
+        )
         if value is not None
     ]
 
@@ -454,17 +461,17 @@ def _stat_rows(payload: AgyPayload, max_width: int) -> list[list[str]]:
     """Shows subscription quotas. Cost is the fallback for sessions that have no quotas."""
     quotas = _ordered_quota_pairs(payload)
     if not quotas and payload.cost is not None:
-        quotas = [(f"{DIM}cost{RESET}", _format_cost(payload.cost))]
+        quotas = [(f"{DIM}{label_icon('spend')}{RESET}", _format_cost(payload.cost))]
 
     context: list[tuple[str, str]] = []
     if payload.remaining_context is not None:
         color = meter_color(payload.remaining_context)
         icon_text = f"{fullness_icon(payload.remaining_context)} " if use_icons() else ""
         value = f"{color}{icon_text}{_format_meter(payload.remaining_context)} left{RESET}"
-        context = [(f"{DIM}context{RESET}", value)]
+        context = [(f"{DIM}{label_icon('context')}{RESET}", value)]
 
     activity = [
-        (f"{DIM}{label}{RESET}", value)
+        (f"{DIM}{label_icon(label)}{RESET}", value)
         for label, value in (
             ("status", f"{BOLD}{RED}confirm{RESET}" if payload.confirmation_pending else None),
             ("tasks", f"{CYAN}{payload.task_count}{RESET}" if payload.task_count is not None else None),
