@@ -224,11 +224,9 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
     assert data["git"]["personal"]["enabled"] is True
     assert data["git_hooks"]["backend"] == "config"
     assert data["git_hooks"]["pre_commit"]["installation_method"] == "none"
-    assert data["gemini"]["general"]["enable_auto_update"] is False
     assert data["codex"]["telemetry"]["enabled"] is False
     assert data["local"]["bin"]["agy"] == {
         "installation_method": "github_releases",
-        "auto_update": False,
     }
     for host_only_bin in ("openshell", "sbx", "betterleaks"):
         assert data["local"]["bin"][host_only_bin]["installation_method"] == "none"

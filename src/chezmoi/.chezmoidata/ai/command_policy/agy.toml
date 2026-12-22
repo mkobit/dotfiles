@@ -1,0 +1,4 @@
+# Antigravity CLI (agy): installed and version-pinned via chezmoi GitHub
+# releases; deny self-update under agent control alongside `bd upgrade`.
+[ai.command_policy.commands]
+"agy update" = "deny"

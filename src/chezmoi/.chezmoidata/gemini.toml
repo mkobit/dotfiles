@@ -1,24 +1,8 @@
-# Configuration documentation: https://antigravity.google/docs/cli/reference
-
-[gemini]
-model = "auto-gemini-3"
-
-[gemini.telemetry]
-enabled = false
-log_prompts = false
-
-[gemini.ui]
-show_line_numbers = true
-show_memory_usage = true
-show_model_info_in_chat = true
-
-[gemini.ui.footer]
-hide_context_percentage = false
+# Antigravity CLI configuration documentation: https://antigravity.google/docs/cli/reference
+# Schema: https://antigravity.google/schemas/v1/settings.json
 
 [gemini.general]
 agent_mode = "accept-edits"
-enable_auto_update = false
-preview_features = true
 show_feedback_survey = false
 vim_mode = true
 vim_insert_first = true
@@ -28,24 +12,6 @@ vim_insert_first = true
 [gemini.keybindings]
 "vim.insert.insert_newline" = ["alt+enter", "ctrl+j", "shift+enter"]
 "vim.insert.submit" = ["ctrl+enter", "ctrl+s", "enter"]
-
-# Session Management: https://antigravity.google/docs/cli/conversations/
-[gemini.general.sessionRetention]
-enabled = true
-max_age = "30d"
-warning_acknowledged = true
-
-# Sandbox Configuration: https://antigravity.google/docs/sandbox
-[gemini.tools]
-# Disabled globally due to current complexity using existing tools like git
-sandbox = false
-sandbox_allowed_paths = ["~/"]
-
-[gemini.context]
-include_directories = ["~/.config/gh"]
-
-[gemini.experimental]
-worktrees = true
 
 [gemini.permissions]
 allow = [

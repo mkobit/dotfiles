@@ -27,9 +27,6 @@ openshell_guest = true
 enabled = false
 log_user_prompt = false
 
-[data.gemini.general]
-enable_auto_update = false
-
 [data.git.personal]
 enabled = true
 
@@ -41,7 +38,6 @@ installation_method = "none"
 
 [data.local.bin.agy]
 installation_method = "github_releases"
-auto_update = false
 
 [data.local.bin.bat]
 installation_method = "github_releases"
