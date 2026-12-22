@@ -62,9 +62,7 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
             "beads-workflows",
             "code-writing",
             "diataxis",
-            "llm-finetuning",
             "openshell",
-            "shell-scripting",
             "socrates",
             "writing-guidelines",
         }
