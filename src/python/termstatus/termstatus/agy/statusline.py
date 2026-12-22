@@ -397,7 +397,7 @@ def _harness_row(payload: AgyPayload, max_width: int) -> tuple[str, str]:
     model = _model_name(payload.model, payload.effort)
     model_text = f"{BOLD}{model}{RESET}" if model is not None else None
     # A separate cell, so that a narrow terminal drops the effort before the model.
-    effort_text = f"{DIM}{payload.effort}{RESET}" if payload.effort is not None else None
+    effort_text = f"{DIM}effort{RESET} {payload.effort}" if payload.effort is not None else None
 
     sandbox_text = None
     if payload.sandbox is not None and payload.sandbox.enabled:
