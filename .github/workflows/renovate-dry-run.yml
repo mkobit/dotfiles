@@ -68,10 +68,23 @@ jobs:
           cache-from: type=gha,scope=renovate-pilot
           cache-to: type=gha,scope=renovate-pilot,mode=min,ignore-error=true
 
+      - name: Check that the run still targets current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_MAIN: ${{ github.sha }}
+        run: test "$(gh api repos/mkobit/dotfiles/git/ref/heads/main --jq .object.sha)" = "$TRUSTED_MAIN"
+
       - name: Run Renovate in full dry-run mode
         env:
           BIN_UPDATER_DRY_RUN_GITHUB_TOKEN: ${{ github.token }}
           BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
           IMAGE_ID: ${{ steps.image.outputs.imageid }}
           RENOVATE_TOKEN: ${{ github.token }}
-        run: python3 src/renovate/run-dry-run.py
+        run: >-
+          docker container run --rm --init --pull=never
+          --mount "type=bind,source=$GITHUB_WORKSPACE/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly"
+          --env BIN_UPDATER_DRY_RUN_GITHUB_TOKEN
+          --env BIN_UPDATER_TRUSTED_MAIN
+          --env RENOVATE_TOKEN
+          --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts
+          "$IMAGE_ID" --dry-run=full --automerge=false
