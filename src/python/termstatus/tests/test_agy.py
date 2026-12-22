@@ -16,7 +16,6 @@ from termstatus.agy.git import fallback_vcs, resolve_vcs
 from termstatus.agy.protocol import Quota, decode_payload
 from termstatus.agy.statusline import (
     _format_quota_label,
-    _thinking_cellular_graph,
     display_width,
     format_reset_duration,
     git_branch,
@@ -57,8 +56,17 @@ FULL_PAYLOAD = {
 }
 
 
+def unframed(output: str) -> list[str]:
+    """Returns the row content, without the border and the lead icon column."""
+    return [
+        re.sub(r"^[\ue000-\uf8ff\U000f0000-\U000fffff]?\s*", "", re.sub(r"^│ | *│$", "", line))
+        for line in strip_ansi(output).splitlines()
+        if not line.startswith(("╭", "╰"))
+    ]
+
+
 def rendered(raw: Mapping[str, object], vcs: VcsState | None = None) -> list[str]:
-    return strip_ansi(render_statusline(decode_payload(raw), vcs)).splitlines()
+    return unframed(render_statusline(decode_payload(raw), vcs))
 
 
 def _has_osc8_link(output: str, url: str, label: str) -> bool:
@@ -71,13 +79,13 @@ def _has_osc8_link(output: str, url: str, label: str) -> bool:
 def test_wide_render_uses_independent_semantic_bands() -> None:
     lines = rendered(FULL_PAYLOAD)
 
-    assert len(lines) == 6
+    assert len(lines) == 7
     assert all(" • " not in line for line in lines)
-    assert lines[0] == "✨ full ✨"
+    assert lines[0] == "★ full ★"
     assert all(
         expected in lines[1]
         for expected in (
-            "[▶ working] [I]",
+            "[working] [I]",
             "GPT-5.6",
             "high",
             "autonomous",
@@ -92,20 +100,21 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "/work/repo" in lines[2]
     assert "feature/renderer" not in lines[2]
 
-    assert "<feature/renderer → origin/feature/renderer>" in lines[3]
+    assert "feature/renderer" in lines[3]
+    assert "origin/" not in lines[3]
     assert "!" in lines[3]
     assert "↑2" in lines[3] and "↓1" in lines[3]
 
-    assert "82% ctx" in lines[4]
+    assert "82% ctx" in lines[5]
     assert "5h ◕ 50%" in lines[4]
     assert "7d ◔ 10%" in lines[4]
     assert lines[4].index("5h ◕ 50%") < lines[4].index("7d ◔ 10%")
-    assert "$0.01" in lines[4]
+    assert "$0.01" not in "\n".join(lines)
     assert "full" not in lines[4]
     assert "plan:" not in lines[4]
 
-    assert lines[5].startswith("confirm")
-    assert "tasks:3" in lines[5] and "input:2" in lines[5]
+    assert lines[6].startswith("confirm")
+    assert "tasks:3" in lines[6] and "input:2" in lines[6]
     assert "artifacts:" not in "\n".join(lines)
 
 
@@ -114,7 +123,7 @@ def test_artifacts_decoded_but_omitted_from_rendered_output() -> None:
     payload = decode_payload(raw)
     assert payload.artifact_count == 2
     lines = rendered(raw)
-    assert lines == ["[⏸ idle] [🚫 !vim]"]
+    assert lines == ["[idle] [!vim]"]
     assert "artifacts" not in "\n".join(lines)
 
 
@@ -123,7 +132,7 @@ def test_responsive_table_never_exceeds_terminal_width(width: int) -> None:
     lines = rendered({**FULL_PAYLOAD, "terminal_width": width})
 
     assert len(lines) >= 2
-    assert lines[0] == "✨ full ✨"
+    assert lines[0] == "★ full ★"
     assert "working" in lines[1]
     assert all(display_width(line) <= width for line in lines)
 
@@ -141,7 +150,7 @@ def test_quota_row_layout_without_brackets() -> None:
 
     assert len(lines) == 3
     assert "/work/repo" in lines[1]
-    assert "5h ● 81% ↻ 30m 7d ◔ 10% ↻ 2h" in lines[2]
+    assert "5h ● 81% ↻ 30m   7d ◔ 10% ↻ 2h" in lines[2]
     assert "[" not in lines[2] and "]" not in lines[2]
 
     solo_payload = {
@@ -162,22 +171,19 @@ def test_quota_row_layout_without_brackets() -> None:
 def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -> None:
     lines = rendered({**FULL_PAYLOAD, "terminal_width": 35})
 
-    assert lines[0] == "✨ full ✨"
-    assert "[▶ working] [I]" in lines[1]
+    assert lines[0] == "★ full ★"
+    assert "[working] [I]" in lines[1]
     assert "GPT-5.6" in lines[1]
     assert "autonomous" not in lines[1] and "sandbox:no-net" not in lines[1] and "full" not in lines[1]
     assert all(display_width(line) <= 35 for line in lines)
     plain = "\n".join(lines)
     assert "5h ◕ 50%" in plain
     assert "7d ◔ 10%" in plain
-    # 7d quota splits onto a continuation usage row aligned beneath 5h at width 35
-    usage_idx = next(idx for idx, line in enumerate(lines) if "82% ctx" in line)
+    # The 7d quota moves to a continuation row below the 5h quota at width 35.
+    usage_idx = next(idx for idx, line in enumerate(lines) if "5h ◕" in line)
     assert "5h ◕ 50%" in lines[usage_idx]
     assert "7d ◔ 10%" in lines[usage_idx + 1]
-    assert "full" not in lines[usage_idx]
-    assert display_width(lines[usage_idx][: lines[usage_idx].index("5h")]) == display_width(
-        lines[usage_idx + 1][: lines[usage_idx + 1].index("7d")]
-    )
+    assert lines[usage_idx].index("5h") == lines[usage_idx + 1].index("7d")
 
 
 def test_payload_display_text_cannot_inject_terminal_controls_or_rows() -> None:
@@ -194,7 +200,7 @@ def test_payload_display_text_cannot_inject_terminal_controls_or_rows() -> None:
         VcsState("branch\nname\x1b[41m", True, True),
     )
 
-    assert output.count("\n") == 3
+    assert len(unframed(output)) == 4
     assert "\x1b[41m" not in output
     assert "\r" not in output
 
@@ -256,14 +262,14 @@ def test_missing_optional_fields_omit_empty_rows_and_sensitive_fields() -> None:
         }
     )
 
-    assert lines == ["[⏸ idle] [🚫 !vim]"]
+    assert lines == ["[idle] [!vim]"]
     assert "person@example.com" not in "\n".join(lines)
 
 
 def test_state_icon_inside_brackets() -> None:
-    assert "[⏸ idle]" in rendered({"agent_state": "idle"})[0]
-    assert "[▶ working]" in rendered({"agent_state": "working"})[0]
-    assert "[🧠 thinking]" in rendered({"agent_state": "thinking"})[0]
+    assert "[idle]" in rendered({"agent_state": "idle"})[0]
+    assert "[working]" in rendered({"agent_state": "working"})[0]
+    assert "[thinking]" in rendered({"agent_state": "thinking"})[0]
 
 
 def test_reasoning_precedence_is_model_effort_then_reasoning_then_top_level() -> None:
@@ -317,7 +323,7 @@ def test_malformed_json_renders_visible_error_token(
     render_from_stdin()
 
     captured = capsys.readouterr()
-    assert strip_ansi(captured.out) == "[statusline:err]\n"
+    assert strip_ansi(captured.out).strip() == "[statusline:err]"
     assert RED in captured.out
     assert captured.err == ""
 
@@ -331,7 +337,7 @@ def test_malformed_json_prints_traceback_when_debug_enabled(
     render_from_stdin()
 
     captured = capsys.readouterr()
-    assert strip_ansi(captured.out) == "[statusline:err]\n"
+    assert strip_ansi(captured.out).strip() == "[statusline:err]"
     assert "JSONDecodeError" in captured.err
 
 
@@ -344,7 +350,7 @@ def test_main_dispatches_antigravity_render_without_subprocess(
     with patch("termstatus.git_status.asyncio.create_subprocess_exec") as create_process:
         main()
 
-    assert strip_ansi(capsys.readouterr().out) == "[statusline:err]\n"
+    assert "\n".join(unframed(capsys.readouterr().out)) == "[statusline:err]"
     create_process.assert_not_called()
 
 
@@ -368,7 +374,7 @@ def test_huge_valid_json_numbers_render_without_throwing(
 
     render_from_stdin()
 
-    assert "[⏸ idle]" in strip_ansi(capsys.readouterr().out)
+    assert "[idle]" in "\n".join(unframed(capsys.readouterr().out))
 
 
 def test_resolution_error_uses_payload_branch_and_dirty_fallback_only(
@@ -382,7 +388,7 @@ def test_resolution_error_uses_payload_branch_and_dirty_fallback_only(
     with patch("termstatus.agy.cli.resolve_vcs", new=AsyncMock(side_effect=RuntimeError)):
         render_from_stdin()
 
-    output = strip_ansi(capsys.readouterr().out)
+    output = "\n".join(unframed(capsys.readouterr().out))
     assert "payload" in output
     assert "\uf06a" in output or "!" in output
     assert "stale" not in output and "ahead:2" not in output
@@ -434,7 +440,7 @@ def test_fallback_vcs_preserves_untracked_state() -> None:
 def test_osc8_git_branch_uses_only_visible_width_when_fitting_slots() -> None:
     vcs = VcsState("界界", False, True, origin_url="git@github.com:stripe/example.git")
 
-    assert display_width(git_branch(vcs) or "") == 10
+    assert display_width(git_branch(vcs) or "") == 8
     assert "界界" in render_statusline(decode_payload({"terminal_width": 10}), vcs)
 
 
@@ -464,9 +470,9 @@ def test_branch_status_icons() -> None:
 
 
 def test_branch_pairing_format() -> None:
-    paired = git_branch(VcsState("main", False, True, upstream="origin/main"))
+    paired = git_branch(VcsState("main", False, True, upstream="origin/trunk"))
     assert paired is not None
-    assert "<main → origin/main>" in strip_ansi(paired)
+    assert "<main → origin/trunk>" in strip_ansi(paired)
     assert "\x1b[35m" in paired  # Magenta local branch
     assert "\x1b[36m" in paired  # Cyan remote branch
     assert "[✓]" in strip_ansi(paired)
@@ -514,7 +520,7 @@ def test_format_quota_label_preserves_tier_and_normalizes_intervals() -> None:
     assert _format_quota_label("quota") == "quota"
 
 
-def testformat_reset_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_format_reset_duration(monkeypatch: pytest.MonkeyPatch) -> None:
     assert format_reset_duration(None) is None
     assert format_reset_duration(TimeDelta(seconds=0)) is None
     assert format_reset_duration(TimeDelta(seconds=-1)) is None
@@ -611,6 +617,18 @@ def test_quota_labels_disambiguate_multiple_buckets_sharing_interval() -> None:
     assert "pro-5h " in plain
 
 
+def test_upstream_with_the_same_name_is_not_repeated() -> None:
+    branch = git_branch(VcsState("feat/x", False, True, upstream="origin/feat/x"))
+    assert strip_ansi(branch or "") == "feat/x [✓]"
+
+
+def test_rows_share_one_content_column_inside_the_border() -> None:
+    output = strip_ansi(render_statusline(decode_payload(FULL_PAYLOAD), None)).splitlines()
+    assert output[0].startswith("╭") and output[-1].startswith("╰")
+    starts = {output[index].index(text) for index, text in ((2, "[working]"), (3, "/work/repo"), (4, "feature/"))}
+    assert len(starts) == 1
+
+
 def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyPatch) -> None:
     lines = rendered(
         {
@@ -620,7 +638,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in lines[0]
-    assert "🧠 ▁▂▄▆█ medium" in lines[0]
+    assert "· medium" in lines[0]
     assert "think:" not in lines[0]
     assert "Gemini 3.8 Flash (Medium)" not in lines[0]
 
@@ -632,7 +650,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
             "terminal_width": 160,
         }
     )
-    assert "Gemini 3.8 Flash medium" in no_icon_lines[0]
+    assert "Gemini 3.8 Flash · medium" in no_icon_lines[0]
     assert "think:" not in no_icon_lines[0]
     assert "🧠" not in no_icon_lines[0]
 
@@ -676,12 +694,12 @@ def test_vim_mode_compact_badge_and_no_icons_fallback(
     raw = {"agent_state": "idle", "vim_mode": vim_mode, "terminal_width": 120}
     ansi = render_statusline(decode_payload(raw), None)
     assert f"{expected_color}[{expected_char}]{RESET}" in ansi
-    assert strip_ansi(ansi) == f"[⏸ idle] [{expected_char}]"
+    assert "\n".join(unframed(ansi)) == f"[idle] [{expected_char}]"
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     ansi_no_icons = render_statusline(decode_payload(raw), None)
     assert f"{expected_color}[{expected_char}]{RESET}" in ansi_no_icons
-    assert strip_ansi(ansi_no_icons) == f"[idle] [{expected_char}]"
+    assert "\n".join(unframed(ansi_no_icons)) == f"[idle] [{expected_char}]"
 
 
 @pytest.mark.parametrize("vim_mode", [None, "", "   "])
@@ -690,20 +708,20 @@ def test_missing_vim_mode_renders_red_warning_badge(monkeypatch: pytest.MonkeyPa
     if vim_mode is not None:
         raw["vim_mode"] = vim_mode
     ansi = render_statusline(decode_payload(raw), None)
-    assert f"{RED}[🚫 !vim]{RESET}" in ansi
-    assert strip_ansi(ansi) == "[⏸ idle] [🚫 !vim]"
+    assert f"{RED}[!vim]{RESET}" in ansi
+    assert unframed(ansi) == ["[idle] [!vim]"]
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     ansi_no_icons = render_statusline(decode_payload(raw), None)
     assert f"{RED}[!vim]{RESET}" in ansi_no_icons
-    assert strip_ansi(ansi_no_icons) == "[idle] [!vim]"
+    assert unframed(ansi_no_icons) == ["[idle] [!vim]"]
 
 
 @pytest.mark.parametrize(
     ("mode", "expected_icon", "expected_fallback"),
     [
-        ("accept-edits", "📝", "edits"),
-        ("ACCEPT-EDITS", "📝", "edits"),
+        ("accept-edits", "\uf040", "edits"),
+        ("ACCEPT-EDITS", "\uf040", "edits"),
     ],
 )
 def test_state_badge_execution_modes_and_no_icons_fallback(
@@ -713,10 +731,10 @@ def test_state_badge_execution_modes_and_no_icons_fallback(
     expected_fallback: str,
 ) -> None:
     raw = {"agent_state": "idle", "execution_mode": mode, "terminal_width": 120}
-    assert rendered(raw) == [f"[⏸ idle {expected_icon}] [🚫 !vim]"]
+    assert rendered(raw) == [f"[idle {expected_icon}] [!vim]"]
 
     tool_raw = {"agent_state": "tool_use", "execution_mode": mode, "terminal_width": 120}
-    assert rendered(tool_raw) == [f"[🔧 tool_use {expected_icon}] [🚫 !vim]"]
+    assert rendered(tool_raw) == [f"[tool_use {expected_icon}] [!vim]"]
 
     monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
     assert rendered(raw) == [f"[idle {expected_fallback}] [!vim]"]
@@ -726,7 +744,7 @@ def test_state_badge_execution_modes_and_no_icons_fallback(
 @pytest.mark.parametrize(
     ("mode", "expected_icon_text", "expected_fallback_text", "expected_color"),
     [
-        ("auto", "⚡ auto", "⚡ auto", AMBER),
+        ("auto", "\uf0e7 auto", "⚡ auto", AMBER),
         ("plan", "☰ plan", "☰ plan", BLUE),
         ("custom-mode", "custom-mode", "custom-mode", DIM),
     ],
@@ -769,14 +787,15 @@ def test_plan_tier_shown_as_striped_first_line_for_new_session_and_hidden_once_a
     payload = decode_payload(new_session_raw)
     assert payload.is_new_session is True
     wide = render_statusline(payload, None)
-    wide_lines = strip_ansi(wide).splitlines()
-    assert wide_lines[0] == "✨ Google AI Pro ✨"
-    assert "[⏸ idle]" in wide_lines[1]
-    assert "$0.12" in wide_lines[2]
+    wide_lines = unframed(wide)
+    assert wide_lines[0] == "★ Google AI Pro ★"
+    assert "[idle]" in wide_lines[1]
+    assert "5h ● 80%" in wide_lines[2]
+    assert "$0.12" not in wide
     assert "Google AI Pro" not in wide_lines[1]
     assert "Google AI Pro" not in wide_lines[2]
     # Striped across multiple ANSI colors on the banner line
-    banner_ansi = wide.splitlines()[0]
+    banner_ansi = wide.splitlines()[1]
     assert "\x1b[1;38;5;75mG" in banner_ansi
     assert "\x1b[1;31mo" in banner_ansi
     assert "\x1b[1;33mo" in banner_ansi
@@ -796,7 +815,7 @@ def test_plan_tier_shown_as_striped_first_line_for_new_session_and_hidden_once_a
         active_payload = decode_payload({**new_session_raw, **active_override})
         assert active_payload.is_new_session is False
         active_lines = rendered({**new_session_raw, **active_override})
-        assert "[⏸ idle]" in active_lines[0]
+        assert "[idle]" in active_lines[0]
         assert "Google AI Pro" not in "\n".join(active_lines)
 
 
@@ -817,9 +836,9 @@ def test_standard_payload_row0_fits_under_80_cols_at_width_120() -> None:
         "terminal_width": 120,
     }
     lines = rendered(standard)
-    assert lines[0] == "✨ Google AI Pro ✨"
+    assert lines[0] == "★ Google AI Pro ★"
     assert display_width(lines[1]) < 80
-    assert "[⏸ idle 📝] [I]" in lines[1]
+    assert "[idle \uf040] [I]" in lines[1]
     assert "Gemini 4 Neon" in lines[1]
     assert "edits" not in lines[1]
     assert "Google AI Pro" not in lines[1]
@@ -832,7 +851,7 @@ def test_directory_shortening_and_link() -> None:
     home = str(Path.home())
     chezmoi_cwd = f"{home}/.local/share/chezmoi"
     raw_wide = render_statusline(decode_payload({"cwd": chezmoi_cwd, "terminal_width": 160}), None)
-    assert "~/.local/share/chezmoi" in strip_ansi(raw_wide).splitlines()[1]
+    assert "~/.local/share/chezmoi" in unframed(raw_wide)[1]
     assert _has_osc8_link(raw_wide, f"file://{chezmoi_cwd}", "~/.local/share/chezmoi")
 
     # Full-width directory band keeps ~/.local/share/chezmoi unshortened at width 60
@@ -846,7 +865,7 @@ def test_directory_shortening_and_link() -> None:
         ),
         None,
     )
-    assert "~/.local/share/chezmoi" in strip_ansi(raw_60).splitlines()[1]
+    assert "~/.local/share/chezmoi" in unframed(raw_60)[1]
     assert f"file://{chezmoi_cwd}\x1b\\" in raw_60
 
     # Deep nested path applies fish-style shortening when exceeding terminal width, preserving OSC-8 target
@@ -865,12 +884,12 @@ def test_directory_shortening_and_link() -> None:
             None,
         )
         long_lines = strip_ansi(raw_long).splitlines()
-        assert len(long_lines) == 3
+        assert len(unframed(raw_long)) == 4
         assert all(display_width(line) <= width for line in long_lines)
         assert f"file://{long_cwd}\x1b\\" in raw_long
     assert (
         "~/w/v/monorepo-project/packages/deeply-nested-service"
-        in strip_ansi(render_statusline(decode_payload({"cwd": long_cwd, "terminal_width": 60}), None)).splitlines()[1]
+        in unframed(render_statusline(decode_payload({"cwd": long_cwd, "terminal_width": 60}), None))[1]
     )
 
     # Ultra-long final folder name truncates with ellipsis without wrapping and preserves full OSC-8 hyperlink
@@ -889,9 +908,9 @@ def test_directory_shortening_and_link() -> None:
         ),
         None,
     )
-    ultra_lines = strip_ansi(raw_ultra).splitlines()
+    assert all(display_width(line) <= 80 for line in strip_ansi(raw_ultra).splitlines())
+    ultra_lines = unframed(raw_ultra)
     assert len(ultra_lines) == 3
-    assert display_width(ultra_lines[1]) <= 80
     assert ultra_lines[1].endswith("…")
     assert f"file://{ultra_long_cwd}\x1b\\" in raw_ultra
 
@@ -922,38 +941,6 @@ def test_meter_color_tiers() -> None:
     assert meter_color(14) == RED
     assert meter_color(10) == RED
     assert meter_color(0) == RED
-
-
-@pytest.mark.parametrize(
-    ("effort", "filled"),
-    [
-        ("off", 0),
-        ("none", 0),
-        ("low", 1),
-        ("medium", 2),
-        ("med", 2),
-        ("high", 3),
-        ("xhigh", 4),
-        ("max", 5),
-        ("0", 0),
-        ("1", 1),
-        ("2", 2),
-        ("3", 3),
-        ("4", 4),
-        ("5", 5),
-        ("9", 5),
-    ],
-)
-def test_thinking_cellular_graph(effort: str, filled: int) -> None:
-    graph = _thinking_cellular_graph(effort)
-    assert strip_ansi(graph) == "▁▂▄▆█"
-    assert graph.count("\x1b[36m") == filled
-    assert graph.count("\x1b[90m") == 5 - filled
-
-
-def test_thinking_cellular_graph_invalid_inputs() -> None:
-    assert _thinking_cellular_graph(None) == ""
-    assert _thinking_cellular_graph("unknown") == ""
 
 
 def test_resilience_against_malformed_and_extreme_inputs() -> None:

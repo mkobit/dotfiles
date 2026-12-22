@@ -7,6 +7,7 @@ from re import Pattern
 from typing import Final
 
 from rich.console import Console, Group, RenderableType
+from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from whenever import TimeDelta
@@ -25,7 +26,6 @@ from termstatus.segments.constants import (
     BLUE,
     BOLD,
     CYAN,
-    DARK_GREY,
     DIM,
     GREEN,
     MAGENTA,
@@ -40,6 +40,11 @@ from termstatus.terminal_text import normalized_text
 _ANSI_ESCAPE: Final[Pattern[str]] = re.compile(r"(?:\x1b\[[0-9;]*m|\x1b]8;[^;]*;.*?(?:\x1b\\|\x07))")
 
 _GAP_WIDTH: Final[int] = 1
+_ICON_GAP: Final[int] = 2
+_BADGE_GAP: Final[str] = "   "
+# Two border columns and one padding column on each side.
+_BORDER_WIDTH: Final[int] = 4
+_MIN_BORDERED_WIDTH: Final[int] = 30
 
 
 def strip_ansi(value: str) -> str:
@@ -149,28 +154,21 @@ def git_branch(vcs: VcsState) -> str | None:
     url = _github_url(vcs.origin_url)
     if (branch := normalized_text(vcs.branch)) is not None:
         branch_link = f"\033]8;;{url}\033\\{branch}\033]8;;\033\\" if url is not None else branch
-        branch_icon = get_icon("branch")
-        icon_prefix = f"{branch_icon} " if branch_icon else ""
-
-        if (upstream := normalized_text(vcs.upstream)) is not None:
+        upstream = normalized_text(vcs.upstream)
+        if upstream is not None and upstream.partition("/")[2] != branch:
             remote_link = f"\033]8;;{url}\033\\{upstream}\033]8;;\033\\" if url is not None else upstream
             pair_text = (
                 f"{DIM}<{RESET}{MAGENTA}{branch_link}{RESET} {DIM}→{RESET} {CYAN}{remote_link}{RESET}{DIM}>{RESET}"
             )
         else:
             pair_text = f"{MAGENTA}{branch_link}{RESET}"
+    elif (commit := normalized_text(vcs.commit)) is not None:
+        short_hash = commit[:7]
+        commit_url = f"{url}/commit/{commit}" if url is not None else None
+        linked_hash = f"\033]8;;{commit_url}\033\\{short_hash}\033]8;;\033\\" if commit_url is not None else short_hash
+        pair_text = f"{YELLOW}(detached@{linked_hash}){RESET}"
     else:
-        detached_icon = get_icon("detached")
-        icon_prefix = f"{detached_icon} " if detached_icon else ""
-        if (commit := normalized_text(vcs.commit)) is not None:
-            short_hash = commit[:7]
-            commit_url = f"{url}/commit/{commit}" if url is not None else None
-            linked_hash = (
-                f"\033]8;;{commit_url}\033\\{short_hash}\033]8;;\033\\" if commit_url is not None else short_hash
-            )
-            pair_text = f"{YELLOW}(detached@{linked_hash}){RESET}"
-        else:
-            pair_text = f"{YELLOW}(detached){RESET}"
+        pair_text = f"{YELLOW}(detached){RESET}"
 
     status_items: list[str] = []
     if vcs.rebase:
@@ -188,35 +186,7 @@ def git_branch(vcs: VcsState) -> str | None:
         status_items.append(f"{GREEN}{clean_icon}{RESET}")
 
     bracketed = f" {DIM}[{RESET}{' '.join(status_items)}{DIM}]{RESET}"
-    return f"{icon_prefix}{pair_text}{bracketed}"
-
-
-_THINK_LEVELS: Final[dict[str, int]] = {
-    "off": 0,
-    "none": 0,
-    "low": 1,
-    "medium": 2,
-    "med": 2,
-    "high": 3,
-    "xhigh": 4,
-    "max": 5,
-}
-
-_CELL_BARS: Final[tuple[str, ...]] = ("▁", "▂", "▄", "▆", "█")
-
-
-def _thinking_cellular_graph(effort: str | None) -> str:
-    if effort is None:
-        return ""
-    low = effort.lower().strip()
-    if low in _THINK_LEVELS:
-        lvl = _THINK_LEVELS[low]
-    elif low.isdigit():
-        lvl = max(0, min(len(_CELL_BARS), int(low)))
-    else:
-        return ""
-    bars = [f"{CYAN}{bar}{RESET}" if idx < lvl else f"{DARK_GREY}{bar}{RESET}" for idx, bar in enumerate(_CELL_BARS)]
-    return "".join(bars)
+    return f"{pair_text}{bracketed}"
 
 
 _VIM_MODES: Final[dict[str, tuple[str, str]]] = {
@@ -238,7 +208,7 @@ _VIM_MODES: Final[dict[str, tuple[str, str]]] = {
 def _format_vim_mode(vim_mode: str | None) -> str:
     key = vim_mode.strip().lower() if vim_mode is not None else ""
     if not key:
-        return f"{RED}[🚫 !vim]{RESET}" if use_icons() else f"{RED}[!vim]{RESET}"
+        return f"{RED}[!vim]{RESET}"
     char, color = _VIM_MODES.get(key, (key[0].upper(), DIM))
     return f"{color}[{char}]{RESET}"
 
@@ -275,12 +245,8 @@ def _format_execution_mode(mode: str | None) -> str | None:
 
 
 def _format_directory(cwd: str, *, max_width: int | None = None) -> str:
-    icon = get_icon("dir")
-    icon_prefix = f"{icon} " if icon else ""
-    path_budget = max(1, max_width - display_width(icon_prefix)) if max_width is not None else None
-    short_path = shorten_path(cwd, max_width=path_budget)
-    link = f"\033]8;;file://{cwd}\033\\{short_path}\033]8;;\033\\"
-    return f"{SKY_BLUE}{icon_prefix}{link}{RESET}"
+    link = f"\033]8;;file://{cwd}\033\\{shorten_path(cwd, max_width=max_width)}\033]8;;\033\\"
+    return f"{SKY_BLUE}{link}{RESET}"
 
 
 def _format_quota_label(name: str, *, disambiguate: bool = False) -> str | None:
@@ -387,16 +353,15 @@ def _fit_row(cells: Sequence[str], max_width: int, *, gap: int = _GAP_WIDTH) -> 
     return fitted
 
 
-def _grid_band(rows: Sequence[Sequence[str]], *, gap: int = _GAP_WIDTH) -> Table:
-    col_count = max(len(row) for row in rows)
-    grid = Table.grid(padding=(0, gap))
-    for _ in range(col_count):
+def _grid(rows: Sequence[tuple[str, str]]) -> Table:
+    """One grid for all rows, so that every row starts in the same column after its icon."""
+    with_icons = use_icons()
+    grid = Table.grid(padding=(0, _ICON_GAP))
+    for _ in range(2 if with_icons else 1):
         grid.add_column(justify="left", no_wrap=True, overflow="ellipsis")
-    for row in rows:
-        padded = (*row, *("" for _ in range(col_count - len(row))))
-        grid.add_row(
-            *(Text.from_ansi(cell, no_wrap=True, overflow="ellipsis") if cell else Text("") for cell in padded)
-        )
+    for icon, body in rows:
+        cells = (icon, body) if with_icons else (body,)
+        grid.add_row(*(Text.from_ansi(cell, no_wrap=True, overflow="ellipsis") for cell in cells))
     return grid
 
 
@@ -418,89 +383,66 @@ def _format_striped_text(text: str, colors: Sequence[str] = _PLAN_STRIPE_COLORS)
 def _plan_band(payload: AgyPayload) -> Text | None:
     if not payload.is_new_session or payload.plan_tier is None or not payload.plan_tier:
         return None
-    star = "✨" if use_icons() else "★"
+    star = "★"
     banner = f"{YELLOW}{star}{RESET} {_format_striped_text(payload.plan_tier)} {YELLOW}{star}{RESET}"
     return Text.from_ansi(banner, no_wrap=True, overflow="ellipsis")
 
 
-def _harness_band(payload: AgyPayload, max_width: int) -> Table:
+def _harness_row(payload: AgyPayload, max_width: int) -> tuple[str, str]:
     mode_badge = _state_badge_mode(payload.execution_mode)
-    icon = state_icon(payload.state)
-    state_parts = " ".join(part for part in (icon, payload.state, mode_badge) if part)
+    state_parts = " ".join(part for part in (payload.state, mode_badge) if part)
     color = _STATE_COLORS.get(payload.state, "\033[37m")
-    state = f"{color}[{state_parts}]{RESET}"
-    vim_badge = _format_vim_mode(payload.vim_mode)
-    lead = f"{state} {vim_badge}"
+    lead = f"{color}[{state_parts}]{RESET} {_format_vim_mode(payload.vim_mode)}"
 
     model = _model_name(payload.model, payload.effort)
     model_text = f"{BOLD}{model}{RESET}" if model is not None else None
-    brain = "🧠 " if use_icons() else ""
-    cellular = _thinking_cellular_graph(payload.effort)
-    graph = f"{cellular} " if use_icons() and cellular else ""
-    think_text = f"{brain}{graph}{payload.effort}" if payload.effort is not None else None
-    mode_text = _format_execution_mode(payload.execution_mode)
+    if payload.effort is not None:
+        effort = f"{DIM}·{RESET} {payload.effort}"
+        model_text = f"{model_text} {effort}" if model_text is not None else effort
 
     sandbox_text = None
-    if payload.sandbox and payload.sandbox.enabled:
+    if payload.sandbox is not None and payload.sandbox.enabled:
         net_mode = "net" if payload.sandbox.allow_network else "no-net"
         sandbox_text = f"{DIM}sandbox:{RESET}{net_mode}"
 
-    cells = [item for item in (lead, model_text, think_text, mode_text, sandbox_text) if item is not None]
-    return _grid_band([_fit_row(cells, max_width)])
+    mode_text = _format_execution_mode(payload.execution_mode)
+    cells = [item for item in (lead, model_text, mode_text, sandbox_text) if item is not None]
+    return state_icon(payload.state), " ".join(_fit_row(cells, max_width))
 
 
-def _directory_band(payload: AgyPayload, max_width: int) -> Text | None:
+def _directory_row(payload: AgyPayload, max_width: int) -> tuple[str, str] | None:
     if payload.cwd is None:
         return None
-    return Text.from_ansi(_format_directory(payload.cwd, max_width=max_width), no_wrap=True, overflow="ellipsis")
+    return get_icon("dir"), _format_directory(payload.cwd, max_width=max_width)
 
 
-def _vcs_band(payload: AgyPayload, vcs: VcsState | None) -> Text | None:
+def _vcs_row(payload: AgyPayload, vcs: VcsState | None) -> tuple[str, str] | None:
     effective_vcs = vcs or payload.vcs
-    vcs_text = git_branch(effective_vcs) if effective_vcs and effective_vcs.is_repo else None
-    if vcs_text is None:
+    if effective_vcs is None or (text := git_branch(effective_vcs)) is None:
         return None
-    return Text.from_ansi(vcs_text, no_wrap=True, overflow="ellipsis")
+    return get_icon("branch" if normalized_text(effective_vcs.branch) is not None else "detached"), text
 
 
-def _usage_band(payload: AgyPayload, max_width: int) -> Table | None:
-    ctx_text = None
-    if payload.remaining_context is not None:
-        color = meter_color(payload.remaining_context)
-        icon = fullness_icon(payload.remaining_context)
-        ctx_text = f"{color}{icon} {_format_meter(payload.remaining_context)} ctx{RESET}"
+def _quota_rows(payload: AgyPayload, max_width: int) -> list[tuple[str, str]]:
+    """Shows subscription quotas. Cost is the fallback for sessions that have no quotas."""
+    badges = _ordered_quota_badges(payload)
+    if not badges:
+        if payload.cost is None:
+            return []
+        return [(get_icon("cost"), f"{DIM}{_format_cost(payload.cost)}{RESET}")]
+    bodies = [_BADGE_GAP.join(badges)] if _row_width(badges, gap=len(_BADGE_GAP)) <= max_width else badges
+    return [(get_icon("limits") if index == 0 else "", body) for index, body in enumerate(bodies)]
 
-    quota_badges = _ordered_quota_badges(payload)
-    cost_text = f"{DIM}{_format_cost(payload.cost)}{RESET}" if payload.cost is not None else None
 
-    items = [
-        *([ctx_text] if ctx_text is not None else []),
-        *quota_badges,
-        *([cost_text] if cost_text is not None else []),
-    ]
-    if not items:
+def _context_row(payload: AgyPayload) -> tuple[str, str] | None:
+    if payload.remaining_context is None:
         return None
-
-    # Drop cost if the single row exceeds terminal width.
-    if _row_width(items) > max_width and cost_text is not None and len(items) > 1:
-        items.pop()
-
-    rows: list[list[str]]
-    if _row_width(items) <= max_width:
-        rows = [items]
-    elif ctx_text is not None and quota_badges:
-        if display_width(ctx_text) + _GAP_WIDTH + max(display_width(badge) for badge in quota_badges) <= max_width:
-            rows = [[ctx_text, quota_badges[0]], *(["", badge] for badge in quota_badges[1:])]
-        else:
-            rows = [[ctx_text], *([badge] for badge in quota_badges)]
-    elif len(quota_badges) > 1:
-        rows = [[badge] for badge in quota_badges]
-    else:
-        rows = [_fit_row(items, max_width)]
-    return _grid_band(rows)
+    color = meter_color(payload.remaining_context)
+    meter = f"{fullness_icon(payload.remaining_context)} {_format_meter(payload.remaining_context)}"
+    return get_icon("tokens"), f"{color}{meter} ctx{RESET}"
 
 
-def _activity_band(payload: AgyPayload, max_width: int) -> Table | None:
+def _activity_row(payload: AgyPayload, max_width: int) -> tuple[str, str] | None:
     items = [
         text
         for text in (
@@ -512,25 +454,28 @@ def _activity_band(payload: AgyPayload, max_width: int) -> Table | None:
     ]
     if not items:
         return None
-    return _grid_band([_fit_row(items, max_width)])
+    return "", " ".join(_fit_row(items, max_width))
 
 
 def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     effective_width = max(1, payload.terminal_width)
-    bands: list[RenderableType] = [
-        band
-        for band in (
-            _plan_band(payload),
-            _harness_band(payload, effective_width),
-            _directory_band(payload, effective_width),
-            _vcs_band(payload, vcs),
-            _usage_band(payload, effective_width),
-            _activity_band(payload, effective_width),
+    bordered = effective_width >= _MIN_BORDERED_WIDTH
+    content_width = effective_width - (_BORDER_WIDTH if bordered else 0)
+    body_width = max(1, content_width - (1 + _ICON_GAP if use_icons() else 0))
+    rows = [
+        row
+        for row in (
+            _harness_row(payload, body_width),
+            _directory_row(payload, body_width),
+            _vcs_row(payload, vcs),
+            *_quota_rows(payload, body_width),
+            _context_row(payload),
+            _activity_row(payload, body_width),
         )
-        if band is not None
+        if row is not None
     ]
-    if not bands:
-        return ""
+    banner = _plan_band(payload)
+    bands: list[RenderableType] = [*([banner] if banner is not None else []), _grid(rows)]
 
     console = Console(
         width=effective_width,
@@ -541,6 +486,7 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
         _environ={},
     )
     with console.capture() as capture:
-        console.print(Group(*bands))
+        group = Group(*bands)
+        console.print(Panel(group, border_style="dim", expand=False) if bordered else group)
 
     return "\n".join(line.rstrip() for line in capture.get().splitlines() if line.strip())
