@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/renovate-dry-run.yml
       - src/renovate/Dockerfile
+      - src/renovate/verify-image-pins.py
   schedule:
     - cron: '41 13 * * *'
   workflow_dispatch:
@@ -23,21 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify base image versions and digests
-        shell: bash
-        run: |
-          versioned_pin='^ghcr\.io/[^[:space:]@:]+:[0-9]+\.[0-9]+\.[0-9]+(-full)?@sha256:[a-f0-9]{64}$'
-          while read -r instruction image _; do
-            [[ "${instruction^^}" == FROM ]] || continue
-            if [[ ! "$image" =~ $versioned_pin ]]; then
-              echo "Base image must have an exact version and SHA-256 digest: $image" >&2
-              exit 1
-            fi
-            digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${image%@*}")
-            if [[ "$digest" != "${image##*@}" ]]; then
-              echo "Base image digest does not match the release tag: $image" >&2
-              exit 1
-            fi
-          done < src/renovate/Dockerfile
+        run: python3 src/renovate/verify-image-pins.py
 
   dry-run:
     if: >-
@@ -67,29 +54,14 @@ jobs:
           context: .
           file: src/renovate/Dockerfile
           load: true
+          push: false
           cache-from: type=gha,scope=renovate-pilot
           cache-to: type=gha,scope=renovate-pilot,mode=min,ignore-error=true
 
       - name: Run Renovate in full dry-run mode
-        shell: bash
         env:
           BIN_UPDATER_DRY_RUN_GITHUB_TOKEN: ${{ github.token }}
           BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
           IMAGE_ID: ${{ steps.image.outputs.imageid }}
           RENOVATE_TOKEN: ${{ github.token }}
-        run: |
-          : "${BIN_UPDATER_DRY_RUN_GITHUB_TOKEN:?GitHub Actions token is required}"
-          read -r current_main _ < <(git ls-remote --exit-code origin refs/heads/main)
-          if [[ "$current_main" != "$BIN_UPDATER_TRUSTED_MAIN" ]]; then
-            echo 'Main advanced since this run was queued. Start a new run from main.' >&2
-            exit 1
-          fi
-
-          docker run --rm --init --pull=never \
-            --mount "type=bind,source=$PWD/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly" \
-            --env BIN_UPDATER_DRY_RUN_GITHUB_TOKEN \
-            --env BIN_UPDATER_TRUSTED_MAIN \
-            --env RENOVATE_TOKEN \
-            --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts \
-            "$IMAGE_ID" \
-            --dry-run=full --automerge=false
+        run: python3 src/renovate/run-dry-run.py
