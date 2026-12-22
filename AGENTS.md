@@ -10,7 +10,7 @@ For an overlay checkout, follow the overlay's apply policy.
 Track work in Beads (`bd`), not GitHub issues.
 The repository is public, and Beads pushes issues to it, so keep private and machine-specific details out of them.
 Automatic pushes are throttled, so run `bd dolt push` after your last issue change.
-In a new clone, run `bd bootstrap` once to get the issues.
+In a new clone, run `chmod 700 .beads`, because Git does not keep folder permissions, then `bd bootstrap` once to get the issues.
 
 Edit `src/chezmoi/`, which owns the deployed files, including agent configuration.
 Keep `chezmoi apply` idempotent in both interactive and non-interactive sessions.
