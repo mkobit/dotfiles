@@ -132,7 +132,7 @@ SBX `0.57.0` probes (`sbx-proof-057`, `docker.io/sbx/codex@sha256:53110f994db3cf
 - `[⚠️ UNVERIFIED]` **Auth token rotation and expiry**: Short-lived provider token renewal and fail-closed abort behavior during long autonomous OpenShell and SBX runs.
 - `[⚠️ UNVERIFIED]` **Non-`docker.io` kit ref in `.sbx/sbxenv.yaml`**: [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) pins are now aligned with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) (`mise@2026.11.15`, `python = "3.14.10"`), and [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) passes the updated 21-day npm cutoff. [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) still references the retired `docker.io/docker/sbx-kit-codex` ref until a real non-`docker.io` (`ghcr.io` or local OCI/directory) multi-agent kit artifact is published.
 - `[⚠️ UNVERIFIED]` **Agent Plugins 1.1 runtime format**: Confirm whether existing chezmoi/image builds are actually a bottleneck (vs. `3.58 s` cached OpenShell or `65.2 s` SBX cold start) before building dynamic plugin reload.
-- `[⚠️ UNVERIFIED]` **Zero-network task path**: Confirm whether zero-network tasks remain required once `sidekick.py` is retired, and how native OpenShell/SBX policies express zero egress.
+- `[⚠️ UNVERIFIED]` **Zero-network task path**: Confirm whether zero-network tasks remain required now that `sidekick.py` is removed, and how native OpenShell/SBX policies express zero egress.
 - **Multi-sandbox scale (`~10x` parallel)**: Neither runtime has been benchmarked provisioning ~10 concurrent disposable sandboxes coordinating over a shared Beads backlog and lightweight message board.
 
 ## Step 1 runtime selection rubric
@@ -214,8 +214,8 @@ No scripts or skills are deleted by this document. Classifications guide cleanup
 | Path | Role | Classification |
 | --- | --- | --- |
 | `src/openshell/tools/sign-commit.py` | Routes guest Git signing requests to a host key via the `GUEST_SIGNER` wrapper | **Removed** (retired in favor of GitHub App API workflows) |
-| `src/openshell/tools/sidekick.py` | Zero-network source snapshot launcher and collector | **Retire** once zero-network requirements and native guest clones are confirmed |
-| `src/openshell/tools/github-check.py` | Disposable read-only GitHub checkout helper | **Replace or retire** once native `openshell sandbox create` with `github-read-only.yaml` is verified |
+| `src/openshell/tools/sidekick.py` | Zero-network source snapshot launcher and collector | **Removed** (retired in favor of native OpenShell/SBX workflows) |
+| `src/openshell/tools/github-check.py` | Disposable read-only GitHub checkout helper | **Removed** (retired in favor of native `openshell sandbox create` with `github-read-only.yaml`) |
 | `src/openshell/tools/github-delivery-profile.py` | Renders per-repo GitHub provider profile JSON | **Removed** (retired in favor of GitHub App API workflows) |
 | `src/openshell/tools/task-checkpoint.py` | Validates host task and progress checkpoint JSON | **Removed** (retired custom state-coordination tooling) |
 | `src/openshell/guest/github-delivery/delivery.py` | Guest Git and Beads (`bd`, the issue tracker CLI) delivery runner | **Removed** (retired in favor of native `git`, `gh`, and GitHub App API workflows) |

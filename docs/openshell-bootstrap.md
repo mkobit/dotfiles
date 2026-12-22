@@ -146,41 +146,6 @@ auto_rebuild_image = false
 Builds run locally for now because of CI build and storage constraints.
 If local rebuilds become cumbersome, update the [OpenShell image workflow](../.github/workflows/openshell-image.yml) to publish the image to GHCR instead.
 
-### Run a GitHub check with a scoped credential
-
-Use the home machine's local Gateway and create one disposable guest for each task.
-Choose an image that contains Git, a shell, and the project's tools.
-Reuse an image between tasks that need the same tools.
-The guest runs the checkout and project command.
-
-On the host, load a short-lived, fine-grained GitHub PAT as `OPENSHELL_GITHUB_READ_TOKEN`.
-Select the one repository and grant read access to its contents when you create the token.
-Use a secret manager or a non-echoing shell input to load it.
-The helper checks access to the requested repo.
-GitHub token settings control which repos the PAT can access.
-[Fine-grained PATs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
-
-```bash
-python3 src/openshell/tools/github-check.py \
-  --repo "$repository" --commit "$reviewed_commit" --image "$image_tag" \
-  -- command argument
-```
-
-Set `repository` to `owner/repo` and use the full reviewed commit ID.
-For a public smoke check, add `--public` to use anonymous Git.
-The helper gives the temporary provider only the selected repository's Git read endpoints.
-OpenShell gives the guest a credential placeholder and resolves it for permitted requests.
-The helper verifies the commit before it runs the command from the guest checkout and removes its temporary resources when the command ends.
-[OpenShell provider credentials](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/overview)
-
-GitHub HTTPS access and SSH commit signing are separate.
-Use the existing host signer when a guest change needs a signature for delivery.
-The SSH signing key stays on the host.
-This helper runs a check with read access.
-For full repository tasks, launch native Codex or AGY in the guest with one prompt/task declaration naming the repository, reviewed base SHA, Bead, required checks, and authorized delivery actions.
-The guest checks out the repository, claims and performs the task, runs checks, and completes only the authorized delivery lifecycle. Keep its native session resumable across waits and interruptions.
-The host launches the session, signs the reviewed guest commit, and makes approval decisions. See the [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest).
-
 ## 4. Start normal work without GitHub credentials
 
 For normal work on this public repository, clone it over HTTPS without a provider or token.
@@ -239,40 +204,8 @@ For a different repository, select its image and read-only policy before launch.
 Use its clone URL and guest checkout path in the transfer and signing commands.
 Verify its GitHub repository and target branch on the host before publication.
 
-### Start and collect a private checkout with Sidekick
-
-Use the host's local clone and review a full commit ID and the paths needed for the task.
-From the dotfiles checkout, run Sidekick with an existing local image that provides Git, Bash, coreutils, and the tools for the project.
-Use a dedicated local image with dependencies already installed if the project check needs them.
-
-```bash
-python3 src/openshell/tools/sidekick.py start \
-  --repo /path/to/local-clone --commit "$reviewed_commit" --image "$image_tag" \
-  -- README.md path/to/test-directory
-```
-
-Sidekick sends a new Git snapshot of the selected tracked files.
-The guest receives no original Git history, host mounts, or credential providers.
-The sandbox policy denies network access.
-Select regular files or executable files.
-Leave symlinks and submodules outside the selected paths.
-Keep real data outside the selected paths when the task can use fixtures.
-
-Use the printed connect command and work in `/tmp/sidekick-work`.
-Run the project check there.
-Commit the changes you want the host to review as one commit on top of the snapshot.
-Leave the guest checkout clean before collection.
-
-```bash
-python3 src/openshell/tools/sidekick.py collect "$session"
-```
-
-Use the session ID printed by `start`.
-Sidekick checks the result's base and changed paths, writes the verified result and patch to the private host session directory, and displays the patch.
-The default session directory is under `$XDG_STATE_HOME/openshell-sidekick` or `~/.local/state/openshell-sidekick`.
-Sidekick deletes the guest after it saves the verified result.
-If collection fails, fix the guest result and try again.
-Review the patch on the host before applying it to the original checkout.
+> [!NOTE]
+> The legacy checkout and snapshot wrappers (`github-check.py`, `sidekick.py`) were retired and removed in favor of native `openshell sandbox create` with `github-read-only.yaml` and SBX private-clone workflows.
 
 ### Update dependencies in a private repository
 

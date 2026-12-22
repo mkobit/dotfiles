@@ -78,7 +78,7 @@ CLI introspection (`sbx --help`, `sbx settings --help`, `sbx settings ls --forma
 - No human signing keys (`~/.ssh/id_*`, KeePass GPG backups) are copied into guests by `.sbx/kit/`.
 - No `github-app.pem` is referenced or copied anywhere in `.sbx/kit/` or `.sbx/sbxenv.yaml`.
 - Network policy in [`.sbx/kit/spec.yaml`](../../.sbx/kit/spec.yaml) allows only toolchain domains (`github.com`, `api.github.com`, `*.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `mise.jdx.dev`, plus OS package mirrors during install). Agent API domains stay scoped to each built-in agent workload kit.
-- Legacy OpenShell Group A (`sign-commit.py`, `task-checkpoint.py`) and Group B (`delivery.py`, `github-askpass`, `github-delivery-profile.py`) scripts were removed with explicit approval. No `agent-workflows` skills were deleted.
+- Legacy OpenShell Group A (`sign-commit.py`, `task-checkpoint.py`), Group B (`delivery.py`, `github-askpass`, `github-delivery-profile.py`), and Group C (`sidekick.py`, `github-check.py`) scripts were removed with explicit approval. No `agent-workflows` skills were deleted.
 - Repository rulesets `28133808` and `7471743` on `mkobit/dotfiles` stay at `required_approving_review_count: 0` to avoid admin bypass friction; `mkobit-agent-dev` self-merge already returns `HTTP 405`.
 
 ## Verified vs. unverified matrix
