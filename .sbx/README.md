@@ -11,7 +11,7 @@ This directory defines the repository-owned Docker Sandbox (SBX) environment for
 For the host SBX version pin and checksums, see [src/chezmoi/.chezmoidata/bin/sbx.toml](../src/chezmoi/.chezmoidata/bin/sbx.toml).
 See the [sandbox isolation design](../docs/designs/sandbox-isolation.md) for shared OpenShell and SBX requirements, empirical probes, boundaries, and inventories.
 See the [SBX multi-agent kit design](../docs/designs/sandbox-sbx-kit.md) for the non-`docker.io` kit layout, probe results, and `[UNVERIFIED]` items.
-On macOS, use the official `docker/tap/sbx` cask.
+Chezmoi installs the release archive on Linux and macOS.
 
 ## Workload and tools
 

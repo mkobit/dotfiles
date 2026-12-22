@@ -62,12 +62,8 @@ cmd_apply() {
 }
 
 cmd_sbx_version() {
-  : "${CHEZMOI_DEST:?}" "${RUNNER_OS:?}"
-  if [[ "$RUNNER_OS" == "Linux" ]]; then
-    "$CHEZMOI_DEST/.local/bin/sbx" --version
-  else
-    "$(brew --prefix)/bin/sbx" --version
-  fi
+  : "${CHEZMOI_DEST:?}"
+  "$CHEZMOI_DEST/.local/bin/sbx" --version
 }
 
 cmd_mise_prune() {

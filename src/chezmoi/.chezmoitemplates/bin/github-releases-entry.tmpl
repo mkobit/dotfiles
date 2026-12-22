@@ -42,7 +42,10 @@ executable = true
 {{-   $path := $gr.path_format | replace "{version}" $tool.version | replace "{target}" $target }}
 path = {{ $path | quote }}
 {{- end }}
-{{- if hasKey $gr "strip_components" }}
+{{- $stripByPlatform := dig "strip_components_by_platform" dict $gr }}
+{{- if hasKey $stripByPlatform $platform }}
+stripComponents = {{ index $stripByPlatform $platform }}
+{{- else if hasKey $gr "strip_components" }}
 stripComponents = {{ $gr.strip_components }}
 {{- end }}
 {{- if hasKey $gr "exact" }}

@@ -146,7 +146,7 @@ installation_method = "none"
 {{- else if and (eq .chezmoi.os "darwin") (eq .chezmoi.arch "arm64") -}}
 {{-   $macosMajor := output "sw_vers" "-productVersion" | trim | splitList "." | first | atoi -}}
 {{-   if ge $macosMajor 14 -}}
-{{-     $sbxMethod = "homebrew" -}}
+{{-     $sbxMethod = "github_releases" -}}
 {{-   end -}}
 {{- end }}
 installation_method = {{ $sbxMethod | quote }}
