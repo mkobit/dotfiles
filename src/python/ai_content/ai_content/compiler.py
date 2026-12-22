@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generator, Mapping, Sequence
 
-from ai_content.archive import read_archive
 from ai_content.authored import prepare_authored
-from ai_content.catalog import parse_source
+from ai_content.catalog import parse_sources
+from ai_content.lock import read_locked_archive
 from ai_content.marketplace import package_for_host
 from ai_content.tree import ContentError, Entry, digest, read_tree, write_tree
 
@@ -124,8 +124,8 @@ def _locked(output: Path) -> Generator[None]:
         yield
 
 
-def _prepare(source: Source, archives: Path) -> list[_Build]:
-    tree = read_archive(archives / f"{source.name}.tar.gz", source.sha256)
+def _prepare(source: Source, archives: Path, locks: Path) -> list[_Build]:
+    tree = read_locked_archive(source, archives, locks)
     packages = ((host, package_for_host(source, host, tree)) for host in source.hosts)
     return [_Build(source, host, package) for host, package in packages if package.plugins]
 
@@ -161,23 +161,22 @@ def _collisions(builds: Mapping[str, Sequence[_Build]]) -> Mapping[str, str]:
     }
 
 
-def compile_catalog(catalog: object, archives: Path, output: Path, authored: Path | None = None) -> Mapping[str, Any]:
+def compile_catalog(
+    catalog: Any, archives: Path, locks: Path, output: Path, authored: Path | None = None
+) -> Mapping[str, Any]:
     """Build each selected source and return a report.
 
     A source that fails keeps its last good trees, and the other sources continue. The compiler does
     not delete the tree of a source that is not declared, because a host can still have it registered.
     """
-    if not isinstance(catalog, dict) or not isinstance(catalog.get("plugins"), dict):
-        raise ContentError("the catalog must be an object with a plugins table")
-    errors: dict[str, str] = {}
+    sources, errors = parse_sources(catalog)
     builds: dict[str, list[_Build]] = {}
-    for name, value in sorted(catalog["plugins"].items()):
+    for source in sources:
         try:
-            source = parse_source(name, value, catalog.get("default_hosts"))
-            if source is not None:
-                builds[name] = _prepare(source, archives)
-        except ContentError as error:  # noqa: PERF203 - one bad source must not stop the others
-            errors[name] = str(error)
+            if source.install:
+                builds[source.name] = _prepare(source, archives, locks)
+        except (ContentError, RecursionError) as error:  # noqa: PERF203 - one bad source must not stop the others
+            errors[source.name] = str(error)
     if authored is not None:
         packages_by_source, authored_errors = prepare_authored(catalog, authored)
         builds.update(

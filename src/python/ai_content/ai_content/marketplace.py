@@ -12,17 +12,17 @@ from ai_content.tree import ContentError, Directory, Entry, File, Tree, add_entr
 if TYPE_CHECKING:
     from ai_content.catalog import Source
 
-_CLAUDE = ".claude-plugin/marketplace.json"
-_CODEX = ".agents/plugins/marketplace.json"
-_CURSOR = ".cursor-plugin/marketplace.json"
+CLAUDE_INDEX = ".claude-plugin/marketplace.json"
+CODEX_INDEX = ".agents/plugins/marketplace.json"
+CURSOR_INDEX = ".cursor-plugin/marketplace.json"
 
 # Files in search order. Claude Code and Codex read the marketplace themselves. For Antigravity and
 # Cursor, the installer uses it only to find the plugin folders.
 _MARKETPLACES = {
-    "antigravity": (_CLAUDE, _CODEX, _CURSOR),
-    "claude": (_CLAUDE,),
-    "codex": (_CODEX, _CLAUDE),
-    "cursor": (_CURSOR, _CLAUDE, _CODEX),
+    "antigravity": (CLAUDE_INDEX, CODEX_INDEX, CURSOR_INDEX),
+    "claude": (CLAUDE_INDEX,),
+    "codex": (CODEX_INDEX, CLAUDE_INDEX),
+    "cursor": (CURSOR_INDEX, CLAUDE_INDEX, CODEX_INDEX),
 }
 _MANIFESTS = {
     "antigravity": ("plugin.json",),
@@ -46,7 +46,14 @@ class HostPackage:
     tree: Mapping[str, Entry]
 
 
-def _read_json(tree: Mapping[str, Entry], path: str) -> Mapping[str, Any] | None:
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("duplicate keys")  # Hosts do not agree on which one they use
+    return value
+
+
+def read_json(tree: Mapping[str, Entry], path: str) -> Mapping[str, Any] | None:
     real = resolve(tree, path)
     if real != "." and real not in tree:
         return None
@@ -54,7 +61,7 @@ def _read_json(tree: Mapping[str, Entry], path: str) -> Mapping[str, Any] | None
     if not isinstance(entry, File):
         raise ContentError(f"{path} is not a file")
     try:
-        value = json.loads(entry.data.decode("utf-8"))
+        value = json.loads(entry.data.decode("utf-8"), object_pairs_hook=_unique_keys)
     except (ValueError, RecursionError) as error:
         raise ContentError(f"{path} is not valid JSON: {error}") from error
     if not isinstance(value, dict):
@@ -63,13 +70,13 @@ def _read_json(tree: Mapping[str, Entry], path: str) -> Mapping[str, Any] | None
 
 
 def _first_json(tree: Mapping[str, Entry], paths: tuple[str, ...]) -> tuple[str, Mapping[str, Any]] | None:
-    return next(((path, value) for path in paths for value in [_read_json(tree, path)] if value is not None), None)
+    return next(((path, value) for path in paths for value in [read_json(tree, path)] if value is not None), None)
 
 
 def _plugin_path(tree: Mapping[str, Entry], file: str, name: str, source: object) -> str:
     """Return the plugin folder of an entry. Reject a source that a host would download."""
     path = source
-    if file == _CODEX and isinstance(source, dict) and source.get("source") == "local":
+    if file == CODEX_INDEX and isinstance(source, dict) and source.get("source") == "local":
         path = source.get("path")
     if not isinstance(path, str) or not (path == "." or path.startswith("./")) or "\\" in path:
         raise ContentError(f"{file}: plugin {name!r} has a source that is not a relative path: {json.dumps(source)}")
@@ -135,9 +142,9 @@ def render_index(
             }
             for plugin in plugins
         ]
-        return _CODEX, {"name": name, "interface": {"displayName": display_name}, "plugins": entries}
+        return CODEX_INDEX, {"name": name, "interface": {"displayName": display_name}, "plugins": entries}
     entries = [{"name": plugin.name, "source": f"./{plugin.path}"} for plugin in plugins]
-    return _CLAUDE, {"name": name, "owner": {"name": owner}, "plugins": entries}
+    return CLAUDE_INDEX, {"name": name, "owner": {"name": owner}, "plugins": entries}
 
 
 def _generate(source: Source, host: str, tree: Tree) -> HostPackage:

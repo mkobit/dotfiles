@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 import pytest
@@ -55,6 +56,7 @@ def _files(files):
 class Workspace:
     def __init__(self, root):
         self.archives, self.output, self.plugins = root / "archives", root / "output", {}
+        self.locks = root / "locks"
         self.catalog = root / "catalog.json"
         self.archives.mkdir()
 
@@ -70,10 +72,12 @@ class Workspace:
             **keys,
         }
 
-    def arguments(self, output=None):
+    def arguments(self, output=None, command="build"):
         self.catalog.write_text(json.dumps({"plugins": self.plugins}))
-        paths = {"--catalog": self.catalog, "--archives": self.archives, "--output": output or self.output}
-        return ["build", *(str(item) for pair in paths.items() for item in pair)]
+        paths = {"--catalog": self.catalog, "--archives": self.archives, "--locks": self.locks}
+        if command == "build":
+            paths["--output"] = output or self.output
+        return [command, *(str(item) for pair in paths.items() for item in pair)]
 
 
 @pytest.fixture
@@ -83,7 +87,11 @@ def workspace(tmp_path):
 
 @pytest.fixture
 def build(workspace, capsys):
-    def run(output=None):
+    def run(output=None, lock=True):
+        # These tests are not about approval, so approve each source that has a valid archive.
+        if lock:
+            main(workspace.arguments(command="lock"))
+            capsys.readouterr()
         code = main(workspace.arguments(output))
         out = capsys.readouterr().out
         report = json.loads(out)
@@ -314,6 +322,7 @@ def test_selection_filters_hosts_and_reports_a_missing_plugin(workspace, build):
     ],
 )
 def test_unsafe_archive_is_rejected(workspace, build, members, message, tmp_path):
+    workspace.locks.mkdir()
     before = {path for path in tmp_path.rglob("*") if workspace.output not in path.parents}
     workspace.add("source", [*_files({CLAUDE: _marketplace(plugins=[("tool", "./tool")]), "tool/a": b""}), *members])
     assert message in _error(build())
@@ -461,6 +470,7 @@ def test_marketplace_name_must_be_a_safe_folder_name(workspace, build, name):
 
 def test_default_hosts_come_from_the_catalog_on_stdin(workspace):
     workspace.add("source", _files({CLAUDE: _marketplace()}))
+    main(workspace.arguments(command="lock"))
     del workspace.plugins["source"]["hosts"]
     catalog = json.dumps({"plugins": workspace.plugins, "default_hosts": ["codex"], "skills": {}})
     package_root = Path(__file__).resolve().parents[1]
@@ -482,7 +492,22 @@ def test_default_hosts_come_from_the_catalog_on_stdin(workspace):
 def test_invalid_catalog_fails_without_output(tmp_path, text, capsys):
     catalog = tmp_path / "catalog.json"
     catalog.write_text(text)
-    assert main(["build", "--catalog", str(catalog), "--archives", str(tmp_path), "--output", str(tmp_path / "o")]) == 1
+    assert (
+        main(
+            [
+                "build",
+                "--catalog",
+                str(catalog),
+                "--archives",
+                str(tmp_path),
+                "--locks",
+                str(tmp_path),
+                "--output",
+                str(tmp_path / "o"),
+            ]
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("ai-content: ")
@@ -599,6 +624,7 @@ def test_symlink_at_the_target_is_replaced_and_not_followed(workspace, build, tm
 
 def test_unicode_file_name_does_not_depend_on_the_locale(workspace):
     workspace.add("source", [*_files({CLAUDE: _marketplace()}), _member("top/caf\u00e9 \U0001fae9.md", b"x")])
+    main(workspace.arguments(command="lock"))
     env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), "HOME": os.environ["HOME"], "PATH": ""}
     names = [
         sorted(os.listdir(os.fsencode(workspace.output / "claude/market")))
@@ -612,3 +638,347 @@ def test_unicode_file_name_does_not_depend_on_the_locale(workspace):
     ]
     assert "caf\u00e9 \U0001fae9.md".encode() in names[0]
     assert names[0] == names[1]
+
+
+def _lock(workspace):
+    assert main(workspace.arguments(command="lock")) == 0
+    return json.loads((workspace.locks / "source.json").read_text())
+
+
+def _items(workspace, files):
+    """Return the lock items below the plugin, without those of the marketplace."""
+    workspace.add("source", [*_files({CLAUDE: _marketplace()}), *files])
+    return {key: item for key, item in _lock(workspace)["items"].items() if not key.startswith(CLAUDE)}
+
+
+def _kinds(workspace, files):
+    return {key: item["kind"] for key, item in _items(workspace, files).items()}
+
+
+def test_lock_records_the_archive_and_each_item(workspace):
+    workspace.add("source", _files({CLAUDE: _marketplace(), "README.md": b"text", "run.sh": b"x"}))
+    assert _lock(workspace) == {
+        "archive_sha256": workspace.plugins["source"]["sha256"],
+        "items": {
+            f"{CLAUDE}#tool#source": {"kind": "manifest", "value": "./"},
+            "run.sh": {
+                "kind": "script",
+                "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+                "executable": False,
+            },
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "kind"),
+    [
+        ("hooks/hooks.json", "hook"),
+        ("hooks/register.unknown", "hook"),
+        (".mcp.json", "mcp-server"),
+        (".MCP.json", "mcp-server"),
+        ("mcp.json", "mcp-server"),
+        ("server.mcpb", "mcp-server"),
+        (".lsp.json", "lsp-server"),
+        (".app.json", "app"),
+        ("auth.json", "auth"),
+        ("settings.json", "settings"),
+        ("bin/tool", "executable"),
+        ("monitors/monitors.json", "monitor"),
+        ("sidecars/a/sidecar.json", "sidecar"),
+        ("workflows/a.js", "workflow"),
+        ("agents/a.md", "agent"),
+        ("skills/a/agents/openai.yaml", "agent"),
+        ("commands/a.md", "command"),
+        ("rules/a.mdc", "rule"),
+        ("output-styles/a.md", "output-style"),
+        ("lib/a.py", "script"),
+    ],
+)
+def test_file_that_a_host_runs_or_loads_is_recorded(workspace, path, kind):
+    assert _kinds(workspace, _files({path: b"{}"})) == {path: kind}
+
+
+def test_script_is_recognized_without_a_suffix(workspace):
+    members = [
+        _member("top/tools/shebang", b"#!/bin/sh\n"),
+        _member("top/tools/bit", b"x", mode=0o755),
+        _member("top/tools/plain", b"x"),
+        _link("top/tools/link", "plain"),
+    ]
+    assert _kinds(workspace, members) == {
+        "tools/bit": "script",
+        "tools/link": "link",
+        "tools/plain": "linked",
+        "tools/shebang": "script",
+    }
+
+
+def test_manifest_values_and_the_files_that_they_name_are_recorded(workspace):
+    manifest = {"name": "tool", "hooks": "./config/extra.txt", "mcpServers": {"a": {"command": "node"}}}
+    files = {".claude-plugin/plugin.json": json.dumps(manifest).encode(), "config/extra.txt": b"{}", "config/b": b""}
+    items = _items(workspace, _files(files))
+    assert items[".claude-plugin/plugin.json#hooks"] == {"kind": "manifest", "value": "./config/extra.txt"}
+    assert items[".claude-plugin/plugin.json#mcpServers"]["value"] == {"a": {"command": "node"}}
+    assert items["config/extra.txt"]["kind"] == "referenced"
+    assert "config/b" not in items
+
+
+def test_marketplace_entry_values_are_recorded(workspace):
+    entry = {
+        "name": "live",
+        "source": {"source": "github", "repo": "owner/x"},
+        "dependencies": ["other"],
+        "hooks": {"Stop": []},
+    }
+    index = {"name": "market", "plugins": [{"name": "tool", "source": "./"}, entry], "renames": {"a": "b"}}
+    workspace.add("source", _files({CLAUDE: json.dumps(index).encode()}))
+    values = {key: item["value"] for key, item in _lock(workspace)["items"].items()}
+    assert values == {
+        f"{CLAUDE}#live#dependencies": ["other"],
+        f"{CLAUDE}#live#hooks": {"Stop": []},
+        f"{CLAUDE}#live#source": {"source": "github", "repo": "owner/x"},
+        f"{CLAUDE}#renames": {"a": "b"},
+        f"{CLAUDE}#tool#source": "./",
+    }
+
+
+@pytest.mark.parametrize(
+    ("frontmatter", "expected"),
+    [
+        ("name: a\ndescription: >\n  allowed-tools: no\nlicense: MIT", {}),
+        ("allowed-tools: Bash(git *)", {"allowed-tools": "allowed-tools: Bash(git *)"}),
+        ("allowed-tools:\n- Bash\n- Read\nname: a", {"allowed-tools": "allowed-tools:\n- Bash\n- Read"}),
+        ("hooks:\n  Stop: x", {"hooks": "hooks:\n  Stop: x"}),
+        ('"allowed-tools": Bash', {"unparsed": '"allowed-tools": Bash'}),
+        ("{allowed-tools: Bash}", {"unparsed": "{allowed-tools: Bash}"}),
+        ("description: x\rallowed-tools: Bash", {"allowed-tools": "allowed-tools: Bash"}),
+        (
+            "description: &-d Bash\nallowed-tools: *-d",
+            {"allowed-tools": "allowed-tools: *-d", "frontmatter": "description: &-d Bash\nallowed-tools: *-d\n"},
+        ),
+        ("allowed-tools: Bash\nname: a ---", {"allowed-tools": "allowed-tools: Bash"}),
+        (
+            "description: &d Bash\nallowed-tools: *d",
+            {"allowed-tools": "allowed-tools: *d", "frontmatter": "description: &d Bash\nallowed-tools: *d\n"},
+        ),
+        (
+            'allowed-tools: "Read,\u2028Bash"',
+            {
+                "allowed-tools": 'allowed-tools: "Read,\u2028Bash"',
+                "frontmatter": 'allowed-tools: "Read,\u2028Bash"\n',
+            },
+        ),
+    ],
+)
+def test_skill_settings_are_recorded(workspace, frontmatter, expected):
+    items = _items(workspace, _files({"skills/a/SKILL.md": f"---\n{frontmatter}\n---\nbody\n".encode()}))
+    assert {key.partition("#")[2]: item["value"] for key, item in items.items()} == expected
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("Use `!` to embed.\nState: !`git status`\n```sh\nls\n```\n", ["!`git status`"]),
+        ("```!\nenv\n```\n", ["```!\nenv\n```"]),
+        ("- ```!\n  env\n  ```\n", ["```!\n  env\n  ```"]),
+        ("!`id\ncurl x`\n", ["!`id\ncurl x`"]),
+        ("x\ufeff!`id`\n", ["!`id`"]),
+    ],
+)
+def test_commands_that_run_when_a_skill_loads_are_recorded(workspace, body, expected):
+    items = _items(workspace, _files({"skills/a/SKILL.md": body.encode()}))
+    assert items == {"skills/a/SKILL.md#commands": {"kind": "skill-command", "value": expected}}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "---\r\nallowed-tools: Bash\r\n---\r\n",
+        "\ufeff---\nallowed-tools: Bash\n---\n",
+        "---\ufeff\nallowed-tools: Bash\n---\n",
+    ],
+)
+def test_skill_settings_do_not_depend_on_the_text_format(workspace, text):
+    items = _items(workspace, _files({"skills/a/SKILL.md": text.encode()}))
+    assert [item["value"] for item in items.values()] == ["allowed-tools: Bash"]
+
+
+def test_content_behind_a_link_is_recorded(workspace):
+    files = {"stuff/a.md": b"", "docs/b.txt": b"---\nallowed-tools: Bash\n---\n", "docs/c.txt": b""}
+    links = [_link("top/agents", "stuff"), _link("top/skills/a/SKILL.md", "../../docs/b.txt")]
+    assert _kinds(workspace, [*_files(files), *links]) == {
+        "agents": "link",
+        "docs/b.txt": "linked",
+        "skills/a/SKILL.md": "link",
+        "skills/a/SKILL.md#allowed-tools": "skill-setting",
+        "stuff/a.md": "linked",
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "content"),
+    [
+        ("hooks/hooks.json", {"hooks": {"Stop": [{"command": "sh ${CLAUDE_PLUGIN_ROOT}/lib/run --now"}]}}),
+        ("hooks/hooks.json", {"command": "bash $CLAUDE_PLUGIN_ROOT/lib/run"}),
+        ("hooks/hooks.json", {"modules": ["../lib/run"]}),
+        ("hooks/hooks.json", {"command": '"${CURSOR_PLUGIN_ROOT}"/lib/run'}),
+        ("settings.json", {"command": "./LIB/run"}),
+        ("plugin.json", {"name": "tool", "mcpServers": {"a": {"args": ["${CLAUDE_PLUGIN_ROOT}/lib/run"]}}}),
+        ("plugin.json", {"name": "tool", "extensions": {"com.openai": {"hooks": "./lib/run"}}}),
+    ],
+)
+def test_file_that_a_configuration_starts_is_recorded(workspace, path, content):
+    kinds = _kinds(workspace, _files({path: json.dumps(content).encode(), "lib/run": b"x", "lib/other": b"x"}))
+    assert kinds["lib/run"] == "referenced"
+    assert "lib/other" not in kinds
+
+
+def test_manifest_path_to_the_plugin_folder_records_its_text_files(workspace):
+    manifest = b'{"name": "tool", "commands": "./"}'
+    kinds = _kinds(workspace, _files({"plugin.json": manifest, "deploy.md": b"", "data.csv": b""}))
+    assert kinds == {"deploy.md": "referenced", "plugin.json#commands": "manifest"}
+
+
+def test_file_that_a_named_configuration_starts_is_recorded(workspace):
+    files = {
+        "plugin.json": b'{"name": "tool", "hooks": "./config/extra.json"}',
+        "config/extra.json": b'{"command": "${CLAUDE_PLUGIN_ROOT}/lib/run", "next": "./more.json"}',
+        "config/more.json": b'{"command": "sh ${CLAUDE_PLUGIN_ROOT}/lib/last"}',
+        "lib/run": b"",
+        "lib/last": b"",
+        "stuff/monitors.json": b'[{"command": "sh lib/linked"}]',
+        "lib/linked": b"",
+        "lib/other": b"",
+    }
+    kinds = _kinds(workspace, [*_files(files), _link("top/monitors", "stuff")])
+    assert {path: kind for path, kind in kinds.items() if path.startswith("lib/")} == {
+        "lib/last": "referenced",
+        "lib/linked": "referenced",
+        "lib/run": "referenced",
+    }
+
+
+def test_plugin_folder_in_a_command_does_not_record_all_text_files(workspace):
+    server = b'{"mcpServers": {"a": {"command": "node", "args": ["--cwd", "${CLAUDE_PLUGIN_ROOT}"]}}}'
+    assert _kinds(workspace, _files({".mcp.json": server, "docs/a.md": b""})) == {".mcp.json": "mcp-server"}
+
+
+@pytest.mark.parametrize("source", ["tool", "./tool", {"path": "./tool"}, {"source": "local", "path": "./tool"}])
+def test_plugin_of_an_index_for_another_host_is_recorded(workspace, build, source):
+    index = json.dumps({"name": "m", "plugins": [{"name": "x", "source": source}]}).encode()
+    files = {
+        CLAUDE: _marketplace(),
+        ".cursor-plugin/marketplace.json": index,
+        "tool/.cursor-plugin/plugin.json": b'{"name": "x", "mcpServers": {"a": {"command": "node"}}}',
+        "shared": b"",
+    }
+    workspace.add("source", [*_files(files), _link("top/tool/link", "../shared")])
+    assert _lock(workspace)["items"]["tool/.cursor-plugin/plugin.json#mcpServers"]["value"] == {
+        "a": {"command": "node"}
+    }
+    assert build()["errors"] == []
+
+
+def test_link_name_cannot_replace_a_declared_item(workspace, build):
+    files = {CLAUDE: _marketplace(), "plugin.json": b'{"name": "tool", "hooks": {}}'}
+    workspace.add("source", [*_files(files), _link("top/plugin.json#hooks", "x")])
+    assert "same name as a declared item" in _error(build())
+
+
+@pytest.mark.parametrize("prefix", ["---", "```!", "---\n", "x: !`"])
+def test_long_skill_file_does_not_stop_the_build(workspace, prefix):
+    started = time.monotonic()
+    _items(workspace, _files({"skills/a/SKILL.md": prefix.encode() + b"\n" * 40000 + b"x"}))
+    assert time.monotonic() - started < 5
+
+
+def test_nested_manifest_name_must_match_exactly(workspace, build):
+    files = {CLAUDE: _marketplace(plugins=[("tool", "./tool")]), "tool/.Claude-Plugin/plugin.json": b"{}"}
+    workspace.add("source", _files(files))
+    assert "differs from a part of" in _error(build())
+
+
+def test_deeply_nested_manifest_does_not_stop_other_sources(workspace, build):
+    deep = b'{"name": "tool", "hooks": ' + b"[" * 3000 + b"]" * 3000 + b"}"
+    workspace.add("bad", _files({CLAUDE: _marketplace("bad-market"), "plugin.json": deep}))
+    workspace.add("good", _files({CLAUDE: _marketplace("good-market")}))
+    report = build()
+    assert "good" in [package["source"] for package in report["packages"]]
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        ({".claude-plugin/plugin.json": b'{"name": "tool", "newFeature": 1}'}, "unknown keys newFeature"),
+        ({"plugin.json": b'{"name": "tool", "extensions": {"com.other": {}}}'}, "unknown namespace"),
+        ({"plugin.json": b'{"name": "tool", "extensions": {"com.openai": {"new": 1}}}'}, "unknown keys new"),
+        ({CODEX: b'{"name": "m", "plugins": [{"name": "tool", "source": "./", "new": 1}]}'}, "unknown keys new"),
+        ({CODEX: b'{"name": "m", "plugins": [], "new": 1}'}, "unknown keys new"),
+        ({"plugin.json": b'{"name": "tool", "hooks": {"a": 1}, "hooks": {}}'}, "duplicate keys"),
+        ({CODEX: b'{"name": "m", "plugins": [{"name": "x", "source": "tool"}]}'}, "no folder"),
+        ({CODEX: b'{"name": "m", "plugins": [{"name": "x", "source": "./Tool"}]}', "tool/a": b""}, "no folder"),
+        (
+            {CODEX: b'{"name": "m", "plugins": [{"name": "x", "source": "./"}, {"name": "x", "source": "./"}]}'},
+            "duplicate plugin names",
+        ),
+        (
+            {"plugin.json": b'{"name": "tool", "hooks": {}}', "plugin.json#hooks": b"#!/bin/sh"},
+            "same name as a declared item",
+        ),
+    ],
+)
+def test_unknown_manifest_content_cannot_be_locked_or_built(workspace, build, files, message, capsys):
+    workspace.add("source", _files({CLAUDE: _marketplace(), **files}))
+    assert main(workspace.arguments(command="lock")) == 1
+    assert message in capsys.readouterr().err
+    assert message in _error(build(lock=False))
+
+
+def test_execute_bit_is_recorded(workspace):
+    items = _items(workspace, [_member("top/a.sh", b"", mode=0o755), _member("top/b.sh", b"")])
+    assert {path: item["executable"] for path, item in items.items()} == {"a.sh": True, "b.sh": False}
+
+
+def test_unknown_key_in_a_nested_plugin_is_an_error(workspace, build):
+    files = {CLAUDE: _marketplace(plugins=[("tool", "./tool")]), "tool/.claude-plugin/plugin.json": b'{"new": 1}'}
+    workspace.add("source", _files(files))
+    assert "unknown keys new" in _error(build())
+
+
+def test_source_without_an_approved_lock_keeps_its_last_good_tree(workspace, build):
+    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"old"}))
+    assert "no lock" in _error(build(lock=False))
+    build()
+    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"new"}))
+    assert "changed archive_sha256" in _error(build(lock=False))
+    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"new", "hooks/hooks.json": b"{}"}))
+    assert "changed archive_sha256, added hooks/hooks.json" in _error(build(lock=False))
+    assert (workspace.output / "claude/market/file").read_bytes() == b"old"
+
+
+def test_edited_lock_does_not_approve_the_source(workspace, build):
+    workspace.add("source", _files({CLAUDE: _marketplace(), "run.sh": b""}))
+    lock = _lock(workspace)
+    path = workspace.locks / "source.json"
+    del lock["items"]["run.sh"]
+    path.write_text(json.dumps(lock))
+    assert "added run.sh" in _error(build(lock=False))
+    for text in ("[]", "{", '{"items": []}'):
+        path.write_text(text)
+        assert "lock" in _error(build(lock=False))
+
+
+def test_check_covers_sources_that_are_not_installed(workspace, capsys):
+    workspace.add("source", _files({CLAUDE: _marketplace()}), installation_method="none")
+    assert main(workspace.arguments(command="check")) == 1
+    assert "no lock" in capsys.readouterr().err
+    _lock(workspace)
+    assert main(workspace.arguments(command="check")) == 0
+    (workspace.locks / "old.json").write_text("{}")
+    assert main(workspace.arguments(command="check")) == 1
+    assert "has no source" in capsys.readouterr().err
+    (workspace.locks / "old.json").unlink()
+    workspace.plugins["source"]["retired"] = True
+    assert main(workspace.arguments(command="check")) == 1
+    assert "has no source" in capsys.readouterr().err

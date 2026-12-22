@@ -6,11 +6,12 @@ See the [AI content lifecycle design](../../../docs/designs/ai-content-lifecycle
 
 ```sh
 PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content build \
-  --catalog catalog.json --archives archives/ --output packages/ --authored authored/
+  --catalog catalog.json --archives archives/ --locks locks/ --output packages/ --authored authored/
 ```
 
 * `--catalog` is the merged `ai` table as JSON. Use `-` for stdin.
 * `--archives` holds one `<source>.tar.gz` for each selected source.
+* `--locks` holds one committed `<source>.json` for each source.
 * `--output` receives `<host>/<marketplace>/` trees.
 * `--authored` is optional. It holds `<marketplace>/<plugin>/` folders in their deployed form, without `dot_` or `exact_` names.
 
@@ -59,6 +60,27 @@ Each link in a package must also have its target in that package.
 
 When a host has no plugins left, its old tree stays.
 The installer (`dotfiles-6w9.12`) must unregister and delete it.
+
+## Locks
+
+A lock holds the archive digest and each item that can run code, grant access, or instruct an agent.
+The build stops for a source when its archive does not match its lock, and keeps the last good tree.
+The inventory covers the complete archive, so a change of hosts or selected plugins does not need a new lock.
+A manifest key that [`inventory.py`](ai_content/inventory.py) does not know is an error.
+
+The inventory finds files that a configuration names as a path. It cannot find each form.
+For example, it does not record a file without a suffix that `cd lib && sh run` starts.
+The archive digest changes with each change, so read the upstream diff also when the inventory stays the same.
+
+After you change a pin, write the locks and review their diff:
+
+```sh
+mise run ai:lock
+git diff src/chezmoi/.ai-lock/
+```
+
+`mise run check:ai-locks` compares each source with its lock. CI runs it.
+For an overlay source tree, run `python scripts/ai_locks.py lock --source <directory>` with Python 3.11 or later.
 
 ## Constraints
 

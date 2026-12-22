@@ -28,6 +28,7 @@ Overlays can replace the host list per plugin and supply a native manifest for a
 The [marketplace catalog](../chezmoi/.chezmoidata/ai/plugin-bridge.toml) supports generated, public, internal, and host-provided marketplaces and their plugins.
 Host-provided marketplaces remain under the host's control.
 Complete upstream plugin archives are pinned and retain their upstream files, including hooks and agents.
+Each archive has a committed [lock](../python/ai_content/README.md#locks), and CI checks it. After you change a pin, run `mise run ai:lock` and review the diff.
 See the [plugin external](../chezmoi/.chezmoiexternals/ai-upstream-plugins.toml.tmpl) and [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/).
 
 The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) selects individual upstream skills from archives pinned by commit and checksum.

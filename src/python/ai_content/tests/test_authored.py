@@ -76,6 +76,8 @@ def build(workspace, capsys):
             str(workspace.catalog_file),
             "--archives",
             str(workspace.archives),
+            "--locks",
+            str(workspace.archives),
             "--output",
             str(output or workspace.output),
         ]
@@ -538,6 +540,7 @@ def test_missing_default_hosts_is_an_error(workspace, build):
 def test_missing_authored_directory_fails_the_build(workspace, capsys):
     workspace.catalog_file.write_text(json.dumps(workspace.catalog))
     arguments = ["build", "--catalog", str(workspace.catalog_file), "--archives", str(workspace.archives)]
+    arguments += ["--locks", str(workspace.archives)]
     absent = str(workspace.authored / "absent")
     assert main([*arguments, "--output", str(workspace.output), "--authored", absent]) == 1
     assert "no folder" in capsys.readouterr().err
@@ -590,6 +593,9 @@ def _upstream(workspace, name, marketplace):
         "sha256": hashlib.sha256(data).hexdigest(),
         "hosts": ["claude"],
     }
+    workspace.catalog_file.write_text(json.dumps(workspace.catalog))
+    paths = {"--catalog": workspace.catalog_file, "--archives": workspace.archives, "--locks": workspace.archives}
+    assert main(["lock", *(str(item) for pair in paths.items() for item in pair)]) == 0
 
 
 def test_upstream_source_with_the_same_path_collides(workspace, build):

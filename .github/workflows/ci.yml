@@ -67,6 +67,8 @@ jobs:
             uv-${{ runner.os }}-${{ runner.arch }}-
       - name: Lint, format, type check, and test Python packages
         run: "mise run python:lint ::: python:format ::: python:typecheck ::: python:test"
+      - name: Check AI source locks
+        run: mise run check:ai-locks
       - uses: $/.github/actions/setup-chezmoi
       - name: Check rendered skills
         run: mise run check:skill-content

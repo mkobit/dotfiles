@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ai_content.archive import check_paths
 from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _installs, _table, check_name
-from ai_content.marketplace import HostPackage, Plugin, _read_json, render_index
+from ai_content.marketplace import HostPackage, Plugin, read_json, render_index
 from ai_content.tree import (
     ContentError,
     Directory,
@@ -302,7 +302,7 @@ def _plugin_package(
     content = _host_content(_package_root(source, declaration, host), host, what)
     package = _without(content, [f"skills/{skill}" for skill in sorted(declaration.absent)])
     path = _MANIFESTS[host]
-    native = _read_json(package, path)
+    native = read_json(package, path)
     if native is None:
         manifest = _manifest(market, name, declaration, host, _skill_names(package, what))
         unversioned: Tree = dict(package)
