@@ -2,10 +2,10 @@
 
 This directory defines the repository-owned Docker Sandbox (SBX) environment for unattended coding work:
 
-- [sbxenv.yaml](sbxenv.yaml): private-clone environment using the built-in `codex` agent selector and the local multi-agent v3 mixin (`./kit`). It contains no `docker.io` image references.
+- [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: false` (mounts parent workspace `..`), and the local multi-agent v3 mixin (`./kit`). It contains no `docker.io` image references.
 - [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, `shell`, and future `agy` guests.
-- [kit/Dockerfile](kit/Dockerfile): packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
-- [kit/install.sh](kit/install.sh): installs system packages, bootstraps `mise`, installs pinned tools, and runs `uv sync --all-packages --frozen`.
+- [kit/Dockerfile](kit/Dockerfile): pre-stages `mise`, `uv`, `chezmoi`, and `python` and packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
+- [kit/install.sh](kit/install.sh): installs missing system packages, trusts `.mise/config.toml`, and runs `uv sync --all-packages --frozen`.
 - [pilot-checklist.md](pilot-checklist.md): manual host checklist for signing-subkey and tracker inputs.
 
 For the host SBX version pin and checksums, see [src/chezmoi/.chezmoidata/bin/sbx.toml](../src/chezmoi/.chezmoidata/bin/sbx.toml).
@@ -15,7 +15,9 @@ Chezmoi installs the release archive on Linux and macOS.
 
 ## Workload and tools
 
-The mixin keeps the selected workload's native launch command and runs in a private Git clone (`clone: true`).
+The mixin keeps the selected workload's native launch command.
+[sbxenv.yaml](sbxenv.yaml) defaults to `clone: false` (mounting `..`).
+Use `clone: true` in a separate local environment file (run from a standalone clone or the main repository, not a Git worktree) when you want a private Git clone.
 The same `./kit` mixin supports multiple agents:
 
 - `codex`: default active runner in [sbxenv.yaml](sbxenv.yaml).
@@ -27,8 +29,8 @@ Keep one active writer per clone.
 Native SBX creates a `sandbox-NAME` Git remote on the host for change recovery.
 Preserve guest changes and logs before removing or recreating a guest.
 
-`kit/install.sh` keeps release-age limits enabled (`--before` 21 days for npm `mise`, `minimum_release_age = "7d"` for `mise`, and `UV_EXCLUDE_NEWER = "P7D"` for `uv`).
-When you update the `mise` npm pin in `kit/install.sh`, verify its npm publication date against the regression test in [test_sbx_project_environment.py](../tests/integration/test_sbx_project_environment.py).
+`kit/Dockerfile` keeps release-age limits enabled (`--before` 21 days for npm `mise`, `minimum_release_age = "7d"` for `mise`, and `UV_EXCLUDE_NEWER = "P7D"` for `uv`).
+When you update the `mise` npm pin in `kit/Dockerfile`, verify its npm publication date against the regression test in [test_sbx_project_environment.py](../tests/integration/test_sbx_project_environment.py).
 
 See [kit compatibility](https://docs.docker.com/ai/sandboxes/customize/use-kits/) and [v3 mixins](https://docs.docker.com/ai/sandboxes/customize/author/tool-mixins/).
 
@@ -71,7 +73,6 @@ sbx env exec --name dotfiles-guest .sbx/sbxenv.yaml -- sh -c '
   uv --version
   python3 --version
   chezmoi --version
-  bd --version
   gh --version
   gpg --version
   codex --version

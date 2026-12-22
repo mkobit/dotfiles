@@ -63,7 +63,7 @@ Use the results from a second project before choosing a shared project configura
 Routine Flow owns a standalone Weston image, guest policy, and test runner.
 The image builds from the project's Git archive.
 A fresh guest passed all 57 tests without a dotfiles checkout or image.
-Routine Flow keeps the image local and records its deferred publication and CI decisions. [Routine Flow trial record](../openshell-routine-flow-trial.md)
+Routine Flow keeps the image local and records its deferred publication and CI decisions in its own repository. [Routine Flow PR #393](https://github.com/mkobit/routine-flow/pull/393) · [Routine Flow run instructions](https://github.com/mkobit/routine-flow/blob/5c95f519df7e279df002c81f1d2f320178c478b8/e2e/openshell/README.md)
 
 ## 3. Verify rollout readiness
 
@@ -99,9 +99,7 @@ The host fetched each result bundle into a separate review repository and verifi
 
 ## 5. Complete the remaining trials
 
-- **Antigravity CLI.** Decide whether routine tasks need the shell tool.
-  Test terminal access in a disposable guest if needed.
-  Keep OAuth renewal on the host.
+- **Antigravity CLI.** Routine AGY tasks require guest shell access (see [AGY shell boundary](sandbox-isolation.md#agy-shell-boundary)). OpenShell's `/dev/ptmx` failure blocks shell use there. Keep OAuth renewal on the host.
 - **Private repository credentials.** Test read-only checkout when a fine-grained PAT is available for one repo.
   Test guest publication only in a repository where GitHub can enforce branch rules.
   Verify that a guest can sign commits directly with its dedicated signing-only key, publish to its assigned branch, and create a draft pull request.
