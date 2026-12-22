@@ -80,6 +80,8 @@ jobs:
         run: uv python install 3.8
       - name: Test skill_filter on Python 3.8
         run: mise run python:test-skill-filter-compat
+      - name: Test ai_content on Python 3.8
+        run: mise run python:test-ai-content-compat
 
   integration:
     strategy:

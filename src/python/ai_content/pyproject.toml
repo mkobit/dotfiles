@@ -1,0 +1,25 @@
+[project]
+name = "ai-content"
+version = "0.0.0"
+requires-python = ">=3.8"
+# No runtime dependencies: system python3 runs this during chezmoi apply, before uv or mise exist.
+dependencies = []
+
+[project.scripts]
+ai-content = "ai_content.__main__:main"
+
+[build-system]
+requires = [
+    "hatchling",
+]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "ruff>=0.15.22",
+]
+
+[tool.ruff]
+extend = "../../../pyproject.toml"
+target-version = "py38"

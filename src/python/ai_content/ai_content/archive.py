@@ -1,0 +1,88 @@
+"""Read a pinned tar.gz archive into a tree without trusting its entries.
+
+Python 3.8 has no dependable ``tarfile`` filters, so nothing here calls ``extract``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import posixpath
+import tarfile
+import unicodedata
+import zlib
+from typing import TYPE_CHECKING, Iterable
+
+from ai_content.tree import ContentError, Directory, Entry, File, Link, Tree, add_entry, check_links
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _split_name(name: str) -> tuple[str, str]:
+    """Return the top directory of a member and the path below it."""
+    path = name.rstrip("/")
+    if (
+        not path
+        or path.startswith("/")
+        or "\\" in path
+        or not path.isprintable()
+        or posixpath.normpath(path) != path
+        or path.split("/")[0] in (".", "..")
+    ):
+        raise ContentError(f"unsafe archive path {name!r}")
+    top, _, rest = path.partition("/")
+    return top, rest
+
+
+def _entry(archive: tarfile.TarFile, member: tarfile.TarInfo) -> Entry:
+    if member.isdir():
+        return Directory()
+    if member.issym():
+        if not member.linkname or not member.linkname.isprintable():
+            raise ContentError(f"unsafe link target at {member.name!r}")
+        return Link(member.linkname)
+    content = archive.extractfile(member) if member.isreg() else None
+    if content is None:
+        raise ContentError(f"unsupported archive entry type at {member.name!r}")
+    return File(content.read(), bool(member.mode & 0o100))
+
+
+def _check_case(paths: Iterable[str]) -> None:
+    """Reject paths that are one file on a case-insensitive or normalizing file system."""
+    seen: dict[str, str] = {}
+    for path in sorted(paths):
+        other = seen.setdefault(unicodedata.normalize("NFC", path).casefold(), path)
+        if other != path:
+            raise ContentError(f"paths {other!r} and {path!r} differ only in case or Unicode form")
+
+
+def read_archive(path: Path, sha256: str) -> Tree:
+    """Check the digest, then return the content below the single top directory."""
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise ContentError(f"cannot read archive {path}: {error.strerror}") from error
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != sha256:
+        raise ContentError(f"archive {path} has sha256 {actual}, expected {sha256}")
+
+    tree: Tree = {}
+    tops = set()
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+            for member in archive:
+                top, rest = _split_name(member.name)
+                tops.add(top)
+                entry = _entry(archive, member)
+                if rest:
+                    add_entry(tree, rest, entry)
+                elif not isinstance(entry, Directory):
+                    raise ContentError(f"archive entry {member.name!r} is not below a top directory")
+    except (tarfile.TarError, OSError, EOFError, ValueError, zlib.error) as error:
+        raise ContentError(f"cannot read archive {path}: {error}") from error
+    if len(tops) != 1:
+        raise ContentError(f"archive {path} must have one top directory, found {len(tops)}")
+    _check_case(tree)
+    check_links(tree)
+    return tree
