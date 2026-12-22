@@ -1,0 +1,11 @@
+schemaVersion: "1"
+args:
+  agent:
+    default: codex
+    description: Agent workload to run (for example codex, claude, or shell)
+agent: ${{ env.args.agent }}
+workspace:
+  path: ..
+  clone: false
+kits:
+  - ./kit

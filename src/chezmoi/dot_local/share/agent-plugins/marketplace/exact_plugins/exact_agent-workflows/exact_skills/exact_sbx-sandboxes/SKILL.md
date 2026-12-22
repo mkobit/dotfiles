@@ -1,16 +1,18 @@
 ---
 name: sbx-sandboxes
-description: Inspect or troubleshoot Docker Sandboxes, or configure a repository-owned SBX environment.
+description: Start, inspect, troubleshoot, or configure Docker Sandboxes (SBX) for interactive or delegated work.
 ---
 
 # SBX sandboxes
 
-Use host `sbx` for sandbox operations. The `docker` CLI cannot manage these sandboxes.
-Inside a guest, run repository commands directly. The guest does not need `sbx`.
-Use [SBX orchestrator](../sbx-orchestrator/SKILL.md) for delegated coding and [recovery](../sbx-orchestrator/references/recovery.md) before resuming or replacing a writer.
+Run `sbx` on the host under the central command policy. The `docker` CLI cannot manage SBX sandboxes.
+Inside a guest, run repository commands directly; the guest has no `sbx`.
+Keep `~/.config/github-apps/*.pem`, human signing keys, and raw host tokens outside every guest.
 
-Read [permissions](references/permissions.md) before requesting an approval, and [authentication](references/authentication.md) before treating a restricted service as logged out.
-Use [CLI automation](references/cli-automation.md) for lifecycle commands and tool quirks.
-For project changes, use [repository setup](references/repository-setup.md), [environment files](references/environment-files.md), and [repository bootstrap](../repo-bootstrap/SKILL.md).
-For a harness change or AGY setup, read [agents](references/agents.md) and [upstream pins](references/upstream-pins.md).
-See the [sandbox isolation design](https://github.com/mkobit/dotfiles/blob/main/docs/designs/sandbox-isolation.md) for shared isolation, egress, autonomy, guest signing, and fast tool/plugin ingestion requirements.
+To start an interactive sandbox from a tracked environment, run `sbx env run .sbx/sbxenv.yaml --env-arg agent=<agent>` (or `sbx env run` with no path to merge `~/.sbxenv.yaml` defaults with `./sbxenv.yaml`).
+For an ad-hoc sandbox with a repository kit, run `sbx create <agent> --kit ./.sbx/kit` (or `sbx run <agent>`).
+
+- Read [CLI and authentication](references/cli-and-auth.md) for command selection, JSON output, permissions, and sign-in or socket failures.
+- Read [environments and kits](references/environments-and-kits.md) before editing `.sbx/sbxenv.yaml`, composing v3 mixins, or checking guest readiness.
+- Read [delegated runs](references/delegated-runs.md) before launching a non-interactive worker, recovering an interrupted run, or binding GitHub App tokens.
+- See [sandbox isolation design](https://github.com/mkobit/dotfiles/blob/main/docs/designs/sandbox-isolation.md) for shared isolation, egress, and signing boundaries.

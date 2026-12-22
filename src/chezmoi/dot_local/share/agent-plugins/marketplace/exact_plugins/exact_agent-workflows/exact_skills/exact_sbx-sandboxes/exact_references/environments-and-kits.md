@@ -1,0 +1,53 @@
+# Environments and kits
+
+Consuming repositories own their tracked `.sbx/sbxenv.yaml`, kit, tools, and checks.
+
+## Environment discovery and composition
+
+SBX `0.57.0` supports three configuration layers:
+
+1. User defaults in `~/.sbxenv.yaml` (discovered automatically only when `sbx env` runs with no `PATH` argument).
+2. Repository environment in `./sbxenv.yaml` or `.sbx/sbxenv.yaml`.
+3. Composed v3 `kind: mixin` kits listed in `kits:` (for example base, capability, and project mixins).
+
+With no `PATH`, `sbx env` merges `~/.sbxenv.yaml` before `./sbxenv.yaml`.
+Explicit `PATH` arguments skip `~/.sbxenv.yaml` and deep-merge in order: later files override earlier values, `entrypoint` and `cmd` replace earlier arrays, and other lists such as `kits` concatenate.
+`~/.sbx/sbxenv.yaml` and `~/.config/sbx/sbxenv.yaml` are not auto-discovered; pass them explicitly if used.
+
+Declare `args:` in `sbxenv.yaml` and reference `${{ env.args.<name> }}`, `${{ env.projectDir }}`, or `${{ env.fileDir }}`.
+Supply values with `--env-arg name=value` or `--env-args-file`.
+See the [starter template](../templates/sbxenv.yaml) for a parameterized single-file manifest.
+Pass the same `--name <name>` to every `sbx env` command addressing a parallel sandbox.
+
+## Workspace mode and boundaries
+
+- `workspace.clone: false` directly mounts the host checkout. Pair it with dedicated Git worktrees for parallel sandboxes without file collisions.
+- `workspace.clone: true` creates a private guest clone. On SBX `0.57.0`, `--clone` fails from a Git worktree; run from a standalone clone and keep that clone until guest commits are recovered via the `sandbox-<name>` remote.
+- Do not track `secrets`, `bindings`, `registries`, `additionalWorkspaces`, or local-command MCP servers in repository environment files.
+- Declare only `sandbox:` ports in `ports:` and omit `host:` so SBX allocates dynamic host ports without conflicts.
+
+## v3 mixins and readiness
+
+Separate the built-in agent workload (`codex`, `claude`, `shell`) from repository toolchain mixins (`schemaVersion: "3"`, `kind: mixin` in `.sbx/kit/spec.yaml`).
+Pre-stage immutable tools in `.sbx/kit/Dockerfile` (`FROM scratch`) and keep `.sbx/kit/install.sh` to fast runtime setup.
+Because `FROM scratch` mixins do not inherit an OS base image, native OS `apt` libraries require a runtime install hook or vendored shared libraries.
+
+Run `sbx env plan .sbx/sbxenv.yaml` before creation.
+Validate and inspect local v3 source kits by their source path, not by the generated `sbx-kit-src:...` tag:
+
+```sh
+sbx kit validate ./.sbx/kit
+sbx kit inspect ./.sbx/kit --format json
+```
+
+On SBX `0.57.0`, `sbx kit validate --offline` and `sbx kit pack` reject v3 source kits; use the kit builder via `sbx kit validate ./.sbx/kit`.
+
+Verify readiness by running the assigned check entry point inside the guest without manual setup; an installer exit code or `--version` output alone does not prove readiness.
+If readiness requires manual steps, fix the kit in scope or stop and report the defect.
+Keep native shared skill mounts read-only.
+
+## Agent status
+
+`codex`, `claude`, and `shell` work with shared `./kit` mixins.
+Do not enable `antigravity` in repository environments by default while upstream login and file-binding issues remain.
+If a task explicitly uses a Git-hosted kit, inspect `sbx settings get kit.allowedSources` first and require confirmation before updating it; the setting replaces the full list, so preserve existing approved entries.
