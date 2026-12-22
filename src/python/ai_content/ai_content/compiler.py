@@ -89,11 +89,13 @@ def compile_catalog(
     output: Path,
     authored: Path | None = None,
     owners: Mapping[str, str] | None = None,
+    skip_hosts: Sequence[str] = (),
 ) -> Mapping[str, Any]:
     """Build each selected source and return a report.
 
     A source that fails keeps its last good trees, and the other sources continue. The compiler does
     not delete the tree of a source that is not declared, because a host can still have it registered.
+    A host in ``skip_hosts`` keeps its trees, because it can read them in place.
     ``owners`` maps each ``<host>/<marketplace>`` path to the source that built it before.
     """
     sources, errors = parse_sources(catalog)
@@ -122,7 +124,11 @@ def compile_catalog(
                 continue
             try:
                 # A generator keeps the packages that are complete when a later one fails.
-                packages.extend(_report(build, publish(build.package.tree, output, build.path)) for build in items)
+                packages.extend(
+                    _report(build, publish(build.package.tree, output, build.path))
+                    for build in items
+                    if build.host not in skip_hosts
+                )
             except (ContentError, OSError, UnicodeError) as error:
                 errors[name] = str(error)
     return {

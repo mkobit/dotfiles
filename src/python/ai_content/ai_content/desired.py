@@ -50,6 +50,11 @@ class Desired:
     held_sources: set[str] = field(default_factory=set)
     held_marketplaces: set[str] = field(default_factory=set)
     ignored: set[tuple[str, str]] = field(default_factory=set)  # source, plugin
+    # The part of the held sources and marketplaces that has the policy ``ignore``.
+    ignored_sources: set[str] = field(default_factory=set)
+    ignored_marketplaces: set[str] = field(default_factory=set)
+    # Each declared source, also one with the policy ``remove``.
+    sources: set[str] = field(default_factory=set)
     errors: dict[str, str] = field(default_factory=dict)
     empty: bool = False
 
@@ -120,7 +125,7 @@ def _add_ignored(desired: Desired, sources: Mapping[str, Any], authored: Mapping
         if not isinstance(value, dict):
             continue  # The build report has the error.
         if _ignored(value):
-            desired.held_sources.add(name)
+            desired.ignored_sources.add(name)
         select = value.get("select")
         for plugin, selection in (select if isinstance(select, dict) else {}).items():
             if isinstance(selection, dict) and _ignored(selection):
@@ -138,7 +143,7 @@ def _add_marketplace(desired: Desired, name: str, value: object, catalog: Mappin
         if isinstance(entry, dict) and _ignored(entry):
             desired.ignored.add((what, plugin))
     if _ignored(table):
-        desired.held_marketplaces.add(name)
+        desired.ignored_marketplaces.add(name)
     elif _installs(table, what) and table.get("authored") is not True:
         external = _external(name, table, catalog.get("default_hosts"), catalog.get("environment", "default"))
         if any(other.name == name for host in external for other in desired.hosts[host]):
@@ -154,6 +159,7 @@ def derive(catalog: Mapping[str, Any], report: Mapping[str, Any]) -> Desired:
     sources = _table(catalog.get("plugins", {}), "ai.plugins")
     marketplaces = _table(catalog.get("marketplaces", {}), "ai.marketplaces")
     desired.empty = not sources and not marketplaces
+    desired.sources = {*sources, *(f"{_PREFIX}{name}" for name in marketplaces)}
 
     for package in report["packages"]:
         desired.hosts[package["host"]].append(
@@ -170,6 +176,8 @@ def derive(catalog: Mapping[str, Any], report: Mapping[str, Any]) -> Desired:
             _add_marketplace(desired, name, value, catalog)
         except ContentError as error:  # noqa: PERF203 - one bad marketplace must not stop the others
             desired.errors[f"{_PREFIX}{name}"] = str(error)
+    desired.held_sources |= desired.ignored_sources
+    desired.held_marketplaces |= desired.ignored_marketplaces
     for name in desired.errors:
         desired.held_sources.add(name)
         if name.startswith(_PREFIX):

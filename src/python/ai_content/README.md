@@ -37,7 +37,9 @@ One authored marketplace is one source, with the name `ai.marketplaces.<name>` i
 The compiler also accepts `source`, `source_locator`, `source_type`, and `trust_class` on a marketplace, but does not use them.
 An unknown key, a value with a wrong type, or a declared plugin without a folder is an error.
 A plugin folder does not need a declaration.
-The compiler builds only the plugins with `policy = "install"`, which is the default.
+A plugin with `policy = "remove"` is not built.
+A plugin with `policy = "ignore"` stays in the package, because Claude Code reads the package in place. It gets new content there, but the installer does not change its installed copies.
+A marketplace folder without a plugin folder is an error.
 
 Each host tree has `plugins/<plugin>/` for each selected plugin.
 Claude Code and Codex trees also have a marketplace index.
@@ -77,7 +79,10 @@ PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
   To keep it, declare `ai.marketplaces.<name>` with `policy = "ignore"`.
 * A source with `policy = "ignore"` protects only the items that have a record.
 * `apply` keeps project-scope plugins, plugins that do not come from a marketplace, and plugins that a declared Claude Code plugin needs.
-* When a source does not build, `apply` keeps its items and removes nothing that has no record.
+* When a source does not build, `apply` keeps its items, and each undeclared item that is not from a different declared source.
+* When a plugin does not install, `apply` keeps an owned plugin with the same name from a different marketplace.
+* A new `source_locator` replaces the registration. `apply` finds a change only for a marketplace that it registered.
+  Claude Code refuses to move a registered marketplace to a remote source, so `apply` then reports the command that you must run.
 * `apply` removes nothing from a host when its lists are not readable or the catalog is empty.
 * A plugin that you disabled stays disabled. Codex gets its update after you enable it.
 * Antigravity and Cursor read a plugin folder by name. A folder without a record stays when its content is different.
@@ -91,6 +96,8 @@ A marketplace that a host downloads is an `ai.marketplaces.<name>` table with th
 | `source_locator` | Repository or URL. Not for `host-provided` |
 | `hosts` | `claude`, `codex` |
 | `plugins.<plugin>` | `description`, `enabled`, `environments`, `hosts`, `order`, `policy` |
+
+`verify` does not read the Codex configuration, so it does not find a plugin that Codex no longer has registered.
 
 ## Locks
 

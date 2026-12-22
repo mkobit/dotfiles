@@ -598,3 +598,192 @@ def test_verify_ignores_files_of_the_host_and_python(machine):
 def test_verify_without_records_fails(machine, capsys):
     assert machine.run("verify") == 1
     assert "no records found" in capsys.readouterr().err
+
+
+def _rename(machine, **keys):
+    machine.authored.joinpath("market").rename(machine.authored / "renamed")
+    machine.catalog["marketplaces"] = {"renamed": {"authored": True, **keys}}
+
+
+def test_renamed_source_that_fails_keeps_the_old_items(machine, capsys):
+    machine.add_upstream("old", "upstream")
+    machine.run("apply")
+    source = machine.catalog["plugins"].pop("old")
+    machine.catalog["plugins"]["new"] = {**source, "ref": "wrong"}
+    machine.calls()
+    assert machine.run("apply") == 1
+    assert machine.calls() == []
+    assert "up@upstream is not declared. It stays until each source builds" in capsys.readouterr().err
+    assert (machine.output / "claude/upstream").is_dir()
+
+
+def test_renamed_authored_marketplace_that_fails_keeps_the_old_items(machine):
+    machine.run("apply")
+    records = machine.records()
+    _rename(machine, unknown=1)
+    machine.calls()
+    assert machine.run("apply") == 1
+    assert machine.calls() == []
+    assert machine.records() == records
+    assert (machine.home / ".cursor/plugins/local/tool").is_dir()
+
+
+@pytest.mark.parametrize("host", ["claude", "codex"])
+def test_renamed_plugin_that_does_not_install_keeps_the_old_one(machine, host):
+    machine.run("apply")
+    _rename(machine)
+    machine.fail(f"{host} install tool@renamed", f"{host} add tool@renamed")
+    assert machine.run("apply") == 1
+    assert "tool@market" in machine.state(host)["plugins"]
+    assert (machine.output / host / "market").is_dir()
+    (machine.home / "fail").unlink()
+    assert machine.run("apply") == 0
+    assert list(machine.state(host)["plugins"]) == ["tool@renamed"]
+    assert not (machine.output / host / "market").exists()
+
+
+def test_renamed_copy_that_does_not_install_is_repaired_later(machine):
+    machine.run("apply")
+    _rename(machine)
+    machine.write("tool", {"skills/a/SKILL.md": "two"}, marketplace="renamed")
+    machine.fail("agy install")
+    assert machine.run("apply") == 1
+    (machine.home / "fail").unlink()
+    assert machine.run("apply") == 0
+    assert (machine.home / ".gemini/config/plugins/tool/skills/a/SKILL.md").read_text() == "two"
+    assert {record[1] for record in machine.records()} == {"renamed"}
+
+
+def test_interrupted_copy_is_updated_later(machine, monkeypatch):
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr("ai_content.installer.copy_digest", lambda copy, _: interrupt() if copy.is_dir() else None)
+        with pytest.raises(KeyboardInterrupt):
+            machine.run("apply")
+    machine.write("tool", {"skills/a/SKILL.md": "two"})
+    assert machine.run("apply") == 0
+    assert (machine.home / ".gemini/config/plugins/tool/skills/a/SKILL.md").read_text() == "two"
+
+
+@pytest.mark.parametrize("command", ["apply", "plan"])
+def test_authored_folder_is_required(machine, command):
+    arguments = ["--catalog", "x", "--archives", "x", "--locks", "x", "--home", "x", "--output", "x"]
+    with pytest.raises(SystemExit):
+        main([command, *arguments])
+
+
+def test_empty_authored_marketplace_removes_nothing(machine, capsys):
+    machine.run("apply")
+    shutil.rmtree(machine.authored / "market/tool")
+    machine.calls()
+    assert machine.run("apply") == 1
+    assert machine.calls() == []
+    assert "has no plugin folder" in capsys.readouterr().err
+
+
+def test_ignored_authored_plugin_stays_usable(machine, capsys):
+    machine.write("other", {"skills/o/SKILL.md": "x"})
+    machine.run("apply")
+    machine.catalog["authored_plugins"]["market"] = {"other": {"policy": "ignore"}}
+    machine.write("other", {"skills/o/SKILL.md": "y"})
+    capsys.readouterr()
+    machine.calls()
+    assert machine.run("apply") == 0
+    assert machine.calls() == []
+    assert machine.run("verify") == 0
+    assert "other" not in capsys.readouterr().out
+    assert (machine.output / "claude/market/plugins/other").is_dir()
+    machine.catalog["authored_plugins"]["market"] = {}
+    assert machine.run("apply") == 0
+    assert (machine.home / ".cursor/plugins/local/other/skills/o/SKILL.md").read_text() == "y"
+    assert machine.run("verify") == 0
+
+
+def test_ignored_copy_is_not_replaced_or_deleted_by_another_marketplace(machine, capsys):
+    machine.run("apply")
+    machine.authored.joinpath("market").rename(machine.authored / "second")
+    machine.write("tool", {"skills/a/SKILL.md": "two"}, marketplace="second")
+    machine.catalog["marketplaces"] = {"market": {"policy": "ignore"}, "second": {"authored": True}}
+    copies = [machine.home / ".gemini/config/plugins/tool", machine.home / ".cursor/plugins/local/tool"]
+    assert machine.run("apply") == 1
+    assert "tool@market has the same name, and is not changed" in capsys.readouterr().err
+    assert [(copy / "skills/a/SKILL.md").read_text() for copy in copies] == ["one", "one"]
+    shutil.rmtree(machine.authored / "second")
+    del machine.catalog["marketplaces"]["second"]
+    assert machine.run("apply") == 0
+    assert [(copy / "skills/a/SKILL.md").read_text() for copy in copies] == ["one", "one"]
+
+
+def test_changed_source_of_a_downloaded_marketplace_is_applied(machine, capsys):
+    live = {"source_type": "public", "source_locator": "x/live", "hosts": ["claude", "codex"], "plugins": {"net": {}}}
+    machine.catalog["marketplaces"]["live"] = live
+    machine.run("apply")
+    live["source_locator"] = "y/live"
+    machine.calls()
+    # Claude Code refuses the move, and a removal would delete the data of the plugins.
+    for command in ("plan", "apply"):
+        assert machine.run(command) == 1
+        assert "claude plugin marketplace remove live" in capsys.readouterr().err
+    assert machine.calls() == ["codex marketplace remove live", "codex marketplace add y/live"]
+    assert "net@live" in machine.state("claude")["plugins"]
+    machine.edit("claude", lambda state: (state["marketplaces"].pop("live"), state["plugins"].pop("net@live")))
+    assert machine.run("apply") == 0
+    assert machine.calls() == ["claude marketplace add y/live", "claude install net@live --scope user"]
+
+
+def test_built_marketplace_that_becomes_a_download(machine):
+    machine.run("apply")
+    shutil.rmtree(machine.authored / "market")
+    machine.catalog["marketplaces"]["market"] = {
+        "source_type": "public",
+        "source_locator": "x/market",
+        "hosts": ["claude", "codex"],
+        "plugins": {"tool": {}},
+    }
+    assert machine.run("apply") == 1
+    assert machine.state("codex")["marketplaces"] == {"market": {"path": None}}
+    assert not (machine.output / "codex/market").exists()
+    assert "tool@market" in machine.state("claude")["plugins"]
+    assert (machine.output / "claude/market").is_dir()
+
+
+@pytest.mark.parametrize("name", ["installed_plugins.json", "known_marketplaces.json"])
+def test_damaged_claude_file_changes_nothing(machine, capsys, name):
+    machine.run("apply")
+    machine.add_by_hand("claude")
+    before = machine.state("claude")
+    (machine.home / ".claude/plugins" / name).write_text('{"plugins": ')
+    machine.calls()
+    assert machine.run("apply") == 1
+    assert machine.state("claude") == before
+    assert machine.calls() == []
+    assert f"{name} is not valid" in capsys.readouterr().err
+
+
+def test_plan_tells_when_codex_lists_need_a_repair(machine, capsys):
+    machine.run("apply")
+    machine.edit("codex", lambda state: state["marketplaces"]["market"].update(path="/absent"))
+    capsys.readouterr()
+    assert machine.run("plan") == 1
+    captured = capsys.readouterr()
+    assert "codex plugin marketplace remove market" in captured.out
+    assert "no list is available until apply repairs market" in captured.err
+    assert machine.run("apply") == 0
+
+
+def test_plan_keeps_a_dependency_that_only_the_new_package_has(machine, capsys):
+    manifest = {"name": "tool", "version": "1", "dependencies": ["helper"]}
+    machine.write("tool", {".claude-plugin/plugin.json": json.dumps(manifest)})
+    machine.edit("claude", lambda state: state["plugins"].update({"helper@market": {}}))
+    assert machine.run("plan") == 0
+    assert "uninstall" not in capsys.readouterr().out
+
+
+def test_skipped_host_keeps_its_tree(machine):
+    machine.run("apply")
+    machine.write("tool", {"skills/a/SKILL.md": "two"})
+    assert machine.run("apply", "--skip-host", "claude") == 0
+    assert (machine.output / "claude/market/plugins/tool/skills/a/SKILL.md").read_text() == "one"
+    assert machine.run("verify") == 0

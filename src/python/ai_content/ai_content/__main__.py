@@ -33,7 +33,10 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         command.add_argument("--home", required=True, type=Path, help="home directory that the hosts use")
         command.add_argument("--output", required=True, type=Path, help="directory for the <host>/<marketplace> trees")
     for command in (apply, plan):
-        command.add_argument("--authored", type=Path, help="directory with <marketplace>/<plugin> authored sources")
+        # Without it, apply would remove all authored content.
+        command.add_argument(
+            "--authored", required=True, type=Path, help="directory with <marketplace>/<plugin> authored sources"
+        )
         command.add_argument("--refresh", action="store_true", help="update the marketplaces that hosts download")
         command.add_argument(
             "--skip-host", action="append", choices=HOSTS, default=[], help="do not change a host, and keep its records"
@@ -66,7 +69,7 @@ def _install(args: argparse.Namespace, catalog: Any) -> Result:
 
     def run(built: Path) -> Result:
         owners = State(home, read_only=True).trees
-        report = compile_catalog(catalog, args.archives, args.locks, built, args.authored, owners)
+        report = compile_catalog(catalog, args.archives, args.locks, built, args.authored, owners, args.skip_host)
         return converge(
             derive(catalog, report),
             home=home,

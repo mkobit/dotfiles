@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 from ai_content._compat import override
 from ai_content.tree import ContentError, Directory, Entry, Link, Tree, digest, is_within, read_tree, resolve
@@ -52,6 +52,18 @@ def read_table(path: Path) -> Mapping[str, Any]:
     except (OSError, ValueError):
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def _check_table(path: Path) -> None:
+    """Refuse a damaged file. Claude Code reads one as empty, and then lists no plugins."""
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as error:
+        raise ContentError(f"{path} is not valid: {error}") from error
+    if not isinstance(value, dict):
+        raise ContentError(f"{path} is not valid")
 
 
 class Cli:
@@ -157,6 +169,7 @@ class Claude(Cli):
 
     @override
     def _read_plugins(self) -> dict[str, Installed]:
+        _check_table(claude_plugins(self.home) / "installed_plugins.json")
         plugins = {}
         self.project_marketplaces.clear()
         for item in self._list():
@@ -172,12 +185,23 @@ class Claude(Cli):
 
     @override
     def _read_marketplaces(self) -> dict[str, Path | None]:
+        _check_table(claude_plugins(self.home) / "known_marketplaces.json")
         items = self._list("marketplace")
         self._folders = {item["name"]: _path(item.get("installLocation")) for item in items}
         return {item["name"]: _path(item.get("path")) if item.get("source") == "directory" else None for item in items}
 
+    @override
+    def register(self, name: str, locator: str) -> None:
+        if name in self.marketplaces and not locator.startswith("/"):
+            # Claude Code refuses this. A removal deletes data, so a person must decide.
+            raise ContentError(
+                f"Claude Code cannot move a registered marketplace to {locator}. To replace it, and to delete the "
+                f"options, secrets, and data of its plugins, run: claude plugin marketplace remove {name}"
+            )
+        super().register(name, locator)
+
     def dependencies(self, plugin: str) -> set[str]:
-        """Return the plugins that Claude Code installs together with ``plugin``."""
+        """Return the plugins that the installed ``plugin`` needs."""
         self.marketplaces  # noqa: B018 - reads the folders
         name, _, marketplace = plugin.rpartition("@")
         installed, folder = self.plugins.get(plugin), self._folders.get(marketplace)
@@ -189,15 +213,7 @@ class Claude(Cli):
             for entry in (entries if isinstance(entries, list) else [])
             if isinstance(entry, dict) and entry.get("name") == name
         )
-        names = set()
-        for table in tables:
-            items = table.get("dependencies")
-            for item in items if isinstance(items, list) else []:
-                entry = item if isinstance(item, dict) else {"name": item}
-                other = entry.get("name")
-                if isinstance(other, str):
-                    names.add(other if "@" in other else f"{other}@{entry.get('marketplace') or marketplace}")
-        return names
+        return dependency_names(tables, marketplace)
 
     def refresh(self, name: str) -> None:
         self.change("marketplace", "update", name)
@@ -255,6 +271,10 @@ class Codex(Cli):
                 locator = names[name]
                 if locator is not None:
                     self.change("marketplace", "add", locator)
+            if self.dry_run:
+                raise ContentError(
+                    f"no list is available until apply repairs {', '.join(broken)}, so this plan omits other changes"
+                ) from error
 
     def refresh(self, name: str) -> None:
         self.change("marketplace", "upgrade", name)
@@ -291,6 +311,24 @@ class Antigravity(Cli):
             item["name"]: Installed(item.get("enabled") is not False, item.get("version"), Path(item["path"]))
             for item in self._list()
         }
+
+
+def dependency_names(tables: Iterable[Mapping[str, Any]], marketplace: str) -> set[str]:
+    """Return the dependencies in plugin manifests and marketplace entries, as ``<plugin>@<marketplace>``."""
+    names = set()
+    for table in tables:
+        items = table.get("dependencies")
+        for item in items if isinstance(items, list) else []:
+            entry = item if isinstance(item, dict) else {"name": item}
+            other = entry.get("name")
+            if isinstance(other, str):
+                names.add(other if "@" in other else f"{other}@{entry.get('marketplace') or marketplace}")
+    return names
+
+
+def claude_plugins(home: Path) -> Path:
+    """Return the folder with the plugin records of Claude Code."""
+    return Path(host_environment(home).get("CLAUDE_CONFIG_DIR") or home / ".claude", "plugins")
 
 
 def codex_cache(home: Path, plugin: str) -> Path:

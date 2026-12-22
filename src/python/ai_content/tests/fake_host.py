@@ -58,12 +58,18 @@ def add_marketplace(host, state, locator):
     old = state["marketplaces"].get(name, {})
     if host == "codex" and old and old["path"] != source:
         fail(f"marketplace '{name}' is already added from a different source")
+    if host == "claude" and old and source is None:
+        fail("its source doesn't match its extraKnownMarketplaces entry")
     state["marketplaces"][name] = {"path": source}
 
 
 def claude(state, args):  # noqa: C901 - one branch for each command
     plugins, marketplaces = state["plugins"], state["marketplaces"]
     if args == ["list", "--json"]:
+        try:
+            read(HOME / ".claude/plugins/installed_plugins.json", {})
+        except ValueError:
+            plugins = {}  # Claude Code reads a damaged file as empty.
         rows = [{"id": "privacy@builtin", "scope": "user", "enabled": True, "version": "unknown"}]
         for name, plugin in plugins.items():
             row = {"id": name, "scope": "user", "enabled": True, "version": "1", "installPath": "/cache", **plugin}
@@ -111,7 +117,7 @@ def claude(state, args):  # noqa: C901 - one branch for each command
     return None
 
 
-def codex(state, args):
+def codex(state, args):  # noqa: C901 - one branch for each command
     plugins, marketplaces = state["plugins"], state["marketplaces"]
     cache = HOME / ".codex/plugins/cache"
     if args[-2:] == ["list", "--json"]:
@@ -133,7 +139,10 @@ def codex(state, args):
             item = marketplaces.get(name.split("@")[1])
             if item is None:
                 continue
-            source = str(index(item["path"], "codex")[1].get(name.split("@")[0])) if item["path"] else None
+            entries = index(item["path"], "codex")[1] if item["path"] else {name.split("@")[0]: None}
+            if name.split("@")[0] not in entries:
+                continue
+            source = str(entries[name.split("@")[0]])
             rows.append({"pluginId": name, "installed": True, "source": {"path": source}, **plugin})
         return print(json.dumps({"installed": rows, "available": []}))
     if args[:2] == ["marketplace", "add"]:

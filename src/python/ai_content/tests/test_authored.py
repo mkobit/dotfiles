@@ -483,7 +483,9 @@ def test_plugin_is_built_only_with_the_install_policy(workspace, build, policy):
     workspace.declare("kept", policy="install")
     report = build()
     assert report["errors"] == []
-    assert [plugin["name"] for plugin in report["packages"][0]["plugins"]] == ["kept"]
+    # Claude Code reads the tree in place, so an ignored plugin must stay in it.
+    expected = ["kept", "tool"] if policy == "ignore" else ["kept"]
+    assert [plugin["name"] for plugin in report["packages"][0]["plugins"]] == expected
 
 
 def test_link_that_leaves_the_package_after_a_move_is_rejected(workspace, build):

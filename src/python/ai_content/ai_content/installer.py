@@ -13,11 +13,13 @@ from ai_content.hosts import (
     Codex,
     HostUnavailableError,
     as_copied,
+    claude_plugins,
     codex_cache,
     copy_digest,
-    host_environment,
+    dependency_names,
     read_table,
 )
+from ai_content.marketplace import read_json
 from ai_content.publish import publish, recover, remove
 from ai_content.state import Item, State, checked_path
 from ai_content.tree import ContentError, File, Tree, digest, read_tree
@@ -43,11 +45,14 @@ class _Packages:
         self._built = built
         self._trees: dict[str, Tree] = {}
 
-    def plugin(self, host: str, marketplace: str, path: str) -> Tree:
+    def tree(self, host: str, marketplace: str) -> Tree:
         key = f"{host}/{marketplace}"
         if key not in self._trees:
             self._trees[key] = read_tree(self._built / key)
-        return as_copied(self._trees[key], path, host)
+        return self._trees[key]
+
+    def plugin(self, host: str, marketplace: str, path: str) -> Tree:
+        return as_copied(self.tree(host, marketplace), path, host)
 
 
 class _Converge:
@@ -72,6 +77,8 @@ class _Converge:
         self.sources = {marketplace.name: marketplace.source for marketplace in marketplaces}
         # Marketplaces that a failure or an absent registration blocks in this run.
         self.blocked: set[str] = set()
+        # Plugins that were not delivered. An owned item with the same name can be the old one of a rename.
+        self.failed: set[str] = set()
 
     def note(self, text: str) -> None:
         self.result.notes.append(f"{self.host}: {text}")
@@ -105,12 +112,17 @@ class _Converge:
     def is_ignored(self, marketplace: Marketplace, plugin: Plugin) -> bool:
         return (marketplace.source, plugin.name) in self.desired.ignored
 
+    def is_certain(self, item: Item) -> bool:
+        """Return False when an item can belong to a source that did not build, also under a new name."""
+        return not self.desired.errors or self.record(item).get("source") in self.desired.sources
+
     def may_remove(self, item: Item) -> bool:
-        """Return False, with a note, when it is not certain that an item is undeclared."""
-        if self.state.owns(item):
-            return True
-        if self.desired.errors:
+        """Return False, with a note, when an item must stay until a later run."""
+        if not self.is_certain(item):
             self.note(f"{item.id} is not declared. It stays until each source builds")
+            return False
+        if item.plugin in self.failed and self.state.owns(item):
+            self.note(f"{item.id} is not declared. It stays until {item.plugin} is installed from its new marketplace")
             return False
         return True
 
@@ -137,7 +149,7 @@ class _CliConverge(_Converge):
             try:
                 self._marketplace(marketplace)
             except ContentError as error:  # noqa: PERF203 - one failure must not stop the others
-                self.blocked.add(marketplace.name)
+                self._block(marketplace)
                 self.error(marketplace.name, error)
         for marketplace in self.marketplaces:
             for plugin in marketplace.plugins:
@@ -146,11 +158,16 @@ class _CliConverge(_Converge):
                 try:
                     self._plugin(marketplace, plugin)
                 except (ContentError, OSError) as error:
+                    self.failed.add(plugin.name)
                     self.error(f"{plugin.name}@{marketplace.name}", error)
         if self.desired.empty:
             self.note("the catalog is empty, so nothing is removed")
         else:
             self._remove()
+
+    def _block(self, marketplace: Marketplace) -> None:
+        self.blocked.add(marketplace.name)
+        self.failed.update(plugin.name for plugin in marketplace.plugins)
 
     def _locator(self, marketplace: Marketplace) -> str:
         if marketplace.source_type is None:
@@ -175,22 +192,25 @@ class _CliConverge(_Converge):
         if marketplace.source_type == "host-provided":
             # A wrapper of the host owns the registration.
             if not registered:
-                self.blocked.add(name)
+                self._block(marketplace)
                 self.note(f"host-provided marketplace {name} is not available")
             return
         locator = self._locator(marketplace)
-        if marketplace.source_type is None:
-            current = self.cli.marketplaces.get(name)
-            if current is None or current.resolve() != Path(locator).resolve():
-                self.cli.register(name, locator)
-                self._check(name in self.cli.marketplaces, f"{name} is not registered after the command")
-        elif not registered:
+        current = self.cli.marketplaces.get(name)
+        if current is not None:
+            moved = current.resolve() != Path(locator).resolve()
+        else:
+            # A host does not report a remote source in the form of the catalog, so compare with the record.
+            recorded = self.record(Item(self.host, name)).get("locator", locator)
+            moved = marketplace.source_type is None or recorded != locator
+        if not registered or moved:
             self.cli.register(name, locator)
             self._check(name in self.cli.marketplaces, f"{name} is not registered after the command")
-        elif self.refresh:
+            self.refreshed.add(name)
+        elif self.refresh and marketplace.source_type is not None:
             self.cli.refresh(name)
             self.refreshed.add(name)
-        self.claim(marketplace)
+        self.claim(marketplace, locator=locator)
 
     def _check(self, condition: bool, message: str) -> None:
         if not condition and not self.cli.dry_run:
@@ -261,7 +281,8 @@ class _CliConverge(_Converge):
         present = {Item(self.host, *reversed(name.rpartition("@")[::2])) for name in self.cli.plugins}
         kept = {item for item in present if item in wanted or self.is_held(item)}
         undeclared = present - kept
-        needed = self._dependencies(kept)
+        # A plan does not install, so the declared plugins can be absent.
+        needed = self._dependencies(kept | {item for item in wanted if item.plugin})
         for item in sorted(undeclared):
             if item.id in needed:
                 self.note(f"{item.id} is not declared. It stays because a declared plugin needs it")
@@ -304,7 +325,7 @@ class _CliConverge(_Converge):
         """Forget the undeclared items that the host no longer has."""
         for item in self.stale(wanted):
             listed = item in present or (not item.plugin and item.marketplace in self.cli.marketplaces)
-            if listed or self.is_held(item):
+            if listed or self.is_held(item) or not self.is_certain(item):
                 continue
             if item.plugin and isinstance(self.cli, Codex):
                 # Codex does not list a plugin whose marketplace is absent, but keeps its configuration.
@@ -322,10 +343,31 @@ class _CliConverge(_Converge):
             return needed
         pending = [item.id for item in kept]
         while pending:
-            new = self.cli.dependencies(pending.pop()) - needed
+            plugin = pending.pop()
+            tables = self._built_tables(plugin)
+            if tables is None:
+                new = self.cli.dependencies(plugin) - needed
+            else:
+                new = dependency_names(tables, plugin.rpartition("@")[2]) - needed
             needed |= new
             pending.extend(new)
         return needed
+
+    def _built_tables(self, plugin: str) -> list[Mapping[str, Any]] | None:
+        """Return the manifest and the index entry of a plugin that this run built. A plan installs nothing."""
+        name, _, marketplace = plugin.rpartition("@")
+        paths = [
+            item.path
+            for market in self.marketplaces
+            if market.name == marketplace and market.source_type is None
+            for item in market.plugins
+            if item.name == name
+        ]
+        if not paths:
+            return None
+        manifest = read_json(self.packages.plugin(self.host, marketplace, paths[0]), ".claude-plugin/plugin.json")
+        index = read_json(self.packages.tree(self.host, marketplace), ".claude-plugin/marketplace.json") or {}
+        return [manifest or {}, *(entry for entry in index.get("plugins", []) if entry.get("name") == name)]
 
 
 class _Delivery(NamedTuple):
@@ -365,46 +407,53 @@ class _CopyConverge(_Converge):
                     names[plugin.name] = item
                     self._plugin(marketplace, plugin, item, present.get(plugin.name))
                 except (ContentError, OSError) as error:
+                    self.failed.add(plugin.name)
                     self.error(item.id, error)
         if self.desired.empty:
             return
         wanted = set(names.values())
         for item in self.stale(wanted):
-            if self.is_held(item):
+            if self.is_held(item) or not self.may_remove(item):
                 continue
             try:
-                # A different marketplace can now deliver the same name.
-                if item.plugin in present and item.plugin not in names:
+                # A different marketplace can now deliver the same name, or have a record of it.
+                if item.plugin in present and item.plugin not in names and len(self._records(item.plugin)) == 1:
                     self.delete(item.plugin)
+                    del present[item.plugin]
             except (ContentError, OSError) as error:
                 self.error(item.id, error)
             else:
                 self.state.drop(item)
-                present.pop(item.plugin, None)
         owned = {item.plugin for item in self.state.items if item.host == self.host}
         for name in sorted(set(present) - owned - set(names)):
             if not any(plugin == name for _, plugin in self.desired.ignored):
                 self.note(f"{name} is not managed, and stays")
 
+    def _records(self, name: str) -> dict[Item, Mapping[str, Any]]:
+        return {item: record for item, record in self.state.items.items() if item[::2] == (self.host, name)}
+
     def _plugin(self, marketplace: Marketplace, plugin: Plugin, item: Item, copy: Path | None) -> None:
+        records = self._records(plugin.name)
+        for other in records:
+            if other != item and self.is_held(other):
+                raise ContentError(f"{other.id} has the same name, and is not changed")
         package = self.packages.plugin(self.host, marketplace.name, plugin.path)
         manifest = _MANIFESTS[self.host]
         if not isinstance(package.get(manifest), File):
             raise ContentError(f"the package has no {manifest}")
         content = digest(package)
         installed = None if copy is None else copy_digest(copy, package)
-        records = [
-            record
-            for owned, record in self.state.items.items()
-            if owned.host == self.host and owned.plugin == item.plugin
-        ]
         if copy is not None and installed != content:
             if not records:
                 self.note(f"{plugin.name} is not managed and has different content, and stays")
                 return
-            if installed not in [record.get("digest") for record in records]:
+            digests = [record["digest"] for record in records.values() if record.get("digest")]
+            if digests and installed not in digests:
                 self.note(f"{item.id} was changed after the installation, and is replaced")
         if installed != content:
+            if item not in records:
+                # Record the item first. A copy that an interruption leaves without a record is never updated.
+                self.claim(marketplace, plugin.name, path=plugin.path)
             self.deliver(_Delivery(plugin.name, f"{marketplace.name}/{plugin.path}", package))
             if not self.dry_run:
                 fresh = self.present().get(plugin.name)
@@ -466,23 +515,47 @@ class _CursorConverge(_CopyConverge):
 
 
 def _delete_trees(
-    output: Path, desired: Desired, state: State, finished: set[str], blocked: set[str], result: Result, dry_run: bool
+    output: Path,
+    desired: Desired,
+    state: State,
+    finished: set[str],
+    registered: set[str],
+    result: Result,
+    dry_run: bool,
 ) -> None:
     """Delete the built trees that no host uses. A tree stays while a host can have it registered."""
-    wanted = {f"{host}/{item.name}" for host, items in desired.hosts.items() for item in items}
+    declared = {f"{host}/{item.name}": item.source_type for host, items in desired.hosts.items() for item in items}
     for folder in sorted(output.glob("[!.]*/[!.]*")):
         path = folder.relative_to(output).as_posix()
         host, name = path.split("/")
         owner = state.trees.get(path)
-        used = any(item.host == host and item.marketplace == name for item in state.items)
-        held = name in desired.held_marketplaces or owner in desired.held_sources or path in blocked
-        if path in wanted or used or held or host not in finished or (owner is None and desired.errors):
+        if path in declared:
+            used = declared[path] is None  # A host does not read the tree of a marketplace that it downloads.
+        else:
+            used = any(item.host == host and item.marketplace == name for item in state.items)
+        held = name in desired.held_marketplaces or owner in desired.held_sources or path in registered
+        uncertain = desired.errors and owner not in desired.sources
+        if used or held or uncertain or host not in finished:
             continue
         result.actions.append(f"delete {folder}")
         if not dry_run:
             remove(folder)
             state.trees.pop(path, None)
             state.save()
+
+
+def _mark_ignored(desired: Desired, state: State) -> None:
+    """Record which items ``verify`` must not check."""
+    for item, record in state.items.items():
+        source = record.get("source", "")
+        ignored = (
+            item.marketplace in desired.ignored_marketplaces
+            or source in desired.ignored_sources
+            or (source, item.plugin) in desired.ignored
+            or (f"ai.marketplaces.{item.marketplace}", item.plugin) in desired.ignored
+        )
+        rest = {key: value for key, value in record.items() if key != "ignored"}
+        state.items[item] = {**rest, "ignored": True} if ignored else rest
 
 
 def converge(
@@ -501,6 +574,7 @@ def converge(
     """
     result = Result(errors=[f"{name}: {message}" for name, message in sorted(desired.errors.items())])
     state = State(home, read_only=dry_run)
+    _mark_ignored(desired, state)
     packages = _Packages(built)
     for host, items in desired.hosts.items():
         state.trees.update((f"{host}/{item.name}", item.source) for item in items if item.source_type is None)
@@ -521,7 +595,9 @@ def converge(
             else:
                 cli = (Claude if host == "claude" else Codex)(home, dry_run=dry_run)
                 _CliConverge(cli, output, refresh, *common, result).run()
-                registered |= {f"{host}/{name}" for name in cli.marketplaces} if not dry_run else set()
+                if not dry_run:
+                    local = [name for name, path in cli.marketplaces.items() if path is not None]
+                    registered.update(f"{host}/{name}" for name in local)
             finished.add(host)
         except HostUnavailableError:
             result.notes.append(f"{host}: the command is not installed, so its records stay")
@@ -536,14 +612,15 @@ def converge(
 
 
 def _claude_problem(home: Path, output: Path, item: Item) -> str | None:
-    folder = Path(host_environment(home).get("CLAUDE_CONFIG_DIR") or home / ".claude", "plugins")
+    folder = claude_plugins(home)
     marketplace = read_table(folder / "known_marketplaces.json").get(item.marketplace)
     location = marketplace.get("installLocation") if isinstance(marketplace, dict) else None
     expected = output / item.host / item.marketplace
     if not isinstance(location, str) or Path(location).resolve() != expected.resolve():
         return f"the registered marketplace path is {location}, not {expected}"
     plugins = read_table(folder / "installed_plugins.json").get("plugins")
-    if not isinstance(plugins, dict) or not plugins.get(item.id):
+    scopes = plugins.get(item.id) if isinstance(plugins, dict) else None
+    if not any(entry.get("scope") == "user" for entry in scopes or []):
         return "the plugin is not installed"
     return None
 
@@ -582,7 +659,7 @@ def verify(home: Path, output: Path) -> Result:
     result = Result()
     state = State(home, read_only=True)
     for item, record in sorted(state.items.items(), key=lambda pair: pair[0]):
-        if not item.plugin:
+        if not item.plugin or record.get("ignored"):
             continue
         name = f"{item.host}/{item.id}"
         if record.get("path") is None:
