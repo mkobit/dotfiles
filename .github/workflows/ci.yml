@@ -30,6 +30,25 @@ defaults:
     shell: bash
 
 jobs:
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      integration: ${{ steps.filter.outputs.integration }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+      - name: Detect whether integration tests are required
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/ci-detect-changes.sh
+
   lint:
     name: Lint and type check
     runs-on: ubuntu-24.04
@@ -84,6 +103,8 @@ jobs:
         run: mise run python:test-ai-content-compat
 
   integration:
+    needs: [changes]
+    if: needs.changes.outputs.integration == 'true'
     strategy:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
