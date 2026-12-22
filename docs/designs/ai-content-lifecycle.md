@@ -251,8 +251,8 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 | `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template. Agents now follow `ai.default_hosts`. To deliver them to a host that is not in it, set `hosts` on the source |
 | `ai.skills.hosts.<host>.url_format`, `github_archives.tar_gz_url_format` | Move to `ai.archive_hosts.<host>.url_format` |
 | `ai.plugin_bridge.marketplaces` and `capabilities` for upstream plugins | Delete |
-| `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`. `order` stays |
-| `ai.plugin_bridge.marketplaces.<name>` with `authored = true` | Move to `ai.marketplaces.<name>` |
+| `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`. `order` stays. Delete `source` |
+| `ai.plugin_bridge.marketplaces.<name>` with `authored = true` | Move to `ai.marketplaces.<name>`. Delete `source_type`, `source_locator`, `source`, and `trust_class` |
 | `capabilities.<authored plugin>`: `enabled`, `hosts`, `environments`, `skills.<name>` | Move to `ai.authored_plugins.<marketplace>.<plugin>` |
 | `host_paths`, `package_path` | Delete. The compiler sets paths |
 | `ai.plugin_bridge.default_hosts`, `environment` | Move to `ai.default_hosts`, `ai.environment` |
@@ -265,7 +265,7 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 
 | Today | Overlay action |
 |---|---|
-| `dot_local/share/agent-plugins/<root>/exact_plugins/` | Move to `dot_local/share/dotfiles-ai/exact_authored/exact_<marketplace>/` |
+| `dot_local/share/agent-plugins/<root>/exact_plugins/` | Move to `dot_local/share/dotfiles-ai/exact_authored/exact_<marketplace>/`. Delete the marketplace index files and the remaining files of the old folder |
 | Native `plugin.json` or `plugin.json.tmpl` overrides | Keep them with the moved plugin |
 | Own `.chezmoiignore.tmpl` that includes `ai/plugin-ignore` | Remove the include. An empty template stays for one release |
 | Folder with only `.gitkeep`, for a plugin of upstream skills | Delete. The declaration is sufficient |
@@ -273,6 +273,9 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 | Own `.chezmoiremove` entries for AI content | Delete after each machine applies once |
 | No lock | Run `python scripts/ai_locks.py lock --source <merged source root>`, and commit `.ai-lock/<source>.json` for each overlay source. The script downloads without a login, so for a private archive use `python -m ai_content lock` with a local copy |
 | Merge of `src/python/` | Must include the compiler package |
+
+A machine that did not apply for a long time can have ownership records in an older format.
+Before the migration, apply the last overlay version without these changes once. This records the owner of each overlay plugin.
 
 The OpenShell configuration in this repository, `src/openshell/images/shared/sandbox-chezmoi.toml`, needs the same changes.
 

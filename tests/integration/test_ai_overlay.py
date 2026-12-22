@@ -186,9 +186,16 @@ def test_old_key_stops_apply_and_names_the_new_key(overlay, table, message):
     assert not (overlay.home / "claude.json").exists()
 
 
-@pytest.mark.parametrize("path", ["exact_skills/exact_a/SKILL.md", "dot_claude-plugin/plugin.json.tmpl"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "exact_plugins/exact_x/exact_skills/exact_a/SKILL.md",
+        "exact_plugins/exact_x/dot_mcp.json",
+        "dot_claude-plugin/marketplace.json.tmpl",
+    ],
+)
 def test_plugins_in_the_old_source_folder_stop_apply(overlay, path):
-    overlay.write(f"dot_local/share/agent-plugins/marketplace/exact_plugins/exact_x/{path}", "x")
+    overlay.write(f"dot_local/share/agent-plugins/marketplace/{path}", "x")
     result = overlay.apply(check=False)
     assert result.returncode != 0
     assert "move dot_local/share/agent-plugins" in result.stderr
