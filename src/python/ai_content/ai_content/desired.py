@@ -53,8 +53,6 @@ class Desired:
     # The part of the held sources and marketplaces that has the policy ``ignore``.
     ignored_sources: set[str] = field(default_factory=set)
     ignored_marketplaces: set[str] = field(default_factory=set)
-    # Each declared source, also one with the policy ``remove``.
-    sources: set[str] = field(default_factory=set)
     errors: dict[str, str] = field(default_factory=dict)
     empty: bool = False
 
@@ -159,7 +157,6 @@ def derive(catalog: Mapping[str, Any], report: Mapping[str, Any]) -> Desired:
     sources = _table(catalog.get("plugins", {}), "ai.plugins")
     marketplaces = _table(catalog.get("marketplaces", {}), "ai.marketplaces")
     desired.empty = not sources and not marketplaces
-    desired.sources = {*sources, *(f"{_PREFIX}{name}" for name in marketplaces)}
 
     for package in report["packages"]:
         desired.hosts[package["host"]].append(

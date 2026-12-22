@@ -80,7 +80,7 @@ It keeps these:
 * Undeclared plugins of a `host-provided` marketplace, unless this repository installed them.
 
 Apply removes nothing on a host when the catalog is empty or the host list cannot be read.
-When a source does not build, apply also keeps each undeclared item, unless its record names a different declared source. The item can come from the failed source, also under a new name.
+When a source does not build, apply installs the others and removes nothing, because an undeclared item can come from the failed source, also under a new name.
 
 | Declared | Derived by the compiler |
 |---|---|

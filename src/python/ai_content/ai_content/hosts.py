@@ -54,16 +54,20 @@ def read_table(path: Path) -> Mapping[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _check_table(path: Path) -> None:
-    """Refuse a damaged file. Claude Code reads one as empty, and then lists no plugins."""
+def _check_listed(path: Path, key: str | None, listed: set[str]) -> None:
+    """Refuse a list that omits an entry of its file. Claude Code lists nothing when it cannot read one entry."""
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return
     except (OSError, ValueError) as error:
         raise ContentError(f"{path} is not valid: {error}") from error
-    if not isinstance(value, dict):
+    entries = value.get(key) if key is not None and isinstance(value, dict) else value
+    if not isinstance(entries, dict):
         raise ContentError(f"{path} is not valid")
+    omitted = sorted(name for name, entry in entries.items() if entry and name not in listed)
+    if omitted:
+        raise ContentError(f"claude does not list {', '.join(omitted)}, which {path} has")
 
 
 class Cli:
@@ -169,10 +173,11 @@ class Claude(Cli):
 
     @override
     def _read_plugins(self) -> dict[str, Installed]:
-        _check_table(claude_plugins(self.home) / "installed_plugins.json")
+        items = self._list()
+        _check_listed(claude_plugins(self.home) / "installed_plugins.json", "plugins", {item["id"] for item in items})
         plugins = {}
         self.project_marketplaces.clear()
-        for item in self._list():
+        for item in items:
             marketplace = item["id"].rpartition("@")[2]
             if marketplace in _NO_MARKETPLACE or "installPath" not in item:
                 continue
@@ -185,8 +190,8 @@ class Claude(Cli):
 
     @override
     def _read_marketplaces(self) -> dict[str, Path | None]:
-        _check_table(claude_plugins(self.home) / "known_marketplaces.json")
         items = self._list("marketplace")
+        _check_listed(claude_plugins(self.home) / "known_marketplaces.json", None, {item["name"] for item in items})
         self._folders = {item["name"]: _path(item.get("installLocation")) for item in items}
         return {item["name"]: _path(item.get("path")) if item.get("source") == "directory" else None for item in items}
 

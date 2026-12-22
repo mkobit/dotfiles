@@ -112,13 +112,10 @@ class _Converge:
     def is_ignored(self, marketplace: Marketplace, plugin: Plugin) -> bool:
         return (marketplace.source, plugin.name) in self.desired.ignored
 
-    def is_certain(self, item: Item) -> bool:
-        """Return False when an item can belong to a source that did not build, also under a new name."""
-        return not self.desired.errors or self.record(item).get("source") in self.desired.sources
-
     def may_remove(self, item: Item) -> bool:
         """Return False, with a note, when an item must stay until a later run."""
-        if not self.is_certain(item):
+        # An undeclared item can come from the failed source, also under a new name.
+        if self.desired.errors:
             self.note(f"{item.id} is not declared. It stays until each source builds")
             return False
         if item.plugin in self.failed and self.state.owns(item):
@@ -204,13 +201,24 @@ class _CliConverge(_Converge):
             recorded = self.record(Item(self.host, name)).get("locator", locator)
             moved = marketplace.source_type is None or recorded != locator
         if not registered or moved:
-            self.cli.register(name, locator)
-            self._check(name in self.cli.marketplaces, f"{name} is not registered after the command")
+            self._register(name, locator, None if current is None else str(current))
             self.refreshed.add(name)
         elif self.refresh and marketplace.source_type is not None:
             self.cli.refresh(name)
             self.refreshed.add(name)
         self.claim(marketplace, locator=locator)
+
+    def _register(self, name: str, locator: str, current: str | None) -> None:
+        previous = current or self.record(Item(self.host, name)).get("locator")
+        registered = name in self.cli.marketplaces
+        try:
+            self.cli.register(name, locator)
+            self._check(name in self.cli.marketplaces, f"{name} is not registered after the command")
+        except ContentError:
+            # Codex removes the old registration first.
+            if registered and previous is not None and name not in self.cli.marketplaces:
+                self.cli.change("marketplace", "add", previous)
+            raise
 
     def _check(self, condition: bool, message: str) -> None:
         if not condition and not self.cli.dry_run:
@@ -325,7 +333,7 @@ class _CliConverge(_Converge):
         """Forget the undeclared items that the host no longer has."""
         for item in self.stale(wanted):
             listed = item in present or (not item.plugin and item.marketplace in self.cli.marketplaces)
-            if listed or self.is_held(item) or not self.is_certain(item):
+            if listed or self.is_held(item) or self.desired.errors or item.plugin in self.failed:
                 continue
             if item.plugin and isinstance(self.cli, Codex):
                 # Codex does not list a plugin whose marketplace is absent, but keeps its configuration.
@@ -447,13 +455,15 @@ class _CopyConverge(_Converge):
             if not records:
                 self.note(f"{plugin.name} is not managed and has different content, and stays")
                 return
+            if any(record.get("pending") for record in records.values()):
+                self.note(f"{item.id} has different content after an installation that did not finish, and is replaced")
             digests = [record["digest"] for record in records.values() if record.get("digest")]
             if digests and installed not in digests:
                 self.note(f"{item.id} was changed after the installation, and is replaced")
         if installed != content:
             if item not in records:
                 # Record the item first. A copy that an interruption leaves without a record is never updated.
-                self.claim(marketplace, plugin.name, path=plugin.path)
+                self.claim(marketplace, plugin.name, path=plugin.path, pending=True)
             self.deliver(_Delivery(plugin.name, f"{marketplace.name}/{plugin.path}", package))
             if not self.dry_run:
                 fresh = self.present().get(plugin.name)
@@ -534,8 +544,7 @@ def _delete_trees(
         else:
             used = any(item.host == host and item.marketplace == name for item in state.items)
         held = name in desired.held_marketplaces or owner in desired.held_sources or path in registered
-        uncertain = desired.errors and owner not in desired.sources
-        if used or held or uncertain or host not in finished:
+        if used or held or desired.errors or host not in finished:
             continue
         result.actions.append(f"delete {folder}")
         if not dry_run:
@@ -594,10 +603,11 @@ def converge(
                 _AntigravityConverge(cli, output, *common, result).run()
             else:
                 cli = (Claude if host == "claude" else Codex)(home, dry_run=dry_run)
-                _CliConverge(cli, output, refresh, *common, result).run()
-                if not dry_run:
-                    local = [name for name, path in cli.marketplaces.items() if path is not None]
-                    registered.update(f"{host}/{name}" for name in local)
+                work = _CliConverge(cli, output, refresh, *common, result)
+                work.run()
+                # A plan shows the state before its changes, so only a marketplace that cannot move stays local.
+                local = [name for name, path in cli.marketplaces.items() if path is not None]
+                registered.update(f"{host}/{name}" for name in local if not dry_run or name in work.blocked)
             finished.add(host)
         except HostUnavailableError:
             result.notes.append(f"{host}: the command is not installed, so its records stay")

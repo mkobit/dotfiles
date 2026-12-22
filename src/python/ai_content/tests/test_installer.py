@@ -90,6 +90,13 @@ class Machine:
         state = self.state(host)
         change(state)
         (self.home / f"{host}.json").write_text(json.dumps(state))
+        if host == "claude":
+            installed = {name: [{"scope": "user"}] for name in state["plugins"]}
+            (self.home / ".claude/plugins").mkdir(parents=True, exist_ok=True)
+            (self.home / ".claude/plugins/installed_plugins.json").write_text(json.dumps({"plugins": installed}))
+            file = self.home / ".claude/plugins/known_marketplaces.json"
+            known = json.loads(file.read_text()) if file.exists() else {}
+            file.write_text(json.dumps({name: item for name, item in known.items() if name in state["marketplaces"]}))
 
     def add_by_hand(self, host, marketplace="hand", plugin="mine"):
         def change(state):
@@ -733,7 +740,7 @@ def test_changed_source_of_a_downloaded_marketplace_is_applied(machine, capsys):
     assert machine.calls() == ["claude marketplace add y/live", "claude install net@live --scope user"]
 
 
-def test_built_marketplace_that_becomes_a_download(machine):
+def test_built_marketplace_that_becomes_a_download(machine, capsys):
     machine.run("apply")
     shutil.rmtree(machine.authored / "market")
     machine.catalog["marketplaces"]["market"] = {
@@ -742,6 +749,8 @@ def test_built_marketplace_that_becomes_a_download(machine):
         "hosts": ["claude", "codex"],
         "plugins": {"tool": {}},
     }
+    assert machine.run("plan") == 1
+    assert f"delete {machine.output}/claude/market" not in capsys.readouterr().out
     assert machine.run("apply") == 1
     assert machine.state("codex")["marketplaces"] == {"market": {"path": None}}
     assert not (machine.output / "codex/market").exists()
@@ -787,3 +796,52 @@ def test_skipped_host_keeps_its_tree(machine):
     assert machine.run("apply", "--skip-host", "claude") == 0
     assert (machine.output / "claude/market/plugins/tool/skills/a/SKILL.md").read_text() == "one"
     assert machine.run("verify") == 0
+
+
+def test_claude_entry_that_the_list_omits_changes_nothing(machine, capsys):
+    machine.run("apply")
+    machine.add_by_hand("claude")
+    before = machine.state("claude")
+    file = machine.home / ".claude/plugins/installed_plugins.json"
+    file.write_text('{"plugins": {"z@m": [{"scope": "bogus"}]}}')
+    machine.calls()
+    assert machine.run("apply") == 1
+    assert machine.state("claude") == before
+    assert machine.calls() == []
+    assert "claude does not list z@m" in capsys.readouterr().err
+
+
+def test_codex_marketplace_with_a_wrong_new_source_stays_registered(machine):
+    live = {"source_type": "public", "source_locator": "x/live", "hosts": ["codex"], "plugins": {"net": {}}}
+    machine.catalog["marketplaces"]["live"] = live
+    machine.run("apply")
+    live["source_locator"] = "y/live"
+    machine.fail("codex marketplace add y/live")
+    machine.calls()
+    assert machine.run("apply") == 1
+    assert machine.calls() == ["codex marketplace remove live", "codex marketplace add x/live"]
+    assert "net@live" in machine.state("codex")["plugins"]
+
+
+def test_build_error_delays_each_removal(machine):
+    machine.write("other", {"a": ""})
+    machine.run("apply")
+    shutil.rmtree(machine.authored / "market/other")
+    machine.catalog["marketplaces"]["bad"] = {"unknown": 1}
+    machine.calls()
+    assert machine.run("apply") == 1
+    assert "other@market" in machine.state("claude")["plugins"]
+    del machine.catalog["marketplaces"]["bad"]
+    assert machine.run("apply") == 0
+    assert "other@market" not in machine.state("claude")["plugins"]
+
+
+def test_folder_that_you_make_after_a_failed_install_is_reported(machine, capsys):
+    machine.fail("agy install")
+    assert machine.run("apply") == 1
+    (machine.home / "fail").unlink()
+    (machine.home / ".gemini/config/plugins/tool").mkdir(parents=True)
+    machine.edit("agy", lambda state: state["plugins"].update(tool={}))
+    capsys.readouterr()
+    assert machine.run("apply") == 0
+    assert "after an installation that did not finish" in capsys.readouterr().err

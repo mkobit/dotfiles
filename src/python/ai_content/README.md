@@ -79,7 +79,7 @@ PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
   To keep it, declare `ai.marketplaces.<name>` with `policy = "ignore"`.
 * A source with `policy = "ignore"` protects only the items that have a record.
 * `apply` keeps project-scope plugins, plugins that do not come from a marketplace, and plugins that a declared Claude Code plugin needs.
-* When a source does not build, `apply` keeps its items, and each undeclared item that is not from a different declared source.
+* When a source does not build, `apply` keeps its items, installs the other sources, and removes nothing until each source builds.
 * When a plugin does not install, `apply` keeps an owned plugin with the same name from a different marketplace.
 * A new `source_locator` replaces the registration. `apply` finds a change only for a marketplace that it registered.
   Claude Code refuses to move a registered marketplace to a remote source, so `apply` then reports the command that you must run.
