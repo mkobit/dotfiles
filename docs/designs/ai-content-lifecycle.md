@@ -63,7 +63,7 @@ Each marketplace and plugin has one `policy`, which an overlay can override.
 | `ignore` | Do not install, update, remove, or report it |
 
 An owned item that is no longer declared gets `remove`.
-To stop management but keep an item, set `ignore` before you delete its declaration.
+To stop management but keep an item, set `ignore` and keep that declaration. Apply removes an item that has no declaration.
 Removal is permanent: Claude Code also deletes the options, secrets, and data of the plugins.
 
 An authored or internal marketplace uses the same policy as an upstream one.
@@ -76,8 +76,11 @@ It keeps these:
 * Built-in marketplaces and their plugins, such as `claude-plugins-official` and `openai-curated`. The base catalog declares them with `ignore`.
 * Marketplaces and plugins that a work wrapper loads before a tool runs. The overlay declares each one with `ignore`, because one from an earlier run can be present during apply.
 * Project-scope installs, and plugins that do not come from a marketplace.
+* Plugins that a declared Claude Code plugin needs as a dependency. Claude Code lists them as normal user installs.
+* Undeclared plugins of a `host-provided` marketplace, unless this repository installed them.
 
 Apply removes nothing on a host when the catalog is empty or the host list cannot be read.
+When a source does not build, apply also keeps each item that it does not own, because the item can come from that source.
 
 | Declared | Derived by the compiler |
 |---|---|
