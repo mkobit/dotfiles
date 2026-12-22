@@ -1,5 +1,5 @@
 FROM ghcr.io/astral-sh/uv:0.12.10@sha256:2bb3ebca0a796a155094a27773d290c4b074572e6107f171d88d086682fd2500 AS uv
-FROM ghcr.io/renovatebot/renovate:full@sha256:adc4db0afa714b44410c844336a65b73473bde5ebc57f74671298c4d73009640
+FROM ghcr.io/renovatebot/renovate:45.47.1-full@sha256:adc4db0afa714b44410c844336a65b73473bde5ebc57f74671298c4d73009640
 
 USER root
 WORKDIR /opt/bin-updater

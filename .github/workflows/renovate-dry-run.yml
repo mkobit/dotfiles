@@ -1,6 +1,10 @@
 name: Renovate dry run
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/renovate-dry-run.yml
+      - src/renovate/Dockerfile
   schedule:
     - cron: '41 13 * * *'
   workflow_dispatch:
@@ -9,18 +13,43 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: renovate-dry-run
-  cancel-in-progress: false
-
 jobs:
+  verify-image-pins:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify base image versions and digests
+        shell: bash
+        run: |
+          versioned_pin='^ghcr\.io/[^[:space:]@:]+:[0-9]+\.[0-9]+\.[0-9]+(-full)?@sha256:[a-f0-9]{64}$'
+          while read -r instruction image _; do
+            [[ "${instruction^^}" == FROM ]] || continue
+            if [[ ! "$image" =~ $versioned_pin ]]; then
+              echo "Base image must have an exact version and SHA-256 digest: $image" >&2
+              exit 1
+            fi
+            digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${image%@*}")
+            if [[ "$digest" != "${image##*@}" ]]; then
+              echo "Base image digest does not match the release tag: $image" >&2
+              exit 1
+            fi
+          done < src/renovate/Dockerfile
+
   dry-run:
     if: >-
+      github.event_name != 'pull_request' &&
       github.repository == 'mkobit/dotfiles' &&
       github.ref == 'refs/heads/main' &&
       vars.RENOVATE_DRY_RUN_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    concurrency:
+      group: renovate-dry-run
+      cancel-in-progress: false
     environment: renovate
     steps:
       - name: Check out trusted main

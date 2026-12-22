@@ -38,9 +38,10 @@ Before enabling the pilot, complete these steps in order.
    queued, dispatch a new run from `main`.
 
 The workflow builds the image from its trusted checkout and runs it by its local
-image ID. The Dockerfile pins the base images by digest. The runner discards
-the local image when the job ends. GitHub Actions caches the build layers
-without publishing an image.
+image ID. The Dockerfile pins each base image by release version and digest.
+The PR check verifies that each version tag resolves to its pinned digest.
+The runner discards the local image when the job ends. GitHub Actions caches
+the build layers without publishing an image.
 
 The runner supplies the event commit ID to the helper. Renovate clones the
 target repository separately. The helper stops if its clone cannot resolve the
