@@ -3,6 +3,9 @@
 # The first argument can be plan or verify. See src/python/ai_content/README.md.
 set -eu
 {{- $keys := list "agents" "authored_plugins" "default_hosts" "environment" "marketplaces" "plugin_bridge" "plugin_manifest_paths" "plugins" "skills" }}
+{{- if glob (joinPath .chezmoi.sourceDir "dot_local/share/agent-plugins/*/exact_plugins/*/{exact_*/**,*}/*.{md,json,tmpl}") }}
+{{-   fail "move dot_local/share/agent-plugins/<root>/exact_plugins to dot_local/share/dotfiles-ai/exact_authored/exact_<marketplace>" }}
+{{- end }}
 {{- $catalog := dict }}
 {{- range $key := $keys }}
 {{-   if hasKey (dig "ai" (dict) $) $key }}

@@ -176,7 +176,8 @@ def test_a_line_that_does_not_prove_ownership_removes_nothing(old, line):
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (lambda ai: ai.update(plugin_bridge={}), "ai.plugin_bridge is now ai.marketplaces"),
+        (lambda ai: ai.update(plugin_bridge={}), "ai.plugin_bridge is not used"),
+        (lambda ai: ai["plugins"].update(own={"description": "x"}), "is now ai.authored_plugins.<marketplace>.own"),
         (lambda ai: ai.update(plugin_manifest_paths={}), "ai.plugin_manifest_paths"),
         (lambda ai: ai["plugins"].update(up={"path": "x"}), "ai.plugins.up.path is not used"),
         (lambda ai: ai["plugins"].update(up={"retired": True}), "ai.plugins.up.retired is not used"),
