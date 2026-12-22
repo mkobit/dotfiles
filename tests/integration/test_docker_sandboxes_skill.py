@@ -14,13 +14,14 @@ from chezmoi_cli import ChezmoiCli
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SKILLS_SOURCE = (
-    REPO_ROOT / "src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills"
+    REPO_ROOT
+    / "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills"
 )
 SKILL_DIR = SKILLS_SOURCE / "exact_sbx-sandboxes"
 OPENSHELL_SKILL_DIR = SKILLS_SOURCE / "exact_openshell-sandboxes"
 REFERENCES_DIR = SKILL_DIR / "exact_references"
 TEMPLATES_DIR = SKILL_DIR / "exact_templates"
-DEPLOYED_SKILLS = Path(".local/share/agent-plugins/marketplace/plugins/agent-workflows/skills")
+DEPLOYED_SKILLS = Path(".local/share/dotfiles-ai/authored/dotfiles/agent-workflows/skills")
 
 ACTIVE_SKILLS = (
     "write-agent-context",
@@ -60,9 +61,6 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
         source,
         ignore=shutil.ignore_patterns(".chezmoiexternals", ".chezmoiscripts"),
     )
-    externals = source / ".chezmoiexternals"
-    externals.mkdir()
-    shutil.copy2(REPO_ROOT / "src/chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl", externals)
     destination = tmp_path / "destination"
     (destination / DEPLOYED_SKILLS).mkdir(parents=True)
     cli = ChezmoiCli(
@@ -97,16 +95,8 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
 def test_deployed_setup_skill_discovery_and_local_links(deployed_setup_skills) -> None:
     """Check discovered capabilities, retired removals, rendered files, and local links."""
     destination, cli, run_chezmoi, managed = deployed_setup_skills
-    plugins = json.loads(run_chezmoi(cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}')))
-    for host in ("claude", "codex"):
-        discovered = set(plugins["agent-workflows"]["skills"][host])
-        assert set(ACTIVE_SKILLS) == discovered
-        assert not (set(RETIRED_SKILLS) & discovered)
-
-    manifest = json.loads(run_chezmoi(cli.cat(destination / DEPLOYED_SKILLS.parent / ".codex-plugin/plugin.json")))
-    capabilities = set(manifest["interface"]["capabilities"])
-    assert set(ACTIVE_SKILLS) == capabilities
-    assert not (set(RETIRED_SKILLS) & capabilities)
+    discovered = {path.name for path in (destination / DEPLOYED_SKILLS).iterdir()}
+    assert discovered == set(ACTIVE_SKILLS)
 
     for retired in RETIRED_SKILLS:
         assert not (destination / DEPLOYED_SKILLS / retired).exists()

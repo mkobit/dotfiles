@@ -14,16 +14,20 @@ DIRECT_SKILL_DIRS = [
     pytest.param(Path(".gemini/antigravity-cli/skills"), frozenset(), id="antigravity"),
 ]
 
-# Claude, Codex, and Cursor share each authored plugin folder; each reads its own manifest.
-PLUGINS_ROOT = Path(".local/share/agent-plugins/marketplace/plugins")
+# The compiler builds one tree for each host.
+BUILT = Path(".local/share/dotfiles-ai/built")
 AUTHORED_PLUGINS = ("beads-workflows", "code-writing", "agent-workflows", "writing-guidelines")
-PLUGIN_HOSTS = ["claude", "codex", "cursor"]
+MANIFESTS = {
+    "antigravity": "plugin.json",
+    "claude": ".claude-plugin/plugin.json",
+    "codex": ".codex-plugin/plugin.json",
+    "cursor": ".cursor-plugin/plugin.json",
+}
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
-WRITING_GUIDELINES_SOURCE = (
-    SOURCE_ROOT / "dot_local/share/agent-plugins/marketplace/exact_plugins/exact_writing-guidelines"
-)
+AUTHORED_SOURCE = SOURCE_ROOT / "dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
+WRITING_GUIDELINES_SOURCE = AUTHORED_SOURCE / "exact_writing-guidelines"
 
 
 def _entries(directory: Path) -> list[Path]:
@@ -76,13 +80,6 @@ async def _render(relative: str, config: Path) -> str:
     return result.stdout
 
 
-@pytest.fixture
-def declared_plugin_skills(deployed_chezmoi: ChezmoiCli) -> dict[str, dict[str, list[str]]]:
-    """Read expected skill membership from source and configuration, not the installed package."""
-    result = deployed_chezmoi.execute_template('{{ includeTemplate "ai/authored-plugins" . }}').run(check=True)
-    return {name: plugin["skills"] for name, plugin in json.loads(result.stdout).items() if plugin["enabled"]}
-
-
 @pytest.mark.integration
 @pytest.mark.parametrize(("relative_dir", "allowed_marker_files"), DIRECT_SKILL_DIRS)
 def test_direct_skill_dir_deployed_and_valid(chezmoi_data, chezmoi_dest, relative_dir, allowed_marker_files):
@@ -98,27 +95,25 @@ def test_direct_skill_dir_deployed_and_valid(chezmoi_data, chezmoi_dest, relativ
 
 @pytest.mark.integration
 @pytest.mark.parametrize("plugin_name", AUTHORED_PLUGINS)
-@pytest.mark.parametrize("plugin_host", PLUGIN_HOSTS)
-def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plugin_host, declared_plugin_skills):
-    """Every host reads its own manifest in each plugin folder, and no direct copies remain."""
-    plugin_dir = chezmoi_dest / PLUGINS_ROOT / plugin_name
-    manifest = json.loads((plugin_dir / f".{plugin_host}-plugin/plugin.json").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("plugin_host", MANIFESTS)
+def test_built_plugin_is_valid(chezmoi_dest, chezmoi_data, plugin_name, plugin_host):
+    """Every host has a package with its own manifest and the skills of the source, and no direct copies remain."""
+    if plugin_host not in chezmoi_data["ai"]["default_hosts"]:
+        pytest.skip(f"{plugin_host} is not selected")
+    plugin_dir = chezmoi_dest / BUILT / plugin_host / "dotfiles/plugins" / plugin_name
+    manifest = json.loads((plugin_dir / MANIFESTS[plugin_host]).read_text(encoding="utf-8"))
     assert manifest["name"] == plugin_name
     assert manifest["version"].startswith("1.0.0+")
     assert manifest["author"] == {"name": "mkobit"}
-    skills = manifest["skills"] if isinstance(manifest["skills"], list) else [manifest["skills"]]
-    assert "./skills" in skills
-    for path in skills:
-        assert_entries_are_valid_skills(plugin_dir / path)
-    deployed_skill_names = {path.name for path in _entries(plugin_dir / "skills")}
-    assert deployed_skill_names == set(declared_plugin_skills[plugin_name][plugin_host])
+    assert manifest["skills"] == (["./skills"] if plugin_host == "antigravity" else "./skills")
+    assert_entries_are_valid_skills(plugin_dir / "skills")
+    names = {path.name for path in _entries(plugin_dir / "skills")}
+    source = (AUTHORED_SOURCE / f"exact_{plugin_name}/exact_skills").glob("exact_*")
+    assert names == {path.name.removeprefix("exact_") for path in source}
     if plugin_host == "codex":
-        assert set(manifest["interface"]["capabilities"]) >= deployed_skill_names
-    direct_skills_dir = chezmoi_dest / f".{plugin_host}" / "skills"
-    for plugin_skill in _entries(plugin_dir / "skills"):
-        assert not (direct_skills_dir / plugin_skill.name).exists(), (
-            f"{plugin_skill.name} remains in {direct_skills_dir}"
-        )
+        assert set(manifest["interface"]["capabilities"]) == names
+    for name in names if plugin_host != "antigravity" else ():
+        assert not (chezmoi_dest / f".{plugin_host}/skills" / name).exists(), f"{name} has a direct copy"
 
 
 @pytest.mark.integration
@@ -134,42 +129,23 @@ def test_plugin_host_manifest_deployed_and_valid(chezmoi_dest, plugin_name, plug
 )
 def test_codex_base_skill_display_name_and_id(chezmoi_dest, plugin_name, skill_name, display_name):
     """The deployed skill retains its ID and includes the Codex display name."""
-    skill = chezmoi_dest / PLUGINS_ROOT / plugin_name / "skills" / skill_name
+    skill = chezmoi_dest / BUILT / "codex/dotfiles/plugins" / plugin_name / "skills" / skill_name
     assert f'display_name: "{display_name}"' in (skill / "agents/openai.yaml").read_text()
     assert f"name: {skill_name}" in (skill / "SKILL.md").read_text()
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("plugin_name", AUTHORED_PLUGINS)
-def test_antigravity_plugin_manifest_deployed_and_valid(chezmoi_dest, plugin_name, declared_plugin_skills):
-    """Antigravity reads the plugin root manifest and its skills."""
-    plugin_dir = chezmoi_dest / PLUGINS_ROOT / plugin_name
-    manifest = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
-    assert manifest["name"] == plugin_name
-    assert manifest["skills"] == ["./skills"]
-    assert manifest["version"].startswith("1.0.0+")
-    assert {path.name for path in _entries(plugin_dir / "skills")} == set(
-        declared_plugin_skills[plugin_name]["antigravity"]
-    )
-
-
-@pytest.mark.integration
-def test_marketplace_manifests_deployed_and_valid(chezmoi_dest):
-    """Verify marketplace manifests and bridge provenance are deployed and valid."""
-    marketplace = chezmoi_dest / ".local/share/agent-plugins/marketplace"
-    codex = json.loads((marketplace / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
-    assert codex["name"] == "dotfiles"
-    codex_plugins = {plugin["name"]: plugin for plugin in codex["plugins"]}
-    for plugin_name in AUTHORED_PLUGINS:
-        assert codex_plugins[plugin_name]["source"]["path"] == f"./plugins/{plugin_name}"
-    for host_path in (".claude-plugin/marketplace.json", ".cursor-plugin/marketplace.json"):
-        data = json.loads((marketplace / host_path).read_text(encoding="utf-8"))
-        assert data["name"] == "dotfiles"
-        plugins = {plugin["name"]: plugin["source"] for plugin in data["plugins"]}
-        for plugin_name in AUTHORED_PLUGINS:
-            assert plugins[plugin_name] == f"./plugins/{plugin_name}"
-
-    json.loads((marketplace / "bridge-provenance.json").read_text(encoding="utf-8"))
+@pytest.mark.parametrize(
+    ("plugin_host", "index"),
+    [("claude", ".claude-plugin/marketplace.json"), ("codex", ".agents/plugins/marketplace.json")],
+)
+def test_built_marketplace_index_is_valid(chezmoi_dest, plugin_host, index):
+    data = json.loads((chezmoi_dest / BUILT / plugin_host / "dotfiles" / index).read_text(encoding="utf-8"))
+    assert data["name"] == "dotfiles"
+    sources = {plugin["name"]: plugin["source"] for plugin in data["plugins"]}
+    for name in AUTHORED_PLUGINS:
+        source = sources[name]["path"] if plugin_host == "codex" else sources[name]
+        assert source == f"./plugins/{name}"
 
 
 @pytest.mark.parametrize(
@@ -181,7 +157,7 @@ async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_
     config = Path("/dev/null")
     if disable_code_writing:
         config = tmp_path / "chezmoi.toml"
-        config.write_text("[data.ai.plugin_bridge.capabilities.code-writing]\nenabled = false\n")
+        config.write_text("[data.ai.authored_plugins.dotfiles.code-writing]\nenabled = false\n")
 
     templates = {host: f"dot_{host}/.chezmoiremove.tmpl" for host in ("claude", "codex", "cursor")}
     async with asyncio.TaskGroup() as group:
@@ -205,17 +181,15 @@ async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_
 
 
 @pytest.mark.integration
-def test_plugin_bridge_ownership_state(chezmoi_dest):
-    """Verify agent-plugin ownership records have five tab-separated fields with a provenance."""
-    state_file = chezmoi_dest / ".local/state/dotfiles/agent-plugin-ownership"
-    if not state_file.is_file():
-        return
-    for line in state_file.read_text(encoding="utf-8").splitlines():
-        if not line:
-            continue
-        fields = line.split("\t")
-        assert len(fields) == 5, f"expected 5 tab-separated fields in {line!r}, got {len(fields)}"
-        assert fields[4] in {"owned", "ambiguous"}, line
+def test_ai_content_state(chezmoi_dest):
+    """The state file records the source of each installed item, and nothing of the earlier bridge stays."""
+    state = chezmoi_dest / ".local/state/dotfiles"
+    records = json.loads((state / "ai-content.json").read_text(encoding="utf-8"))
+    assert records["version"] == 1
+    assert records["items"]
+    assert all(item["source"] for item in records["items"])
+    assert not list(state.glob("agent-plugin-*"))
+    assert not (chezmoi_dest / ".local/share/agent-plugins").exists()
 
 
 # Tool agent directories actively deployed to by .chezmoiexternals/ai-agents.toml.tmpl.

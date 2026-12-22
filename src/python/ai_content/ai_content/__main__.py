@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -14,6 +15,7 @@ from ai_content.compiler import compile_catalog
 from ai_content.desired import derive
 from ai_content.installer import Result, converge, verify
 from ai_content.lock import check_locks, write_locks
+from ai_content.migrate import reject_old_keys
 from ai_content.state import State, state_lock
 from ai_content.tree import ContentError
 
@@ -64,7 +66,20 @@ def _print(result: Result) -> int:
     return 1 if result.errors else 0
 
 
+def _refresh_requested(arguments: str) -> bool:
+    """Return True for ``chezmoi -R`` or ``--refresh-externals[=always]``. chezmoi gives scripts its command line."""
+    for token in arguments.split()[1:]:
+        if token == "--":
+            break
+        flag, _, value = token.partition("=")
+        short = flag.startswith("-") and not flag.startswith("--") and flag.endswith("R")
+        if flag == "--refresh-externals" or short:
+            return value in ("", "always")
+    return False
+
+
 def _install(args: argparse.Namespace, catalog: Any) -> Result:
+    reject_old_keys(catalog)
     home, output = args.home.absolute(), args.output.absolute()
 
     def run(built: Path) -> Result:
@@ -76,7 +91,7 @@ def _install(args: argparse.Namespace, catalog: Any) -> Result:
             built=built,
             output=output,
             dry_run=args.command == "plan",
-            refresh=args.refresh,
+            refresh=args.refresh or _refresh_requested(os.environ.get("CHEZMOI_ARGS", "")),
             skip_hosts=args.skip_host,
         )
 

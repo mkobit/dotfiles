@@ -1,41 +1,24 @@
 #!/usr/bin/env bash
-#MISE description="Check rendered plugin manifests, skill instructions, and references"
+#MISE description="Build the authored plugins and check their manifests, skills, and references"
 set -euo pipefail
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/skill-content.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-market="$scratch/dest/.local/share/agent-plugins/marketplace"
-plugins="$market/plugins"
-mkdir -p "$(dirname "$plugins")" "$market/.claude-plugin" "$market/.agents/plugins"
-skill_chezmoi=(chezmoi --destination "$scratch/dest" --config "$scratch/config.toml" --cache "$scratch/cache" --persistent-state "$scratch/state.boltdb")
-"${skill_chezmoi[@]}" --source . init --promptDefaults
-"${skill_chezmoi[@]}" --source . execute-template --file src/chezmoi/.chezmoiexternals/ai-skills.toml.tmpl > "$scratch/externals.toml"
-# Chezmoi can read archives before it filters apply targets. Stage only local manifest externals.
-mkdir -p "$scratch/source/.chezmoiexternals" "$scratch/source/dot_local/share/agent-plugins"
-cp -R src/chezmoi/{.chezmoi.toml.tmpl,.chezmoidata,.chezmoidata.toml,.chezmoiignore.tmpl,.chezmoitemplates} "$scratch/source/"
-cp -R src/chezmoi/dot_local/share/agent-plugins/marketplace "$scratch/source/dot_local/share/agent-plugins/"
-cp src/chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl "$scratch/source/.chezmoiexternals/"
-"${skill_chezmoi[@]}" --source "$scratch/source" apply --exclude=scripts \
-  "$plugins" "$market/.claude-plugin/marketplace.json" "$market/.agents/plugins/marketplace.json"
-"${skill_chezmoi[@]}" --source "$scratch/source" execute-template --file "$scratch/source/.chezmoitemplates/ai/authored-plugins" > "$scratch/plugins.json"
+skill_chezmoi=(chezmoi --source "$scratch/source" --destination "$scratch/dest" --config "$scratch/config.toml" --cache "$scratch/cache" --persistent-state "$scratch/state.boltdb")
 skill_python=(uv run --frozen --isolated --only-group skill-check)
+authored=.local/share/dotfiles-ai/authored
 
-# Build the same authored plugins with the ai-content compiler. Its input has each source file in
-# deployed form, so this render has no ignore file and no manifest externals.
-input="$scratch/input/.local/share/agent-plugins/marketplace/plugins"
-mkdir -p "$(dirname "$input")" "$scratch/input-source/dot_local/share/agent-plugins" "$scratch/authored" "$scratch/archives"
-cp -R src/chezmoi/{.chezmoi.toml.tmpl,.chezmoidata,.chezmoidata.toml,.chezmoitemplates} "$scratch/input-source/"
-cp -R src/chezmoi/dot_local/share/agent-plugins/marketplace "$scratch/input-source/dot_local/share/agent-plugins/"
-"${skill_chezmoi[@]}" --source "$scratch/input-source" --destination "$scratch/input" apply --exclude=scripts "$input"
-cp -R "$input" "$scratch/authored/dotfiles"
-"${skill_chezmoi[@]}" --source "$scratch/source" data --format json |
-  "${skill_python[@]}" python scripts/authored_catalog_compat.py --authored "$scratch/authored" > "$scratch/catalog.json"
+# This source has no externals, so chezmoi downloads nothing. A plugin of only downloaded skills is empty here.
+mkdir -p "$scratch/dest/${authored%/*}" "$scratch/archives" "$scratch/source/dot_local/share/dotfiles-ai"
+cp -R src/chezmoi/{.chezmoi.toml.tmpl,.chezmoidata,.chezmoidata.toml,.chezmoitemplates} "$scratch/source/"
+cp -R src/chezmoi/dot_local/share/dotfiles-ai/exact_authored "$scratch/source/dot_local/share/dotfiles-ai/"
+"${skill_chezmoi[@]}" init --promptDefaults
+"${skill_chezmoi[@]}" apply --exclude=scripts "$scratch/dest/$authored"
+"${skill_chezmoi[@]}" execute-template '{{ merge (dict "plugins" (dict)) (omit .ai "plugins") | toJson }}' > "$scratch/catalog.json"
 PYTHONPATH=src/python/ai_content "${skill_python[@]}" python -B -m ai_content build \
-  --catalog "$scratch/catalog.json" --archives "$scratch/archives" --locks src/chezmoi/.ai-lock --authored "$scratch/authored" --output "$scratch/built" > "$scratch/report.json"
+  --catalog "$scratch/catalog.json" --archives "$scratch/archives" --locks src/chezmoi/.ai-lock \
+  --authored "$scratch/dest/$authored" --output "$scratch/built" > "$scratch/report.json"
 for host in antigravity claude codex cursor; do
-  "${skill_python[@]}" python scripts/check_skill_content.py "$scratch/built/$host/dotfiles" \
-    --built-host "$host" --plugin-catalog "$scratch/plugins.json" --rendered "$market"
+  "${skill_python[@]}" python scripts/check_skill_content.py "$scratch/built/$host/dotfiles" --host "$host"
 done
-
-"${skill_python[@]}" python scripts/check_skill_content.py "$plugins" --plugin-catalog "$scratch/plugins.json" --skill-externals "$scratch/externals.toml"
 "${skill_python[@]}" pytest -c /dev/null -p no:cacheprovider --noconftest tests/integration/test_skill_content.py tests/integration/test_skill_plugins.py

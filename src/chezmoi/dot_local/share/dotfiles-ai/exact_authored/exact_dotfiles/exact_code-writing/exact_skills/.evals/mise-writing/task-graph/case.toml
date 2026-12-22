@@ -1,0 +1,84 @@
+version = 1
+prompt = """
+Use the mise-writing skill to fix the task graph in this sample project.
+Keep the existing task names and their commands in the shared config.
+Use TOML arrays for dependency, ordering, and source lists, even when a
+list has one entry.
+
+- `render` must run `prepare` first, even when I call `render` on its own.
+- `verify` must run `render` first. If I run `verify` on a clean checkout,
+  it must create the output directory, render the message, and verify it
+  in that order.
+- `report` should wait for `render` if both tasks are selected, but running
+  `report` on its own must not start `render` or `prepare`.
+- I want to use `mise watch render` to rerun `render` only for changes to
+  `src/message.txt`. Set the source boundary on `render` itself. No custom
+  watcher is needed.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "render", "depends", 0]
+value = "prepare"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "verify", "depends", 0]
+value = "render"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "report", "wait_for", 0]
+value = "render"
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["tasks", "report", "depends"]
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["tasks", "report", "depends_post"]
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "render", "sources", 0]
+value = "src/message.txt"
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["tasks", "render", "sources", 1]
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "prepare", "run"]
+value = "mkdir -p build"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "render", "run"]
+value = "cat src/message.txt > build/message.txt"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "verify", "run"]
+value = "cmp src/message.txt build/message.txt"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "report", "run"]
+value = "printf '%s\\n' 'Report requested'"

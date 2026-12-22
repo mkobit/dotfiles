@@ -205,13 +205,15 @@ For other hosts, it compares the installed copy with the built tree.
 
 ## Migration on each machine
 
-1. Merge, run `chezmoi init`, then run `chezmoi apply`. The old rendered configuration does not have the new keys.
-2. The installer seeds state from the ownership file, the receipts, Cursor markers, and the deselect stash.
-3. It seeds agents and direct skills from the last old catalog. It adopts a file only when its digest matches.
-4. It registers each new path before it removes the old tree.
-5. Temporary `.chezmoiremove` entries remove old trees and inputs.
+1. Merge and run `chezmoi init`. The old rendered configuration does not have the new keys.
+2. Run `chezmoi apply --exclude scripts`, then `mise run ai:plan`, and check each removal.
+3. Run `chezmoi apply`.
 
-Before the first apply on a machine, run `plan` and check each removal.
+The first installer run takes the ownership file and the Cursor markers of the earlier bridge as its records.
+These records have no source, and it ignores lines that do not prove ownership.
+It registers each new path before it deletes the old trees and state files, and deletes them only when no host uses them and there was no error.
+An unmarked Cursor copy from before the markers is only reported.
+Step 5 of the delivery also takes over agents and direct skills. It adopts a file only when its digest matches.
 
 The `chezmoi init` template reads the current Obsidian answer as its default, so a non-interactive run does not remove Obsidian.
 

@@ -64,6 +64,10 @@ class State:
         except (AttributeError, KeyError, TypeError, ValueError) as error:
             raise ContentError(f"{self.path} is not valid: {error!r}") from error
 
+    @property
+    def exists(self) -> bool:
+        return self._text is not None
+
     def owns(self, item: Item) -> bool:
         return item in self.items
 

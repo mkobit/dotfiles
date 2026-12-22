@@ -32,9 +32,9 @@ OPENSHELL_SKILL_DIR = (
     CHEZMOI_SOURCE
     / "dot_local"
     / "share"
-    / "agent-plugins"
-    / "marketplace"
-    / "exact_plugins"
+    / "dotfiles-ai"
+    / "exact_authored"
+    / "exact_dotfiles"
     / "exact_agent-workflows"
     / "exact_skills"
     / "exact_openshell-sandboxes"
@@ -220,7 +220,7 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
     assert data["claude_code"]["installation_method"] == "direct_release"
     assert data["ai"]["plugins"]["egm"]["installation_method"] == "chezmoi_external"
     assert "superpowers" not in data["ai"]["plugins"]
-    assert data["ai"]["plugin_bridge"]["default_hosts"] == ["claude", "codex", "antigravity"]
+    assert data["ai"]["default_hosts"] == ["claude", "codex", "antigravity"]
     assert data["git"]["personal"]["enabled"] is True
     assert data["git_hooks"]["backend"] == "config"
     assert data["git_hooks"]["pre_commit"]["installation_method"] == "none"

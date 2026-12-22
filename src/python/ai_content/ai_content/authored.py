@@ -36,11 +36,6 @@ _MARKETPLACE_KEYS = {
     "order",
     "owner",
     "policy",
-    # The current catalog has these. The compiler does not use them.
-    "source",
-    "source_locator",
-    "source_type",
-    "trust_class",
 }
 _PLUGIN_KEYS = {"author", "description", "enabled", "environments", "host_dirs", "hosts", "policy", "skills"}
 _MANIFESTS = {

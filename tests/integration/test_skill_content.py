@@ -304,104 +304,61 @@ def test_reports_violations_in_multiple_files(check_skill_content):
     assert "description" in output.lower()
 
 
-def _built_tree(tmp_path):
-    """Write one built codex tree, the rendered marketplace that it must equal, and the authored catalog."""
-    tree, rendered = tmp_path / "codex/market", tmp_path / "rendered-market"
-    for root in (tree, rendered):
-        package = root / "plugins/sample"
-        skill = package / "skills/example"
-        (skill / "agents").mkdir(parents=True)
-        (skill / "SKILL.md").write_text(FRONTMATTER)
-        (skill / "agents/openai.yaml").write_text('interface:\n  display_name: "Example"\n')
-        (package / ".codex-plugin").mkdir()
-        manifest = {
-            "name": "sample",
-            "version": "1",
-            "description": "Sample.",
-            "author": {"name": "writer"},
-            "skills": "./skills",
-            "interface": {"capabilities": ["example"]},
-        }
-        (package / ".codex-plugin/plugin.json").write_text(json.dumps(manifest))
-        (root / ".agents/plugins").mkdir(parents=True)
-        entry = {"name": "sample", "source": {"source": "local", "path": "./plugins/sample"}}
-        index = {"name": "market", "interface": {"displayName": "Market"}, "plugins": [entry]}
-        (root / ".agents/plugins/marketplace.json").write_text(json.dumps(index))
-    # The rendered package has the manifests of the other hosts too.
-    (rendered / "plugins/sample/plugin.json").write_text("{}")
-    catalog = tmp_path / "plugins.json"
-    plugin = {"enabled": True, "hosts": ["codex"], "marketplace": "market", "packages": {"codex": "plugins/sample"}}
-    catalog.write_text(json.dumps({"sample": plugin}))
-    return tree, catalog, rendered
+@pytest.fixture
+def built(tmp_path):
+    """Write one codex tree that the compiler can build."""
+    tree = tmp_path / "codex/market"
+    manifest = {
+        "name": "sample",
+        "version": "1",
+        "description": "Sample.",
+        "skills": "./skills",
+        "interface": {"capabilities": ["example"]},
+    }
+    files = {
+        "plugins/sample/skills/example/SKILL.md": FRONTMATTER,
+        "plugins/sample/skills/example/agents/openai.yaml": 'interface:\n  display_name: "Example"\n',
+        "plugins/sample/.codex-plugin/plugin.json": json.dumps(manifest),
+        ".agents/plugins/marketplace.json": "{}",
+    }
+    for path, content in files.items():
+        (tree / path).parent.mkdir(parents=True, exist_ok=True)
+        (tree / path).write_text(content)
+    return tree
 
 
-def _check_built(skill_content_main, tree, catalog, rendered):
-    arguments = ["--built-host", "codex", "--plugin-catalog", str(catalog), "--rendered", str(rendered)]
-    return skill_content_main([str(tree), *arguments])
-
-
-def test_accepts_built_tree(skill_content_main, tmp_path):
-    assert _check_built(skill_content_main, *_built_tree(tmp_path)) == 0
+def test_accepts_built_tree(skill_content_main, built):
+    assert skill_content_main([str(built), "--host", "codex"]) == 0
 
 
 @pytest.mark.parametrize(
     ("path", "content", "diagnostic"),
     [
-        ("plugins/extra/file", "", "built plugins"),
-        ("plugins/sample/notes", "", "files differ"),
-        ("plugins/sample/plugin.json", "{}", "files differ"),
-        ("plugins/sample/skills/example/SKILL.md", FRONTMATTER + "changed\n", "files differ"),
-        ("plugins/sample/.codex-plugin/plugin.json", '{"name": "sample"}', "differ from the rendered manifest"),
-        (".agents/plugins/marketplace.json", '{"name": "other"}', "differs from the rendered marketplace index"),
+        ("plugins/extra/file", "", "cannot read plugin manifest"),
         (".claude-plugin/marketplace.json", "{}", "files outside plugins/"),
-        ("plugins/sample/skills/example/agents/openai.yaml", "{}", "interface.display_name"),
+        *(
+            ("plugins/sample/skills/example/agents/openai.yaml", content, "interface.display_name")
+            for content in (
+                "[",
+                "{}",
+                "interface: {}",
+                "interface:\n  display_name: '   '",
+                "interface:\n  display_name: 42",
+                "interface:\n  display_name: unquoted",
+            )
+        ),
     ],
 )
-def test_rejects_built_tree(skill_content_main, tmp_path, capsys, path, content, diagnostic):
-    tree, catalog, rendered = _built_tree(tmp_path)
-    (tree / path).parent.mkdir(parents=True, exist_ok=True)
-    (tree / path).write_text(content)
+def test_rejects_built_tree(skill_content_main, built, capsys, path, content, diagnostic):
+    (built / path).parent.mkdir(parents=True, exist_ok=True)
+    (built / path).write_text(content)
 
-    assert _check_built(skill_content_main, tree, catalog, rendered) == 1
+    assert skill_content_main([str(built), "--host", "codex"]) == 1
     assert diagnostic in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        pytest.param(lambda skill: (skill / "agents/openai.yaml").unlink(), id="lost-file"),
-        pytest.param(lambda skill: (skill / "SKILL.md").chmod(0o755), id="execute-bit"),
-    ],
-)
-def test_rejects_built_skill_that_differs(skill_content_main, tmp_path, capsys, change):
-    tree, catalog, rendered = _built_tree(tmp_path)
-    change(tree / "plugins/sample/skills/example")
+def test_rejects_built_skill_without_metadata(skill_content_main, built, capsys):
+    (built / "plugins/sample/skills/example/agents/openai.yaml").unlink()
 
-    assert _check_built(skill_content_main, tree, catalog, rendered) == 1
-    assert "files differ" in capsys.readouterr().err
-
-
-def test_current_catalog_keys_convert_to_the_compiler_keys(tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(CHECKER.parent))
-    (tmp_path / "dotfiles/sample").mkdir(parents=True)
-    ai = {
-        "plugins": {"sample": {"author": "old", "host_dirs": {"codex": "codex"}}, "upstream": {"repo": "a/b"}},
-        "authored_plugins": {"dotfiles": {"sample": {"description": "New.", "author": "new"}}},
-        "plugin_bridge": {
-            "default_hosts": ["claude"],
-            "marketplaces": {"dotfiles": {"authored": True}, "public": {}},
-            "capabilities": {"sample": {"enabled": False, "host_paths": {}}},
-        },
-    }
-
-    assert import_module("authored_catalog_compat").convert(ai, tmp_path) == {
-        "plugins": {},
-        "default_hosts": ["claude"],
-        "environment": "default",
-        "marketplaces": {"dotfiles": {"authored": True}},
-        "authored_plugins": {
-            "dotfiles": {
-                "sample": {"description": "New.", "author": "new", "host_dirs": {"codex": "codex"}, "enabled": False}
-            }
-        },
-    }
+    assert skill_content_main([str(built), "--host", "codex"]) == 1
+    assert "interface.display_name" in capsys.readouterr().err

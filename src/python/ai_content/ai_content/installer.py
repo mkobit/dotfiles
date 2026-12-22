@@ -20,6 +20,7 @@ from ai_content.hosts import (
     read_table,
 )
 from ai_content.marketplace import read_json
+from ai_content.migrate import old_paths, seed
 from ai_content.publish import publish, recover, remove
 from ai_content.state import Item, State, checked_path
 from ai_content.tree import ContentError, File, Tree, digest, read_tree
@@ -557,6 +558,24 @@ def _delete_trees(
             state.save()
 
 
+def _delete_old_files(
+    home: Path, state: State, folders: Sequence[Path], finished: set[str], result: Result, dry_run: bool
+) -> None:
+    """TEMPORARY: delete the trees and the state of the earlier bridge, when no host needs them."""
+    if any(item.host in ("claude", "codex") and item.host not in finished for item in state.items):
+        return
+    for path in old_paths(home, folders):
+        result.actions.append(f"delete {path}")
+        if dry_run:
+            continue
+        try:
+            remove(path)
+            if path.parent.name == "agent-plugins" and not any(path.parent.iterdir()):
+                path.parent.rmdir()
+        except OSError as error:
+            result.errors.append(f"{path}: {error}")
+
+
 def _mark_ignored(desired: Desired, state: State) -> None:
     """Record which items ``verify`` must not check."""
     for item, record in state.items.items():
@@ -587,6 +606,7 @@ def converge(
     """
     result = Result(errors=[f"{name}: {message}" for name, message in sorted(desired.errors.items())])
     state = State(home, read_only=dry_run)
+    seed(state, home)
     _mark_ignored(desired, state)
     packages = _Packages(built)
     for host, items in desired.hosts.items():
@@ -594,6 +614,7 @@ def converge(
     state.save()
     finished: set[str] = set()
     registered: set[str] = set()
+    folders: list[Path] = []
     for host, items in desired.hosts.items():
         if host in skip_hosts:
             continue
@@ -610,8 +631,13 @@ def converge(
                 work = _CliConverge(cli, output, refresh, *common, result)
                 work.run()
                 # A plan shows the state before its changes, so only a marketplace that cannot move stays local.
-                local = [name for name, path in cli.marketplaces.items() if path is not None]
-                registered.update(f"{host}/{name}" for name in local if not dry_run or name in work.blocked)
+                local = {
+                    name: path
+                    for name, path in cli.marketplaces.items()
+                    if path is not None and (not dry_run or name in work.blocked)
+                }
+                registered.update(f"{host}/{name}" for name in local)
+                folders.extend(local.values())
             finished.add(host)
         except HostUnavailableError:
             result.notes.append(f"{host}: the command is not installed, so its records stay")
@@ -620,6 +646,8 @@ def converge(
         finally:
             if cli is not None:
                 result.actions.extend(cli.actions)
+    if not desired.empty and not result.errors:
+        _delete_old_files(home, state, folders, finished, result, dry_run)
     if not desired.empty:
         _delete_trees(output, desired, state, finished, registered, result, dry_run)
     return result

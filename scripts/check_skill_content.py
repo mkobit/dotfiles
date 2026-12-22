@@ -1,4 +1,4 @@
-"""Check the content of rendered or built Agent Skills."""
+"""Check the content of built Agent Skills."""
 
 import argparse
 import ast
@@ -13,7 +13,6 @@ from urllib.parse import unquote, urlsplit
 
 import tiktoken
 import yaml
-from check_skill_metadata import display_name_error
 from check_skill_plugins import HOST_MANIFESTS, plugin_errors
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -21,7 +20,6 @@ from markdown_it.token import Token
 BODY_TOKEN_LIMIT = 5_000
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 GO_TEMPLATE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
-PLUGIN_ROOT = Path(".local/share/agent-plugins/marketplace/plugins")
 MARKETPLACE_INDEXES = {"claude": ".claude-plugin/marketplace.json", "codex": ".agents/plugins/marketplace.json"}
 
 
@@ -150,91 +148,64 @@ def check_skill(root: Path, skill: Path, markdown: MarkdownIt, encoding: tiktoke
             yield f"{relative}:{offset + line}: {error}"
 
 
-def _package_files(root: Path, manifests: tuple[Path, ...]) -> dict[str, tuple[bytes | str, bool]]:
-    """Return the content and execute bit of each file or link below `root`, without `manifests`."""
-    return {
-        path.relative_to(root).as_posix(): (str(path.readlink()), False)
-        if path.is_symlink()
-        else (path.read_bytes(), bool(path.stat().st_mode & 0o100))
-        for path in sorted(root.rglob("*"))
-        if (path.is_symlink() or not path.is_dir()) and path.relative_to(root) not in manifests
-    }
+def display_name_error(skill: Path) -> str | None:
+    """Return an error unless the Codex metadata has a quoted, nonempty name."""
+    metadata = skill / "agents/openai.yaml"
+    try:
+        node = yaml.compose(metadata.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, yaml.YAMLError) as error:
+        return f"{metadata}: cannot read interface.display_name: {error}"
+    if isinstance(node, yaml.MappingNode):
+        interface = next((v for k, v in node.value if k.value == "interface"), None)
+        if isinstance(interface, yaml.MappingNode):
+            name = next((v for k, v in interface.value if k.value == "display_name"), None)
+            if (
+                isinstance(name, yaml.ScalarNode)
+                and name.tag == "tag:yaml.org,2002:str"
+                and name.style in ("'", '"')
+                and name.value.strip()
+            ):
+                return None
+    return f"{metadata}: interface.display_name must be a quoted, nonempty string"
 
 
-def _identity(manifest: Path) -> dict:
-    content = json.loads(manifest.read_text(encoding="utf-8"))
-    return {key: content.get(key) for key in ("name", "description", "author")}
-
-
-def built_errors(tree: Path, host: str, catalog: dict, rendered: Path) -> Iterator[str]:
-    """Compare one `<host>/<marketplace>` compiler tree with the marketplace that the templates render."""
-    expected = {
-        name: plugin["packages"][host]
-        for name, plugin in sorted(catalog.items())
-        if plugin["enabled"] and host in plugin["hosts"] and plugin["marketplace"] == tree.name
-    }
-    plugins = tree / "plugins"
-    built = sorted(path.name for path in plugins.glob("*"))
-    if built != list(expected):
-        yield f"{plugins}: built plugins {built} must be {list(expected)}"
-    location = HOST_MANIFESTS[host]
-    for name, package in expected.items():
-        files = _package_files(plugins / name, (location,))
-        reference = _package_files(rendered / package, tuple(HOST_MANIFESTS.values()))
-        different = sorted(path for path in {*files, *reference} if files.get(path) != reference.get(path))
-        if different:
-            yield f"{plugins / name}: files differ from the rendered package: {different}"
-        if _identity(plugins / name / location) != _identity(rendered / package / location):
-            yield f"{plugins / name / location}: name, description, or author differ from the rendered manifest"
+def built_errors(tree: Path, host: str) -> Iterator[str]:
+    """Check one `<host>/<marketplace>` tree that the compiler built."""
+    others = sorted(
+        path.relative_to(tree).as_posix()
+        for path in tree.rglob("*")
+        if not path.is_dir() and not path.is_relative_to(tree / "plugins")
+    )
     index = MARKETPLACE_INDEXES.get(host)
-    others = sorted(path for path in _package_files(tree, ()) if not path.startswith("plugins/"))
     if others != ([index] if index else []):
         yield f"{tree}: files outside plugins/ are {others}"
-    elif index and json.loads((tree / index).read_text()) != json.loads((rendered / index).read_text()):
-        yield f"{tree / index}: differs from the rendered marketplace index"
-    yield from plugin_errors(plugins)
+    yield from plugin_errors(tree / "plugins", host)
     if host == "codex":
-        for skill in sorted(plugins.glob("*/skills/*/SKILL.md")):
-            if error := display_name_error(skill.parent, agents="agents"):
+        for skill in sorted(tree.glob("plugins/*/skills/*/SKILL.md")):
+            if error := display_name_error(skill.parent):
                 yield error
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Check each skill under the rendered root and report all failures."""
+    """Check each skill below the root and report all failures."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path, help="Directory containing rendered skills")
-    parser.add_argument("--plugin-catalog", type=Path, help="Rendered authored plugin catalog JSON")
-    parser.add_argument("--skill-externals", type=Path, help="Rendered skill external declarations in TOML")
+    parser.add_argument("root", type=Path, help="Directory that contains skills")
     parser.add_argument(
-        "--built-host",
+        "--host",
         choices=sorted(HOST_MANIFESTS),
-        help="Treat the root as the <marketplace> tree that the compiler built for this host",
+        help="Check the root as the <marketplace> tree that the compiler built for this host",
     )
-    parser.add_argument("--rendered", type=Path, help="Marketplace that the templates render, for --built-host")
     args = parser.parse_args(argv)
-    if args.built_host and not (args.plugin_catalog and args.rendered):
-        parser.error("--built-host needs --plugin-catalog and --rendered")
     root = args.root.resolve()
     skills = sorted(root.rglob("SKILL.md"))
     if not skills:
-        print(f"{root}: no rendered skills found", file=sys.stderr)
+        print(f"{root}: no skills found", file=sys.stderr)
         return 1
     markdown = MarkdownIt("commonmark")
     encoding = tiktoken.get_encoding("o200k_base")
     errors = [error for skill in skills for error in check_skill(root, skill, markdown, encoding)]
-    if args.plugin_catalog:
-        try:
-            catalog = json.loads(args.plugin_catalog.read_text(encoding="utf-8"))
-            if args.built_host:
-                errors.extend(built_errors(root, args.built_host, catalog, args.rendered))
-            externals = tomllib.loads(args.skill_externals.read_text(encoding="utf-8")) if args.skill_externals else {}
-            excluded = [
-                Path(path).relative_to(PLUGIN_ROOT) for path in externals if Path(path).is_relative_to(PLUGIN_ROOT)
-            ]
-            if not args.built_host:
-                errors.extend(plugin_errors(root, excluded_skills=excluded, catalog=catalog))
-        except (ValueError, KeyError, TypeError, OSError) as error:
-            errors.append(f"invalid rendered plugin input: {error}")
+    if args.host:
+        errors.extend(built_errors(root, args.host))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

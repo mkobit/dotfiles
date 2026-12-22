@@ -13,7 +13,6 @@ that resolves through a shim fails here.
 """
 
 import functools
-import json
 import re
 import subprocess
 import tomllib
@@ -81,7 +80,7 @@ def _problems(template_name, target, command, chezmoi_executable):
 
 @pytest.mark.integration
 def test_external_filter_commands_are_pinned_real_interpreters(chezmoi_source_root, host, deployed_chezmoi):
-    """Check pinned interpreters and the system command that writes plugin manifests."""
+    """Check that each filter runs a pinned real interpreter."""
     templates = sorted((chezmoi_source_root / ".chezmoiexternals").glob("*.tmpl"))
     assert templates, f"no external templates found under {chezmoi_source_root / '.chezmoiexternals'}"
 
@@ -106,11 +105,6 @@ def test_external_filter_commands_are_pinned_real_interpreters(chezmoi_source_ro
             if command is None:
                 continue
             args = filter_spec.get("args", [])
-            if template.name == "ai-plugin-manifests.toml.tmpl":
-                assert entry.get("type") == "file" and entry.get("url") == "file:///dev/null", target
-                assert command == "/usr/bin/printf" and len(args) == 2 and args[0] == "%s", target
-                assert isinstance(json.loads(args[1]), dict), target
-                continue
             filters_checked += 1
             problems.extend(_problems(template.name, target, command, chezmoi_executable))
             if command != chezmoi_executable:

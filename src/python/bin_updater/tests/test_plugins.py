@@ -25,10 +25,10 @@ ref = "{OLD_REF}"
 sha256 = "{OLD_SHA}"
 host = "github"
 
-[ai.plugin_bridge.capabilities.demo]
+[ai.authored_plugins.dotfiles.demo]
 description = "Reviewed at v1.0.0 stays in non-comment text."
 """
-OTHER = "[ai.plugins.other]\nretired = true\n"
+OTHER = "[ai.plugins.other]\npolicy = 'remove'\n"
 UNVERSIONED = '[ai.plugins.nover]\nrepo = "example/nover"\n'
 
 

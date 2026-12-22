@@ -9,12 +9,18 @@
   that bare file directly rather than a subtree.
   The filter must stay stdlib-only because uv and mise are not installed until
   after apply; python/filter-interpreter resolves which interpreter runs it.
-  A "present" skill goes to skills/ of each selected package of its plugin.
-  A host state goes to that host's package and skill root. Antigravity-specific
-  skills still go to its direct skill directory.
+  A "present" skill goes to skills/ of the authored input folder of its plugin.
+  A host state goes to <host>/skills/, which the compiler gives only to that host.
+  Antigravity-specific skills still go to its direct skill directory.
 */ -}}
 {{- $cfg := .ai.skills -}}
-{{- $authored := includeTemplate "ai/authored-plugins" . | fromJson -}}
+{{- $authored := dict -}}
+{{- range $marketplace, $plugins := dig "ai" "authored_plugins" (dict) . -}}
+{{-   range $name, $plugin := $plugins -}}
+{{-     $_ := set $authored $name (dict "marketplace" $marketplace "declaration" $plugin) -}}
+{{-   end -}}
+{{- end -}}
+{{- $environment := dig "ai" "environment" "default" . -}}
 {{- $antigravity := ".gemini/antigravity-cli/skills" -}}
 {{- $python := includeTemplate "python/filter-interpreter" . -}}
 {{- $script := joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/main.py" -}}
@@ -24,13 +30,12 @@
 {{- $antigravityEnabled := ne (dig "local" "bin" "agy" "installation_method" "none" $) "none" -}}
 {{- range $sourceName, $source := $cfg.external -}}
 {{-   $targetPlugin := dig "plugin" "" $source -}}
-{{-   $plugin := dig $targetPlugin (dict) $authored -}}
-{{-   if not (dig "enabled" true $plugin) -}}
+{{-   $plugin := dig $targetPlugin "declaration" (dict) $authored -}}
+{{-   $environments := dig "environments" nil $plugin -}}
+{{-   if not (and (dig "enabled" true $plugin) (eq (dig "policy" "install" $plugin) "install") (or (eq $environments nil) (has $environment $environments))) -}}
 {{-     continue -}}
 {{-   end -}}
-{{-   $marketplace := dig "target" ".local/share/agent-plugins/marketplace" $plugin -}}
-{{-   $shared := joinPath "plugins" $targetPlugin -}}
-{{-   $packages := dig "packages" (dict) $plugin -}}
+{{-   $package := joinPath ".local/share/dotfiles-ai/authored" (dig $targetPlugin "marketplace" "dotfiles" $authored) $targetPlugin -}}
 {{-   range $skillName, $state := dig "skills" (dict) $source -}}
 {{-     if or (eq $state "present") (has $state $pluginHosts) (eq $state "antigravity") -}}
 {{-       if hasKey $selectedSkills $skillName -}}
@@ -68,18 +73,10 @@
 {{-         fail (printf "ai.skills.external.%s.skills.%s: plugin is required when state is %q" $sourceName $skillName $state) -}}
 {{-       end -}}
 {{-       if eq $state "present" -}}
-{{-         $portable := values $packages | uniq -}}
-{{-         if not $plugin -}}{{- $portable = list $shared -}}{{- end -}}
-{{-         range $package := $portable -}}
-{{-           $_ := set $config (joinPath $marketplace $package "skills" $skillName) $entry -}}
-{{-         end -}}
+{{-         $_ := set $config (joinPath $package "skills" $skillName) $entry -}}
 {{-       else if has $state $pluginHosts -}}
-{{-         $package := dig $state "" $packages -}}
-{{-         if not $plugin -}}{{- $package = $shared -}}{{- end -}}
-{{-         if $package -}}
-{{-           $skillRoot := dig "host_skill_roots" $state (joinPath $state "skills") $plugin -}}
-{{-           $_ := set $config (joinPath $marketplace $package $skillRoot $skillName) $entry -}}
-{{-         end -}}
+{{-         $folder := dig "host_dirs" $state $state $plugin -}}
+{{-         $_ := set $config (joinPath $package $folder "skills" $skillName) $entry -}}
 {{-       else if and (eq $state "antigravity") $antigravityEnabled -}}
 {{-         $_ := set $config (printf "%s/%s" $antigravity $skillName) $entry -}}
 {{-       end -}}
