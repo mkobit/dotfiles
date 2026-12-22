@@ -5,6 +5,14 @@
 {{-     $_ := set $packages $name (joinPath $plugin.target $plugin.packages.cursor) }}
 {{-   end }}
 {{- end }}
-exec {{ includeTemplate "python/filter-interpreter" . | shellQuote }} -S {{ joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/cursor_local.py" | shellQuote }} {{ .chezmoi.destDir | shellQuote }} <<'PACKAGES'
+{{- /* Chezmoi externals own these upstream packages; see ai-upstream-plugins. */}}
+{{- $external := "" }}
+{{- range $name, $plugin := dig "ai" "plugins" (dict) . }}
+{{-   $hosts := dig "ai" "plugin_bridge" "capabilities" $name "hosts" (list) $ }}
+{{-   if and (not (dig "retired" false $plugin)) (eq (dig "installation_method" "none" $plugin) "chezmoi_external") (has "cursor" $hosts) }}
+{{-     $external = printf "%s %s" $external (shellQuote $name) }}
+{{-   end }}
+{{- end }}
+exec {{ includeTemplate "python/filter-interpreter" . | shellQuote }} -S {{ joinPath .chezmoi.sourceDir ".." "python/skill_filter/skill_filter/cursor_local.py" | shellQuote }} {{ .chezmoi.destDir | shellQuote }}{{ $external }} <<'PACKAGES'
 {{ toJson $packages }}
 PACKAGES

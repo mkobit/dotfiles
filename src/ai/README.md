@@ -43,6 +43,7 @@ Review upstream skills and agents at their pinned commit before adding them.
 The [plugin bridge](../python/skill_filter/skill_filter/plugin_bridge.py) registers marketplaces and plugins through the Claude Code and Codex CLIs.
 Grok Build receives the selected authored packages as local copies.
 The installer updates and removes copies it owns and adopts matching copies from earlier versions.
+It reports each other unmarked directory in `~/.cursor/plugins/local` and keeps it, except unchanged copies listed in `RETIRED` in [`cursor_local.py`](../python/skill_filter/skill_filter/cursor_local.py), which it removes.
 Antigravity uses `agy` to install plugin directories and can also receive selected skills directly.
 Selected upstream agents are delivered as native agents for Claude Code, native roles for Codex, or skills for Grok Build and Antigravity.
 The [agent external](../chezmoi/.chezmoiexternals/ai-agents.toml.tmpl) defines these transformations.
