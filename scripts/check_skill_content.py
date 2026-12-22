@@ -1,4 +1,4 @@
-"""Check the content of rendered Agent Skills."""
+"""Check the content of rendered or built Agent Skills."""
 
 import argparse
 import ast
@@ -13,7 +13,8 @@ from urllib.parse import unquote, urlsplit
 
 import tiktoken
 import yaml
-from check_skill_plugins import plugin_errors
+from check_skill_metadata import display_name_error
+from check_skill_plugins import HOST_MANIFESTS, plugin_errors
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
@@ -21,6 +22,7 @@ BODY_TOKEN_LIMIT = 5_000
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 GO_TEMPLATE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
 PLUGIN_ROOT = Path(".local/share/agent-plugins/marketplace/plugins")
+MARKETPLACE_INDEXES = {"claude": ".claude-plugin/marketplace.json", "codex": ".agents/plugins/marketplace.json"}
 
 
 def split_frontmatter(text: str) -> tuple[str | None, str, int]:
@@ -148,13 +150,46 @@ def check_skill(root: Path, skill: Path, markdown: MarkdownIt, encoding: tiktoke
             yield f"{relative}:{offset + line}: {error}"
 
 
+def built_errors(tree: Path, host: str, catalog: dict) -> Iterator[str]:
+    """Check one `<host>/<marketplace>` compiler tree against the rendered authored plugin catalog."""
+    expected = {
+        name: {"enabled": True, "packages": {host: f"plugins/{name}"}, "skills": {host: plugin["skills"][host]}}
+        for name, plugin in sorted(catalog.items())
+        if plugin["enabled"] and host in plugin["hosts"] and plugin["marketplace"] == tree.name
+    }
+    plugins = tree / "plugins"
+    built = sorted(path.name for path in plugins.glob("*"))
+    if built != list(expected):
+        yield f"{plugins}: built plugins {built} must be {list(expected)}"
+    yield from plugin_errors(plugins, catalog=expected)
+    for other, location in HOST_MANIFESTS.items():
+        if other != host:
+            yield from (f"{path}: manifest of another host" for path in sorted(plugins.glob(f"*/{location}")))
+    if index := MARKETPLACE_INDEXES.get(host):
+        entries = json.loads((tree / index).read_text(encoding="utf-8"))["plugins"]
+        listed = {entry["name"]: entry["source"]["path"] if host == "codex" else entry["source"] for entry in entries}
+        if listed != {name: f"./plugins/{name}" for name in expected}:
+            yield f"{tree / index}: entries {listed} must list each built plugin folder"
+    if host == "codex":
+        for skill in sorted(plugins.glob("*/skills/*/SKILL.md")):
+            if error := display_name_error(skill.parent, agents="agents"):
+                yield error
+
+
 def main(argv: list[str] | None = None) -> int:
     """Check each skill under the rendered root and report all failures."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Directory containing rendered skills")
     parser.add_argument("--plugin-catalog", type=Path, help="Rendered authored plugin catalog JSON")
     parser.add_argument("--skill-externals", type=Path, help="Rendered skill external declarations in TOML")
+    parser.add_argument(
+        "--built-host",
+        choices=sorted(HOST_MANIFESTS),
+        help="Treat the root as the <marketplace> tree that the compiler built for this host",
+    )
     args = parser.parse_args(argv)
+    if args.built_host and not args.plugin_catalog:
+        parser.error("--built-host needs --plugin-catalog")
     root = args.root.resolve()
     skills = sorted(root.rglob("SKILL.md"))
     if not skills:
@@ -166,12 +201,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.plugin_catalog:
         try:
             catalog = json.loads(args.plugin_catalog.read_text(encoding="utf-8"))
+            if args.built_host:
+                errors.extend(built_errors(root, args.built_host, catalog))
             externals = tomllib.loads(args.skill_externals.read_text(encoding="utf-8")) if args.skill_externals else {}
             excluded = [
                 Path(path).relative_to(PLUGIN_ROOT) for path in externals if Path(path).is_relative_to(PLUGIN_ROOT)
             ]
-            errors.extend(plugin_errors(root, excluded_skills=excluded, catalog=catalog))
-        except (ValueError, OSError) as error:
+            if not args.built_host:
+                errors.extend(plugin_errors(root, excluded_skills=excluded, catalog=catalog))
+        except (ValueError, KeyError, TypeError, OSError) as error:
             errors.append(f"invalid rendered plugin input: {error}")
     if errors:
         print("\n".join(errors), file=sys.stderr)

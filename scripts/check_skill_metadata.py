@@ -10,9 +10,12 @@ import yaml
 PLUGIN_ROOT = Path("dot_local/share/agent-plugins/marketplace/exact_plugins")
 
 
-def display_name_error(path: Path) -> str | None:
-    """Return an error unless the metadata contains a quoted, nonempty name."""
-    metadata = path / "exact_agents/openai.yaml"
+def display_name_error(path: Path, agents: str = "exact_agents") -> str | None:
+    """Return an error unless the metadata contains a quoted, nonempty name.
+
+    `agents` is the metadata folder name: `exact_agents` in chezmoi source, `agents` in a built package.
+    """
+    metadata = path / agents / "openai.yaml"
     try:
         node = yaml.compose(metadata.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as error:

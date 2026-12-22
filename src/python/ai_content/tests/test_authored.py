@@ -189,6 +189,8 @@ def test_files_that_apply_does_not_deploy_are_left_out(workspace, build):
         "AGENTS.md",
         "tool/README.md",
         "tool/.gitkeep",
+        ".DS_Store",
+        "tool/skills/.DS_Store",
         "tool/skills/AGENTS.md",
         "tool/skills/.evals/case/input.md",
         "tool/skills/a/CLAUDE.md",
@@ -388,6 +390,12 @@ def test_link_that_leaves_the_package_after_a_move_is_rejected(workspace, build)
     workspace.write({"tool/shared": "", "tool/claude/skills/a/SKILL.md": ""})
     (workspace.authored / "market/tool/claude/skills/a/shared").symlink_to("../../../shared")
     assert "leaves the package" in _error(build())
+
+
+def test_linked_skills_folder_is_rejected(workspace, build):
+    workspace.write({"tool/shared/a/SKILL.md": ""})
+    (workspace.authored / "market/tool/skills").symlink_to("shared")
+    assert "skills must be a folder" in _error(build())
 
 
 def test_missing_folders_are_errors(workspace, build):

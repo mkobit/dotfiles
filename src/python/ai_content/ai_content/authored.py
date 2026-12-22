@@ -55,6 +55,7 @@ _NOT_DEPLOYED = (
     "*.bzl",
     "*.mdc",
     "*.pyc",
+    ".DS_Store",  # macOS adds it, and chezmoi does not deploy it
     ".evals",
     ".gitignore",
     ".gitkeep",
@@ -225,6 +226,9 @@ def _host_content(tree: Mapping[str, Entry], host: str, what: str) -> Tree:
 
 
 def _skill_names(tree: Mapping[str, Entry], what: str) -> Sequence[str]:
+    # The skills below a linked folder are not in the tree, so the manifest would omit them.
+    if isinstance(tree.get("skills"), (File, Link)):
+        raise ContentError(f"{what}: skills must be a folder")
     names = sorted(path for path in _below(tree, "skills") if "/" not in path and _is_folder(tree, f"skills/{path}"))
     return [_folder_name(name, f"{what}: skill folder") for name in names]
 
@@ -362,7 +366,8 @@ def _duplicates(root: Path, marketplaces: Sequence[str]) -> Mapping[str, str]:
     owners: dict[str, list[str]] = {}
     for name in marketplaces:
         folder = root / name
-        for plugin in sorted(folder.iterdir()) if folder.is_dir() else ():
+        # glob ignores a folder that it cannot read. The build of that marketplace reports it.
+        for plugin in sorted(folder.glob("*")):
             if plugin.is_dir() and _is_deployed(plugin.name):
                 owners.setdefault(plugin.name, []).append(name)
     return {
@@ -388,7 +393,11 @@ def prepare_authored(
         raise ContentError(f"authored sources: no folder {root}")
 
     authored, errors = _declared_marketplaces(marketplaces, declared)
-    undeclared = {name: f"{root / name} has no authored marketplace" for name in _folders(root) if name not in authored}
+    undeclared = {
+        path.name: f"{path} has no authored marketplace"
+        for path in sorted(root.iterdir())
+        if path.name not in authored and _is_deployed(path.name)
+    }
     selected = {name: value for name, value in authored.items() if value is not None}
     errors = {**undeclared, **errors, **_duplicates(root, sorted(selected))}
 
