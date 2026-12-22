@@ -68,12 +68,26 @@ Removal is permanent: Claude Code also deletes the options, secrets, and data of
 
 An authored or internal marketplace uses the same policy as an upstream one.
 
+### Undeclared marketplaces and plugins
+
+Apply removes a user-scope marketplace or plugin that is not declared, also one that you added by hand.
+It keeps these:
+
+* Built-in marketplaces and their plugins, such as `claude-plugins-official` and `openai-curated`. The base catalog declares them with `ignore`.
+* Marketplaces and plugins that a work wrapper loads before a tool runs. The overlay declares each one with `ignore`, because one from an earlier run can be present during apply.
+* Project-scope installs, and plugins that do not come from a marketplace.
+
+Apply removes nothing on a host when the catalog is empty or the host list cannot be read.
+
 | Declared | Derived by the compiler |
 |---|---|
 | Source, pin, selection, hosts, installation choice | Marketplace source, manifests, versions, package paths, digests |
 
 The compiler and the installer take JSON and paths and do not depend on chezmoi.
 This keeps them usable if another tool replaces chezmoi.
+
+Hosted internal marketplaces are fully trusted and stay live registrations.
+The host downloads from them, so they have no pin and no lock.
 
 Marketplaces that the compiler does not build (`public`, `internal`, `host-provided`) move to `ai.marketplaces`, with their plugin choices under `ai.marketplaces.<name>.plugins`.
 The installer registers them, installs and enables their plugins, and updates owned ones on `chezmoi apply -R`, as today.
@@ -150,7 +164,8 @@ It replaces the ownership file and the receipts.
 | Owned, not declared, or `policy = "remove"` | Remove |
 | `policy = "ignore"` | No change and no report |
 | Renamed | Remove the old identity and install the new one in one run |
-| Not owned | Report, do not change |
+| Undeclared marketplace or plugin, not owned | Remove |
+| Other file that is not owned | Report, do not change |
 | Owned, disabled by you | Keep disabled and report |
 | Owned, edited by you | Replace with the declared content and report |
 | Host CLI missing | Keep the records for a later run |
@@ -192,6 +207,8 @@ For other hosts, it compares the installed copy with the built tree.
 3. It seeds agents and direct skills from the last old catalog. It adopts a file only when its digest matches.
 4. It registers each new path before it removes the old tree.
 5. Temporary `.chezmoiremove` entries remove old trees and inputs.
+
+Before the first apply on a machine, run `plan` and check each removal.
 
 The `chezmoi init` template reads the current Obsidian answer as its default, so a non-interactive run does not remove Obsidian.
 
@@ -277,8 +294,7 @@ Update the [AI deployment rules](../../src/ai/AGENTS.md), which assign generatio
 
 * Keep a plugin disabled after you disable it? This document proposes yes.
 * Move agents into the same catalog? This document proposes yes.
-* Must apply remove a marketplace that someone added by hand and that is not declared? This document proposes no: report it.
-* Do the hosted internal marketplaces stay live registrations, or become pinned local copies? This document proposes live, as today.
+* Which marketplace names does the work wrapper load? The overlay declares them.
 * Which OS and `/usr/bin/python3` version does the work machine have?
 
 Not checked: macOS, and Cursor and Grok Build behavior.
