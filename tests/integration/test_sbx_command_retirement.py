@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -9,32 +10,26 @@ import pytest
 from chezmoi_cli import ChezmoiCli
 
 ROOT = Path(__file__).resolve().parents[2]
+SBX_POLICY_DATA = ROOT / "src/chezmoi/.chezmoidata/ai/command_policy/sbx.toml"
 TEMPLATES = {
     "claude": ROOT / "src/chezmoi/dot_claude/modify_settings.json",
     "antigravity": ROOT / "src/chezmoi/dot_gemini/antigravity-cli/modify_settings.json",
 }
+RETIRED_HEADS = (
+    "sbx kit",
+    "sbx env exec",
+    "sbx kit pack",
+    "sbx --help",
+    "sbx help",
+    "sbx ls",
+    "sbx list",
+    "sbx version",
+)
 OLD = {
-    "claude": (
-        "Bash(sbx kit:*)",
-        "Bash(sbx env exec:*)",
-        "Bash(sbx kit pack:*)",
-        "Bash(sbx --help:*)",
-        "Bash(sbx help:*)",
-        "Bash(sbx ls:*)",
-        "Bash(sbx list:*)",
-        "Bash(sbx version:*)",
-    ),
-    "antigravity": (
-        "command(sbx kit)",
-        "command(sbx env exec)",
-        "command(sbx kit pack)",
-        "command(sbx --help)",
-        "command(sbx help)",
-        "command(sbx ls)",
-        "command(sbx list)",
-        "command(sbx version)",
-    ),
+    "claude": tuple(f"Bash({head}:*)" for head in RETIRED_HEADS),
+    "antigravity": tuple(f"command({head})" for head in RETIRED_HEADS),
 }
+RETIRED_OVERRIDE = {"ai": {"command_policy": {"retired_commands": {head: True for head in RETIRED_HEADS}}}}
 KEEP = {
     "claude": ("Bash(sbx env exec .sbx/sbxenv.yaml:*)", "Bash(sbx custom:*)", "Read(./notes.md)"),
     "antigravity": (
@@ -106,10 +101,17 @@ def test_fresh_settings_grant_selected_sbx_heads(tool: str) -> None:
     assert actual == {rule(tool, head) for head in ALLOW_HEADS}
 
 
+def test_sbx_policy_catalog_has_no_retired_commands() -> None:
+    """Keep overdue retired command entries out of the default SBX catalog."""
+    with SBX_POLICY_DATA.open("rb") as catalog_file:
+        catalog = tomllib.load(catalog_file)
+    assert "retired_commands" not in catalog["ai"]["command_policy"]
+
+
 @pytest.mark.parametrize("tool", TEMPLATES)
 def test_retirement_removes_exact_live_grants_only(tool: str) -> None:
     live = {"permissions": {"allow": [*OLD[tool], *KEEP[tool]], "unknown": 7}, "custom": True}
-    rendered = _render(tool, live)
+    rendered = _render(tool, live, RETIRED_OVERRIDE)
     allow = rendered["permissions"]["allow"]
     approved = {rule(tool, head) for head in ALLOW_HEADS}
     assert all(entry not in allow for entry in OLD[tool] if entry not in approved)
@@ -122,7 +124,14 @@ def test_retirement_removes_exact_live_grants_only(tool: str) -> None:
 @pytest.mark.parametrize("head", ["sbx env exec", "sbx list"])
 def test_overlay_command_grant_survives_retirement(tool: str, head: str) -> None:
     entry = f"Bash({head}:*)" if tool == "claude" else f"command({head})"
-    override = {"ai": {"command_policy": {"commands": {head: "allow"}}}}
+    override = {
+        "ai": {
+            "command_policy": {
+                "commands": {head: "allow"},
+                "retired_commands": {head: True},
+            }
+        }
+    }
     allow = _render(tool, {"permissions": {"allow": [entry]}}, override)["permissions"]["allow"]
     assert entry in allow
 
@@ -130,10 +139,11 @@ def test_overlay_command_grant_survives_retirement(tool: str, head: str) -> None
 @pytest.mark.parametrize("tool", TEMPLATES)
 def test_configured_ensure_survives_retirement(tool: str) -> None:
     entry = OLD[tool][1]
+    override: dict = {"ai": {"command_policy": {"retired_commands": {"sbx env exec": True}}}}
     if tool == "claude":
-        override = {"claude_code": {"settings": {"permissions": {"allow": [entry]}}}}
+        override["claude_code"] = {"settings": {"permissions": {"allow": [entry]}}}
     else:
-        override = {"gemini": {"permissions": {"allow": [entry]}}}
+        override["gemini"] = {"permissions": {"allow": [entry]}}
     allow = _render(tool, {"permissions": {"allow": [entry]}}, override)["permissions"]["allow"]
     assert entry in allow
 
@@ -141,7 +151,14 @@ def test_configured_ensure_survives_retirement(tool: str) -> None:
 @pytest.mark.parametrize("tool", TEMPLATES)
 def test_explicit_removal_wins_over_computed_ensure_and_live(tool: str) -> None:
     entry = OLD[tool][1]
-    override = {"ai": {"command_policy": {"commands": {"sbx env exec": "allow"}}}}
+    override: dict = {
+        "ai": {
+            "command_policy": {
+                "commands": {"sbx env exec": "allow"},
+                "retired_commands": {"sbx env exec": True},
+            }
+        }
+    }
     if tool == "claude":
         override["claude_code"] = {"settings": {"permissions": {"allow": [entry], "remove": [entry]}}}
     else:
@@ -153,8 +170,8 @@ def test_explicit_removal_wins_over_computed_ensure_and_live(tool: str) -> None:
 @pytest.mark.parametrize("tool", TEMPLATES)
 def test_retirement_render_is_idempotent(tool: str) -> None:
     live = {"permissions": {"allow": [OLD[tool][0], KEEP[tool][0]]}, "custom": True}
-    first = _render(tool, live)
-    assert _render(tool, first) == first
+    first = _render(tool, live, RETIRED_OVERRIDE)
+    assert _render(tool, first, RETIRED_OVERRIDE) == first
 
 
 def test_disabled_antigravity_path_keeps_live_permissions() -> None:
