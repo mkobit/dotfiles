@@ -1,6 +1,6 @@
 [tools]
 "github:gastownhall/beads" = "1.4.2"
-uv = "0.12.10"
+uv = "0.13.10"
 
 [settings]
 locked = true
