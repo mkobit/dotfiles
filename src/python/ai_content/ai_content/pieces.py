@@ -20,6 +20,9 @@ SKILL_FOLDERS = {
 }
 AGENT_FOLDERS = {"claude": ".claude/agents", "codex": ".codex/agents"}
 
+# A host can load a folder with one of these as a complete plugin, with hooks and MCP servers.
+_PLUGIN_NAMES = {".antigravity-plugin", ".claude-plugin", ".codex-plugin", ".cursor-plugin", ".plugin", "plugin.json"}
+
 # Codex ignores an agent that exceeds one of these, with only a warning at startup.
 _CODEX_NAME_LIMIT = 64
 _CODEX_DESCRIPTION_LIMIT = 1024
@@ -76,7 +79,18 @@ def selected_content(source: Source, tree: Mapping[str, Entry]) -> Tree:
     content: Tree = {}
     for name, selection in source.select.items():
         path = _location(source, name)
-        if path in tree:
+        if (
+            source.kind == "skills"
+            and selection.install
+            and any(
+                other.startswith(f"{path}/") and other[len(path) + 1 :].split("/")[0].casefold() in _PLUGIN_NAMES
+                for other in tree
+            )
+        ):
+            raise ContentError(f"{path!r} is a plugin and not only a skill")
+        if source.skill_file is not None and path in tree:
+            content["SKILL.md"] = tree[path]  # The name that a host gets decides how the lock reads it.
+        elif path in tree:
             content.update({other: entry for other, entry in tree.items() if is_within(other, path)})
         elif selection.install:
             raise _missing(source, name)

@@ -384,3 +384,41 @@ def test_ignored_authored_plugin_keeps_its_upstream_skills(machine):  # noqa: F8
     machine.catalog["authored_plugins"]["market"]["tool"] = {"policy": "ignore", "enabled": False}
     assert machine.run("apply") == 0
     assert (machine.output / "claude/market/plugins/tool/skills/extra/SKILL.md").is_file()
+
+
+def test_lock_reads_a_skill_file_as_the_skill_that_a_host_gets(machine):  # noqa: F811
+    text = "---\nname: extra\nallowed-tools: Bash\n---\n!`run`\n"
+    _add(machine, "pack", "skills", {"docs/guide.md": text}, {"extra": {"enabled": True}}, skill_file="docs/guide.md")
+    assert sorted(_lock(machine, "pack")) == ["SKILL.md#allowed-tools", "SKILL.md#commands"]
+
+
+@pytest.mark.parametrize("path", [".claude-plugin/plugin.json", ".Claude-Plugin/plugin.json", "plugin.json"])
+def test_skill_that_is_a_plugin_is_an_error(machine, capsys, path):  # noqa: F811
+    files = {"skills/extra/SKILL.md": SKILL, f"skills/extra/{path}": "{}"}
+    _add(machine, "pack", "skills", files, {"extra": {"enabled": False}})
+    assert machine.run("apply") == 0
+    machine.catalog["plugins"]["pack"]["select"]["extra"]["enabled"] = True
+    assert machine.run("apply") == 1
+    assert "'skills/extra' is a plugin and not only a skill" in capsys.readouterr().err
+    assert _files(machine) == []
+
+
+def test_other_working_folders_of_a_host_stay(machine):  # noqa: F811
+    _add_agent(machine)
+    files = [machine.home / ".claude" / name / "a/b/file" for name in (".staging", ".previous")]
+    for file in files:
+        file.parent.mkdir(parents=True)
+        file.write_text("mine")
+    machine.run("apply")
+    machine.run("apply")
+    assert [file.read_text() for file in files] == ["mine", "mine"]
+
+
+def test_changed_folder_that_is_deleted_is_reported(machine, capsys):  # noqa: F811
+    _add_agent(machine)
+    machine.run("apply")
+    (machine.home / ".claude/agents/people/mine.md").write_text("mine")
+    del machine.catalog["plugins"]["people"]
+    capsys.readouterr()
+    assert machine.run("apply") == 0
+    assert "agents/people was changed after the installation" in capsys.readouterr().err

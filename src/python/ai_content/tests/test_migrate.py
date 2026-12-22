@@ -90,6 +90,13 @@ def test_plan_shows_the_move_and_writes_nothing(old, capsys):
     assert _left(old) == before
 
 
+def test_plan_shows_the_old_trees_that_claude_names_in_its_file(old, capsys):
+    path = old.home / ".claude/plugins/known_marketplaces.json"
+    path.write_text(json.dumps({"market": {"installLocation": f"{old.home}/{OLD}/marketplace"}}))
+    assert old.run("plan") == 0
+    assert f"delete {old.home}/{OLD}/marketplace\n" in capsys.readouterr().out
+
+
 def test_a_build_error_removes_nothing_that_the_bridge_owned(old):
     old.add_upstream("up", "upstream")
     old.catalog["plugins"]["up"]["sha256"] = "0" * 64

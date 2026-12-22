@@ -38,6 +38,7 @@ The `repo` and a 40-character `ref` are necessary also with a `url`.
   For Antigravity and Cursor, it becomes a skill with the file name as its name.
 * The compiler rejects an agent that Codex would ignore: a name of more than 64 characters or a description of more than 1024.
 * When a skill source fails, the authored marketplace that uses it keeps its last good tree.
+* The compiler rejects a skill folder that has a plugin manifest, because a host can load it as a plugin with hooks.
 * A skill source with `policy = "ignore"` can have only skills without `plugin`.
 
 ## Authored marketplaces

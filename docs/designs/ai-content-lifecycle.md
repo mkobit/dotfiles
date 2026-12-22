@@ -248,7 +248,7 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 | `ai.plugins.<name>` with `repo`, `ref`, `sha256`, `installation_method` | No change. Delete `path` |
 | `ai.skills.external.<name>` | Move to `ai.plugins.<name>` with `kind = "skills"`. Change `"present"`, `"absent"`, or a host name to `select.<skill>.enabled` and `hosts`. Move `plugin` into each selection. Add `installation_method` to the init template. `repo` and a 40-character `ref` are necessary. Declare each `plugin` in `ai.authored_plugins` |
 | `skill_file`, `skills_root`, per-source `url` | Keep on the moved source |
-| `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template |
+| `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template. Agents now follow `ai.default_hosts`. To deliver them to a host that is not in it, set `hosts` on the source |
 | `ai.skills.hosts.<host>.url_format`, `github_archives.tar_gz_url_format` | Move to `ai.archive_hosts.<host>.url_format` |
 | `ai.plugin_bridge.marketplaces` and `capabilities` for upstream plugins | Delete |
 | `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`. `order` stays |

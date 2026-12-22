@@ -383,7 +383,7 @@ def test_failed_replacement_restores_the_last_good_tree(workspace, build, monkey
     rename = Path.rename
 
     def fail_from_staging(self, target):
-        if ".staging" in self.parts:
+        if ".dotfiles-ai-staging" in self.parts:
             raise OSError("disk full")
         return rename(self, target)
 
@@ -397,8 +397,8 @@ def test_failed_replacement_restores_the_last_good_tree(workspace, build, monkey
 def test_interrupted_replacement_is_recovered_before_a_failed_build(workspace, build):
     workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"old"}))
     build()
-    (workspace.output / ".previous/claude").mkdir(parents=True)
-    (workspace.output / "claude/market").rename(workspace.output / ".previous/claude/market")
+    (workspace.output / ".dotfiles-ai-previous/claude").mkdir(parents=True)
+    (workspace.output / "claude/market").rename(workspace.output / ".dotfiles-ai-previous/claude/market")
     workspace.plugins["source"]["sha256"] = "0" * 64
     assert _error(build())
     assert (workspace.output / "claude/market/file").read_bytes() == b"old"

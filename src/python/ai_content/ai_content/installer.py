@@ -589,6 +589,8 @@ def _converge_folders(
         try:
             target = checked_path(home, path)
             if target.exists():
+                if copy_digest(target, {}) != record.get("digest") and not record.get("pending"):
+                    result.notes.append(f"{record.get('host')}: {target} was changed after the installation")
                 result.actions.append(f"delete {target}")
             if not dry_run:
                 remove(target)
@@ -633,7 +635,7 @@ def _delete_old_files(
     """TEMPORARY: delete the trees and the state of the earlier bridge, when no host needs them."""
     if any(item.host in ("claude", "codex") and item.host not in finished for item in state.items):
         return
-    for path in old_paths(home, folders):
+    for path in old_paths(home, folders, finished):
         result.actions.append(f"delete {path}")
         if dry_run:
             continue
@@ -804,8 +806,9 @@ def verify(home: Path, output: Path) -> Result:
             continue
         problem = _folder_problem(home, path, record)
         if problem is None:
-            pins = record["pins"]
-            result.actions.append(f"{path}: ok {pins['repo']}@{pins['ref']}")
+            pins = record.get("pins") or {}
+            source = f" {pins['repo']}@{pins['ref']}" if pins else ""
+            result.actions.append(f"{path}: ok{source}")
         else:
             result.errors.append(f"{path}: {problem}")
     if not state.items and not state.folders:
