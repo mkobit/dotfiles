@@ -1,6 +1,7 @@
 # Renovate image
 
-Build from the repository root with `docker build -f src/renovate/Dockerfile .`.
+Build from the repository root with
+`docker buildx build --policy strict=true --load -f src/renovate/Dockerfile .`.
 Use the published image digest when you deploy it. Auto-merge defaults to off.
 
 The image installs locked, wheel-only dependencies and keeps the updater and its
@@ -39,7 +40,7 @@ Before enabling the pilot, complete these steps in order.
 
 The workflow builds the image from its trusted checkout and runs it by its local
 image ID. The Dockerfile pins each base image by release version and digest.
-The PR check verifies that each version tag resolves to its pinned digest.
+The Buildx policy requires an exact release tag and an immutable digest.
 The runner discards the local image when the job ends. GitHub Actions caches
 the build layers without publishing an image.
 

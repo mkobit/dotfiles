@@ -5,7 +5,7 @@ on:
     paths:
       - .github/workflows/renovate-dry-run.yml
       - src/renovate/Dockerfile
-      - src/renovate/verify-image-pins.py
+      - src/renovate/Dockerfile.rego
   schedule:
     - cron: '41 13 * * *'
   workflow_dispatch:
@@ -23,8 +23,12 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Verify base image versions and digests
-        run: python3 src/renovate/verify-image-pins.py
+      - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          version: v0.36.1
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+      - name: Check the image build policy
+        run: docker buildx build --check --policy strict=true -f src/renovate/Dockerfile .
 
   dry-run:
     if: >-
@@ -46,6 +50,12 @@ jobs:
           persist-credentials: false
 
       - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          version: v0.36.1
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+
+      - name: Check the image build policy
+        run: docker buildx build --check --policy strict=true -f src/renovate/Dockerfile .
 
       - name: Build and load the pilot image
         id: image
