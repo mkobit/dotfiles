@@ -16,7 +16,6 @@ from termstatus.segments.claude import (
     format_usage,
 )
 from termstatus.segments.constants import (
-    BRIGHT_GREEN,
     GREEN,
     ORANGE,
     RED,
@@ -44,11 +43,10 @@ class TestFormatContextUsage:
     @pytest.mark.parametrize(
         ("used_pct", "expected_color"),
         [
-            (10.0, BRIGHT_GREEN),  # 90% remaining — >=85
-            (20.0, GREEN),  # 80% remaining — >=70
-            (40.0, YELLOW),  # 60% remaining — >=55
-            (60.0, ORANGE),  # 40% remaining — >=30
-            (92.0, RED),  # 8% remaining  — <30
+            (20.0, GREEN),  # 80% remaining
+            (50.0, YELLOW),  # 50% remaining
+            (75.0, ORANGE),  # 25% remaining
+            (92.0, RED),  # 8% remaining
         ],
     )
     def test_color_by_remaining(self, used_pct: float, expected_color: str) -> None:

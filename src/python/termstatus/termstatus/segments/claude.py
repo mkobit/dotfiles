@@ -10,14 +10,10 @@ from termstatus.payload import (
 from termstatus.segments.constants import (
     BLUE,
     BOLD,
-    BRIGHT_GREEN,
     DIM,
     GREEN,
     MAGENTA,
-    ORANGE,
-    RED,
     RESET,
-    YELLOW,
     get_icon,
 )
 
@@ -34,18 +30,6 @@ def _format_tokens_compact(tokens: int) -> str:
     return str(tokens)
 
 
-def _context_color(remaining_pct: float) -> str:
-    if remaining_pct >= 85:
-        return BRIGHT_GREEN
-    if remaining_pct >= 70:
-        return GREEN
-    if remaining_pct >= 55:
-        return YELLOW
-    if remaining_pct >= 30:
-        return ORANGE
-    return RED
-
-
 def _segment(line: int, column: int, text: str) -> SegmentGenerationResult:
     return SegmentGenerationResult(
         line=line, index=column, column=column, generator="internal.claude", segment=Segment(text=text)
@@ -59,7 +43,7 @@ def _label(text: str) -> str:
 def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]:
     """Formats the percentage of context that remains and the number of tokens in use."""
     remaining_pct = 100.0 - (cw.used_percentage or 0.0)
-    meter = f"{_context_color(remaining_pct)}{fullness_icon(remaining_pct)} {int(remaining_pct)}%{RESET}"
+    meter = f"{meter_color(remaining_pct)}{fullness_icon(remaining_pct)} {int(remaining_pct)}%{RESET}"
     if bool(cw.total_input_tokens):
         meter = f"{meter}   {DIM}{_format_tokens_compact(cw.total_input_tokens)}{RESET}"
     return [
