@@ -90,12 +90,12 @@ class TestShortenPath:
         home = Path("/home/user")
         with patch.object(Path, "home", return_value=home):
             p = home / "src" / "github.com" / "org" / "repo" / "subdir"
-            assert shorten_path(p) == ".../repo/subdir"
+            assert shorten_path(p) == "…/repo/subdir"
 
     def test_absolute_long(self) -> None:
         home = Path("/home/user")
         with patch.object(Path, "home", return_value=home):
-            assert shorten_path(Path("/opt/tool/src/main")) == ".../src/main"
+            assert shorten_path(Path("/opt/tool/src/main")) == "…/src/main"
 
     def test_home_itself(self) -> None:
         home = Path("/home/user")

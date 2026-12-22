@@ -317,7 +317,7 @@ def _quota_interval(name: str) -> str | None:
     return None
 
 
-def _format_quota_reset_duration(reset_in: TimeDelta | None) -> str | None:
+def format_reset_duration(reset_in: TimeDelta | None) -> str | None:
     if reset_in is None or reset_in.total("seconds") <= 0:
         return None
     total_seconds = int(reset_in.total("seconds"))
@@ -343,7 +343,7 @@ def _format_quota_badge(name: str, quota: Quota, base_label: str, *, is_ambiguou
     icon = fullness_icon(quota.remaining)
     meter = _format_meter(quota.remaining)
     icon_text = f" {icon}" if use_icons() else ""
-    reset_str = _format_quota_reset_duration(quota.reset_in)
+    reset_str = format_reset_duration(quota.reset_in)
     reset_text = f" {reset_str}" if reset_str is not None else ""
     return f"{color}{label}{icon_text} {meter}{RESET}{reset_text}"
 

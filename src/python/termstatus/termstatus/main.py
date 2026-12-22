@@ -16,14 +16,22 @@ from whenever import Instant
 
 from termstatus.cache import SegmentCache
 from termstatus.layout import Segment, SegmentGenerationResult
-from termstatus.payload import ContextWindowInfo, CostInfo, ModelInfo, OutputStyle, StatusLineStdIn
+from termstatus.payload import (
+    ContextWindowInfo,
+    CostInfo,
+    EffortInfo,
+    ModelInfo,
+    RateLimits,
+    RateLimitWindow,
+    StatusLineStdIn,
+)
 from termstatus.render import probe_terminal_width, render_lines
 from termstatus.segments.chezmoi import _format_repo, detect_chezmoi_root, generate_chezmoi_segment
 from termstatus.segments.claude import (
     format_context_usage,
-    format_cost,
     format_model_info,
     format_session_info,
+    format_usage,
 )
 from termstatus.segments.git import GitInfo, generate_git_segment
 from termstatus.segments.workspace import format_directory, format_obsidian_vault
@@ -158,7 +166,7 @@ def claude_render(  # noqa: C901
             format_directory(cwd),
             format_obsidian_vault(cwd),
             format_context_usage(payload.context_window),
-            format_cost(payload),
+            format_usage(payload),
         ]
         for result_list in internal_results_nested:
             all_segments = all_segments + result_list
@@ -184,7 +192,8 @@ def _mock_payload(cost_usd: float = 42.50, duration_ms: int = 3_723_000, used_pc
             context_window_size=1_000_000,
             used_percentage=used_pct,
         ),
-        output_style=OutputStyle(name="concise"),
+        effort=EffortInfo(level="high"),
+        rate_limits=RateLimits(five_hour=RateLimitWindow(37.0), seven_day=RateLimitWindow(12.0)),
     )
 
 
@@ -209,7 +218,7 @@ def _build_scenario(name: str) -> list[SegmentGenerationResult]:
         *format_model_info(payload),
         *format_directory(Path("/Users/example/project")),
         *format_session_info(payload),
-        *format_cost(payload),
+        *format_usage(payload),
         *format_context_usage(payload.context_window),
     ]
 

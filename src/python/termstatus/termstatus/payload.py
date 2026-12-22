@@ -54,8 +54,8 @@ class ContextWindowInfo:
 
 @dataclass
 class RateLimitWindow:
-    used_percentage: float | None = 0.0
-    resets_at: int | None = 0
+    used_percentage: float | None = None
+    resets_at: int | None = None
 
 
 @dataclass
@@ -67,6 +67,11 @@ class RateLimits:
 @dataclass
 class OutputStyle:
     name: str | None = None
+
+
+@dataclass
+class EffortInfo:
+    level: str | None = None
 
 
 @dataclass
@@ -104,6 +109,7 @@ class StatusLineStdIn:
     output_style: OutputStyle | None = field(default_factory=OutputStyle)
     vim: VimInfo | None = field(default_factory=VimInfo)
     agent: AgentInfo = field(default_factory=AgentInfo)
+    effort: EffortInfo = field(default_factory=EffortInfo)
     worktree: WorktreeInfo | None = field(default_factory=WorktreeInfo)
 
     @classmethod
@@ -133,6 +139,7 @@ class StatusLineStdIn:
         output_style = _instantiate_dataclass(OutputStyle, data.get("output_style"))
         vim = _instantiate_dataclass(VimInfo, data.get("vim"))
         agent = _instantiate_dataclass(AgentInfo, data.get("agent"))
+        effort = _instantiate_dataclass(EffortInfo, data.get("effort"))
         worktree = _instantiate_dataclass(WorktreeInfo, data.get("worktree"))
 
         return cls(
@@ -150,5 +157,6 @@ class StatusLineStdIn:
             output_style=output_style,
             vim=vim,
             agent=agent,
+            effort=effort,
             worktree=worktree,
         )

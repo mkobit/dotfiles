@@ -4,16 +4,16 @@ from termstatus.payload import (
     AgentInfo,
     ContextWindowInfo,
     CostInfo,
+    EffortInfo,
     ModelInfo,
-    OutputStyle,
     StatusLineStdIn,
 )
 from termstatus.segments.claude import (
     _format_tokens_compact,
     format_context_usage,
-    format_cost,
     format_model_info,
     format_session_info,
+    format_usage,
 )
 from termstatus.segments.constants import (
     BRIGHT_GREEN,
@@ -107,21 +107,9 @@ class TestFormatModelInfo:
         assert res is not None
         assert "Sonnet 4.6" in " ".join([r.segment.text for r in res])
 
-    def test_output_style_present(self) -> None:
-        payload = StatusLineStdIn(
-            model=ModelInfo(display_name="X"),
-            output_style=OutputStyle(name="concise"),
-        )
-        res = format_model_info(payload)
-        assert res is not None
-        assert "style: concise" in " ".join([r.segment.text for r in res])
-
-    def test_no_output_style_when_absent(self) -> None:
-        payload = StatusLineStdIn(model=ModelInfo(display_name="X"))
-        res = format_model_info(payload)
-        assert res is not None
-        assert "concise" not in " ".join([r.segment.text for r in res])
-        assert "default" not in " ".join([r.segment.text for r in res])
+    def test_effort_shown(self) -> None:
+        payload = StatusLineStdIn(model=ModelInfo(display_name="X"), effort=EffortInfo(level="high"))
+        assert "high" in " ".join([r.segment.text for r in format_model_info(payload)])
 
     def test_agent_name_present(self) -> None:
         payload = StatusLineStdIn(
@@ -150,20 +138,29 @@ class TestFormatSessionInfo:
         assert res == []
 
 
-class TestFormatCost:
+class TestFormatUsage:
     def test_cost_shown(self) -> None:
         payload = StatusLineStdIn(cost=CostInfo(total_cost_usd=1.23))
-        res = format_cost(payload)
+        res = format_usage(payload)
         assert res is not None
         assert "1.23" in " ".join([r.segment.text for r in res])
 
     def test_returns_none_when_zero(self) -> None:
         payload = StatusLineStdIn(cost=CostInfo(total_cost_usd=0.0))
-        res = format_cost(payload)
+        res = format_usage(payload)
         assert res == []
 
     def test_placed_on_usage_line(self) -> None:
         payload = StatusLineStdIn(cost=CostInfo(total_cost_usd=0.5))
-        res = format_cost(payload)
+        res = format_usage(payload)
         assert res is not None
         assert (res[0].line if res else None) == 9
+
+    def test_limits_replace_cost(self) -> None:
+        payload = StatusLineStdIn.from_dict(
+            {"cost": {"total_cost_usd": 8.26}, "rate_limits": {"five_hour": {"used_percentage": 37}}}
+        )
+        text = " ".join(r.segment.text for r in format_usage(payload))
+        assert "63%" in text
+        assert "7d" not in text
+        assert "8.26" not in text

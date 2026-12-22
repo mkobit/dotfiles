@@ -1,3 +1,7 @@
+from whenever import Instant, TimeDelta
+
+from termstatus.agy.statusline import format_reset_duration
+from termstatus.agy.term_colors import fullness_icon, meter_color
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.payload import (
     ContextWindowInfo,
@@ -20,7 +24,7 @@ from termstatus.segments.constants import (
 _USAGE_LINE = 9
 _CONTEXT_LINE = 10
 
-_BAR_WIDTH = 12
+_BAR_WIDTH = 5
 _BAR_FILLED = "▰"
 _BAR_EMPTY = "▱"
 
@@ -63,7 +67,7 @@ def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]
 
     bar = _make_bar(used_pct, color)
     # used_percentage is relative to the auto-compact window, which can be smaller than the model window.
-    compacts_early = window_size > 0 and abs((cw.total_input_tokens or 0) * 100 / window_size - used_pct) > 1
+    compacts_early = window_size != 0 and abs((cw.total_input_tokens or 0) * 100 / window_size - used_pct) > 1
     pct_label = "to compact" if compacts_early else "left"
     pct_text = f"{color}{int(remaining_pct)}% {pct_label}{RESET}"
 
@@ -96,7 +100,7 @@ def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]
 
 
 def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
-    style = payload.output_style
+    effort = f" {DIM}·{RESET} {payload.effort.level}" if bool(payload.effort.level) else ""
     results = [
         SegmentGenerationResult(
             line=0, index=0, column=0, generator="internal.claude", segment=Segment(text=get_icon("robot"))
@@ -106,7 +110,7 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
             index=0,
             column=1,
             generator="internal.claude",
-            segment=Segment(text=f"{BLUE}{BOLD}{payload.model.display_name}{RESET}"),
+            segment=Segment(text=f"{BLUE}{BOLD}{payload.model.display_name}{RESET}{effort}"),
         ),
     ]
 
@@ -119,17 +123,6 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
                 column=1,
                 generator="internal.claude",
                 segment=Segment(text=f"{MAGENTA}@{payload.agent.name}{RESET}"),
-            ),
-        ]
-    if style and bool(style.name):
-        results = [
-            *results,
-            SegmentGenerationResult(
-                line=0,
-                index=0,
-                column=2,
-                generator="internal.claude",
-                segment=Segment(text=f"{DIM}style: {style.name}{RESET}"),
             ),
         ]
     return results
@@ -154,18 +147,36 @@ def format_session_info(payload: StatusLineStdIn) -> list[SegmentGenerationResul
     ]
 
 
-def format_cost(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
-    if not bool(payload.cost.total_cost_usd):
+def _format_limits(payload: StatusLineStdIn) -> str:
+    if payload.rate_limits is None:
+        return ""
+    badges: list[str] = []
+    for label, window in (("5h", payload.rate_limits.five_hour), ("7d", payload.rate_limits.seven_day)):
+        if window is None or window.used_percentage is None:
+            continue
+        remaining = max(0, min(100, round(100 - window.used_percentage)))
+        reset_in = (
+            TimeDelta(seconds=window.resets_at - Instant.now().timestamp()) if window.resets_at is not None else None
+        )
+        reset = format_reset_duration(reset_in)
+        badge = f"{meter_color(remaining)}{label} {fullness_icon(remaining)} {remaining}%{RESET}"
+        badges.append(f"{badge} {reset}" if reset is not None else badge)
+    return "  ".join(badges)
+
+
+def format_usage(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
+    """Shows subscription limits. Cost is the fallback for sessions that have no limits."""
+    if limits := _format_limits(payload):
+        icon, text = get_icon("limits"), limits
+    elif bool(payload.cost.total_cost_usd):
+        icon, text = get_icon("cost"), f"{GREEN}${payload.cost.total_cost_usd:.2f}{RESET}"
+    else:
         return []
     return [
         SegmentGenerationResult(
-            line=_USAGE_LINE, index=0, column=0, generator="internal.claude", segment=Segment(text=get_icon("cost"))
+            line=_USAGE_LINE, index=0, column=0, generator="internal.claude", segment=Segment(text=icon)
         ),
         SegmentGenerationResult(
-            line=_USAGE_LINE,
-            index=0,
-            column=1,
-            generator="internal.claude",
-            segment=Segment(text=f"{GREEN}${payload.cost.total_cost_usd:.2f}{RESET}"),
+            line=_USAGE_LINE, index=0, column=1, generator="internal.claude", segment=Segment(text=text)
         ),
     ]
