@@ -83,8 +83,8 @@ async def probe_terminal_width(payload_width: int | None = None) -> int | None:
 
 
 def _effective_width(probed: int | None) -> int:
-    # Panel border + padding takes 4 chars (│ + space each side + │)
-    raw = (probed or 80) - 4
+    # Panel border + padding takes 6 chars (│ + two spaces each side + │)
+    raw = (probed or 80) - 6
     return max(20, min(raw, 90))
 
 
@@ -168,6 +168,6 @@ def render_lines(
         renderable = table
 
     with console.capture() as capture:
-        console.print(Panel(renderable, border_style="dim", expand=False))
+        console.print(Panel(renderable, border_style="dim", padding=(0, 2), expand=False))
 
     return [line.rstrip() for line in capture.get().splitlines() if line.strip()]
