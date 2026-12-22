@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Mint a repository-scoped GitHub App installation token on the host."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+DEFAULT_CONFIG_PATH = Path.home() / ".config" / "github-apps" / "mkobit-agent-dev.json"
+DEFAULT_API_BASE = "https://api.github.com"
+GITHUB_API_VERSION = "2022-11-28"
+USER_AGENT = "github-app-mint-token"
+HTTP_TIMEOUT_SECONDS = 30
+OPENSSL_TIMEOUT_SECONDS = 15
+
+PROFILES: dict[str, dict[str, str]] = {
+    "read": {
+        "contents": "read",
+        "checks": "read",
+    },
+    "author": {
+        "contents": "write",
+        "pull_requests": "write",
+        "checks": "read",
+    },
+}
+
+FORBIDDEN_PERMISSIONS = frozenset({"administration", "workflows"})
+_POSITIVE_INT_RE = re.compile(r"^[1-9][0-9]*$")
+_REPO_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _validate_api_base(api_base: str) -> str:
+    parsed = urlsplit(api_base)
+    if parsed.scheme == "https" and parsed.netloc:
+        return api_base.rstrip("/")
+    if parsed.scheme == "http" and parsed.hostname in _LOOPBACK_HOSTS and parsed.netloc:
+        return api_base.rstrip("/")
+    raise ValueError("API base URL must use https (or http on loopback for local testing).")
+
+
+def _parse_positive_int(value: Any, field_name: str) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} must be a positive integer.")
+    raw = str(value).strip()
+    if not _POSITIVE_INT_RE.fullmatch(raw):
+        raise ValueError(f"{field_name} must be a positive integer.")
+    return int(raw)
+
+
+def _validate_repo_slug(repo: str) -> tuple[str, str]:
+    parts = repo.split("/")
+    if len(parts) != 2:
+        raise ValueError("--repo must be in owner/repo format.")
+    owner, name = parts
+    for segment in (owner, name):
+        if not segment or segment in {".", ".."} or not _REPO_SEGMENT_RE.fullmatch(segment):
+            raise ValueError("--repo must be in owner/repo format.")
+    return owner, name
+
+
+def _validate_key_file(key_path: Path) -> Path:
+    if not key_path.is_absolute():
+        raise ValueError("key_file must be an absolute path.")
+    try:
+        info = key_path.lstat()
+    except OSError as error:
+        raise ValueError(f"Unable to stat key_file: {error.strerror or error}") from error
+    if stat.S_ISLNK(info.st_mode):
+        raise ValueError("key_file must not be a symlink.")
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("key_file must be a regular file.")
+    if info.st_uid != os.getuid():
+        raise ValueError("key_file must be owned by the current user.")
+    if stat.S_IMODE(info.st_mode) != 0o600:
+        raise ValueError("key_file must have mode 0600.")
+    return key_path
+
+
+def _load_config(config_path: Path) -> tuple[str, int, Path]:
+    try:
+        raw = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"Failed to read config {config_path}: {error}") from error
+    if not isinstance(raw, dict):
+        raise ValueError("Config file must contain a JSON object.")
+
+    client_id = raw.get("client_id")
+    if not isinstance(client_id, str) or not client_id.strip():
+        raise ValueError("Config field 'client_id' must be a non-empty string.")
+
+    installation_id = _parse_positive_int(raw.get("installation_id"), "installation_id")
+
+    key_file_raw = raw.get("key_file")
+    if not isinstance(key_file_raw, str) or not key_file_raw.strip():
+        raise ValueError("Config field 'key_file' must be a non-empty string.")
+    key_file = _validate_key_file(Path(key_file_raw))
+
+    return client_id.strip(), installation_id, key_file
+
+
+def _sign_app_jwt(client_id: str, key_file: Path, *, now: int | None = None) -> str:
+    current_time = int(time.time()) if now is None else now
+    header = {"alg": "RS256", "typ": "JWT"}
+    payload = {
+        "iat": current_time - 60,
+        "exp": current_time + 480,
+        "iss": client_id,
+    }
+    signing_input = (
+        f"{_b64url(json.dumps(header, separators=(',', ':')).encode('ascii'))}."
+        f"{_b64url(json.dumps(payload, separators=(',', ':')).encode('ascii'))}"
+    ).encode("ascii")
+
+    result = subprocess.run(
+        ["openssl", "dgst", "-sha256", "-sign", str(key_file)],
+        input=signing_input,
+        capture_output=True,
+        check=False,
+        timeout=OPENSSL_TIMEOUT_SECONDS,
+    )
+    if result.returncode != 0 or not result.stdout:
+        raise RuntimeError("openssl failed to sign the GitHub App JWT.")
+
+    signature_b64 = _b64url(result.stdout)
+    return f"{signing_input.decode('ascii')}.{signature_b64}"
+
+
+def _github_json_request(
+    url: str,
+    *,
+    method: str = "GET",
+    bearer_token: str | None = None,
+    body: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+        "User-Agent": USER_AGENT,
+    }
+    if bearer_token is not None:
+        headers["Authorization"] = f"Bearer {bearer_token}"
+    data: bytes | None = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body, separators=(",", ":")).encode("utf-8")
+
+    request = Request(url, data=data, headers=headers, method=method)  # noqa: S310
+    try:
+        with urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:  # noqa: S310
+            parsed = json.loads(response.read().decode("utf-8"))
+    except HTTPError as error:
+        raise RuntimeError(f"GitHub API {method} {urlsplit(url).path} returned HTTP {error.code}.") from None
+    except (URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"GitHub API request failed: {error}") from None
+
+    if not isinstance(parsed, dict):
+        raise RuntimeError("GitHub API returned an unexpected non-object response.")
+    return parsed
+
+
+def _resolve_repo_id(api_base: str, owner: str, repo: str) -> int:
+    data = _github_json_request(f"{api_base}/repos/{owner}/{repo}", method="GET")
+    return _parse_positive_int(data.get("id"), "repository id")
+
+
+def _mint_installation_token(
+    api_base: str,
+    installation_id: int,
+    jwt_token: str,
+    repo_id: int,
+    permissions: dict[str, str],
+) -> str:
+    if FORBIDDEN_PERMISSIONS.intersection(permissions):
+        raise ValueError("Requested permissions include forbidden scopes.")
+    payload = {
+        "repository_ids": [repo_id],
+        "permissions": dict(permissions),
+    }
+    response = _github_json_request(
+        f"{api_base}/app/installations/{installation_id}/access_tokens",
+        method="POST",
+        bearer_token=jwt_token,
+        body=payload,
+    )
+    token = response.get("token")
+    if not isinstance(token, str) or not token.startswith("ghs_"):
+        raise RuntimeError("GitHub API response did not contain a valid installation token.")
+    return token
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="github-app-mint-token",
+        description="Mint a repository-scoped GitHub App installation token and print it to stdout.",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=DEFAULT_CONFIG_PATH,
+        help="Path to GitHub App metadata JSON (default: ~/.config/github-apps/mkobit-agent-dev.json).",
+    )
+    parser.add_argument(
+        "--repo",
+        help="Target repository in owner/repo format (used to resolve numeric repository ID).",
+    )
+    parser.add_argument(
+        "--repo-id",
+        type=str,
+        help="Numeric GitHub repository ID (avoids a repository lookup API call).",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=tuple(PROFILES.keys()),
+        default="read",
+        help="Permission profile for the minted token (default: read).",
+    )
+    parser.add_argument(
+        "--api-base",
+        default=DEFAULT_API_BASE,
+        help="GitHub API base URL (default: https://api.github.com).",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        if not args.repo and not args.repo_id:
+            raise ValueError("Specify --repo <owner/repo> or --repo-id <id>.")
+
+        api_base = _validate_api_base(args.api_base)
+        client_id, installation_id, key_file = _load_config(args.config.expanduser())
+
+        if args.repo_id is not None:
+            repo_id = _parse_positive_int(args.repo_id, "--repo-id")
+        else:
+            owner, repo = _validate_repo_slug(args.repo)
+            repo_id = _resolve_repo_id(api_base, owner, repo)
+
+        permissions = PROFILES[args.profile]
+        jwt_token = _sign_app_jwt(client_id, key_file)
+        token = _mint_installation_token(api_base, installation_id, jwt_token, repo_id, permissions)
+    except (ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"github-app-mint-token: {error}", file=sys.stderr)
+        return 1
+
+    sys.stdout.write(f"{token}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -14,7 +14,7 @@ Status markers used in this document match [sandbox isolation design](sandbox-is
 
 Goals:
 
-- Reuse the existing GitHub App (`~/.config/openshell/github-app.pem` and `~/.config/openshell/github-app.json`) for both SBX and OpenShell.
+- Reuse the existing GitHub App (`~/.config/github-apps/mkobit-agent-dev.pem` and `~/.config/github-apps/mkobit-agent-dev.json`) for both SBX and OpenShell.
 - Keep the App private key (`.pem`) and all human signing keys outside every worker guest.
 - Give worker guests GitHub-managed `Verified` commit signatures through the App identity.
 - Separate authoring permissions from merge approval and merge execution.
@@ -23,21 +23,23 @@ Goals:
 Non-goals:
 
 - Do not use a host-side SSH or GPG commit-signing relay.
-- Do not copy `~/.config/openshell/github-app.pem` or any human private key into a worker guest.
+- Do not copy `~/.config/github-apps/mkobit-agent-dev.pem` or any human private key into a worker guest.
 - Do not delete any OpenShell scripts, policies, or `agent-workflows` skills until the user approves deletion explicitly.
 
 ## Existing repository artifacts
 
-The repository already contains metadata templating, OpenShell enrollment, and profile generation for the GitHub App:
+The repository already contains metadata templating, host token minting, OpenShell enrollment, and profile generation for the GitHub App:
 
-- Metadata file template: [`private_github-app.json.tmpl`](../../src/chezmoi/dot_config/private_openshell/private_github-app.json.tmpl).
-  On the host, `~/.config/openshell/github-app.json` (mode `0600`) contains only four non-secret fields: `client_id`, `installation_id`, `key_file`, and `secret_name`.
-- Private key file: `~/.config/openshell/github-app.pem` (mode `0600`, owner-only, outside the source tree).
+- Metadata file template: [`private_mkobit-agent-dev.json.tmpl`](../../src/chezmoi/dot_config/private_github-apps/private_mkobit-agent-dev.json.tmpl).
+  On the host, `~/.config/github-apps/mkobit-agent-dev.json` (mode `0600`) contains only four non-secret fields: `client_id`, `installation_id`, `key_file`, and `secret_name`.
+- Private key file: `~/.config/github-apps/mkobit-agent-dev.pem` (mode `0600`, owner-only, outside the source tree).
   This design never reads, prints, copies, or commits its contents.
+- Host token mint helper: [`executable_github-app-mint-token`](../../src/chezmoi/dot_local/bin/executable_github-app-mint-token).
+  It validates owner-only `0600` non-symlink permissions on `key_file`, signs a short-lived RS256 App JWT in memory via `openssl`, requires `--repo` or `--repo-id` (never omitting `repository_ids`), enforces `--profile read` or `--profile author`, and prints only the `ghs_...` installation token to stdout.
 - OpenShell enrollment script: `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` (retired and removed; use native `openshell secret` commands on the host when managing `github-app-key` in the local `openshell-microvm` Gateway).
 - OpenShell profile generator: `src/openshell/tools/github-delivery-profile.py` (retired and removed after GitHub App API verification).
   It rendered per-repository endpoint allowlists and configured `github_app_installation` refresh material (`client_id`, `installation_id`, `private_key`, `repository_ids`, `permissions`) with `refresh_before: "300s"` and `max_lifetime: "3600s"`.
-- Integration tests: [`test_openshell_github_app_init.py`](../../tests/integration/test_openshell_github_app_init.py) (`test_openshell_guest_delivery.py` was retired with the delivery wrapper).
+- Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/test_github_app_mint_token.py) and [`test_openshell_github_app_init.py`](../../tests/integration/test_openshell_github_app_init.py) (`test_openshell_guest_delivery.py` was retired with the delivery wrapper).
 - Operational guide: [OpenShell host bootstrap — Enroll a GitHub App key](../openshell-bootstrap.md#enroll-a-github-app-key).
 
 ## Runtime-neutral architecture
@@ -48,8 +50,8 @@ No runtime-specific detail leaks into the GitHub App identity or the repository 
 ```mermaid
 flowchart LR
     subgraph Custody["Host key custody (trusted)"]
-        PEM["github-app.pem (mode 0600)"]
-        META["github-app.json (client_id, installation_id, key_file, secret_name)"]
+        PEM["mkobit-agent-dev.pem (mode 0600)"]
+        META["mkobit-agent-dev.json (client_id, installation_id, key_file, secret_name)"]
     end
 
     subgraph Broker["Token broker (outside worker guests)"]
@@ -81,9 +83,9 @@ flowchart LR
 
 Boundary rules:
 
-1. **Key custody**: Only the trusted host stores `~/.config/openshell/github-app.pem` (mode `0600`).
+1. **Key custody**: Only the trusted host stores `~/.config/github-apps/mkobit-agent-dev.pem` (mode `0600`).
    Optional future improvement: move key custody to a dedicated broker service or VM with no worker access.
-2. **Token broker**: Only the broker reads `github-app.pem`, signs short-lived RS256 App JWTs, and calls GitHub's installation token endpoint.
+2. **Token broker**: Only the broker reads `mkobit-agent-dev.pem`, signs short-lived RS256 App JWTs, and calls GitHub's installation token endpoint.
    Worker guests never hold the App JWT or the `.pem` file.
 3. **Worker guest**: Each disposable task guest receives only the minimal access required for one repository and one task.
    On teardown, the guest is deleted and any in-guest token expires automatically (or is revoked explicitly).
@@ -92,24 +94,32 @@ Boundary rules:
 
 | Concern | SBX `0.57.0` (primary) | OpenShell `0.1.12` (reference) |
 | --- | --- | --- |
-| Where `.pem` lives | Host (`~/.config/openshell/github-app.pem`, mode `0600`). Never copied into guests. | Host file plus `openshell-microvm` Gateway workspace secret (`github-app-key`). |
-| Broker implementation | Host-side minting script/service or dedicated broker guest `[⚠️ UNVERIFIED]`. | Built-in Gateway `github_app_installation` refresh strategy (verified in the `2026-12-08` pilot; see [OpenShell bootstrap](../openshell-bootstrap.md#pilot-evidence)). |
-| What the worker guest sees | Either a brokered API proxy placeholder (preferred) or a per-task, per-repo installation token with `<= 1 h` TTL `[⚠️ UNVERIFIED]`. | OpenShell placeholder env var (`GITHUB_TOKEN`); Gateway substitutes the bearer token on allowed endpoints. |
+| Where `.pem` lives | Host (`~/.config/github-apps/mkobit-agent-dev.pem`, mode `0600`). Never copied into guests. | Host file plus `openshell-microvm` Gateway workspace secret (`github-app-key`). |
+| Broker implementation | Host-side `github-app-mint-token` CLI bound through `sbx secret set github --sandbox <name> --command '<abs-path> --repo <owner/repo> --profile <read\|author>' --refresh 55m` (verified `2026-12-22`). | Built-in Gateway `github_app_installation` refresh strategy (verified in the `2026-12-08` pilot; see [OpenShell bootstrap](../openshell-bootstrap.md#pilot-evidence)). |
+| What the worker guest sees | Proxy placeholder (`GH_TOKEN=gho_sbxproxy...`, 40 chars); zero `ghs_` tokens in `env`. Host proxy injects the scoped installation token on `api.github.com` (verified `2026-12-22`). | OpenShell placeholder env var (`GITHUB_TOKEN`); Gateway substitutes the bearer token on allowed endpoints. |
 | Network egress enforcement | Domain-only (`github.com`, `api.github.com`) via `com.docker.sandbox/network-policy@1`. Token scope is the primary per-repo guard. | L7 host, path, HTTP method, and binary path allowlists (`enforcement: enforce`), plus token scope. |
 | Persistent denial logs after teardown | Yes (`sbx policy log <name> --json` persists after `sbx rm --force`). | No (`logs --source sandbox` returns `sandbox not found` after delete). |
 | GitHub App `Verified` commit path | Create commits via GitHub REST/GraphQL API (git data or contents API) so GitHub signs as the App identity `[⚠️ UNVERIFIED]`. | Same API commit path, or signed-commit push path tested in [OpenShell bootstrap](../openshell-bootstrap.md#pilot-evidence). |
 
 ### Why SBX needs an external broker
 
-In the `2026-12-21` probe documented in [sandbox isolation design](sandbox-isolation.md#verification-methodology), `sbx 0.57.0` `sbx secret` supports only HTTP API service secrets and host-only registry credentials.
-It does not implement a native `github_app_installation` token-refresh strategy or SSH-agent proxy.
+In the `2026-12-21` probe documented in [sandbox isolation design](sandbox-isolation.md#verification-methodology), `sbx 0.57.0` `sbx secret` does not implement a native `github_app_installation` token-refresh strategy or SSH-agent proxy, but it supports host-side dynamic command secrets (`sbx secret set <service> --sandbox <name> --command '<abs-path> ...' --refresh 55m`).
 Therefore, for SBX:
 
-- Option 1 (recommended): Run a small host-side broker or dedicated broker guest outside worker guests that mints and caches per-repo installation tokens (`repository_ids=[id]`, minimal permissions).
-  Expose only a single allowlisted endpoint to workers if runtime refresh is needed, or pass a short-lived token at task start.
+- Option 1 (implemented and verified `2026-12-22`): Use the host-side `github-app-mint-token` helper (`~/.local/bin/github-app-mint-token`) with `sbx secret set github --sandbox <name> --command '<abs-path> --repo <owner/repo> --profile <read|author>' --refresh 55m`.
+  The helper runs on the host from an isolated temporary directory outside sandbox mounts, mints a single-repository installation token (`repository_ids=[id]`, minimal permissions), and prints only the `ghs_...` token to stdout for the SBX host proxy.
 - Option 2 (deferred): Track upstream SBX support for native GitHub App token refresh so custom host brokerage can be removed later.
 
-`[⚠️ UNVERIFIED]` Confirm whether SBX `0.57.0` can inject a short-lived installation token through `sbx secret` at sandbox creation without logging or persisting the token after teardown.
+### Live SBX `0.57.0` probe evidence (`2026-12-22`)
+
+Verified on `sbx v0.57.0` (`9d19048e5ee8fb0caeefbb564ec858260a6ce6dc`) with a disposable `shell` sandbox (`probe-gh-token`, workspace `/tmp/sbx-probe-gh-token` outside the helper path):
+
+1. **Secret binding**: `sbx secret set github --sandbox probe-gh-token --command '<abs-path> --repo mkobit/dotfiles --profile read' --refresh 55m` resolved the command on the host and stored the sandbox-scoped command secret (`Saved command secret github (probe-gh-token)`).
+2. **No real token in guest environment**: Inside `probe-gh-token`, `env | grep -c ghs_` returned `0`. The guest saw only the 40-character proxy placeholder `GH_TOKEN=gho_sbxproxy...`.
+3. **Proxy-injected authenticated read**: `curl -fsS https://api.github.com/repos/mkobit/dotfiles` returned `HTTP/1.1 200 OK` with `X-Ratelimit-Limit: 5000` (authenticated installation quota) and `full_name: mkobit/dotfiles` (`id: 38346945`).
+4. **Repository scoping verified**: `curl -fsS https://api.github.com/installation/repositories` returned `HTTP/1.1 200 OK` with `X-Ratelimit-Limit: 5000`, `total_count: 1`, and `repos: ['mkobit/dotfiles']`.
+5. **Privilege boundaries verified**: `curl -sS https://api.github.com/user` and `curl -sS https://api.github.com/repos/mkobit/dotfiles/hooks` (requiring `repository_hooks=read` / administration) both returned `HTTP/1.1 403 Forbidden` (`Resource not accessible by integration`).
+6. **Cleanup**: Removed sandbox and secret (`sbx rm --force probe-gh-token && sbx secret rm github --sandbox probe-gh-token -f`) and verified `sbx secret ls` no longer lists `probe-gh-token`.
 
 ## Separation of authoring and merge permissions
 
@@ -158,8 +168,8 @@ If automated merging is needed in the future, run it through a **separate merge 
 
 The broker follows GitHub's standard installation token flow ([Authenticating as a GitHub App installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)):
 
-1. Read `client_id` and `installation_id` from `~/.config/openshell/github-app.json` (non-secret metadata).
-2. Read the RSA private key from `key_file` (`~/.config/openshell/github-app.pem`, verified regular file, owned by current user, mode `0600`).
+1. Read `client_id` and `installation_id` from `~/.config/github-apps/mkobit-agent-dev.json` (non-secret metadata).
+2. Read the RSA private key from `key_file` (`~/.config/github-apps/mkobit-agent-dev.pem`, verified regular file, owned by current user, mode `0600`).
 3. Create a short-lived App JWT (maximum 10 minutes validity, signed with RS256). Never send this JWT to any worker guest.
 4. Send `POST https://api.github.com/app/installations/{installation_id}/access_tokens` with an explicit JSON body restricting both `repository_ids` and `permissions`.
 5. Deliver only the resulting installation token (`ghs_...`, maximum 1 hour TTL) to the worker's proxy slot or ephemeral runtime environment.
@@ -183,7 +193,7 @@ On OpenShell `0.1.12`, it acts as defense in depth alongside L7 path and HTTP me
   1. Generate a new private key in the GitHub App settings page.
   2. Store the new key in the password manager and write it to an owner-only file (`0600`).
   3. On OpenShell, update the `github-app-key` workspace secret using native `openshell secret` commands and then run `openshell provider refresh rotate` for each writer provider.
-  4. On SBX, point `github-app.json` (via chezmoi) or the broker secret store at the new key file and restart or reload the broker.
+  4. On SBX, point `~/.config/github-apps/mkobit-agent-dev.json` (via chezmoi) at the new key file so subsequent `sbx secret` refreshes mint with the new key.
   5. Confirm a fresh test token mint succeeds.
   6. Delete the old private key in GitHub App settings ([Managing private keys for GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)).
 
@@ -196,7 +206,7 @@ Use the narrowest control first, escalating if key exposure is suspected:
 2. **Compromised single repository**: Remove that repository from the App installation in GitHub settings.
 3. **Suspected `.pem` exposure**: Immediately delete the compromised private key in GitHub App settings, generate a replacement key, rotate the broker/Gateway secret, and inspect `sbx policy log <name> --json` and GitHub App audit logs.
 
-Note: Keep `~/.config/openshell/github-app.pem` out of Git, container images, sandbox workspaces, and logs.
+Note: Keep `~/.config/github-apps/mkobit-agent-dev.pem` out of Git, container images, sandbox workspaces, and logs.
 
 ## VCS-agnostic provenance metadata
 
@@ -239,7 +249,7 @@ Never place secrets, raw tokens, private prompt contents, or unredacted environm
 
 This includes:
 
-- `src/chezmoi/dot_config/private_openshell/private_github-app.json.tmpl`
+- `src/chezmoi/dot_config/private_github-apps/private_mkobit-agent-dev.json.tmpl`
 - All remaining policies/profiles in `src/openshell/` and all 9 skills under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/`
 
 Note: `src/openshell/tools/github-delivery-profile.py` and `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` were subsequently removed with explicit user approval.
@@ -248,8 +258,8 @@ See the [phased retirement plan](sandbox-isolation.md#phased-retirement-plan-pen
 
 ## Open questions and verification steps
 
-1. `[⚠️ UNVERIFIED]` **SBX token broker implementation**: Choose between a minimal host CLI/service that mints installation tokens per `sbx` launch and a dedicated broker guest that serves tokens over one allowlisted endpoint.
+1. **SBX token broker implementation** (verified `2026-12-22`): Implemented `github-app-mint-token` and verified proxy-injected, single-repo scoped installation tokens through `sbx secret set github --sandbox <name> --command ... --refresh 55m`.
 2. `[⚠️ UNVERIFIED]` **SBX GitHub App API commit verification**: Run one end-to-end SBX task that creates a branch commit via the GitHub API using a scoped installation token and confirm GitHub marks the commit `Verified` as `<app-slug>[bot]`.
 3. `[⚠️ UNVERIFIED]` **Branch ruleset non-bypass verification**: Confirm on a target repository that an installation token with `contents:write` and `pull_requests:write` cannot push directly to `main`, cannot approve its own PR, and cannot merge without a non-author review and passing CI checks.
-4. `[⏳ ACK]` **Config path naming**: Keep `~/.config/openshell/github-app.json` and `~/.config/openshell/github-app.pem` in place for now so OpenShell stays unbroken. Decide later whether to move them to a runtime-neutral path (for example, `~/.config/sandbox/github-app.*`) once SBX replaces OpenShell.
+4. **Config path naming** (resolved): Both SBX and OpenShell share the runtime-neutral path `~/.config/github-apps/mkobit-agent-dev.json` and `~/.config/github-apps/mkobit-agent-dev.pem`.
 5. `[⏳ ACK]` **Automated merge gate**: Decide whether merges stay human-only or use a separate merge-only App/token once the authoring flow is verified.
