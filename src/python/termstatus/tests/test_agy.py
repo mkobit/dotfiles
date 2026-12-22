@@ -59,7 +59,7 @@ FULL_PAYLOAD = {
 def unframed(output: str) -> list[str]:
     """Returns the row content, without the border and the lead icon column."""
     return [
-        re.sub(r"^[\ue000-\uf8ff\U000f0000-\U000fffff]?\s*", "", re.sub(r"^│ | *│$", "", line))
+        re.sub(r"^[\ue000-\uf8ff\U000f0000-\U000fffff]?\s*", "", re.sub(r"^│  | *│$", "", line))
         for line in strip_ansi(output).splitlines()
         if not line.startswith(("╭", "╰"))
     ]
@@ -638,7 +638,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in lines[0]
-    assert "· medium" in lines[0]
+    assert "medium" in lines[0]
     assert "think:" not in lines[0]
     assert "Gemini 3.8 Flash (Medium)" not in lines[0]
 
@@ -650,7 +650,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
             "terminal_width": 160,
         }
     )
-    assert "Gemini 3.8 Flash · medium" in no_icon_lines[0]
+    assert "Gemini 3.8 Flash   medium" in no_icon_lines[0]
     assert "think:" not in no_icon_lines[0]
     assert "🧠" not in no_icon_lines[0]
 
@@ -889,7 +889,7 @@ def test_directory_shortening_and_link() -> None:
         assert f"file://{long_cwd}\x1b\\" in raw_long
     assert (
         "~/w/v/monorepo-project/packages/deeply-nested-service"
-        in unframed(render_statusline(decode_payload({"cwd": long_cwd, "terminal_width": 60}), None))[1]
+        in unframed(render_statusline(decode_payload({"cwd": long_cwd, "terminal_width": 62}), None))[1]
     )
 
     # Ultra-long final folder name truncates with ellipsis without wrapping and preserves full OSC-8 hyperlink

@@ -41,9 +41,9 @@ _ANSI_ESCAPE: Final[Pattern[str]] = re.compile(r"(?:\x1b\[[0-9;]*m|\x1b]8;[^;]*;
 
 _GAP_WIDTH: Final[int] = 1
 _ICON_GAP: Final[int] = 2
-_BADGE_GAP: Final[str] = "   "
-# Two border columns and one padding column on each side.
-_BORDER_WIDTH: Final[int] = 4
+_ITEM_GAP: Final[str] = "   "
+# One border column and two padding columns on each side.
+_BORDER_WIDTH: Final[int] = 6
 _MIN_BORDERED_WIDTH: Final[int] = 30
 
 
@@ -396,9 +396,8 @@ def _harness_row(payload: AgyPayload, max_width: int) -> tuple[str, str]:
 
     model = _model_name(payload.model, payload.effort)
     model_text = f"{BOLD}{model}{RESET}" if model is not None else None
-    if payload.effort is not None:
-        effort = f"{DIM}·{RESET} {payload.effort}"
-        model_text = f"{model_text} {effort}" if model_text is not None else effort
+    # A separate cell, so that a narrow terminal drops the effort before the model.
+    effort_text = f"{DIM}{payload.effort}{RESET}" if payload.effort is not None else None
 
     sandbox_text = None
     if payload.sandbox is not None and payload.sandbox.enabled:
@@ -406,8 +405,8 @@ def _harness_row(payload: AgyPayload, max_width: int) -> tuple[str, str]:
         sandbox_text = f"{DIM}sandbox:{RESET}{net_mode}"
 
     mode_text = _format_execution_mode(payload.execution_mode)
-    cells = [item for item in (lead, model_text, mode_text, sandbox_text) if item is not None]
-    return state_icon(payload.state), " ".join(_fit_row(cells, max_width))
+    cells = [item for item in (lead, model_text, effort_text, mode_text, sandbox_text) if item is not None]
+    return state_icon(payload.state), _ITEM_GAP.join(_fit_row(cells, max_width, gap=len(_ITEM_GAP)))
 
 
 def _directory_row(payload: AgyPayload, max_width: int) -> tuple[str, str] | None:
@@ -430,7 +429,7 @@ def _quota_rows(payload: AgyPayload, max_width: int) -> list[tuple[str, str]]:
         if payload.cost is None:
             return []
         return [(get_icon("cost"), f"{DIM}{_format_cost(payload.cost)}{RESET}")]
-    bodies = [_BADGE_GAP.join(badges)] if _row_width(badges, gap=len(_BADGE_GAP)) <= max_width else badges
+    bodies = [_ITEM_GAP.join(badges)] if _row_width(badges, gap=len(_ITEM_GAP)) <= max_width else badges
     return [(get_icon("limits") if index == 0 else "", body) for index, body in enumerate(bodies)]
 
 
@@ -454,7 +453,7 @@ def _activity_row(payload: AgyPayload, max_width: int) -> tuple[str, str] | None
     ]
     if not items:
         return None
-    return "", " ".join(_fit_row(items, max_width))
+    return "", _ITEM_GAP.join(_fit_row(items, max_width, gap=len(_ITEM_GAP)))
 
 
 def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
@@ -487,6 +486,6 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     )
     with console.capture() as capture:
         group = Group(*bands)
-        console.print(Panel(group, border_style="dim", expand=False) if bordered else group)
+        console.print(Panel(group, border_style="dim", padding=(0, 2), expand=False) if bordered else group)
 
     return "\n".join(line.rstrip() for line in capture.get().splitlines() if line.strip())
