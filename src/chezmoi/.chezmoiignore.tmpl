@@ -44,13 +44,14 @@
 
 {{- $microvmEnabled := and (eq (dig "local" "bin" "openshell" "microvm" false .) true) (includeTemplate "openshell/microvm-enabled" .) }}
 # The GitHub App key stays in private local storage.
+.config/github-apps/mkobit-agent-dev.pem
 .config/openshell/github-app.pem
 {{- if not $microvmEnabled }}
 .config/openshell/microvm-gateway.toml
 .config/systemd/user/openshell-microvm.service
 {{- end }}
 {{- if not (and $microvmEnabled (dig "openshell" "github_app" "enabled" false .)) }}
-.config/openshell/github-app.json
+.config/github-apps/mkobit-agent-dev.json
 .local/bin/openshell-enroll-github-app
 {{- end }}
 {{- if not (and $microvmEnabled (not (env "CI")) (ne (dig "openshell" "auto_rebuild_image" true .) false)) }}

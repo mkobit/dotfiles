@@ -172,7 +172,7 @@ enabled = {{ $githubAppEnabled }}
 {{-   if $githubAppEnabled }}
 {{-     $clientID := dig "client_id" "" $githubApp }}
 {{-     $installationID := dig "installation_id" "" $githubApp }}
-{{-     $keyFile := dig "key_file" (printf "%s/.config/openshell/github-app.pem" .chezmoi.destDir) $githubApp }}
+{{-     $keyFile := dig "key_file" (printf "%s/.config/github-apps/mkobit-agent-dev.pem" .chezmoi.destDir) $githubApp }}
 {{-     if $askGithubApp }}
 {{-       if not (dig "enabled" false $githubApp) }}
 {{-         warnf "Register and install your GitHub App at https://github.com/settings/apps/new before entering its IDs." }}
