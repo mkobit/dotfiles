@@ -49,22 +49,21 @@ if ! git -c core.quotepath=false diff --name-only -z "${base_sha}...${head_sha}"
   exit 0
 fi
 
-changed_files=()
-mapfile -d '' -t changed_files < "$diff_file"
-
-if [[ "${#changed_files[@]}" -eq 0 ]]; then
-  echo "No changed files detected; defaulting to running integration tests."
-  write_output true
-  exit 0
-fi
-
-for path in "${changed_files[@]}"; do
+changed_count=0
+while IFS= read -r -d '' path; do
+  changed_count=$((changed_count + 1))
   if ! is_non_deployed_doc "$path"; then
     echo "Integration required for changed path: ${path}"
     write_output true
     exit 0
   fi
-done
+done < "$diff_file"
 
-echo "All ${#changed_files[@]} changed file(s) are non-deployed docs; skipping integration tests."
+if [[ "$changed_count" -eq 0 ]]; then
+  echo "No changed files detected; defaulting to running integration tests."
+  write_output true
+  exit 0
+fi
+
+echo "All ${changed_count} changed file(s) are non-deployed docs; skipping integration tests."
 write_output false
