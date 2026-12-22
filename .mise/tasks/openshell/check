@@ -3,4 +3,4 @@
 set -euo pipefail
 
 hadolint src/openshell/images/shared/Dockerfile
-git archive HEAD | docker build --check --file src/openshell/images/shared/Dockerfile -
+git archive HEAD | docker buildx build --check --policy filename=src/openshell/images/shared/Dockerfile.rego,strict=true --file src/openshell/images/shared/Dockerfile -

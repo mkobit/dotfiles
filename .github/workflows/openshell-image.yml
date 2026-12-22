@@ -62,7 +62,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - uses: docker/setup-buildx-action@v4.4.1
         with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          version: v0.36.1
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
       - name: Prepare the tracked-file build context
         run: |
           context="$RUNNER_TEMP/openshell-context"
