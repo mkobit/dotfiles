@@ -267,6 +267,7 @@ def test_antigravity_auto_update_disabled_in_shell_configs() -> None:
     for shell_file in [
         "dot_dotfiles/bash/config.bash.tmpl",
         "dot_dotfiles/zsh/config.zsh.tmpl",
+        "modify_dot_zshenv.tmpl",
         "modify_dot_zprofile.tmpl",
         "modify_dot_bash_profile.tmpl",
         "dot_config/environment.d/10-default-env.conf.tmpl",
@@ -282,34 +283,85 @@ def test_antigravity_auto_update_disabled_in_shell_configs() -> None:
 
 
 @pytest.mark.integration
-def test_antigravity_auto_update_enabled_still_disables_native_shell_updater() -> None:
-    for shell_file in [
-        "dot_dotfiles/bash/config.bash.tmpl",
-        "dot_dotfiles/zsh/config.zsh.tmpl",
-        "modify_dot_zprofile.tmpl",
-        "modify_dot_bash_profile.tmpl",
-        "dot_config/environment.d/10-default-env.conf.tmpl",
-    ]:
-        template = Path.cwd() / "src/chezmoi" / shell_file
-        result = (
-            ChezmoiCli(config="/dev/null", config_format="toml", source=Path.cwd())
-            .execute_template(file=template, override_data={"local": {"bin": {"agy": {"auto_update": True}}}})
-            .run()
-        )
-        assert result.returncode == 0, result.stderr
-        assert "AGY_CLI_DISABLE_AUTO_UPDATE=true" in result.stdout
+def test_zshenv_modify_script_preserves_existing_lines_and_is_idempotent() -> None:
+    template = Path.cwd() / "src/chezmoi/modify_dot_zshenv.tmpl"
+    rendered = (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=Path.cwd()).execute_template(file=template).run()
+    )
+    assert rendered.returncode == 0, rendered.stderr
+
+    initial = 'export CUSTOM_VAR="keep"\n'
+    first = subprocess.run(["sh", "-c", rendered.stdout], input=initial, capture_output=True, text=True, check=False)
+    assert first.returncode == 0, first.stderr
+    assert 'export CUSTOM_VAR="keep"' in first.stdout
+    assert "export AGY_CLI_DISABLE_AUTO_UPDATE=true" in first.stdout
+
+    second = subprocess.run(
+        ["sh", "-c", rendered.stdout], input=first.stdout, capture_output=True, text=True, check=False
+    )
+    assert second.returncode == 0, second.stderr
+    assert second.stdout == first.stdout
 
 
 @pytest.mark.integration
-def test_antigravity_settings_auto_update_gated_by_init_var() -> None:
-    default_res = _render_antigravity_settings("{}", "preinstalled")
-    assert default_res.returncode == 0, default_res.stderr
-    assert json.loads(default_res.stdout)["general"]["enableAutoUpdate"] is False
-
-    enabled_res = _render_antigravity_settings(
-        "{}",
-        "preinstalled",
-        override_data={"local": {"bin": {"agy": {"auto_update": True}}}},
+def test_antigravity_settings_prunes_dead_gemini_cli_keys_and_preserves_valid_keys() -> None:
+    live = json.dumps(
+        {
+            "model": "Gemini 4 Neon",
+            "allowNonWorkspaceAccess": True,
+            "trustedWorkspaces": ["/tmp/example"],
+            "enableTelemetry": False,
+            "telemetry": {"enabled": False},
+            "ui": {"showLineNumbers": True},
+            "general": {"enableAutoUpdate": False, "previewFeatures": True},
+            "security": {"auth": {"selectedType": "oauth-personal"}},
+            "tools": {"sandbox": False},
+            "context": {"includeDirectories": ["~/.config/gh"]},
+            "experimental": {"worktrees": True},
+        }
     )
-    assert enabled_res.returncode == 0, enabled_res.stderr
-    assert json.loads(enabled_res.stdout)["general"]["enableAutoUpdate"] is True
+    result = _render_antigravity_settings(live, "preinstalled")
+    assert result.returncode == 0, result.stderr
+    rendered = json.loads(result.stdout)
+
+    for dead_key in (
+        "context",
+        "enableTelemetry",
+        "experimental",
+        "general",
+        "security",
+        "telemetry",
+        "tools",
+        "ui",
+    ):
+        assert dead_key not in rendered, f"Dead Gemini CLI key {dead_key!r} should be pruned"
+
+    assert rendered["model"] == "Gemini 4 Neon"
+    assert rendered["allowNonWorkspaceAccess"] is True
+    assert rendered["trustedWorkspaces"] == ["/tmp/example"]
+    assert rendered["agentMode"] == "accept-edits"
+    assert rendered["showFeedbackSurvey"] is False
+    assert rendered["editorMode"] == "vim"
+    assert rendered["vimInsertFirst"] is True
+
+
+@pytest.mark.integration
+def test_agy_update_is_denied_in_agent_command_policy() -> None:
+    ag_result = _render_antigravity_settings("{}", "preinstalled")
+    assert ag_result.returncode == 0, ag_result.stderr
+    ag_deny = json.loads(ag_result.stdout)["permissions"]["deny"]
+    assert "command(agy update)" in ag_deny
+
+    claude_template = Path.cwd() / "src/chezmoi/dot_claude/modify_settings.json"
+    claude_result = (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=Path.cwd())
+        .execute_template(
+            file=claude_template,
+            with_stdin=True,
+            override_data={"claude_code": {"installation_method": "native", "settings": {}}},
+        )
+        .run(input="{}")
+    )
+    assert claude_result.returncode == 0, claude_result.stderr
+    claude_deny = json.loads(claude_result.stdout)["permissions"]["deny"]
+    assert "Bash(agy update:*)" in claude_deny

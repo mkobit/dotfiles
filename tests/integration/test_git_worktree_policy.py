@@ -22,11 +22,7 @@ def _render_permissions(tool: str) -> dict:
         "claude_code": {"installation_method": "native", "settings": {}},
         "local": {"bin": {"agy": {"installation_method": "github_releases"}}},
         "gemini": {
-            "telemetry": {"enabled": False},
-            "general": {"show_feedback_survey": False, "enable_auto_update": False},
-            "ui": {"show_line_numbers": True, "show_memory_usage": True},
-            "tools": {"sandbox": False, "sandbox_allowed_paths": []},
-            "experimental": {"worktrees": False},
+            "general": {"show_feedback_survey": False},
         },
     }
     result = (

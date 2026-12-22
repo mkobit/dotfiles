@@ -56,51 +56,21 @@
 {{-     $agPermissions = set $agPermissions "deny" ($agDeny | uniq | sortAlpha) -}}
 {{-   end -}}
 {{-   $agentMode := dig "gemini" "general" "agent_mode" (dig "gemini" "agent_mode" "accept-edits" .) . -}}
+{{-   $showFeedbackSurvey := dig "gemini" "general" "show_feedback_survey" false . -}}
 {{-   $settings := dict
         "agentMode" $agentMode
-        "enableTelemetry" .gemini.telemetry.enabled
-        "showFeedbackSurvey" .gemini.general.show_feedback_survey
-        "ui" (dict
-          "showLineNumbers" .gemini.ui.show_line_numbers
-          "showMemoryUsage" .gemini.ui.show_memory_usage
-          "showModelInfoInChat" .gemini.ui.show_model_info_in_chat
-          "footer" (dict "hideContextPercentage" .gemini.ui.footer.hide_context_percentage)
-        )
-        "general" (dict
-          "enableAutoUpdate" (dig "local" "bin" "agy" "auto_update" .gemini.general.enable_auto_update .)
-          "previewFeatures" .gemini.general.preview_features
-          "sessionRetention" (dict
-            "enabled" .gemini.general.sessionRetention.enabled
-            "maxAge" .gemini.general.sessionRetention.max_age
-            "warningAcknowledged" .gemini.general.sessionRetention.warning_acknowledged
-          )
-        )
-        "security" (dict
-          "auth" (dict
-            "selectedType" "oauth-personal"
-          )
-        )
+        "showFeedbackSurvey" $showFeedbackSurvey
         "permissions" $agPermissions
-        "tools" (dict
-          "sandbox" .gemini.tools.sandbox
-          "sandboxAllowedPaths" .gemini.tools.sandbox_allowed_paths
-        )
-        "context" (dict
-          "includeDirectories" .gemini.context.include_directories
-        )
-        "experimental" (dict
-          "worktrees" .gemini.experimental.worktrees
-        )
   -}}
-{{-   if .gemini.general.vim_mode -}}
+{{-   if dig "gemini" "general" "vim_mode" false . -}}
 {{-     $settings = set $settings "editorMode" "vim" -}}
 {{-     $vimInsertFirst := dig "gemini" "general" "vim_insert_first" true . -}}
 {{-     $settings = set $settings "vimInsertFirst" $vimInsertFirst -}}
 {{-   end -}}
 {{-   $config = mergeOverwrite $config $settings -}}
 {{-   $config = set $config "statusLine" (dict "type" "command" "command" "statusline antigravity render" "enabled" true) -}}
-{{-   $config = omit $config "title" -}}
+{{-   $config = omit $config "title" "context" "enableTelemetry" "experimental" "general" "security" "telemetry" "tools" "ui" -}}
 {{- else -}}
-{{-   $config = omit $config "statusLine" "title" -}}
+{{-   $config = omit $config "statusLine" "title" "context" "enableTelemetry" "experimental" "general" "security" "telemetry" "tools" "ui" -}}
 {{- end -}}
 {{- $config | toPrettyJson | trimSuffix "\n" -}}
