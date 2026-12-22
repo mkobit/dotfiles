@@ -30,15 +30,15 @@ LEGACY_TARGETS = (
 )
 
 
-def test_sbx_release_catalog_defines_linux_checksums():
-    """Require a version and sha256 checksums for all supported Linux platforms."""
+def test_sbx_release_catalog_defines_checksums():
+    """Require a version and sha256 checksums for all supported platforms."""
     with SBX_CATALOG.open("rb") as catalog_file:
         catalog = tomllib.load(catalog_file)
 
     sbx = catalog["bin"]["sbx"]
     assert isinstance(sbx["version"], str) and sbx["version"]
     checksums = sbx["github_releases"]["checksums"]
-    assert set(checksums) == {"linux_amd64", "linux_arm64"}
+    assert set(checksums) == {"darwin_arm64", "linux_amd64", "linux_arm64"}
     for digest in checksums.values():
         assert re.fullmatch(r"[0-9a-f]{64}", digest), digest
 
@@ -497,8 +497,8 @@ def test_sbx_kvm_script_adds_user_to_kvm_when_missing(tmp_path):
         ("linux", "arm64", "", "github_releases"),
         ("linux", "386", "", "none"),
         ("darwin", "arm64", "13.6.9", "none"),
-        ("darwin", "arm64", "14.0", "homebrew"),
-        ("darwin", "arm64", "15.7.1", "homebrew"),
+        ("darwin", "arm64", "14.0", "github_releases"),
+        ("darwin", "arm64", "15.7.1", "github_releases"),
         ("darwin", "amd64", "15.7.1", "none"),
         ("windows", "amd64", "", "none"),
         ("freebsd", "amd64", "", "none"),
@@ -550,21 +550,25 @@ def test_sbx_init_selects_supported_installation(tmp_path, system, arch, macos_v
         return result.stdout
 
     brewfile = render("dot_Brewfile.tmpl")
-    assert ('cask "docker/tap/sbx"' in brewfile) == (expected == "homebrew")
+    assert "docker/tap/sbx" not in brewfile
     external = tomllib.loads(render("dot_local/.chezmoiexternals/sbx.toml.tmpl"))
     symlink = render("dot_local/bin/symlink_sbx.tmpl")
     if expected == "github_releases":
         with SBX_CATALOG.open("rb") as catalog_file:
             sbx_version = tomllib.load(catalog_file)["bin"]["sbx"]["version"]
-        assert external["lib/docker-sbx"]["url"].endswith(f"/v{sbx_version}/DockerSandboxes-linux-{arch}.tar.gz")
-        assert symlink == f"{tmp_path}/.local/lib/docker-sbx/sbx"
+        archive, binary, stripped = (
+            ("darwin", "Sbx.app/Contents/MacOS/sbx", 0) if system == "darwin" else (f"linux-{arch}", "sbx", 1)
+        )
+        assert external["lib/docker-sbx"]["url"].endswith(f"/v{sbx_version}/DockerSandboxes-{archive}.tar.gz")
+        assert external["lib/docker-sbx"]["stripComponents"] == stripped
+        assert symlink == f"{tmp_path}/.local/lib/docker-sbx/{binary}"
     else:
         assert external == {}
         assert symlink == ""
 
 
 @pytest.mark.integration
-@pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases", "homebrew"})
+@pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases"})
 def test_sbx_installed_cli_version(host, chezmoi_data):
     """Fail when an enabled SBX installation is absent or cannot report its version."""
     present = host.run("command -v sbx")
@@ -573,16 +577,11 @@ def test_sbx_installed_cli_version(host, chezmoi_data):
     assert result.rc == 0, f"sbx --version failed: {result.stderr}"
     version = re.search(r"\bsbx version v?(\d+\.\d+\.\d+)\b", result.stdout)
     assert version is not None, result.stdout
-    if chezmoi_data["local"]["bin"]["sbx"]["installation_method"] == "github_releases":
-        assert version[1] == chezmoi_data["bin"]["sbx"]["version"]
+    assert version[1] == chezmoi_data["bin"]["sbx"]["version"]
 
 
 @pytest.mark.integration
-@pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases", "homebrew"})
-@pytest.mark.skipif(
-    os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("CI") in {"1", "true"},
-    reason="SBX kit settings require Docker/SBX login, which is unavailable in CI.",
-)
+@pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases"})
 def test_sbx_installed_kit_allowed_sources(host, chezmoi_data):
     """Check that SBX uses the kit sources declared in chezmoi data."""
     expected_sources = chezmoi_data["sbx"]["settings"]["kit_allowed_sources"]

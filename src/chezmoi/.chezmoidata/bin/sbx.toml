@@ -2,10 +2,6 @@
 # renovate: datasource=github-releases depName=docker/sbx-releases extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "0.57.0"
 
-[bin.sbx.homebrew]
-name = "docker/tap/sbx"
-cask = true
-
 [bin.sbx.github_releases]
 repo             = "docker/sbx-releases"
 external_type    = "archive"
@@ -16,14 +12,21 @@ path_format      = "lib/docker-sbx"
 url_format       = "{base}/{repo}/releases/download/{tag}/{filename}"
 strip_components = 1
 
+# The macOS archive has no top-level directory. Keep Sbx.app intact.
+[bin.sbx.github_releases.strip_components_by_platform]
+darwin_arm64 = 0
+
 [bin.sbx.github_releases.platforms]
 linux_amd64 = "linux-amd64"
 linux_arm64 = "linux-arm64"
+darwin_arm64 = "darwin"
 
 [bin.sbx.github_releases.ext]
 linux_amd64 = "tar.gz"
 linux_arm64 = "tar.gz"
+darwin_arm64 = "tar.gz"
 
 [bin.sbx.github_releases.checksums]
 linux_amd64 = "115ff8ba8d12d5fab74e82191ca21219acb34f203674c11f6eef71ed745c6089"
 linux_arm64 = "1de54a3b0beb65ab00305b995ac11255e50f9b761a23ee542f18e97319575e1c"
+darwin_arm64 = "5db7df0d8d98ffe55ed8538c2351c73fa9fa7a941fced58e94325e7f2b109954"
