@@ -30,11 +30,11 @@ _STATE_COLORS: Final[Mapping[str, str]] = MappingProxyType(
 
 _STATE_ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
     {
-        "idle": ("⏸", "⏸"),
-        "thinking": ("🧠", "🧠"),
-        "working": ("▶", "▶"),
-        "tool_use": ("🔧", "🔧"),
-        "initializing": ("⏳", "⏳"),
+        "idle": ("\uf04c", "⏸"),
+        "thinking": ("\U000f09d1", "🧠"),
+        "working": ("\uf04b", "▶"),
+        "tool_use": ("\uf0ad", "🔧"),
+        "initializing": ("\uf252", "⏳"),
     }
 )
 
@@ -56,7 +56,7 @@ def meter_color(remaining_pct: float) -> str:
 
 _ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
     {
-        "dir": ("📁", "📁"),
+        "dir": ("\uf115", "📁"),
         "branch": ("\ue0a0", "🪾"),
         "detached": ("➦", "➦"),
         "remote": ("\uf0c1", "🔗"),
@@ -64,9 +64,10 @@ _ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
         "dirty": ("!", "!"),
         "clean": ("✓", "✓"),
         "tokens": ("\uf4a5", "⚡"),
-        "cost": ("💳", "💳"),
-        "mode_edits": ("📝", "edits"),
-        "mode_auto": ("⚡", "⚡"),
+        "limits": ("\U000f029a", "⏲"),
+        "cost": ("\uf09d", "💳"),
+        "mode_edits": ("\uf040", "edits"),
+        "mode_auto": ("\uf0e7", "⚡"),
         "mode_plan": ("☰", "☰"),
     }
 )
