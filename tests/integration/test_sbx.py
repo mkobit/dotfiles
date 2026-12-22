@@ -30,15 +30,15 @@ LEGACY_TARGETS = (
 )
 
 
-def test_sbx_release_catalog_defines_linux_checksums():
-    """Require a version and sha256 checksums for all supported Linux platforms."""
+def test_sbx_release_catalog_defines_checksums():
+    """Require a version and sha256 checksums for all supported platforms."""
     with SBX_CATALOG.open("rb") as catalog_file:
         catalog = tomllib.load(catalog_file)
 
     sbx = catalog["bin"]["sbx"]
     assert isinstance(sbx["version"], str) and sbx["version"]
     checksums = sbx["github_releases"]["checksums"]
-    assert set(checksums) == {"linux_amd64", "linux_arm64"}
+    assert set(checksums) == {"darwin_arm64", "linux_amd64", "linux_arm64"}
     for digest in checksums.values():
         assert re.fullmatch(r"[0-9a-f]{64}", digest), digest
 
