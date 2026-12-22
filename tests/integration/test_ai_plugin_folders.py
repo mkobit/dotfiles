@@ -65,7 +65,7 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
             "llm-finetuning",
             "openshell",
             "shell-scripting",
-            "socrates",
+            "socratic-tutor",
             "writing-guidelines",
         }
         assert {package.name for package in plugins.iterdir()} == expected_packages
