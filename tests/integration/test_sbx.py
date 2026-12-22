@@ -579,10 +579,6 @@ def test_sbx_installed_cli_version(host, chezmoi_data):
 
 @pytest.mark.integration
 @pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases", "homebrew"})
-@pytest.mark.skipif(
-    os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("CI") in {"1", "true"},
-    reason="SBX kit settings require Docker/SBX login, which is unavailable in CI.",
-)
 def test_sbx_installed_kit_allowed_sources(host, chezmoi_data):
     """Check that SBX uses the kit sources declared in chezmoi data."""
     expected_sources = chezmoi_data["sbx"]["settings"]["kit_allowed_sources"]

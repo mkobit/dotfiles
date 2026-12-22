@@ -13,6 +13,8 @@ set -euo pipefail
 
 source "{{ .chezmoi.sourceDir }}/.chezmoitemplates/shell/logging.sh"
 
+# SBX stores settings under HOME. Keep them with the apply destination.
+export HOME="{{ .chezmoi.destDir }}"
 export PATH="{{ .chezmoi.destDir }}/.local/bin:${PATH}"
 
 if ! SBX="$(command -v sbx)"; then
