@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
+import stat
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ai_content.archive import check_paths
 from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _installs, _table, check_name
-from ai_content.marketplace import HostPackage, Plugin, render_index
+from ai_content.marketplace import HostPackage, Plugin, _read_json, render_index
 from ai_content.tree import (
     ContentError,
     Directory,
@@ -19,7 +21,6 @@ from ai_content.tree import (
     Link,
     Tree,
     add_entry,
-    check_links,
     digest,
     read_tree,
     resolve,
@@ -41,7 +42,7 @@ _MARKETPLACE_KEYS = {
     "source_type",
     "trust_class",
 }
-_PLUGIN_KEYS = {"author", "description", "enabled", "environments", "host_dirs", "hosts", "skills"}
+_PLUGIN_KEYS = {"author", "description", "enabled", "environments", "host_dirs", "hosts", "policy", "skills"}
 _MANIFESTS = {
     "antigravity": "plugin.json",
     "claude": ".claude-plugin/plugin.json",
@@ -49,6 +50,8 @@ _MANIFESTS = {
     "cursor": ".cursor-plugin/plugin.json",
 }
 _INDEXED_HOSTS = ("claude", "codex")
+# Top-level names of a package that have a meaning. A different case is the same name on macOS.
+_RESERVED = ("skills", *HOSTS, *(path.split("/")[0] for path in _MANIFESTS.values()))
 # Parity with .chezmoiignore.tmpl and ai/plugin-ignore. chezmoi also skips .evals, as each dot entry.
 _NOT_DEPLOYED = (
     "*.bazel",
@@ -78,12 +81,13 @@ class _Declaration:
     # host -> folder of the plugin that is the package of that host
     host_dirs: Mapping[str, str]
     enabled: bool
+    installs: bool
     hosts: tuple[str, ...] | None
     environments: tuple[str, ...] | None
     absent: frozenset[str]
 
 
-_UNDECLARED = _Declaration("", None, {}, True, None, None, frozenset())
+_UNDECLARED = _Declaration("", None, {}, True, True, None, None, frozenset())
 
 
 @dataclass(frozen=True)
@@ -122,11 +126,6 @@ def _parse_marketplace(name: str, value: object) -> _Marketplace | None:
         return None
     check_name(name, what)
     _check_keys(table, _MARKETPLACE_KEYS, what)
-    for key in ("source", "source_locator", "source_type", "trust_class"):
-        _text(table, key, "", what)
-    order = table.get("order", 0)
-    if not isinstance(order, int) or isinstance(order, bool):
-        raise ContentError(f"{what}.order must be an integer")
     return _Marketplace(
         name=name,
         owner=_text(table, "owner", name, what),
@@ -136,24 +135,31 @@ def _parse_marketplace(name: str, value: object) -> _Marketplace | None:
     )
 
 
-def _parse_declaration(name: str, value: object, what: str) -> _Declaration:
-    _folder_name(name, what)
+def _parse_host_dirs(value: object, what: str) -> Mapping[str, str]:
+    table = _table(value, what)
+    _check_keys(table, set(HOSTS), what)
+    host_dirs = {host: _folder_name(_text(table, host, "", what), f"{what}.{host}") for host in sorted(table)}
+    for host, folder in host_dirs.items():
+        # A manifest folder starts with a dot, so _folder_name already rejects it.
+        if folder == "skills" or (folder in HOSTS and folder != host):
+            raise ContentError(f"{what}.{host}: the package folder cannot be {folder!r}")
+    return host_dirs
+
+
+def _parse_declaration(value: object, what: str) -> _Declaration:
     table = _table(value, what)
     _check_keys(table, _PLUGIN_KEYS, what)
-    host_dirs = _table(table.get("host_dirs", {}), f"{what}.host_dirs")
-    _check_keys(host_dirs, set(HOSTS), f"{what}.host_dirs")
     skills = _table(table.get("skills", {}), f"{what}.skills")
     for skill, state in skills.items():
+        _folder_name(skill, f"{what}.skills")
         if state not in ("present", "absent"):
             raise ContentError(f"{what}.skills.{skill} must be present or absent, got {state!r}")
     return _Declaration(
         description=_text(table, "description", "", what),
         author=_text(table, "author", "", what) if "author" in table else None,
-        host_dirs={
-            host: _folder_name(_text(host_dirs, host, "", f"{what}.host_dirs"), f"{what}.host_dirs.{host}")
-            for host in sorted(host_dirs)
-        },
+        host_dirs=_parse_host_dirs(table.get("host_dirs", {}), f"{what}.host_dirs"),
         enabled=_flag(table, "enabled", True, what),
+        installs=_installs(table, what),
         hosts=_hosts(table["hosts"], f"{what}.hosts") if "hosts" in table else None,
         environments=_strings(table["environments"], f"{what}.environments") if "environments" in table else None,
         absent=frozenset(skill for skill, state in skills.items() if state == "absent"),
@@ -169,19 +175,16 @@ def _folders(root: Path) -> Sequence[str]:
     if root.is_symlink() or not root.is_dir():
         raise ContentError(f"no folder {root}")
     entries = [entry for entry in sorted(root.iterdir()) if _is_deployed(entry.name)]
-    other = [entry.name for entry in entries if entry.is_symlink() or not entry.is_dir()]
+    # lstat reports a folder that cannot be read. is_dir does not on each Python version.
+    other = [entry.name for entry in entries if not stat.S_ISDIR(entry.lstat().st_mode)]
     if other:
         raise ContentError(f"{root} can contain only folders, found {', '.join(other)}")
     return [entry.name for entry in entries]
 
 
 def _read_plugin(root: Path) -> Tree:
-    """Read one plugin folder, with the same checks as an archive."""
-    tree = {path: entry for path, entry in read_tree(root).items() if _is_deployed(path) and path != "README.md"}
     # The plugin root README.md is source documentation. A README.md in a host_dirs folder stays.
-    check_paths(tree)
-    check_links(tree)
-    return tree
+    return {path: entry for path, entry in read_tree(root).items() if _is_deployed(path) and path != "README.md"}
 
 
 def _below(tree: Mapping[str, Entry], folder: str) -> Tree:
@@ -197,29 +200,44 @@ def _without(tree: Mapping[str, Entry], folders: Sequence[str]) -> Tree:
     }
 
 
-def _package_root(tree: Mapping[str, Entry], declaration: _Declaration, host: str, what: str) -> Tree:
+def _check_source(tree: Mapping[str, Entry], declaration: _Declaration, what: str) -> None:
+    """Reject a layout or a declaration that would lose content without a message."""
+    folders = sorted(set(declaration.host_dirs.values()))
+    roots = ["", *(f"{folder}/" for folder in folders)]
+    for root in roots:
+        for path in tree:
+            name = path[len(root) :]
+            if path.startswith(root) and name.casefold() in _RESERVED and name not in _RESERVED:
+                raise ContentError(f"{what}: {path!r} must be {name.casefold()!r}")
+    for host, folder in declaration.host_dirs.items():
+        if not isinstance(tree.get(folder), Directory):
+            raise ContentError(f"{what}.host_dirs.{host}: package folder {folder!r} is missing")
+        outside = [path for path in tree if path in (host, _MANIFESTS[host]) or path.startswith(f"{host}/")]
+        if folder != host and outside:
+            raise ContentError(f"{what}: {min(outside)} is outside the package folder {folder!r}")
+    skill_roots = [f"{root}{host}skills" for root in roots for host in ("", *(f"{host}/" for host in HOSTS))]
+    unknown = sorted(
+        skill for skill in declaration.absent if all(f"{root}/{skill}" not in tree for root in skill_roots)
+    )
+    if unknown:
+        raise ContentError(f"{what}.skills: no skill folder for the absent skills {', '.join(unknown)}")
+
+
+def _package_root(tree: Mapping[str, Entry], declaration: _Declaration, host: str) -> Tree:
     folder = declaration.host_dirs.get(host)
     if folder is None:
         return _without(tree, sorted(set(declaration.host_dirs.values())))
-    if not isinstance(tree.get(folder), Directory):
-        raise ContentError(f"{what}.host_dirs.{host}: package folder {folder!r} is missing")
-    if folder != host and f"{host}/skills" in tree:
-        raise ContentError(f"{what}: {host}/skills is outside the package folder {folder!r}")
     return _below(tree, folder)
 
 
 def _host_content(tree: Mapping[str, Entry], host: str, what: str) -> Tree:
-    """Keep the content for one host, without manifests. Move <host>/skills to skills."""
+    """Keep the content for one host. Move <host>/skills to skills."""
     others = [other for other in HOSTS if other != host]
-    foreign = [*others, *(_MANIFESTS[other].split("/")[0] for other in others)]
-    content = _without(tree, [*foreign, _MANIFESTS[host]])
+    content = _without(tree, [*others, *(_MANIFESTS[other].split("/")[0] for other in others)])
     own = f"{host}/skills"
     if any(isinstance(content.get(path), (File, Link)) for path in (host, own)):
         raise ContentError(f"{what}: {own} must be a folder")
     result = _without(content, [own])
-    # The host folder has no purpose after its skills move out.
-    if not any(path.startswith(f"{host}/") for path in result):
-        result.pop(host, None)
     for path, entry in sorted(_below(content, own).items()):
         add_entry(result, f"skills/{path}", entry)
     return result
@@ -262,6 +280,17 @@ def _manifest(
     return {**base, **roots, "interface": interface}
 
 
+def _check_native(package: Mapping[str, Entry], manifest: Mapping[str, Any], name: str, what: str) -> None:
+    if manifest.get("name") != name:
+        raise ContentError(f"{what}: name must be {name!r}")
+    skills = manifest.get("skills", [])
+    paths = [skills] if isinstance(skills, str) else skills
+    if not isinstance(paths, list) or not all(
+        isinstance(path, str) and not path.startswith("/") and _is_folder(package, path) for path in paths
+    ):
+        raise ContentError(f"{what}: skills must name folders in the package")
+
+
 def _plugin_package(
     market: _Marketplace,
     name: str,
@@ -270,22 +299,23 @@ def _plugin_package(
     source: Mapping[str, Entry],
 ) -> Tree:
     what = f"ai.authored_plugins.{market.name}.{name}"
-    root = _package_root(source, declaration, host, what)
-    content = _host_content(root, host, what)
+    content = _host_content(_package_root(source, declaration, host), host, what)
     package = _without(content, [f"skills/{skill}" for skill in sorted(declaration.absent)])
     path = _MANIFESTS[host]
-    native = root.get(path)
-    if native is not None:
-        if not isinstance(native, File):
-            raise ContentError(f"{what}: {path} is not a file")
-        add_entry(package, path, native)
-    else:
+    native = _read_json(package, path)
+    if native is None:
         manifest = _manifest(market, name, declaration, host, _skill_names(package, what))
         unversioned: Tree = dict(package)
         add_entry(unversioned, path, _json_file(manifest))
         add_entry(package, path, _json_file({**manifest, "version": f"1.0.0+{digest(unversioned)[:12]}"}))
+    else:
+        _check_native(package, native, name, f"{what}: {path}")
     check_paths(package)
-    check_links(package)
+    for link in sorted(link for link, entry in package.items() if isinstance(entry, Link)):
+        # resolve rejects a link that leaves the package.
+        target = resolve(package, link)
+        if target != "." and target not in package:
+            raise ContentError(f"{what}: link {link!r} has no target in the {host} package")
     return package
 
 
@@ -314,9 +344,11 @@ def _marketplace_packages(
         _folder_name(name, f"{folder}: plugin folder")
         declaration = declarations.get(name, _UNDECLARED)
         environments = declaration.environments
-        if not declaration.enabled or (environments is not None and environment not in environments):
+        excluded = environments is not None and environment not in environments
+        if excluded or not (declaration.enabled and declaration.installs):
             continue
         source = _read_plugin(folder / name)
+        _check_source(source, declaration, f"ai.authored_plugins.{market.name}.{name}")
         hosts = hosts_or_default(declaration.hosts, f"ai.authored_plugins.{market.name}.{name}")
         for host in sorted(set(hosts) & set(market_hosts)):
             packages.setdefault(host, {})[name] = _plugin_package(market, name, declaration, host, source)
@@ -349,7 +381,7 @@ def _declared_marketplaces(
             authored[name] = None
             what = f"ai.authored_plugins.{name}"
             declarations = {
-                plugin: _parse_declaration(plugin, declaration, f"{what}.{plugin}")
+                plugin: _parse_declaration(declaration, f"{what}.{plugin}")
                 for plugin, declaration in sorted(_table(declared.get(name, {}), what).items())
             }
             if market.installs:
@@ -365,11 +397,11 @@ def _duplicates(root: Path, marketplaces: Sequence[str]) -> Mapping[str, str]:
     """Return an error for each marketplace that has a plugin name that another one also has."""
     owners: dict[str, list[str]] = {}
     for name in marketplaces:
-        folder = root / name
-        # glob ignores a folder that it cannot read. The build of that marketplace reports it.
-        for plugin in sorted(folder.glob("*")):
-            if plugin.is_dir() and _is_deployed(plugin.name):
-                owners.setdefault(plugin.name, []).append(name)
+        # The build of that marketplace reports the error.
+        with contextlib.suppress(OSError):
+            for plugin in sorted((root / name).glob("*")):
+                if plugin.is_dir() and _is_deployed(plugin.name):
+                    owners.setdefault(plugin.name, []).append(name)
     return {
         name: f"duplicate authored plugin {plugin!r} in marketplaces {', '.join(names)}"
         for plugin, names in sorted(owners.items())

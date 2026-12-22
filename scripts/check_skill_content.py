@@ -150,10 +150,26 @@ def check_skill(root: Path, skill: Path, markdown: MarkdownIt, encoding: tiktoke
             yield f"{relative}:{offset + line}: {error}"
 
 
-def built_errors(tree: Path, host: str, catalog: dict) -> Iterator[str]:
-    """Check one `<host>/<marketplace>` compiler tree against the rendered authored plugin catalog."""
+def _package_files(root: Path, manifests: tuple[Path, ...]) -> dict[str, tuple[bytes | str, bool]]:
+    """Return the content and execute bit of each file or link below `root`, without `manifests`."""
+    return {
+        path.relative_to(root).as_posix(): (str(path.readlink()), False)
+        if path.is_symlink()
+        else (path.read_bytes(), bool(path.stat().st_mode & 0o100))
+        for path in sorted(root.rglob("*"))
+        if (path.is_symlink() or not path.is_dir()) and path.relative_to(root) not in manifests
+    }
+
+
+def _identity(manifest: Path) -> dict:
+    content = json.loads(manifest.read_text(encoding="utf-8"))
+    return {key: content.get(key) for key in ("name", "description", "author")}
+
+
+def built_errors(tree: Path, host: str, catalog: dict, rendered: Path) -> Iterator[str]:
+    """Compare one `<host>/<marketplace>` compiler tree with the marketplace that the templates render."""
     expected = {
-        name: {"enabled": True, "packages": {host: f"plugins/{name}"}, "skills": {host: plugin["skills"][host]}}
+        name: plugin["packages"][host]
         for name, plugin in sorted(catalog.items())
         if plugin["enabled"] and host in plugin["hosts"] and plugin["marketplace"] == tree.name
     }
@@ -161,15 +177,22 @@ def built_errors(tree: Path, host: str, catalog: dict) -> Iterator[str]:
     built = sorted(path.name for path in plugins.glob("*"))
     if built != list(expected):
         yield f"{plugins}: built plugins {built} must be {list(expected)}"
-    yield from plugin_errors(plugins, catalog=expected)
-    for other, location in HOST_MANIFESTS.items():
-        if other != host:
-            yield from (f"{path}: manifest of another host" for path in sorted(plugins.glob(f"*/{location}")))
-    if index := MARKETPLACE_INDEXES.get(host):
-        entries = json.loads((tree / index).read_text(encoding="utf-8"))["plugins"]
-        listed = {entry["name"]: entry["source"]["path"] if host == "codex" else entry["source"] for entry in entries}
-        if listed != {name: f"./plugins/{name}" for name in expected}:
-            yield f"{tree / index}: entries {listed} must list each built plugin folder"
+    location = HOST_MANIFESTS[host]
+    for name, package in expected.items():
+        files = _package_files(plugins / name, (location,))
+        reference = _package_files(rendered / package, tuple(HOST_MANIFESTS.values()))
+        different = sorted(path for path in {*files, *reference} if files.get(path) != reference.get(path))
+        if different:
+            yield f"{plugins / name}: files differ from the rendered package: {different}"
+        if _identity(plugins / name / location) != _identity(rendered / package / location):
+            yield f"{plugins / name / location}: name, description, or author differ from the rendered manifest"
+    index = MARKETPLACE_INDEXES.get(host)
+    others = sorted(path for path in _package_files(tree, ()) if not path.startswith("plugins/"))
+    if others != ([index] if index else []):
+        yield f"{tree}: files outside plugins/ are {others}"
+    elif index and json.loads((tree / index).read_text()) != json.loads((rendered / index).read_text()):
+        yield f"{tree / index}: differs from the rendered marketplace index"
+    yield from plugin_errors(plugins)
     if host == "codex":
         for skill in sorted(plugins.glob("*/skills/*/SKILL.md")):
             if error := display_name_error(skill.parent, agents="agents"):
@@ -187,9 +210,10 @@ def main(argv: list[str] | None = None) -> int:
         choices=sorted(HOST_MANIFESTS),
         help="Treat the root as the <marketplace> tree that the compiler built for this host",
     )
+    parser.add_argument("--rendered", type=Path, help="Marketplace that the templates render, for --built-host")
     args = parser.parse_args(argv)
-    if args.built_host and not args.plugin_catalog:
-        parser.error("--built-host needs --plugin-catalog")
+    if args.built_host and not (args.plugin_catalog and args.rendered):
+        parser.error("--built-host needs --plugin-catalog and --rendered")
     root = args.root.resolve()
     skills = sorted(root.rglob("SKILL.md"))
     if not skills:
@@ -202,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             catalog = json.loads(args.plugin_catalog.read_text(encoding="utf-8"))
             if args.built_host:
-                errors.extend(built_errors(root, args.built_host, catalog))
+                errors.extend(built_errors(root, args.built_host, catalog, args.rendered))
             externals = tomllib.loads(args.skill_externals.read_text(encoding="utf-8")) if args.skill_externals else {}
             excluded = [
                 Path(path).relative_to(PLUGIN_ROOT) for path in externals if Path(path).is_relative_to(PLUGIN_ROOT)

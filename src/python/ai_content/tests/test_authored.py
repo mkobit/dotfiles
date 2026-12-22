@@ -233,6 +233,15 @@ def test_host_skill_with_the_name_of_a_shared_skill_is_rejected(workspace, build
     assert "duplicate path 'skills/a" in _error(build())
 
 
+@pytest.mark.parametrize("link", ["claude", "claude/skills"])
+def test_linked_host_skills_folder_is_rejected(workspace, build, link):
+    workspace.write({"tool/real/skills/b/SKILL.md": ""})
+    path = workspace.authored / "market/tool" / link
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(workspace.authored / "market/tool/real")
+    assert "claude/skills must be a folder" in _error(build())
+
+
 def test_host_dirs_folder_is_the_package_of_its_host_only(workspace, build):
     workspace.write(
         {"tool/shared": "s", "tool/for-codex/skills/c/SKILL.md": "c", "tool/for-codex/README.md": "package"}
@@ -251,23 +260,51 @@ def test_host_dirs_folder_is_the_package_of_its_host_only(workspace, build):
     ("files", "message"),
     [
         ({"tool/shared": ""}, "package folder 'for-codex' is missing"),
-        ({"tool/for-codex/a": "", "tool/codex/skills/c/SKILL.md": ""}, "codex/skills is outside"),
+        ({"tool/for-codex/a": "", "tool/codex/skills/c/SKILL.md": ""}, "codex is outside"),
+        ({"tool/for-codex/a": "", "tool/codex/notes": ""}, "codex is outside"),
+        ({"tool/for-codex/a": "", "tool/.codex-plugin/plugin.json": "{}"}, ".codex-plugin/plugin.json is outside"),
     ],
 )
 def test_host_dirs_must_not_lose_content(workspace, build, files, message):
     workspace.write(files)
-    workspace.declare("tool", host_dirs={"codex": "for-codex"})
+    # The folder is checked also when its host is not selected.
+    workspace.declare("tool", host_dirs={"codex": "for-codex"}, hosts=["claude"])
     assert message in _error(build())
 
 
+def test_host_folder_can_be_the_package_folder(workspace, build):
+    workspace.write({"tool/codex/skills/c/SKILL.md": "", "tool/.codex-plugin/plugin.json": "{}"})
+    workspace.declare("tool", host_dirs={"codex": "codex"}, hosts=["codex"])
+    assert build()["errors"] == []
+    assert workspace.files("codex/market/plugins/tool") == [".codex-plugin/plugin.json", "skills/c/SKILL.md"]
+
+
 def test_native_manifest_is_unchanged_and_stays_with_its_host(workspace, build):
-    native = {path: f'{{"native": "{host}"}}' for host, path in MANIFESTS.items()}
-    workspace.write({f"tool/{path}": content for path, content in native.items()})
+    native = {path: f'{{"name": "tool", "native": "{host}", "skills": "./skills"}}' for host, path in MANIFESTS.items()}
+    workspace.write({**{f"tool/{path}": content for path, content in native.items()}, "tool/skills/a/SKILL.md": ""})
     assert build()["errors"] == []
     index = {"antigravity": [], "claude": [CLAUDE], "codex": [CODEX], "cursor": []}
     for host, path in MANIFESTS.items():
-        assert workspace.files(f"{host}/market") == sorted([*index[host], f"plugins/tool/{path}"])
+        expected = [*index[host], f"plugins/tool/{path}", "plugins/tool/skills/a/SKILL.md"]
+        assert workspace.files(f"{host}/market") == sorted(expected)
         assert (workspace.output / host / "market/plugins/tool" / path).read_text() == native[path]
+
+
+@pytest.mark.parametrize(
+    ("manifest", "message"),
+    [
+        ("{", "is not valid JSON"),
+        ("[]", "must contain an object"),
+        ('{"name": "other"}', "name must be 'tool'"),
+        ('{"name": "tool", "skills": "./missing"}', "skills must name folders"),
+        ('{"name": "tool", "skills": ["./skills", "./file"]}', "skills must name folders"),
+        ('{"name": "tool", "skills": "/skills"}', "skills must name folders"),
+        ('{"name": "tool", "skills": 1}', "skills must name folders"),
+    ],
+)
+def test_invalid_native_manifest_is_rejected(workspace, build, manifest, message):
+    workspace.write({"tool/.claude-plugin/plugin.json": manifest, "tool/skills/a/SKILL.md": "", "tool/file": ""})
+    assert message in _error(build())
 
 
 def test_deselected_content_is_left_out(workspace, build):
@@ -323,7 +360,6 @@ def test_version_and_bytes_depend_only_on_the_package_content(workspace, build, 
         ({"owner": 1}, "owner must be a string"),
         ({"hosts": ["emacs"]}, "hosts"),
         ({"policy": "purge"}, "policy"),
-        ({"order": "1"}, "order must be an integer"),
         ({"host_paths": {}}, "unknown keys host_paths"),
         ({"authored": "yes"}, "authored must be true or false"),
     ],
@@ -348,6 +384,12 @@ def test_invalid_marketplace_is_rejected(workspace, build, keys, message):
         ({"environments": "work"}, "environments must be a list"),
         ({"host_dirs": {"emacs": "x"}}, "unknown keys emacs"),
         ({"host_dirs": {"codex": "../x"}}, "invalid name"),
+        ({"host_dirs": {"codex": ".codex-plugin"}}, "invalid name"),
+        ({"host_dirs": {"codex": "skills"}}, "cannot be 'skills'"),
+        ({"host_dirs": {"codex": "claude"}}, "cannot be 'claude'"),
+        ({"skills": {"A": "absent"}}, "invalid name 'A'"),
+        ({"skills": {"typo": "absent"}}, "no skill folder for the absent skills typo"),
+        ({"policy": "purge"}, "policy"),
         ({"skills": {"a": "gone"}}, "must be present or absent"),
         ({"skills": ["a"]}, "skills must be a table"),
     ],
@@ -366,9 +408,15 @@ def test_invalid_plugin_declaration_is_rejected(workspace, build, keys, message)
         ({"tool/skills/Bad_Name/SKILL.md": ""}, "invalid name 'Bad_Name'"),
         ({"stray": "", "tool/a": ""}, "can contain only folders, found stray"),
         ({"tool/README": "", "tool/readme": ""}, "differ only in case"),
+        ({"tool/Skills/a/SKILL.md": ""}, "'Skills' must be 'skills'"),
+        ({"tool/Claude/a": ""}, "'Claude' must be 'claude'"),
+        ({"tool/.Codex-Plugin/plugin.json": ""}, "'.Codex-Plugin' must be '.codex-plugin'"),
     ],
 )
-def test_invalid_source_is_rejected(workspace, build, files, message):
+def test_invalid_source_is_rejected(workspace, build, files, message, tmp_path):
+    (tmp_path / "case").touch()
+    if len({path.lower() for path in files}) < len(files) and (tmp_path / "CASE").exists():
+        pytest.skip("this file system ignores case")
     workspace.write(files)
     assert message in _error(build())
 
@@ -384,6 +432,56 @@ def test_link_that_leaves_the_plugin_is_rejected(workspace, build, target, messa
     workspace.write({"tool/a": "", "other/a": ""})
     (workspace.authored / "market/tool/link").symlink_to(target)
     assert message in _error(build())
+
+
+@pytest.mark.parametrize("target", ["../missing", "../codex/only", "../skills/gone"])
+def test_link_without_a_target_in_the_package_is_rejected(workspace, build, target):
+    workspace.write({"tool/codex/only": "", "tool/skills/gone/SKILL.md": "", "tool/d/a": ""})
+    (workspace.authored / "market/tool/d/link").symlink_to(target)
+    workspace.declare("tool", hosts=["claude"], skills={"gone": "absent"})
+    assert "has no target in the claude package" in _error(build())
+
+
+def test_linked_skill_folder_is_a_skill(workspace, build):
+    workspace.write({"tool/shared/a/SKILL.md": "a", "tool/skills/.gitkeep": ""})
+    (workspace.authored / "market/tool/skills/a").symlink_to("../shared/a")
+    assert build()["errors"] == []
+    package = workspace.output / "codex/market/plugins/tool"
+    assert os.readlink(package / "skills/a") == "../shared/a"
+    assert workspace.json("codex/market/plugins/tool/.codex-plugin/plugin.json")["interface"]["capabilities"] == ["a"]
+
+
+def test_linked_plugin_folder_is_rejected(workspace, build):
+    workspace.write({"tool/a": ""})
+    (workspace.authored / "market/other").symlink_to("tool")
+    assert "can contain only folders, found other" in _error(build())
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read each file")
+@pytest.mark.parametrize(("path", "mode"), [("market/tool/a", 0o000), ("market", 0o600)])
+def test_unreadable_source_fails_only_its_marketplace(workspace, build, path, mode):
+    workspace.catalog["marketplaces"]["second"] = {"authored": True}
+    workspace.write({"tool/a": ""})
+    workspace.write({"other/a": ""}, marketplace="second")
+    target = workspace.authored / path
+    previous = target.stat().st_mode
+    target.chmod(mode)
+    try:
+        report = build()
+    finally:
+        target.chmod(previous)
+    assert "Permission denied" in _error(report)
+    assert {package["marketplace"] for package in report["packages"]} == {"second"}
+
+
+@pytest.mark.parametrize("policy", ["remove", "ignore"])
+def test_plugin_is_built_only_with_the_install_policy(workspace, build, policy):
+    workspace.write({"tool/a": "", "kept/a": ""})
+    workspace.declare("tool", policy=policy)
+    workspace.declare("kept", policy="install")
+    report = build()
+    assert report["errors"] == []
+    assert [plugin["name"] for plugin in report["packages"][0]["plugins"]] == ["kept"]
 
 
 def test_link_that_leaves_the_package_after_a_move_is_rejected(workspace, build):

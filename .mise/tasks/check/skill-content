@@ -4,8 +4,9 @@ set -euo pipefail
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/skill-content.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-plugins="$scratch/dest/.local/share/agent-plugins/marketplace/plugins"
-mkdir -p "$(dirname "$plugins")"
+market="$scratch/dest/.local/share/agent-plugins/marketplace"
+plugins="$market/plugins"
+mkdir -p "$(dirname "$plugins")" "$market/.claude-plugin" "$market/.agents/plugins"
 skill_chezmoi=(chezmoi --destination "$scratch/dest" --config "$scratch/config.toml" --cache "$scratch/cache" --persistent-state "$scratch/state.boltdb")
 "${skill_chezmoi[@]}" --source . init --promptDefaults
 "${skill_chezmoi[@]}" --source . execute-template --file src/chezmoi/.chezmoiexternals/ai-skills.toml.tmpl > "$scratch/externals.toml"
@@ -14,7 +15,8 @@ mkdir -p "$scratch/source/.chezmoiexternals" "$scratch/source/dot_local/share/ag
 cp -R src/chezmoi/{.chezmoi.toml.tmpl,.chezmoidata,.chezmoidata.toml,.chezmoiignore.tmpl,.chezmoitemplates} "$scratch/source/"
 cp -R src/chezmoi/dot_local/share/agent-plugins/marketplace "$scratch/source/dot_local/share/agent-plugins/"
 cp src/chezmoi/.chezmoiexternals/ai-plugin-manifests.toml.tmpl "$scratch/source/.chezmoiexternals/"
-"${skill_chezmoi[@]}" --source "$scratch/source" apply --exclude=scripts "$plugins"
+"${skill_chezmoi[@]}" --source "$scratch/source" apply --exclude=scripts \
+  "$plugins" "$market/.claude-plugin/marketplace.json" "$market/.agents/plugins/marketplace.json"
 "${skill_chezmoi[@]}" --source "$scratch/source" execute-template --file "$scratch/source/.chezmoitemplates/ai/authored-plugins" > "$scratch/plugins.json"
 skill_python=(uv run --frozen --isolated --only-group skill-check)
 
@@ -32,7 +34,7 @@ PYTHONPATH=src/python/ai_content "${skill_python[@]}" python -B -m ai_content bu
   --catalog "$scratch/catalog.json" --archives "$scratch/archives" --authored "$scratch/authored" --output "$scratch/built" > "$scratch/report.json"
 for host in antigravity claude codex cursor; do
   "${skill_python[@]}" python scripts/check_skill_content.py "$scratch/built/$host/dotfiles" \
-    --built-host "$host" --plugin-catalog "$scratch/plugins.json"
+    --built-host "$host" --plugin-catalog "$scratch/plugins.json" --rendered "$market"
 done
 
 "${skill_python[@]}" python scripts/check_skill_content.py "$plugins" --plugin-catalog "$scratch/plugins.json" --skill-externals "$scratch/externals.toml"

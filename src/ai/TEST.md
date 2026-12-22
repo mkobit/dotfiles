@@ -49,7 +49,8 @@ The first run can download tokenizer data.
 The task uses the upstream skill declarations to check manifests without downloading the skill archives.
 
 The task also builds the authored plugins with the [`ai-content` compiler](../python/ai_content/README.md), which `chezmoi apply` does not use yet.
-For each host, it checks the built marketplace index, manifests, and skill content, and the Codex display names.
+For each host, it compares the built plugins with the packages that the templates render: files, execute bits, the manifest name, description, and author, and the marketplace index.
+It also checks the manifests, the skill content, and the Codex display names.
 The [temporary catalog converter](../../scripts/authored_catalog_compat.py) gives the compiler the new catalog keys.
 See the [Agent Skills specification](https://agentskills.io/specification#progressive-disclosure) and the [chezmoi-skills checks](https://github.com/mkobit/chezmoi-skills/tree/f6ca656c778b5d4792b305a8cf50d4b7e1ea4118/scripts/skills/validate).
 
