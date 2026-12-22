@@ -19,3 +19,7 @@ Use `agent-workflows:write-agent-context` when editing agent guidance.
 
 Keep machine-specific values in overlays.
 If local package restrictions block locked Python tools, use the [local Python checks](docs/chezmoi-authoring.md#local-python-checks) without changing `uv.lock`.
+
+When a PR changes or supersedes a design or workflow, update or delete stale docs in the same PR.
+Stale docs mislead later work and cause broken links.
+Search `src/`, `tests/`, and `docs/` for references before you delete or rename a doc.
