@@ -62,10 +62,13 @@ def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]
     window_size = cw.context_window_size or 0
 
     bar = _make_bar(used_pct, color)
-    pct_text = f"{color}{int(remaining_pct)}%{RESET}"
+    # used_percentage is relative to the auto-compact window, which can be smaller than the model window.
+    compacts_early = window_size > 0 and abs((cw.total_input_tokens or 0) * 100 / window_size - used_pct) > 1
+    pct_label = "to compact" if compacts_early else "left"
+    pct_text = f"{color}{int(remaining_pct)}% {pct_label}{RESET}"
 
     token_text = (
-        f"{DIM}{_format_tokens_compact(total_used)}/{_format_tokens_compact(window_size)}{RESET}"
+        f"{DIM}{_format_tokens_compact(total_used)} of {_format_tokens_compact(window_size)}{RESET}"
         if window_size > 0
         else ""
     )
@@ -126,7 +129,7 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
                 index=0,
                 column=2,
                 generator="internal.claude",
-                segment=Segment(text=f"{DIM}[{style.name}]{RESET}"),
+                segment=Segment(text=f"{DIM}style: {style.name}{RESET}"),
             ),
         ]
     return results

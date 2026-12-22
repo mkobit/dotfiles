@@ -61,6 +61,17 @@ class TestFormatContextUsage:
         assert res is not None
         assert "78%" in " ".join([r.segment.text for r in res])
 
+    @pytest.mark.parametrize(
+        ("input_tokens", "used_pct", "expected"),
+        [
+            (298_700, 75.0, "25% to compact"),
+            (298_700, 30.0, "70% left"),
+        ],
+    )
+    def test_percentage_label_names_its_limit(self, input_tokens: int, used_pct: float, expected: str) -> None:
+        cw = ContextWindowInfo(total_input_tokens=input_tokens, context_window_size=1_000_000, used_percentage=used_pct)
+        assert expected in " ".join([r.segment.text for r in format_context_usage(cw)])
+
     def test_token_counts_shown_when_window_known(self) -> None:
         cw = ContextWindowInfo(
             total_input_tokens=40000,
@@ -103,7 +114,7 @@ class TestFormatModelInfo:
         )
         res = format_model_info(payload)
         assert res is not None
-        assert "[concise]" in " ".join([r.segment.text for r in res])
+        assert "style: concise" in " ".join([r.segment.text for r in res])
 
     def test_no_output_style_when_absent(self) -> None:
         payload = StatusLineStdIn(model=ModelInfo(display_name="X"))

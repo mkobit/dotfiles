@@ -67,7 +67,7 @@ class TestMainSmoke:
         assert "Claude 3" in all_output
         assert "MySession" in all_output
         assert "0.42" in all_output
-        assert "/100k" in all_output
+        assert "of 100k" in all_output
 
     @patch.dict("os.environ", {"XDG_CACHE_HOME": "/tmp/termstatus_test_cache"})
     def test_runs_with_empty_payload(self) -> None:
