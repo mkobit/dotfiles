@@ -13,6 +13,12 @@
   "force": {
     "automerge": false,
     "platformAutomerge": false,
+    "statusCheckWhen": {
+      "artifactError": "never",
+      "configValidation": "never",
+      "mergeConfidence": "never",
+      "minimumReleaseAge": "never"
+    },
     "dependencyDashboard": {
       "enabled": false
     },

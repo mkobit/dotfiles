@@ -75,6 +75,8 @@ Dispatch [Renovate live pilot](../../.github/workflows/renovate-live.yml) from `
 It can open one PR at a time with the `dependencies` label.
 It groups the uv runtime pins and refreshes the mise lock.
 Both Renovate auto-merge settings are off.
+The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.
+The 21-day release age filter and the repository's required CI checks still apply.
 The dry run, Dependabot, and the binary updater stay active during this pilot.
 
 The existing `renovate` environment permits only `main`.
