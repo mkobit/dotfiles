@@ -132,7 +132,7 @@ def codex(state, args):  # noqa: C901 - one branch for each command
             rows = []
             for name, item in marketplaces.items():
                 source = {"sourceType": "local" if item["path"] else "git", "source": item["path"] or f"x/{name}"}
-                rows.append({"name": name, "marketplaceSource": source})
+                rows.append({"name": name, **({} if item.get("built_in") else {"marketplaceSource": source})})
             return print(json.dumps({"marketplaces": rows}))
         rows = []
         for name, plugin in plugins.items():
@@ -148,8 +148,9 @@ def codex(state, args):  # noqa: C901 - one branch for each command
     if args[:2] == ["marketplace", "add"]:
         add_marketplace("codex", state, args[2])
     elif args[:2] == ["marketplace", "remove"]:
-        if marketplaces.pop(args[2], None) is None:
-            fail("not configured")
+        if marketplaces.get(args[2], {"built_in": True}).get("built_in"):
+            fail(f"marketplace `{args[2]}` is not configured or installed")
+        del marketplaces[args[2]]
     elif args[:2] == ["marketplace", "upgrade"]:
         pass
     elif args[0] == "add":

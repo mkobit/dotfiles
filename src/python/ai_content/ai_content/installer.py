@@ -162,6 +162,10 @@ class _CliConverge(_Converge):
         else:
             self._remove()
 
+    @override
+    def is_held(self, item: Item) -> bool:
+        return item.marketplace in self.cli.built_in or super().is_held(item)
+
     def _block(self, marketplace: Marketplace) -> None:
         self.blocked.add(marketplace.name)
         self.failed.update(plugin.name for plugin in marketplace.plugins)

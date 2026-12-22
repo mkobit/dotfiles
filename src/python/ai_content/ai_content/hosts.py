@@ -84,6 +84,8 @@ class Cli:
         self.environment = host_environment(home)
         self._plugins: dict[str, Installed] | None = None
         self._marketplaces: dict[str, Path | None] | None = None
+        # Marketplaces that the host provides itself, as the last list shows them.
+        self.built_in: set[str] = set()
 
     def call(self, *arguments: str) -> str:
         command = shutil.which(self.command, path=self.environment.get("PATH"))
@@ -255,6 +257,9 @@ class Codex(Cli):
         marketplaces = {}
         for item in self._list("marketplace")["marketplaces"]:
             source = item.get("marketplaceSource") or {}
+            if not source:
+                # The name depends on the login, such as openai-curated. No command can remove it.
+                self.built_in.add(item["name"])
             marketplaces[item["name"]] = _path(source.get("source")) if source.get("sourceType") == "local" else None
         return marketplaces
 

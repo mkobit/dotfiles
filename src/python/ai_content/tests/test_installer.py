@@ -845,3 +845,15 @@ def test_folder_that_you_make_after_a_failed_install_is_reported(machine, capsys
     capsys.readouterr()
     assert machine.run("apply") == 0
     assert "after an installation that did not finish" in capsys.readouterr().err
+
+
+def test_built_in_codex_marketplace_and_its_plugins_stay(machine):
+    def change(state):
+        state["marketplaces"]["vendor-curated"] = {"path": None, "built_in": True}
+        state["plugins"]["mine@vendor-curated"] = {"enabled": True, "version": "1"}
+
+    machine.edit("codex", change)
+    machine.add_by_hand("codex")
+    assert machine.run("apply") == 0
+    assert sorted(machine.state("codex")["marketplaces"]) == ["market", "vendor-curated"]
+    assert sorted(machine.state("codex")["plugins"]) == ["mine@vendor-curated", "tool@market"]
