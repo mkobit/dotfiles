@@ -47,16 +47,22 @@ remove = [
 # pinned catalog version (bin.claude) is the only update path.
 DISABLE_AUTOUPDATER = "1"
 DISABLE_UPDATES = "1"
-DISABLE_TELEMETRY = "1"
-DISABLE_ERROR_REPORTING = "1"
-# Also disables /bug and /share, which upload transcripts via the same path.
-DISABLE_FEEDBACK_COMMAND = "1"
-CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = "1"
-# CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC deliberately left unset: it also
-# turns off the Artifact tool, PR status checks, and plugin background runs.
 ENABLE_TOOL_SEARCH = "true"
 # CLAUDE_CODE_DISABLE_MOUSE_CLICKS deliberately left unset: it also kills
 # clicking OSC-8 links and text selection, not just permission-prompt/menu
 # clicks, so it trades away more than it fixes. Revisit if upstream splits
 # this into a click-vs-cmd/ctrl-click distinction for interactive elements
 # only (anthropics/claude-code#70622).
+
+# Applied to settings.json env only when claude_code.privacy.enabled is true
+# (a chezmoi init decision; see .chezmoi.toml.tmpl). When it is false, these
+# keys are removed from the live file. Facts only; do not toggle here.
+# CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC also turns off the Artifact tool,
+# PR status checks, release notes, and plugin background runs.
+[claude_code.privacy_env]
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
+CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = "1"
+DISABLE_ERROR_REPORTING = "1"
+# Also disables /bug and /share, which upload transcripts via the same path.
+DISABLE_FEEDBACK_COMMAND = "1"
+DISABLE_TELEMETRY = "1"

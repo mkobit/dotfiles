@@ -73,4 +73,16 @@
    permissions maps, so claude_code.settings.permissions.remove would otherwise
    leak into the output settings.json. */ -}}
 {{- $settings = set $settings "permissions" (omit (dig "permissions" (dict) $settings) "remove") -}}
+{{- /* Privacy env is a chezmoi init decision (claude_code.privacy.enabled).
+   Always drop the managed keys from the live env first so turning it off
+   also removes stale values, then add them back when enabled. */ -}}
+{{- $privacyEnv := dig "claude_code" "privacy_env" (dict) . -}}
+{{- $liveEnv := deepCopy (dig "env" (dict) $config) -}}
+{{- range $key, $_ := $privacyEnv -}}
+{{-   $liveEnv = unset $liveEnv $key -}}
+{{- end -}}
+{{- $config = set $config "env" $liveEnv -}}
+{{- if dig "claude_code" "privacy" "enabled" false . -}}
+{{-   $settings = mergeOverwrite $settings (dict "env" (deepCopy $privacyEnv)) -}}
+{{- end -}}
 {{- mergeOverwrite $config $settings | toPrettyJson | trimSuffix "\n" -}}
