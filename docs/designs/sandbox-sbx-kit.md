@@ -89,7 +89,7 @@ CLI introspection (`sbx --help`, `sbx settings --help`, `sbx settings ls --forma
 | Offline kit validation without builder | Known limitation | `sbx kit validate --offline ./.sbx/kit` exited `1` (`v3 source kit and this load path has no kit builder configured`). |
 | `sbx kit pack` on v3 source kit | Known limitation | `sbx kit pack ./.sbx/kit --output <zip>` exited `1` (`field dockerfile not found in type spec.SpecFile`). |
 | `sbx env create --clone` from a Git worktree | Known limitation | Documented in [sandbox-isolation.md](sandbox-isolation.md); run from a standalone clone or main repo. |
-| Full `sbx env create` with `codex` + `./kit` mixin from a standalone clone | `[UNVERIFIED]` | Not executed in this worktree task (`--clone` rejects Git worktrees). |
+| Full `sbx env create` with `codex` + `./kit` mixin from a standalone clone | Verified | Passed on `2026-12-21` (`94.8 s`) and re-verified on `2026-12-22` (`114.8 s`, `dotfiles-mkobit-probe` from `/tmp/dotfiles-sbx-mkobit-probe`). Tool versions match pins; `/home/mkobit`, `/home/agent/.ssh`, `/home/agent/.gnupg`, and `/home/agent/.config/github-apps` are absent inside the guest. |
 | Full `sbx env create` with `claude` + `./kit` mixin and live Claude OAuth | `[UNVERIFIED]` | Pending returning Claude subscription and standalone clone run. |
 | Publishing and pulling a `ghcr.io` OCI kit artifact | `[UNVERIFIED]` | Blocked by missing `write:packages` scope and `kit.allowedSources` host override. |
 | AGY running inside SBX `0.57.0` with `./kit` | `[UNVERIFIED]` | Blocked on upstream AGY login, file-binding, and file-copying issues. |
@@ -116,3 +116,35 @@ All commands below ran on `2026-12-21` in the `swarm-sbx-kit-7e013e12` worktree 
 | `sbx kit inspect ./.sbx/kit` | `0` | `cached`, `Kind: mixin`, `Schema: v3`, `Network: 7 allow, 0 deny`, `Commands: 2 install, 0 startup, 0 init files` |
 | `sbx env plan .sbx/sbxenv.yaml --name dotfiles-private-guest` | `0` | `agent: codex`, `clone: true`, `KITS: + .../.sbx/kit`, `3 to add · 0 to change · 0 to destroy · 1 needs approval` |
 | `sbx kit validate --offline ./.sbx/kit` | `1` | `error: kit ./.sbx/kit is a v3 source kit and this load path has no kit builder configured; artifact validation failed` |
+
+## Standalone clone verification (2026-12-22)
+
+A fresh standalone clone probe ran from `/tmp/dotfiles-sbx-mkobit-probe` with `sbx env create .sbx/sbxenv.yaml --name dotfiles-mkobit-probe --force --no-input` (`ELAPSED_MS=114764`, `114.8 s`):
+
+- **Why `/home/mkobit` appeared earlier**: Inside `dotfiles-mkobit-probe`, `ls -la /home` returned only `_apt` and `agent`; `/home/mkobit` returned `No such file or directory`. SBX mirrors the host workspace path as the guest working directory (`PWD=/tmp/dotfiles-sbx-mkobit-probe`) and mounts the source repo read-only at `/run/sandbox/source`. A prior clone placed under `/home/mkobit/...` caused that directory path prefix to exist inside the guest for the mirrored workspace path.
+- **Sensitive host paths**: `/home/agent/.ssh`, `/home/agent/.gnupg`, and `/home/agent/.config/github-apps` all returned `No such file or directory`.
+- **Verified tool versions**: `codex-cli 0.179.0`, `mise 2026.11.15`, `chezmoi v2.74.0`, `uv 0.12.10`, `Python 3.14.10`, and `bd 1.3.2`.
+- **Install hook timing breakdown**:
+  - `Install system package prerequisites (kit=kit, user=0)`: `24.0 s`.
+  - `Install the pinned project tools and frozen dependencies (kit=kit, user=1000)`: `73.0 s`.
+  - Total install hook time: `97.0 s` of `114.8 s` (`84.5%` of sandbox creation).
+- **Cleanup**: `sbx rm --force dotfiles-mkobit-probe` and `rm -rf /tmp/dotfiles-sbx-mkobit-probe` exited `0`.
+
+## OpenShell 0.1.12 vs. SBX 0.57.0 (declarative bar)
+
+Our bar treats declarative schema files as acceptable and treats custom orchestration scripts and custom skills as an antipattern.
+
+| Metric | OpenShell (`0.1.12`) | SBX (`0.57.0`) |
+| --- | --- | --- |
+| Declarative files in repo | `608` lines (`Dockerfile`, `Dockerfile.rego`, `sandbox-chezmoi.toml`, 4 YAML policies, 2 provider profiles, `microvm-gateway.toml.tmpl`) | `58` lines (`.sbx/sbxenv.yaml`, `.sbx/kit/spec.yaml`, `.sbx/kit/Dockerfile`, `settings.toml`) |
+| Custom scripts in repo | `2,184` lines total across `src/openshell/`, `.mise/tasks/openshell/`, and `run_onchange_after_openshell_image.sh.tmpl`. Most lines are legacy relays/wrappers (`sidekick.py` `496`, `sign-commit.py` `355`, `delivery.py` `328`, `github-check.py` `313`, `task-checkpoint.py` `130`, `github-delivery-profile.py` `118`). The remaining Codex-only workaround is `auth.json` synthesis in `run.py` (`340` lines total). | `170` lines total (`.sbx/kit/install.sh` `65`, `005_sbx/run_after_01_restart-daemon.py.tmpl` `66`, `005_sbx/run_after_02_setup-settings.sh.tmpl` `39`). |
+| Native egress policy | Stronger: L7 host, port, path, and HTTP method allowlists (`openshell policy lint` passes offline). | Domain-only allowlists (`com.docker.sandbox/network-policy@1`). |
+| Post-teardown egress logs | Missing: `openshell logs <name> --source sandbox` returns `sandbox not found` after delete. `ocsf_json_enabled` is unset globally; no built-in post-delete log store is configured. | Present: `sbx policy log <name> --json` persists after `sbx rm --force` with query strings redacted. |
+| Native Codex auth | Requires `auth.json` synthesis because `codex login --with-access-token` rejects non-JWT placeholders. | Built-in `codex` kit seeds auth from stored OAuth credentials with zero scripts. |
+| PTY / AGY shell | Fails: `/dev/pts` returns `Permission denied` (`OSError: out of pty devices`). | Works: `pty.openpty()` succeeds. |
+| Custom skills burden | `exact_openshell-sandboxes` plus shared workflow skills. | `exact_sbx-sandboxes` plus `exact_sbx-orchestrator` and shared workflow skills. |
+
+## Tracked follow-ups
+
+1. **Move install/startup hooks to build time**: Pre-build the toolchain in a kit or base image instead of running `.sbx/kit/install.sh` (`97.0 s` of `114.8 s`) on every `sbx env create`.
+2. **Decide `mkobit/dotfiles` ruleset review count**: Choose whether rulesets `28133808` and `7471743` (currently `bypass_actors: []`, `required_approving_review_count: 0`) should keep `0` or change to `1` with human-only bypass.
