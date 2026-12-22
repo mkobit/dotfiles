@@ -5,3 +5,8 @@
 
 # Remove retired global mise task for Gemini CLI extensions (deleted in #865)
 .config/mise/tasks/install-gemini-extensions
+
+# Retired OpenShell helper scripts
+.local/bin/agy-openshell-auth-init
+.local/bin/openshell-doctor
+.local/bin/openshell-enroll-github-app

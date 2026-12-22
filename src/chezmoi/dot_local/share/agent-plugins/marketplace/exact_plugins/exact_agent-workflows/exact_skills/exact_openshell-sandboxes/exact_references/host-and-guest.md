@@ -1,7 +1,7 @@
 # Host and guest workflow
 
 Run host commands in the home machine's WSL shell. The Gateway is `openshell-microvm`.
-Use [the runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#2-run-the-stock-guest-smoke-test) for a smoke test and `openshell-doctor` if provisioning fails.
+Use [the runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#2-run-the-stock-guest-smoke-test) for a smoke test and `openshell doctor` if provisioning fails.
 OpenShell 0.1.9 rejected sandbox names longer than 19 characters.
 
 ## Shared defaults with Gateway templates

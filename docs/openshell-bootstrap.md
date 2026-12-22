@@ -14,10 +14,10 @@ Run `chezmoi init` to select the OpenShell installation method.
 
 ```bash
 chezmoi init
-chezmoi diff ~/.local/bin/openshell ~/.local/bin/openshell-doctor \
+chezmoi diff ~/.local/bin/openshell \
   ~/.local/bin/openshell-gateway ~/.local/bin/openshell-driver-vm \
   ~/.config/openshell/microvm-gateway.toml ~/.config/systemd
-chezmoi apply ~/.local/bin/openshell ~/.local/bin/openshell-doctor \
+chezmoi apply ~/.local/bin/openshell \
   ~/.local/bin/openshell-gateway ~/.local/bin/openshell-driver-vm \
   ~/.config/openshell/microvm-gateway.toml ~/.config/systemd
 ```
@@ -31,7 +31,7 @@ systemctl --user enable --now openshell-microvm.service
 OPENSHELL_LOCAL_TLS_DIR=~/.local/state/openshell-microvm/tls \
   openshell gateway add https://127.0.0.1:17671 --local --name openshell-microvm
 openshell status -g openshell-microvm
-openshell-doctor
+openshell doctor
 ```
 
 Pass `-g openshell-microvm` to Gateway-specific commands when more than one Gateway is registered.
@@ -61,16 +61,13 @@ Keep the PEM in a private local file or export it from your password manager for
 The managed `~/.config/openshell/github-app.json` contains only setup metadata.
 
 ```bash
-chezmoi diff ~/.config/openshell/microvm-gateway.toml
-chezmoi apply ~/.config/openshell ~/.local/bin/openshell-enroll-github-app
+chezmoi diff ~/.config/openshell/microvm-gateway.toml ~/.config/github-apps/mkobit-agent-dev.json
+chezmoi apply ~/.config/openshell ~/.config/github-apps
 systemctl --user restart openshell-microvm.service
-openshell-enroll-github-app
 ```
 
-The enrollment command stores `github-app-key` in the Gateway's `default` workspace.
-It limits use of the key to the GitHub token endpoint for that installation.
-Use `--key-file /path/to/key.pem` to enroll from a different private file.
-Use `--rotate` to replace the key for the same installation.
+The legacy `openshell-enroll-github-app` wrapper was retired and removed.
+Use native `openshell secret` commands on the host to enroll or rotate `github-app-key` in the Gateway's `default` workspace, restricted to `https://api.github.com/app/installations/<installation_id>/access_tokens`.
 Each repository writer references the shared key with `--material-secret private_key=github-app-key`.
 An ordinary `chezmoi apply` only manages the configuration.
 
@@ -251,7 +248,7 @@ Remove extra plaintext copies after you verify secure storage.
 The key can mint tokens for the App installation, so protect it even when each writer has a narrower scope.
 Keep a writer's merge route disabled until a specific pull request has approval.
 
-To replace the key, generate a new PEM in GitHub and import it with `openshell-enroll-github-app --rotate --key-file /path/to/new.pem`.
+To replace the key, generate a new PEM in GitHub and update `github-app-key` in the Gateway with native `openshell secret` commands.
 Run `openshell provider refresh rotate` for each writer and confirm the refresh succeeds.
 Revoke the old key in GitHub after the new key works. [GitHub App key management](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)
 
@@ -288,29 +285,13 @@ openshell provider refresh status -g openshell-microvm agy-dispatch
 
 Attach `--provider agy-dispatch` and `--policy src/openshell/policies/agents/agy.yaml` when you create the guest.
 Because the guest has no D-Bus keyring, `agy` reads `$HOME/.gemini/antigravity-cli/antigravity-oauth-token`.
-The guest startup hook (`agy-openshell-auth-init`, invoked automatically by shell initialization when `AGY_AUTH_ACCESS_TOKEN` starts with `openshell:resolve:env:`) writes that file with mode `0600` containing only the OpenShell credential placeholder and non-secret metadata.
-No refresh token or real OAuth secret is written inside the guest; the Gateway substitutes the short-lived bearer token on permitted `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com` requests.
+The legacy `agy-openshell-auth-init` shell hook was retired and removed; no refresh token or real OAuth secret is written inside the guest, and the Gateway substitutes the short-lived bearer token on permitted `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com` requests.
 
-## 5. Run the chezmoi-skills pilot
+## 5. Codex provider profile (legacy pilot retired)
 
-Run the pilot launcher from the repository root after you build or load its pinned image `dotfiles-openshell-sandbox:8a19efcd`.
-It uses the existing `openshell-microvm` Gateway by default, requests `--cpu 4` and `--memory 4Gi` (overridable with `--cpu` and `--memory`), limits `mise` setup concurrency with `MISE_JOBS=2`, uses `/sandbox/.codex-dispatch` as the isolated writable `CODEX_HOME`, and invokes Codex non-interactively with `-a never exec -c 'approval_policy="never"' --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
-It reads the host Codex ChatGPT login from `CODEX_HOME/auth.json`, or `~/.codex/auth.json` when `CODEX_HOME` is not set.
-Use a Codex login that stores credentials in this file.
-Set this checkout's `git config user.signingkey` to the path of a readable SSH private key without a passphrase.
-The launcher signs as the pilot identity, `Mike Kobit <mkobit@gmail.com>`.
-
-```bash
-python3 src/openshell/pilots/chezmoi-skills/run.py
-```
-
-Pass `--gateway <name>` to use another registered Gateway, or `--cpu` / `--memory` to override the `4` / `4Gi` defaults.
-The launcher uses a per-task copy of the tracked Codex provider profile, which includes both REST endpoints and the `wss://chatgpt.com/backend-api/codex/responses` WebSocket endpoint.
-Use `openshell profile lint -g openshell-microvm --file src/openshell/provider-profiles/codex-dispatch.json` to check the profile before import.
+The legacy `chezmoi-skills` pilot launcher and setup script (`src/openshell/pilots/chezmoi-skills/run.py`, `setup.sh`) were retired and removed in favor of native `openshell sandbox create` and Gateway templates.
+Use `openshell profile lint -g openshell-microvm --file src/openshell/provider-profiles/codex-dispatch.json` to check the tracked Codex provider profile before import, which includes both REST endpoints and the `wss://chatgpt.com/backend-api/codex/responses` WebSocket endpoint.
 Supply the access token on the host when you create a provider. [Codex provider profile](../src/openshell/provider-profiles/codex-dispatch.json)
-The task uses a read-only clone of the pinned `chezmoi-skills` revision and creates one empty, signed commit to check host signing.
-The launcher creates a private directory under the OS temporary directory and prints its path.
-It keeps logs there and saves the verified signed commit only after it removes the temporary Gateway profile, provider, and sandbox.
 
 ## 6. Review and sign a guest commit
 
