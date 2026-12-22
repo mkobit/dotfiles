@@ -65,3 +65,30 @@ post-upgrade commands regenerate the expected files. Clear
 
 See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 and [Renovate dry-run modes](https://docs.renovatebot.com/self-hosted-configuration/#dryrun).
+
+## Live PR pilot
+
+Dispatch [Renovate live pilot](../../.github/workflows/renovate-live.yml) from
+`main`. It can open one PR at a time with the `dependencies` label. It groups
+the uv runtime pins and refreshes the mise lock. Both Renovate auto-merge
+settings are off. The dry run, Dependabot, and the binary updater can continue
+to run during this pilot.
+
+The existing `renovate` environment permits only `main`. Before the first run,
+install a dedicated GitHub App on `mkobit/dotfiles` only. Give it Contents and
+Pull requests write access, and Checks and Commit statuses read access. Give
+it no Workflows write access or ruleset bypass. In that environment, set
+`RENOVATE_APP_CLIENT_ID` as a variable and `RENOVATE_APP_PRIVATE_KEY` as a secret.
+Get approval before provisioning or changing these settings.
+
+The workflow uses the pinned upstream Renovate image and its mise lock
+support. The live config permits zero post-upgrade commands. The workflow
+requests a repository-scoped token after checkout, image download, and the
+current-main check.
+
+To verify the pilot, confirm that the run opens exactly one PR under
+`renovate/pilot-`, that the dedicated App is the author, and that the PR has
+the `dependencies` label and no auto-merge request. Check that both uv pins
+agree, the mise lock reflects the new version, and the required CI checks run.
+A successful run with no eligible update does not verify PR publication.
+To pause the pilot, stop dispatching the live workflow.

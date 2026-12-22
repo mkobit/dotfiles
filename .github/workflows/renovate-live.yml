@@ -1,0 +1,56 @@
+name: Renovate live pilot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-live-pilot
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'mkobit/dotfiles' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: renovate
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Pull the pinned Renovate image
+        run: docker pull ghcr.io/renovatebot/renovate:45.47.1-full@sha256:adc4db0afa714b44410c844336a65b73473bde5ebc57f74671298c4d73009640
+
+      - name: Check that the run still targets current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_MAIN: ${{ github.sha }}
+        run: test "$(gh api repos/mkobit/dotfiles/git/ref/heads/main --jq .object.sha)" = "$TRUSTED_MAIN"
+
+      - name: Create the Renovate installation token
+        id: app-token
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: mkobit
+          repositories: dotfiles
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+
+      - name: Run the live pilot
+        env:
+          RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: >-
+          docker container run --rm --init --pull=never
+          --mount "type=bind,source=$GITHUB_WORKSPACE/src/renovate/config-live.json,target=/opt/renovate-config.json,readonly"
+          --env RENOVATE_TOKEN
+          --env RENOVATE_CONFIG_FILE=/opt/renovate-config.json
+          ghcr.io/renovatebot/renovate:45.47.1-full@sha256:adc4db0afa714b44410c844336a65b73473bde5ebc57f74671298c4d73009640
