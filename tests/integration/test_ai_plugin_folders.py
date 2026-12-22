@@ -62,9 +62,7 @@ def test_base_manifest_generation_for_real_configurations(tmp_path):
             "beads-workflows",
             "code-writing",
             "diataxis",
-            "llm-finetuning",
             "openshell",
-            "shell-scripting",
             "socratic-tutor",
             "writing-guidelines",
         }
@@ -363,10 +361,11 @@ def test_plugin_folders_converge_through_native_apply(tmp_path):
     manual_manifest = {"name": "manual", "description": "Manual plugin.", "version": "1.0.0"}
     manual.write_text(json.dumps(manual_manifest), encoding="utf-8")
     shutil.rmtree(source / PLUGINS / "exact_alpha")
-    cli.apply().run(check=True)
+    removal = cli.apply().run(check=True)
     assert not (plugins / "alpha").exists()
     assert not (cursor_local / "alpha").exists()
     assert _json(manual) == manual_manifest
+    assert f"Unowned Cursor plugin {cursor_local / 'manual'}" in removal.stderr
     assert _sources(destination, ".claude-plugin/marketplace.json") == {}
     assert cli.diff(exclude=("scripts",)).run(check=True).stdout == ""
 
@@ -418,6 +417,23 @@ def test_cursor_preserves_a_manual_plugin_with_the_same_name(tmp_path):
     assert _sources(destination, ".cursor-plugin/marketplace.json") == {}
     assert manifest.read_text(encoding="utf-8") == manual_manifest
     assert (local / "README.md").read_text(encoding="utf-8") == "# Manual plugin\n"
+
+
+def test_cursor_does_not_report_an_upstream_plugin_as_unowned(tmp_path):
+    source, destination, config = _fixture(tmp_path)
+    _config(
+        config,
+        extra='[data.ai.plugins.upstream]\ninstallation_method = "chezmoi_external"\n'
+        'path = ".local/share/fixture-upstream"\n'
+        '[data.ai.plugin_bridge.capabilities.upstream]\nhosts = ["cursor"]\n',
+    )
+    installed = destination / ".cursor/plugins/local/upstream"
+    installed.mkdir(parents=True)
+
+    result = _chezmoi(source, destination, config).apply().run(check=True)
+
+    assert "Unowned Cursor plugin" not in result.stderr
+    assert installed.is_dir()
 
 
 @pytest.mark.parametrize("source_change", ["edit", "remove"])

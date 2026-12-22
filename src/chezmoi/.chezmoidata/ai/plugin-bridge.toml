@@ -10,3 +10,10 @@ trust_class = "owned"
 hosts = ["claude", "codex", "cursor", "antigravity"]
 order = 100
 
+# Retire the managed packages as well as their individual skills.
+[ai.plugin_bridge.capabilities.llm-finetuning]
+enabled = false
+
+[ai.plugin_bridge.capabilities.shell-scripting]
+enabled = false
+

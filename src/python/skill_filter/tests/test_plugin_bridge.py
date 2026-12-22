@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -82,18 +83,35 @@ class FakeHosts:
                 "version": self.versions.get(expected, old.get("version", "1")),
                 "path": self.paths.get(expected),
             }
+            target = self.install_path(host, expected)
             if expected in self.payloads:
+                assert target is not None
+                # Like the real Codex CLI, a new copy replaces the old one and
+                # has no symlinks.
+                if target.is_dir():
+                    shutil.rmtree(target)
                 shutil.copytree(
-                    self.payloads[expected], self.paths[expected], dirs_exist_ok=True
+                    self.payloads[expected],
+                    target,
+                    symlinks=True,
+                    ignore=_symlinks if host == "codex" else None,
                 )
             if args[-1] == "--json":
-                return json.dumps({"installedPath": str(self.paths.get(expected))})
+                return json.dumps({"installedPath": str(target)})
         elif args[1] in {"uninstall", "remove"}:
             if not self.sticky:
                 plugins.pop(args[2], None)
         else:
             raise AssertionError(args)
         return ""
+
+    def install_path(self, host: str, plugin_id: str) -> Path | None:
+        if host != "codex" or plugin_id not in self.payloads:
+            return self.paths.get(plugin_id)
+        name, marketplace = plugin_id.split("@")
+        version = self.plugins[host][plugin_id]["version"]
+        cache = Path(os.environ["CODEX_HOME"]) / "plugins/cache"
+        return cache / marketplace / name / version
 
     def _list_plugins(self, host: str) -> str:
         items = [
@@ -161,8 +179,13 @@ class FakeHosts:
         )
 
 
+def _symlinks(directory: str, names: list[str]) -> list[str]:
+    return [name for name in names if os.path.islink(os.path.join(directory, name))]
+
+
 @pytest.fixture
-def fake(monkeypatch) -> FakeHosts:
+def fake(monkeypatch, tmp_path) -> FakeHosts:
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex-home"))
     hosts = FakeHosts()
     monkeypatch.setattr(plugin_bridge, "_run", hosts)
     return hosts
@@ -764,8 +787,12 @@ def test_claude_package_plugin_with_changed_content_is_reinstalled(
 def test_codex_package_plugin_is_added_only_when_its_version_or_state_differs(
     tmp_path, fake, package_host, installed_version, enabled, adds
 ):
-    (tmp_path / "cache").mkdir()
     fake.add_plugin("codex", "demo@market", installed_version, enabled)
+    cache = tmp_path / "codex-home/plugins/cache/market/demo" / installed_version
+    shutil.copytree(package_host, cache)
+    (cache / ".codex-plugin/plugin.json").write_text(
+        json.dumps({"name": "demo", "version": installed_version})
+    )
 
     _reconcile_package(tmp_path, "codex")
 
@@ -789,6 +816,96 @@ def test_package_plugin_rejects_unverified_cache(
         _reconcile_package(tmp_path, host)
 
     assert f"plugin\t{host}\tmarket\tdemo\towned" not in _records(tmp_path)
+
+
+def _installed(tmp_path: Path, host: str) -> Path:
+    if host == "claude":
+        return tmp_path / "cache"
+    return tmp_path / "codex-home/plugins/cache/market/demo/7.0.0"
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_package_plugin_with_changed_content_and_same_version_is_reinstalled(
+    tmp_path, fake, package_host, host
+):
+    _reconcile_package(tmp_path, host)
+    (package_host / "payload").write_text("changed\n")
+    fake.calls.clear()
+
+    _reconcile_package(tmp_path, host)
+
+    assert [call[2] for call in fake.writes] == (
+        ["uninstall", "install"] if host == "claude" else ["add"]
+    )
+    assert (_installed(tmp_path, host) / "payload").read_text() == "changed\n"
+    fake.calls.clear()
+    _reconcile_package(tmp_path, host)
+    assert fake.writes == []
+
+
+@pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize(
+    "added", [".orphaned_at", ".in_use/123", "scripts/__pycache__/a.pyc"]
+)
+def test_files_that_a_host_adds_do_not_cause_a_reinstall(
+    tmp_path, fake, package_host, host, added
+):
+    (package_host / "scripts").mkdir()
+    _reconcile_package(tmp_path, host)
+    path = _installed(tmp_path, host) / added
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("host\n")
+    fake.calls.clear()
+
+    _reconcile_package(tmp_path, host)
+
+    assert fake.writes == []
+
+
+def test_codex_package_plugin_with_a_symlink_settles(tmp_path, fake, package_host):
+    (package_host / "link").symlink_to("payload")
+    _reconcile_package(tmp_path, "codex")
+    fake.calls.clear()
+
+    _reconcile_package(tmp_path, "codex")
+
+    assert fake.writes == []
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_generated_plugin_with_changed_content_and_same_version_is_reinstalled(
+    tmp_path, fake, host
+):
+    package = _root(tmp_path) / "plugins/demo"
+    shutil.copytree(_package(tmp_path), package)
+    (package / ".claude-plugin").mkdir()
+    (package / ".claude-plugin/plugin.json").write_text(
+        json.dumps({"name": "demo", "version": "7.0.0"})
+    )
+    (_root(tmp_path) / ".claude-plugin").mkdir()
+    (_root(tmp_path) / ".claude-plugin/marketplace.json").write_text(
+        json.dumps({"plugins": [{"name": "demo", "source": "./plugins/demo"}]})
+    )
+    # Codex reports the marketplace source; Claude reports the installed copy.
+    fake.paths["demo@market"] = package if host == "codex" else tmp_path / "cache"
+    fake.payloads["demo@market"] = package
+    fake.versions["demo@market"] = "7.0.0"
+    fake.marketplaces[host]["market"] = str(_root(tmp_path))
+    declaration = _declaration(
+        {"market": _generated(host)}, plugins={"demo": {"marketplace": "market"}}
+    )
+    plugin_bridge.reconcile(tmp_path, declaration)
+    fake.calls.clear()
+    plugin_bridge.reconcile(tmp_path, declaration)
+    assert fake.writes == []
+
+    (package / "payload").write_text("changed\n")
+    plugin_bridge.reconcile(tmp_path, declaration)
+
+    assert [call[2] for call in fake.writes] == (
+        ["uninstall", "install"] if host == "claude" else ["remove", "add"]
+    )
+    assert (_installed(tmp_path, host) / "payload").read_text() == "changed\n"
 
 
 # --- external marketplaces ---
@@ -1203,8 +1320,15 @@ class _FakeAgy:
     """Fake ``agy`` CLI: ``_cli_host_command`` answers from a mutable installed list."""
 
     def __init__(
-        self, installed, *, list_output=None, probe_status=0, install_status=0
+        self,
+        installed,
+        *,
+        list_output=None,
+        probe_status=0,
+        install_status=0,
+        copies: Path | None = None,
     ):
+        self.copies = copies  # like agy, keep a copy that follows symlinks
         self.installed = dict(installed)  # name -> version
         self.list_output = list_output
         self.probe_status = probe_status
@@ -1221,6 +1345,9 @@ class _FakeAgy:
             if self.list_output is not None:
                 return 0, self.list_output
             plugins = [{"name": n, "version": v} for n, v in self.installed.items()]
+            if self.copies:
+                for plugin in plugins:
+                    plugin["path"] = str(self.copies / plugin["name"])
             return 0, json.dumps({"plugins": plugins})
         if command[2] == "install":
             if self.install_status == 0:
@@ -1230,6 +1357,11 @@ class _FakeAgy:
                     manifest_path = directory / ".antigravity-plugin/plugin.json"
                 manifest = json.loads(manifest_path.read_text())
                 self.installed[manifest["name"]] = manifest.get("version")
+                if self.copies:
+                    target = self.copies / manifest["name"]
+                    if target.is_dir():
+                        shutil.rmtree(target)
+                    shutil.copytree(directory, target)
             return self.install_status, ""
         if command[2] == "uninstall":
             self.installed.pop(command[3], None)
@@ -1391,6 +1523,28 @@ def test_agy_converges_owned_plugin_to_its_declared_marketplace(
         agy.commands.clear()
         reconcile()
         assert agy.mutations() == []
+
+
+def test_agy_reinstalls_changed_content_with_the_same_version(tmp_path, monkeypatch):
+    agy = _FakeAgy({}, copies=tmp_path / "agy")
+    marketplace, reconcile = _agy_setup(tmp_path, monkeypatch, agy, {"a": "1"})
+    package = marketplace / "plugins/a"
+    (package / "payload").write_text("original\n")
+    (package / "link").symlink_to("payload")
+    reconcile()
+    (tmp_path / "agy/a/__pycache__").mkdir()
+    agy.commands.clear()
+    reconcile()
+    assert agy.mutations() == []
+
+    (package / "payload").write_text("changed\n")
+    reconcile()
+
+    assert [command[2] for command in agy.mutations()] == ["uninstall", "install"]
+    assert (tmp_path / "agy/a/payload").read_text() == "changed\n"
+    agy.commands.clear()
+    reconcile()
+    assert agy.mutations() == []
 
 
 def test_agy_keeps_a_manual_install_when_the_listed_version_differs(

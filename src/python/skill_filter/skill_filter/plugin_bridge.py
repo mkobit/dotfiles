@@ -293,13 +293,30 @@ class _Host:
         return plugin
 
 
-def _package_fingerprint(root: Path) -> str:
+# How each host copies the symlinks of a package into its install cache (observed with
+# Claude Code 2.1.355, codex-cli 0.178.0, and agy 1.6.1). All other entries copy as-is.
+_SYMLINKS = {"claude": "keep", "codex": "skip", "antigravity": "follow"}
+# Bookkeeping that a host writes at the top of its installed copy.
+_HOST_FILES = frozenset({".in_use", ".orphaned_at"})
+
+
+def _walk(root: Path, follow: bool) -> list[Path]:
+    paths = []
+    for directory, directories, files in os.walk(str(root), followlinks=follow):
+        paths.extend(Path(directory, name) for name in directories + files)
+    return sorted(paths)
+
+
+def _tree_entries(root: Path, symlinks: str = "keep") -> dict[str, tuple[object, ...]]:
+    """Describe each entry under ``root``; ``symlinks`` is keep, skip, or follow."""
     if not root.is_dir():
         raise BridgeError(f"plugin package is missing: {root}; run chezmoi apply again")
-    fingerprint = hashlib.sha256()
-    for path in sorted(root.rglob("*")):
+    entries: dict[str, tuple[object, ...]] = {}
+    for path in _walk(root, symlinks == "follow"):
         relative = path.relative_to(root).as_posix()
-        if path.is_symlink():
+        if path.is_symlink() and symlinks != "follow":
+            if symlinks == "skip":
+                continue
             entry = (relative, "symlink", Path(os.readlink(path)).as_posix())
         elif path.is_file():
             entry = (
@@ -312,9 +329,54 @@ def _package_fingerprint(root: Path) -> str:
             entry = (relative, "directory")
         else:
             raise BridgeError(f"unsupported plugin package entry: {path}")
+        entries[relative] = entry
+    return entries
+
+
+def _digest(entries: Mapping[str, tuple[object, ...]]) -> str:
+    fingerprint = hashlib.sha256()
+    for entry in entries.values():
         fingerprint.update(json.dumps(entry, ensure_ascii=True).encode("utf-8"))
         fingerprint.update(b"\n")
     return fingerprint.hexdigest()
+
+
+def _package_fingerprint(root: Path, symlinks: str = "keep") -> str:
+    return _digest(_tree_entries(root, symlinks))
+
+
+def _installed_fingerprint(installed: Path, package: Mapping[str, object]) -> str:
+    """Digest an installed copy without the files that its host added.
+
+    A host adds its bookkeeping, and Python adds bytecode when a plugin script runs.
+    Such an entry counts when the package also has it.
+    """
+    return _digest(
+        {
+            relative: entry
+            for relative, entry in _tree_entries(installed).items()
+            if relative in package
+            or not (
+                relative.split("/")[0] in _HOST_FILES
+                or "__pycache__" in relative.split("/")
+            )
+        }
+    )
+
+
+def _matches(installed: Path, package_root: Path, host: str) -> bool:
+    """Return True when the installed copy holds what ``host`` copies from the package."""
+    package = _tree_entries(package_root, _SYMLINKS[host])
+    return _installed_fingerprint(installed, package) == _digest(package)
+
+
+def _codex_install_path(expected: str, version: str | None) -> Path | None:
+    """Return the Codex cache directory; ``plugin list`` reports only the source."""
+    if version is None:
+        return None
+    home = os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")
+    name, _, marketplace = expected.partition("@")
+    return Path(home, "plugins/cache", marketplace, name, version)
 
 
 def _manifest_version(manifest: Path) -> str | None:
@@ -326,7 +388,7 @@ def _manifest_version(manifest: Path) -> str | None:
     return version if isinstance(version, str) and version else None
 
 
-def _claude_deployed_version(marketplace_root: Path | None, plugin: str) -> str | None:
+def _claude_package_root(marketplace_root: Path | None, plugin: str) -> Path | None:
     if marketplace_root is None:
         return None
     try:
@@ -338,10 +400,15 @@ def _claude_deployed_version(marketplace_root: Path | None, plugin: str) -> str 
         source = next(
             item["source"] for item in catalog["plugins"] if item["name"] == plugin
         )
-        manifest = marketplace_root / source / ".claude-plugin/plugin.json"
+        return marketplace_root / source
     except (OSError, ValueError, KeyError, TypeError, StopIteration):
         return None
-    return _manifest_version(manifest)
+
+
+def _claude_deployed_version(package_root: Path | None) -> str | None:
+    if package_root is None:
+        return None
+    return _manifest_version(package_root / ".claude-plugin/plugin.json")
 
 
 def _codex_deployed_version(source: Path | None, plugin: str) -> str:
@@ -491,32 +558,71 @@ def _refresh_external_plugin(host: _Host, expected: str) -> None:
         host.install(expected)
 
 
+def _differs(installed: Path | None, package_root: Path | None, host: str) -> bool:
+    """Return True only when both directories exist and their content differs."""
+    if installed is None or package_root is None:
+        return False
+    if not installed.is_dir() or not package_root.is_dir():
+        return False
+    return not _matches(installed, package_root, host)
+
+
+def _require_current(
+    installed: Path | None, package_root: Path | None, host: str, expected: str
+) -> None:
+    if _differs(installed, package_root, host):
+        raise BridgeError(
+            f"installed plugin content differs from {package_root}: {expected}; reinstall the plugin and run chezmoi apply again"
+        )
+
+
 def _ensure_generated_plugin(
     host: _Host, expected: str, plugin: str, marketplace_root: Path | None
 ) -> None:
-    """Install, update, or enable a plugin so it matches its deployed manifest version."""
+    """Install, update, or enable a plugin so it matches its deployed package.
+
+    A manifest version does not always follow the content (a native manifest can
+    hold a fixed version), so an equal version still needs a content comparison.
+    """
     current = host.plugins.get(expected)
     if host.claude:
-        deployed = _claude_deployed_version(marketplace_root, plugin)
+        package_root = _claude_package_root(marketplace_root, plugin)
+        deployed = _claude_deployed_version(package_root)
         # Without a deployed version there is nothing to compare: never update.
         stale = (
             deployed is not None and current is not None and current.version != deployed
+        )
+        changed = (
+            not stale
+            and current is not None
+            and _differs(current.path, package_root, host.name)
         )
         if current is None:
             host.install(expected)
         elif stale:
             host.run("plugin", "update", expected)
+        elif changed:
+            host.uninstall(expected)
+            host.install(expected)
         elif current.enabled:
             return
         fresh = host.plugins.get(expected)
         if fresh is not None and not fresh.enabled:
             host.enable(expected)
-        host.require_enabled(expected)
+        _require_current(
+            host.require_enabled(expected).path, package_root, host.name, expected
+        )
         return
     deployed = _codex_deployed_version(current.path, plugin) if current else None
     if current is None:
         host.install(expected)
-    elif not current.enabled or current.version != deployed:
+    elif (
+        not current.enabled
+        or current.version != deployed
+        or _differs(
+            _codex_install_path(expected, current.version), current.path, host.name
+        )
+    ):
         host.uninstall(expected)
         host.install(expected)
     else:
@@ -524,20 +630,26 @@ def _ensure_generated_plugin(
     fresh = host.require_enabled(expected)
     if fresh.version != _codex_deployed_version(fresh.path, plugin):
         raise BridgeError(f"plugin did not refresh to deployed version: {expected}")
+    _require_current(
+        _codex_install_path(expected, fresh.version), fresh.path, host.name, expected
+    )
 
 
 def _ensure_package_plugin(host: _Host, expected: str, package_root: Path) -> None:
     """Install a packaged plugin and verify the installed content equals the package."""
-    fingerprint = _package_fingerprint(package_root)
+    package = _tree_entries(package_root, _SYMLINKS[host.name])
+    fingerprint = _digest(package)
+
+    def matches(installed: Path | None) -> bool:
+        return (
+            installed is not None
+            and installed.is_dir()
+            and _installed_fingerprint(installed, package) == fingerprint
+        )
+
     current = host.plugins.get(expected)
     if host.claude:
-        installed_root = current.path if current else None
-        matches = (
-            installed_root is not None
-            and installed_root.is_dir()
-            and _package_fingerprint(installed_root) == fingerprint
-        )
-        if current is not None and not matches:
+        if current is not None and not matches(current.path):
             host.uninstall(expected)
             current = None
         if current is None:
@@ -547,25 +659,21 @@ def _ensure_package_plugin(host: _Host, expected: str, package_root: Path) -> No
             host.enable(expected)
         installed_root = host.require_enabled(expected).path
     else:
-        deployed = _manifest_version(package_root / ".codex-plugin/plugin.json")
+        # The upstream version can stay the same while the content changes.
         if (
             current
             and current.enabled
-            and deployed is not None
-            and current.version == deployed
+            and matches(_codex_install_path(expected, current.version))
         ):
-            return  # the version is content-derived, so equal versions mean equal content
+            return
         response = json.loads(host.run("plugin", "add", expected, "--json"))
         installed_root = _path(response.get("installedPath"))
         host.require_enabled(expected)
-        matches = False
-    if matches:
-        return
     if installed_root is None:
         raise BridgeError(
             f"plugin host returned no installed path for {expected}; update {host.name} and run chezmoi apply again"
         )
-    if _package_fingerprint(installed_root) != fingerprint:
+    if _installed_fingerprint(installed_root, package) != fingerprint:
         raise BridgeError(
             f"installed plugin content differs from {package_root}: {expected}; reinstall the plugin and run chezmoi apply again"
         )
@@ -628,8 +736,13 @@ def _cli_host_command(command: tuple[str, ...]) -> tuple[int, str] | None:
     return result.returncode, result.stdout
 
 
-def _parse_agy_plugins(output: str) -> dict[str, str | None] | None:
-    """Return installed agy plugin names with their version (None when not listed).
+class _AgyPlugin(NamedTuple):
+    version: str | None
+    path: Path | None  # the installed copy
+
+
+def _parse_agy_plugins(output: str) -> dict[str, _AgyPlugin] | None:
+    """Return installed agy plugins by name; unlisted fields are None.
 
     Returns None when the output cannot be parsed, so the caller changes nothing.
     """
@@ -648,13 +761,14 @@ def _parse_agy_plugins(output: str) -> dict[str, str | None] | None:
         )
     if not isinstance(payload, list):
         return None
-    installed: dict[str, str | None] = {}
+    installed: dict[str, _AgyPlugin] = {}
     for entry in payload:
         if isinstance(entry, str):
-            installed[entry] = None
+            installed[entry] = _AgyPlugin(None, None)
         elif isinstance(entry, Mapping) and isinstance(entry.get("name"), str):
-            version = entry.get("version")
-            installed[entry["name"]] = version if isinstance(version, str) else None
+            installed[entry["name"]] = _AgyPlugin(
+                _text(entry.get("version")), _path(entry.get("path"))
+            )
     if payload and not installed:
         return None
     return installed
@@ -781,12 +895,16 @@ def _converge_agy(
     for name, (marketplace, plugin_dir, version) in sorted(desired.items()):
         record = _Record("plugin", _AGY_HOST, marketplace, name)
         if name in installed:
-            listed_version = installed[name]
+            listed = installed[name]
             if name not in owned_names:
                 continue
-            if listed_version is None or version is None:
-                continue
-            if listed_version == version:
+            if listed.path is not None and listed.path.is_dir():
+                current = not _differs(listed.path, plugin_dir, _AGY_HOST)
+            elif listed.version is None or version is None:
+                continue  # no installed copy and no version: nothing to compare
+            else:
+                current = listed.version == version
+            if current:
                 own.claim(record)
                 continue
             if not _agy_mutate(name, "uninstall", name):

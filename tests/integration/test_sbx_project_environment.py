@@ -8,6 +8,9 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KIT_SOURCE = REPO_ROOT / ".sbx" / "kit"
+SHARED_KITS_ROOT = REPO_ROOT / "src" / "chezmoi" / "dot_local" / "share" / "sbx-kits"
+USER_SBXENV = REPO_ROOT / "src" / "chezmoi" / "dot_sbxenv.yaml"
+SHARED_KIT_NAMES = ("personal-base", "beads", "xvfb-electron", "chromium-headless")
 
 
 def _packaged_source(tmp_path):
@@ -20,11 +23,121 @@ def test_private_clone_uses_local_mixin_without_docker_io_refs():
     assert "docker.io/" not in raw_environment
     assert "sbx-kit-codex" not in raw_environment
     environment = yaml.safe_load(raw_environment)
-    assert environment["workspace"]["clone"] is True
+    assert environment["schemaVersion"] == "1"
+    assert "name" not in environment
+    assert environment["args"]["agent"]["default"] == "codex"
+    assert environment["agent"] == "${{ env.args.agent }}"
+    assert environment["workspace"]["clone"] is False
     assert environment["workspace"]["path"] == ".."
-    assert environment["agent"] in {"codex", "claude"}
     assert environment["kits"] == ["./kit"]
     assert "sandboxOptions" not in environment
+
+
+def test_user_default_sbxenv_uses_parameterized_agent_and_personal_base():
+    raw_environment = USER_SBXENV.read_text(encoding="utf-8")
+    assert "docker.io/" not in raw_environment
+    assert ".pem" not in raw_environment
+    environment = yaml.safe_load(raw_environment)
+    assert environment["schemaVersion"] == "1"
+    assert environment["args"]["agent"]["default"] == "codex"
+    assert environment["agent"] == "${{ env.args.agent }}"
+    assert environment["kits"] == ["${{ env.fileDir }}/.local/share/sbx-kits/personal-base"]
+
+
+@pytest.mark.parametrize("kit_name", SHARED_KIT_NAMES)
+def test_reusable_v3_mixins_follow_scratch_and_security_invariants(kit_name):
+    kit_dir = SHARED_KITS_ROOT / kit_name
+    spec_text = (kit_dir / "spec.yaml").read_text(encoding="utf-8")
+    spec = yaml.safe_load(spec_text)
+    assert spec["schemaVersion"] == "3"
+    assert spec["kind"] == "mixin"
+    assert "sandbox" not in spec
+    assert ".pem" not in spec_text
+
+    recipe = (kit_dir / spec["dockerfile"]).read_text(encoding="utf-8")
+    assert ".pem" not in recipe
+    from_lines = [line.strip() for line in recipe.splitlines() if line.strip().startswith("FROM ")]
+    assert from_lines[-1] == "FROM scratch"
+    assert not re.search(r"^(ENTRYPOINT|CMD|USER|WORKDIR)\b", recipe, re.MULTILINE)
+
+    capabilities = {item["type"]: item["config"] for item in spec["capabilities"]}
+    assert "com.docker.sandbox/sbx@1" not in capabilities
+    if "com.docker.sandbox/lifecycle@1" in capabilities:
+        assert "interactive" not in capabilities["com.docker.sandbox/lifecycle@1"]
+
+    for script in sorted(kit_dir.glob("*.sh")):
+        script_text = script.read_text(encoding="utf-8")
+        assert ".pem" not in script_text
+        parsed = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True, check=False)
+        assert parsed.returncode == 0, f"{script.name}: {parsed.stderr}"
+
+
+def test_personal_base_mixin_prestages_tools_and_appends_path_safely():
+    kit_dir = SHARED_KITS_ROOT / "personal-base"
+    recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "mise@2026.11.15" in recipe
+    assert "chezmoi@2.74.0" in recipe
+    assert "COPY 10-personal-base.sh /etc/profile.d/10-personal-base.sh" in recipe
+
+    install_text = (kit_dir / "install.sh").read_text(encoding="utf-8")
+    for pkg in ("git", "gh", "gnupg", "unzip", "zip", "xz-utils", "tar", "gzip"):
+        assert pkg in install_text
+
+    profile_script = kit_dir / "10-personal-base.sh"
+    result = subprocess.run(
+        ["/bin/sh", "-c", f'. "{profile_script}"; . "{profile_script}"; printf "%s" "$PATH"'],
+        env={"PATH": "/custom/bin:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    entries = result.stdout.split(":")
+    assert entries[:3] == ["/custom/bin", "/usr/bin", "/bin"]
+    assert entries.count("/home/agent/.local/bin") == 1
+    assert entries.count("/home/agent/.local/share/mise/shims") == 1
+
+
+def test_beads_mixin_prestages_pinned_bd_binary():
+    kit_dir = SHARED_KITS_ROOT / "beads"
+    recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "BEADS_VERSION=1.4.2" in recipe
+    assert "gastownhall/beads" in recipe
+    assert "sha256sum -c -" in recipe
+    assert "COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/bd /home/agent/.local/bin/bd" in recipe
+
+
+def test_xvfb_electron_mixin_configures_display_startup_and_obsidian_egress():
+    kit_dir = SHARED_KITS_ROOT / "xvfb-electron"
+    spec = yaml.safe_load((kit_dir / "spec.yaml").read_text(encoding="utf-8"))
+    capabilities = {item["type"]: item["config"] for item in spec["capabilities"]}
+    network = capabilities["com.docker.sandbox/network-policy@1"]
+    assert "releases.obsidian.md" in network["runtime"]["allow"]
+    lifecycle = capabilities["com.docker.sandbox/lifecycle@1"]
+    assert any(hook.get("background") is True for hook in lifecycle["startup"])
+
+    install_text = (kit_dir / "install.sh").read_text(encoding="utf-8")
+    for pkg in ("xvfb", "fluxbox", "x11vnc", "novnc", "websockify"):
+        assert pkg in install_text
+    profile_text = (kit_dir / "20-xvfb-electron.sh").read_text(encoding="utf-8")
+    assert "DISPLAY" in profile_text and ":99" in profile_text
+
+
+def test_chromium_headless_mixin_prestages_shell_and_egress():
+    kit_dir = SHARED_KITS_ROOT / "chromium-headless"
+    spec = yaml.safe_load((kit_dir / "spec.yaml").read_text(encoding="utf-8"))
+    capabilities = {item["type"]: item["config"] for item in spec["capabilities"]}
+    network = capabilities["com.docker.sandbox/network-policy@1"]
+    assert "storage.googleapis.com" in network["runtime"]["allow"]
+
+    recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "chrome-headless-shell" in recipe
+    assert "COPY 20-chromium-headless.sh /etc/profile.d/20-chromium-headless.sh" in recipe
+    profile_text = (kit_dir / "20-chromium-headless.sh").read_text(encoding="utf-8")
+    assert "BUN_CHROME_PATH" in profile_text
+    install_text = (kit_dir / "install.sh").read_text(encoding="utf-8")
+    assert "xvfb" in install_text
 
 
 def test_local_kit_packages_its_bootstrap(tmp_path):

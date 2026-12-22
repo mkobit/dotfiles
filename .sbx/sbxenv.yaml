@@ -1,8 +1,11 @@
 schemaVersion: "1"
-name: dotfiles-private-guest
-agent: codex
+args:
+  agent:
+    default: codex
+    description: Coding agent to run in the sandbox
+agent: ${{ env.args.agent }}
 workspace:
   path: ..
-  clone: true
+  clone: false
 kits:
   - ./kit
