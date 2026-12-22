@@ -14,7 +14,7 @@ RUN apt-get update \
         --before="$(date -u -d '21 days ago' +%Y-%m-%dT%H:%M:%SZ)" mise@2026.11.15 \
     && ln -sf /home/agent/.local/share/personal-base/bootstrap/node_modules/.bin/mise /home/agent/.local/bin/mise \
     && mise install chezmoi@2.74.0 \
-    && ln -sf "$(mise which chezmoi@2.74.0)" /home/agent/.local/bin/chezmoi
+    && ln -sf "$(mise which --tool chezmoi@2.74.0 chezmoi)" /home/agent/.local/bin/chezmoi
 
 FROM scratch
 COPY --from=builder --chown=1000:1000 /home/agent/.local /home/agent/.local

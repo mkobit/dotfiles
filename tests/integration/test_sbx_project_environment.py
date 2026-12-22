@@ -68,6 +68,9 @@ def test_reusable_v3_mixins_follow_scratch_and_security_invariants(kit_name):
     for script in sorted(kit_dir.glob("*.sh")):
         script_text = script.read_text(encoding="utf-8")
         assert ".pem" not in script_text
+        if "apt-get install" in script_text:
+            assert 'Dpkg::Options::="--force-confdef"' in script_text
+            assert 'Dpkg::Options::="--force-confold"' in script_text
         parsed = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True, check=False)
         assert parsed.returncode == 0, f"{script.name}: {parsed.stderr}"
 
@@ -77,6 +80,7 @@ def test_personal_base_mixin_prestages_tools_and_appends_path_safely():
     recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
     assert "mise@2026.11.15" in recipe
     assert "chezmoi@2.74.0" in recipe
+    assert "mise which --tool chezmoi@2.74.0 chezmoi" in recipe
     assert "COPY 10-personal-base.sh /etc/profile.d/10-personal-base.sh" in recipe
 
     install_text = (kit_dir / "install.sh").read_text(encoding="utf-8")

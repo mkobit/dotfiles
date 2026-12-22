@@ -23,6 +23,9 @@ if [ -n "$missing" ]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     # shellcheck disable=SC2086
-    apt-get install -y --no-install-recommends ca-certificates $missing
+    apt-get install -y --no-install-recommends \
+        -o Dpkg::Options::="--force-confdef" \
+        -o Dpkg::Options::="--force-confold" \
+        ca-certificates $missing
     rm -rf /var/lib/apt/lists/*
 fi
