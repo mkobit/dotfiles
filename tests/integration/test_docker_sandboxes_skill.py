@@ -17,19 +17,33 @@ SKILLS_SOURCE = (
     REPO_ROOT / "src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills"
 )
 SKILL_DIR = SKILLS_SOURCE / "exact_sbx-sandboxes"
-SKILL_FILE = SKILL_DIR / "SKILL.md"
+OPENSHELL_SKILL_DIR = SKILLS_SOURCE / "exact_openshell-sandboxes"
 REFERENCES_DIR = SKILL_DIR / "exact_references"
 TEMPLATES_DIR = SKILL_DIR / "exact_templates"
-ORCHESTRATOR_DIR = SKILLS_SOURCE / "exact_sbx-orchestrator"
-BOOTSTRAP_DIR = SKILLS_SOURCE / "exact_repo-bootstrap"
 DEPLOYED_SKILLS = Path(".local/share/agent-plugins/marketplace/plugins/agent-workflows/skills")
+
+ACTIVE_SKILLS = (
+    "write-agent-context",
+    "feedback-loop",
+    "delegating-tasks",
+    "sbx-sandboxes",
+    "openshell-sandboxes",
+)
+RETIRED_SKILLS = (
+    "sbx-orchestrator",
+    "worker-handoff",
+    "repo-bootstrap",
+    "architect-scoping",
+)
 
 
 @pytest.mark.parametrize(
-    "skill_dir", [SKILL_DIR, BOOTSTRAP_DIR, ORCHESTRATOR_DIR], ids=["sandboxes", "bootstrap", "orchestrator"]
+    "skill_dir",
+    [SKILL_DIR, OPENSHELL_SKILL_DIR],
+    ids=["sbx-sandboxes", "openshell-sandboxes"],
 )
 def test_setup_skills_leave_command_approvals_to_central_policy(skill_dir: Path) -> None:
-    """Do not grant commands from setup skill metadata."""
+    """Do not grant commands from sandbox skill metadata."""
     metadata = yaml.safe_load((skill_dir / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1])
     assert "allowed-tools" not in metadata
     assert metadata["name"] == skill_dir.name.removeprefix("exact_")
@@ -69,7 +83,8 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
     run_chezmoi(cli.init())
     targets = [str(destination / DEPLOYED_SKILLS)]
     managed = json.loads(run_chezmoi(cli.managed(include="files", exclude=exclusions, format="json", path_style="all")))
-    assert str(DEPLOYED_SKILLS / "repo-bootstrap/SKILL.md") in managed
+    assert str(DEPLOYED_SKILLS / "sbx-sandboxes/SKILL.md") in managed
+    assert str(DEPLOYED_SKILLS / "openshell-sandboxes/SKILL.md") in managed
     assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True))
     run_chezmoi(cli.apply(*targets, exclude=exclusions))
     assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True)) == ""
@@ -80,22 +95,23 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
 
 
 def test_deployed_setup_skill_discovery_and_local_links(deployed_setup_skills) -> None:
-    """Check discovered capabilities, source classification, rendered files, and local links."""
+    """Check discovered capabilities, retired removals, rendered files, and local links."""
     destination, cli, run_chezmoi, managed = deployed_setup_skills
     plugins = json.loads(run_chezmoi(cli.execute_template('{{ includeTemplate "ai/authored-plugins" . }}')))
     for host in ("claude", "codex"):
-        assert {"repo-bootstrap", "sbx-sandboxes", "worker-handoff", "architect-scoping"} <= set(
-            plugins["agent-workflows"]["skills"][host]
-        )
+        discovered = set(plugins["agent-workflows"]["skills"][host])
+        assert set(ACTIVE_SKILLS) == discovered
+        assert not (set(RETIRED_SKILLS) & discovered)
+
     manifest = json.loads(run_chezmoi(cli.cat(destination / DEPLOYED_SKILLS.parent / ".codex-plugin/plugin.json")))
-    assert {"repo-bootstrap", "sbx-sandboxes", "worker-handoff", "architect-scoping"} <= set(
-        manifest["interface"]["capabilities"]
-    )
-    for name in ("worker-handoff", "sbx-orchestrator"):
-        document = destination / DEPLOYED_SKILLS / name / "references/delivery.md"
-        assert str(document.relative_to(destination)) in managed
-        assert document.read_text(encoding="utf-8") == run_chezmoi(cli.cat(document))
-    for name in ("repo-bootstrap", "sbx-sandboxes", "sbx-orchestrator", "worker-handoff", "architect-scoping"):
+    capabilities = set(manifest["interface"]["capabilities"])
+    assert set(ACTIVE_SKILLS) == capabilities
+    assert not (set(RETIRED_SKILLS) & capabilities)
+
+    for retired in RETIRED_SKILLS:
+        assert not (destination / DEPLOYED_SKILLS / retired).exists()
+
+    for name in ACTIVE_SKILLS:
         document = destination / DEPLOYED_SKILLS / name / "SKILL.md"
         metadata = yaml.safe_load(document.read_text(encoding="utf-8").split("---", 2)[1])
         assert metadata["name"] == name
@@ -142,14 +158,11 @@ def test_deployed_setup_approvals_use_central_policy(deployed_setup_skills, tool
 
 
 @pytest.mark.parametrize("worker_exit_code", [0, 23], ids=["success", "failure"])
-@pytest.mark.parametrize("resume", [False, True], ids=["launch", "resume"])
-def test_codex_launcher_preserves_guest_arguments_logs_and_exit_code(
-    tmp_path: Path, worker_exit_code: int, resume: bool
-) -> None:
+def test_codex_launcher_preserves_guest_arguments_logs_and_exit_code(tmp_path: Path, worker_exit_code: int) -> None:
     """Run the documented shell with fake SBX and Codex processes, not a live sandbox."""
-    document = (ORCHESTRATOR_DIR / "exact_references/worker-launch.md").read_text(encoding="utf-8")
+    document = (REFERENCES_DIR / "delegated-runs.md").read_text(encoding="utf-8")
     launchers = re.findall(r"```sh\n(.*?)\n```", document, re.DOTALL)
-    assert len(launchers) == 2
+    assert len(launchers) >= 1
     tools = tmp_path / "host tools"
     tools.mkdir()
     fake_sbx = tools / "sbx"
@@ -182,9 +195,8 @@ def test_codex_launcher_preserves_guest_arguments_logs_and_exit_code(
     marker = tmp_path / "must-not-exist"
     prompt = f"Keep 'quotes', \"double quotes\", $variables, and newlines.\n$(touch {marker}); exit 91"
     model = "model 'literal' $variable"
-    session_id = f"session 'literal' $(touch {marker})"
     result = subprocess.run(
-        ["sh", "-eu", "-c", launchers[int(resume)]],
+        ["sh", "-eu", "-c", launchers[0]],
         env={
             **os.environ,
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
@@ -195,7 +207,6 @@ def test_codex_launcher_preserves_guest_arguments_logs_and_exit_code(
             "CODEX_MODEL": model,
             "SBX_TASK_PROMPT": prompt,
             "SBX_TASK_LOG": str(log),
-            "SBX_SESSION_ID": session_id,
             "SBX_CAPTURE": str(capture),
             "SBX_WORKER_EXIT_CODE": str(worker_exit_code),
         },
@@ -210,13 +221,11 @@ def test_codex_launcher_preserves_guest_arguments_logs_and_exit_code(
     assert evidence == {
         "argv": [
             "exec",
-            *(["resume"] if resume else []),
             "--model",
             model,
             "--disable",
             "hooks",
             "--dangerously-bypass-approvals-and-sandbox",
-            *([session_id] if resume else []),
             prompt,
         ],
         "sandbox_name": "parallel-worker-override",
@@ -227,77 +236,33 @@ def test_codex_launcher_preserves_guest_arguments_logs_and_exit_code(
     assert set(log.read_text().splitlines()) == {"guest stderr", "guest stdout"}
 
 
-@pytest.mark.parametrize("sandbox_name", [None, ""], ids=["missing", "empty"])
-@pytest.mark.parametrize("resume", [False, True], ids=["launch", "resume"])
-def test_codex_launcher_requires_effective_sandbox_name(sandbox_name: str | None, resume: bool) -> None:
-    """Reject an absent effective name before attempting a guest launch."""
-    document = (ORCHESTRATOR_DIR / "exact_references/worker-launch.md").read_text(encoding="utf-8")
-    launchers = re.findall(r"```sh\n(.*?)\n```", document, re.DOTALL)
-    environment = {key: value for key, value in os.environ.items() if key != "SBX_SANDBOX_NAME"}
-    environment["SBX_ENVIRONMENT"] = "/project with spaces/.sbx/custom.yaml"
-    if sandbox_name is not None:
-        environment["SBX_SANDBOX_NAME"] = sandbox_name
-    result = subprocess.run(
-        ["sh", "-eu", "-c", launchers[int(resume)]],
-        env=environment,
-        capture_output=True,
-        check=False,
-        text=True,
-        timeout=10,
-    )
-    assert result.returncode != 0
-    assert "SBX_SANDBOX_NAME: Set SBX_SANDBOX_NAME to the recorded effective sandbox name" in result.stderr
+def test_skill_ships_parameterized_direct_mounted_environment_template() -> None:
+    """Keep a single parameterized, project-owned, direct-mounted starter template."""
+    templates = sorted(path.name for path in TEMPLATES_DIR.iterdir() if path.is_file())
+    assert templates == ["sbxenv.yaml"]
+
+    template = yaml.safe_load((TEMPLATES_DIR / "sbxenv.yaml").read_text(encoding="utf-8"))
+    assert template["schemaVersion"] == "1"
+    assert template["args"]["agent"]["default"] == "codex"
+    assert template["agent"] == "${{ env.args.agent }}"
+    assert template["workspace"] == {"path": "..", "clone": False}
+    assert template["kits"] == ["./kit"]
+    assert not {"secrets", "bindings", "registries", "mcp", "additionalWorkspaces"} & set(template)
 
 
-def test_skill_ships_direct_mounted_project_environment_templates():
-    """Keep every harness project-owned and direct-mounted by default."""
-    codex = yaml.safe_load((TEMPLATES_DIR / "codex.sbxenv.yaml").read_text(encoding="utf-8"))
-    agy = yaml.safe_load((TEMPLATES_DIR / "agy.sbxenv.yaml").read_text(encoding="utf-8"))
-    claude = yaml.safe_load((TEMPLATES_DIR / "claude.sbxenv.yaml").read_text(encoding="utf-8"))
+def test_skill_references_document_boundaries_and_brokerage() -> None:
+    """Keep security boundaries, allowlist confirmation, and GitHub App brokerage documented."""
+    environments = (REFERENCES_DIR / "environments-and-kits.md").read_text(encoding="utf-8")
+    delegated = (REFERENCES_DIR / "delegated-runs.md").read_text(encoding="utf-8")
 
-    assert codex["schemaVersion"] == "1"
-    assert codex["agent"] == "codex"
-    assert codex["workspace"] == {"path": "..", "clone": False}
-    assert codex["kits"] == ["./kit"]
-
-    assert agy["schemaVersion"] == "1"
-    assert agy["agent"] == "antigravity"
-    assert agy["workspace"] == {"path": "..", "clone": False}
-    assert agy["kits"] == [
-        "./kit",
-        "git+https://github.com/docker/sbx-kits-contrib.git#ref=21e1928b5fe0036163307ea8047e48390f2d6fec&dir=antigravity",
-    ]
-
-    assert claude["schemaVersion"] == "1"
-    assert claude["agent"] == "claude"
-    assert claude["workspace"] == {"path": "..", "clone": False}
-    assert claude["kits"] == ["./kit"]
-
-    for environment in (codex, agy, claude):
-        assert not {"secrets", "bindings", "registries", "mcp", "additionalWorkspaces"} & set(environment)
+    for required in ("secrets", "bindings", "registries", "local-command MCP", "kit.allowedSources", "confirmation"):
+        assert required in environments
+    for required in ("github-app-mint-token", "--refresh 55m", "sbx policy log"):
+        assert required in delegated
 
 
-def test_skill_references_record_the_pinned_agy_supply_chain_and_boundary():
-    """Keep the experimental AGY path auditable and repository-owned."""
-    pin = (REFERENCES_DIR / "upstream-pins.md").read_text(encoding="utf-8")
-    environment_files = (REFERENCES_DIR / "environment-files.md").read_text(encoding="utf-8")
-
-    assert "21e1928b5fe0036163307ea8047e48390f2d6fec" in pin
-    assert "6fba87a5f2e3b76003e9efe3410572cbb47d925adc8b1aaafeab2f786841b0e9" in pin
-    for prohibited in ("secrets", "bindings", "registries", "local-command MCP"):
-        assert prohibited in environment_files
-
-
-def test_skill_documents_the_confirmation_gated_agy_kit_allowlist_prerequisite():
-    """Keep the Git-pinned AGY kit usable without silently broadening host policy."""
-    agents = (REFERENCES_DIR / "agents.md").read_text(encoding="utf-8")
-
-    for required in ("kit.allowedSources", "github.com/docker/", "confirmation", "preserv"):
-        assert required in agents
-
-
-@pytest.mark.parametrize("skill_dir", [SKILL_DIR, ORCHESTRATOR_DIR], ids=["sandboxes", "orchestrator"])
-def test_skill_has_no_host_managed_guest_customization_paths(skill_dir: Path):
+@pytest.mark.parametrize("skill_dir", [SKILL_DIR, OPENSHELL_SKILL_DIR], ids=["sbx-sandboxes", "openshell-sandboxes"])
+def test_skill_has_no_host_managed_guest_customization_paths(skill_dir: Path) -> None:
     """Keep guest contents wholly owned by the consuming repository."""
     prohibited = (
         "optional-host-overlays",
