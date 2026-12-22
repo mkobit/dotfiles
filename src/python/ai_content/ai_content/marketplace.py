@@ -1,0 +1,163 @@
+"""Select plugins from an upstream marketplace, or generate one for the host."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Mapping
+
+from ai_content.catalog import check_name
+from ai_content.tree import ContentError, Directory, Entry, File, Tree, add_entry, check_links, resolve
+
+if TYPE_CHECKING:
+    from ai_content.catalog import Source
+
+_CLAUDE = ".claude-plugin/marketplace.json"
+_CODEX = ".agents/plugins/marketplace.json"
+_CURSOR = ".cursor-plugin/marketplace.json"
+
+# Files in search order. Claude Code and Codex read the marketplace themselves. For Antigravity and
+# Cursor, the installer uses it only to find the plugin folders.
+_MARKETPLACES = {
+    "antigravity": (_CLAUDE, _CODEX, _CURSOR),
+    "claude": (_CLAUDE,),
+    "codex": (_CODEX, _CLAUDE),
+    "cursor": (_CURSOR, _CLAUDE, _CODEX),
+}
+_MANIFESTS = {
+    "antigravity": ("plugin.json",),
+    "claude": (".claude-plugin/plugin.json",),
+    "codex": (".codex-plugin/plugin.json", "plugin.json"),
+    "cursor": (".cursor-plugin/plugin.json",),
+}
+
+
+@dataclass(frozen=True)
+class Plugin:
+    name: str
+    path: str
+
+
+@dataclass(frozen=True)
+class HostPackage:
+    marketplace: str
+    generated: bool
+    plugins: tuple[Plugin, ...]
+    tree: Mapping[str, Entry]
+
+
+def _read_json(tree: Mapping[str, Entry], path: str) -> Mapping[str, Any] | None:
+    real = resolve(tree, path)
+    if real != "." and real not in tree:
+        return None
+    entry = tree.get(real)
+    if not isinstance(entry, File):
+        raise ContentError(f"{path} is not a file")
+    try:
+        value = json.loads(entry.data.decode("utf-8"))
+    except (ValueError, RecursionError) as error:
+        raise ContentError(f"{path} is not valid JSON: {error}") from error
+    if not isinstance(value, dict):
+        raise ContentError(f"{path} must contain an object")
+    return value
+
+
+def _first_json(tree: Mapping[str, Entry], paths: tuple[str, ...]) -> tuple[str, Mapping[str, Any]] | None:
+    return next(((path, value) for path in paths for value in [_read_json(tree, path)] if value is not None), None)
+
+
+def _plugin_path(tree: Mapping[str, Entry], file: str, name: str, source: object) -> str:
+    """Return the plugin folder of an entry. Reject a source that a host would download."""
+    path = source
+    if file == _CODEX and isinstance(source, dict) and source.get("source") == "local":
+        path = source.get("path")
+    if not isinstance(path, str) or not (path == "." or path.startswith("./")) or "\\" in path:
+        raise ContentError(f"{file}: plugin {name!r} has a source that is not a relative path: {json.dumps(source)}")
+    if ".." in path.split("/"):
+        raise ContentError(f"{file}: plugin {name!r} has a source that leaves the package: {path!r}")
+    root = resolve(tree, path)
+    if root != "." and not isinstance(tree.get(root), Directory):
+        raise ContentError(f"{file}: plugin {name!r} has no folder {path!r}")
+    # Some hosts copy only this folder, so its links must not need the remainder of the archive.
+    check_links(tree, root)
+    return "/".join(part for part in path.split("/") if part not in ("", ".")) or "."
+
+
+def _is_selected(source: Source, name: str, host: str) -> bool:
+    if not source.select:
+        return True
+    selection = source.select.get(name)
+    return selection is not None and selection.install and host in selection.hosts
+
+
+def _check_selection(source: Source, names: set[str], where: str) -> None:
+    missing = sorted(name for name, selection in source.select.items() if selection.install and name not in names)
+    if missing:
+        raise ContentError(f"{where} has no plugin {', '.join(missing)}")
+
+
+def _use_upstream(source: Source, host: str, tree: Tree, file: str, manifest: Mapping[str, Any]) -> HostPackage:
+    metadata = manifest.get("metadata")
+    if isinstance(metadata, dict) and "pluginRoot" in metadata:
+        raise ContentError(f"{file}: metadata.pluginRoot is not supported")
+    entries = manifest.get("plugins")
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+        raise ContentError(f"{file}: plugins must be a list of objects")
+    sources = {check_name(entry.get("name"), f"{file}: plugin"): entry.get("source") for entry in entries}
+    if not sources:
+        raise ContentError(f"{file} has no plugins")
+    if len(sources) != len(entries):
+        raise ContentError(f"{file} has duplicate plugin names")
+    _check_selection(source, set(sources), file)
+    return HostPackage(
+        marketplace=check_name(manifest.get("name"), file),
+        generated=False,
+        plugins=tuple(
+            Plugin(name, _plugin_path(tree, file, name, sources[name]))
+            for name in sorted(sources)
+            if _is_selected(source, name, host)
+        ),
+        tree=tree,
+    )
+
+
+def _render(source: Source, host: str, plugin: Plugin) -> tuple[str, Mapping[str, Any]]:
+    path = f"./{plugin.path}"
+    if host == "codex":
+        entry = {
+            "name": plugin.name,
+            "source": {"source": "local", "path": path},
+            "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+            "category": "Productivity",
+        }
+        return _CODEX, {"name": source.name, "interface": {"displayName": source.name}, "plugins": [entry]}
+    owner = {"name": source.repo.split("/")[0]}
+    return _CLAUDE, {"name": source.name, "owner": owner, "plugins": [{"name": plugin.name, "source": path}]}
+
+
+def _generate(source: Source, host: str, tree: Tree) -> HostPackage:
+    """Put the unmodified plugin in a folder of a generated marketplace."""
+    found = _first_json(tree, _MANIFESTS[host])
+    if found is None:
+        raise ContentError(f"no marketplace or plugin manifest for {host}")
+    file, manifest = found
+    name = check_name(manifest.get("name"), file)
+    _check_selection(source, {name}, file)
+    plugin = Plugin(name, f"plugins/{name}")
+    package: Tree = {}
+    add_entry(package, plugin.path, Directory())
+    package.update({f"{plugin.path}/{path}": entry for path, entry in tree.items()})
+    if host in ("claude", "codex"):
+        index, content = _render(source, host, plugin)
+        add_entry(package, index, File((json.dumps(content, indent=2, sort_keys=True) + "\n").encode("utf-8")))
+    return HostPackage(
+        marketplace=source.name,
+        generated=True,
+        plugins=(plugin,) if _is_selected(source, name, host) else (),
+        tree=package,
+    )
+
+
+def package_for_host(source: Source, host: str, tree: Tree) -> HostPackage:
+    found = _first_json(tree, _MARKETPLACES[host])
+    return _generate(source, host, tree) if found is None else _use_upstream(source, host, tree, *found)

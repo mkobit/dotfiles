@@ -73,6 +73,11 @@ description = "Test skill_filter on Python 3.8"
 env = { PYTHONPATH = "src/python/skill_filter", UV_PYTHON_DOWNLOADS = "manual" }
 run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src/python/skill_filter/pyproject.toml src/python/skill_filter/tests/ -q"
 
+[tasks."python:test-ai-content-compat"]
+description = "Test ai_content on Python 3.8"
+env = { PYTHONPATH = "src/python/ai_content", UV_PYTHON_DOWNLOADS = "manual" }
+run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src/python/ai_content/pyproject.toml src/python/ai_content/tests/ -q"
+
 [tasks."test:integration"]
 description = "Run system integration tests"
 depends = ["python:sync"]

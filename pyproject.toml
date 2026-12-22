@@ -41,6 +41,7 @@ members = [
     "src/python/bin_updater",
     "src/python/chezmoi_cli",
     "src/python/dotfiles_eval",
+    "src/python/ai_content",
 ]
 
 [tool.uv.sources]
@@ -141,7 +142,7 @@ ban-relative-imports = "all"
 max-complexity = 15
 
 [tool.ruff.lint.isort]
-known-first-party = ["browser_sync", "termbud", "termstatus", "transcribe", "skill_filter", "bin_updater", "chezmoi_cli", "dotfiles_eval"]
+known-first-party = ["ai_content", "browser_sync", "termbud", "termstatus", "transcribe", "skill_filter", "bin_updater", "chezmoi_cli", "dotfiles_eval"]
 
 [tool.ty.src]
 include = [
