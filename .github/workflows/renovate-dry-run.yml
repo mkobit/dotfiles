@@ -1,6 +1,11 @@
 name: Renovate dry run
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/renovate-dry-run.yml
+      - src/renovate/Dockerfile
+      - src/renovate/Dockerfile.rego
   schedule:
     - cron: '41 13 * * *'
   workflow_dispatch:
@@ -9,18 +14,33 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: renovate-dry-run
-  cancel-in-progress: false
-
 jobs:
+  verify-image-pins:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          version: v0.36.1
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+      - name: Check the image build policy
+        run: docker buildx build --check --policy strict=true -f src/renovate/Dockerfile .
+
   dry-run:
     if: >-
+      github.event_name != 'pull_request' &&
       github.repository == 'mkobit/dotfiles' &&
       github.ref == 'refs/heads/main' &&
       vars.RENOVATE_DRY_RUN_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    concurrency:
+      group: renovate-dry-run
+      cancel-in-progress: false
     environment: renovate
     steps:
       - name: Check out trusted main
@@ -29,27 +49,42 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Build the pilot image
-        run: docker build --iidfile "$RUNNER_TEMP/renovate-image" -f src/renovate/Dockerfile .
+      - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          version: v0.36.1
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+
+      - name: Check the image build policy
+        run: docker buildx build --check --policy strict=true -f src/renovate/Dockerfile .
+
+      - name: Build and load the pilot image
+        id: image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: src/renovate/Dockerfile
+          load: true
+          push: false
+          cache-from: type=gha,scope=renovate-pilot
+          cache-to: type=gha,scope=renovate-pilot,mode=min,ignore-error=true
+
+      - name: Check that the run still targets current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_MAIN: ${{ github.sha }}
+        run: test "$(gh api repos/mkobit/dotfiles/git/ref/heads/main --jq .object.sha)" = "$TRUSTED_MAIN"
 
       - name: Run Renovate in full dry-run mode
-        shell: bash
         env:
+          BIN_UPDATER_DRY_RUN_GITHUB_TOKEN: ${{ github.token }}
           BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
+          IMAGE_ID: ${{ steps.image.outputs.imageid }}
           RENOVATE_TOKEN: ${{ github.token }}
-        run: |
-          read -r current_main _ < <(git ls-remote --exit-code origin refs/heads/main)
-          if [[ "$current_main" != "$BIN_UPDATER_TRUSTED_MAIN" ]]; then
-            echo 'Main advanced since this run was queued. Start a new run from main.' >&2
-            exit 1
-          fi
-
-          image_id=$(cat "$RUNNER_TEMP/renovate-image")
-          docker run --rm --init --pull=never \
-            --mount "type=bind,source=$PWD/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly" \
-            --env BIN_UPDATER_TRUSTED_MAIN \
-            --env RENOVATE_TOKEN \
-            --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts \
-            --env LOG_LEVEL=debug \
-            "$image_id" \
-            --dry-run=full --automerge=false
+        run: >-
+          docker container run --rm --init --pull=never
+          --mount "type=bind,source=$GITHUB_WORKSPACE/src/renovate/config.ts,target=/opt/renovate-config.ts,readonly"
+          --env BIN_UPDATER_DRY_RUN_GITHUB_TOKEN
+          --env BIN_UPDATER_TRUSTED_MAIN
+          --env RENOVATE_TOKEN
+          --env RENOVATE_CONFIG_FILE=/opt/renovate-config.ts
+          "$IMAGE_ID" --dry-run=full --automerge=false

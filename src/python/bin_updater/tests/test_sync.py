@@ -36,7 +36,7 @@ HASH = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 RELEASE_URL = "https://api.github.com/repos/junegunn/fzf/releases/tags/v0.76.0"
 ASSET_NAME = "fzf-0.76.0-linux_amd64.tar.gz"
 ASSET_URL = f"https://github.com/junegunn/fzf/releases/download/v0.76.0/{ASSET_NAME}"
-MANIFEST_URL = "https://github.com/junegunn/fzf/releases/download/v0.76.0/SHA256SUMS"
+MANIFEST_URL = "https://api.github.com/repos/junegunn/fzf/releases/assets/11"
 OLD = "2000-01-01T00:00:00Z"
 
 
@@ -112,7 +112,7 @@ def test_sync_version_only_checkout(checkout, failure):
     def respond(request):
         url = str(request.url)
         calls.append(url)
-        assert "authorization" not in request.headers
+        assert request.headers.get("authorization") == ("Bearer test-token" if url == RELEASE_URL else None)
         if url == RELEASE_URL:
             release_reads = calls.count(RELEASE_URL)
 
@@ -152,12 +152,12 @@ def test_sync_version_only_checkout(checkout, failure):
 
     with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
         if failure is None:
-            sync(PATH, baseline, client)
+            sync(PATH, baseline, client, github_api_token="test-token")
             assert path.read_text() == UPDATED.replace("a" * 64, HASH)
             assert calls == [RELEASE_URL, MANIFEST_URL, ASSET_URL, RELEASE_URL]
         else:
             with pytest.raises((ValueError, OSError)):
-                sync(PATH, baseline, client)
+                sync(PATH, baseline, client, github_api_token="test-token")
             assert path.read_text() == UPDATED
 
 
@@ -193,7 +193,8 @@ def test_catalog_annotations_match_metadata(path):
     validate_annotation(path.relative_to(ROOT).as_posix(), path.read_text())
 
 
-def test_plugin_sync_preserves_review_comments(checkout):
+@pytest.mark.parametrize("github_api_token", [None, "test-token"])
+def test_plugin_sync_preserves_review_comments(checkout, github_api_token):
     path = Path(DATA, "ai/plugins/egm.toml")
     path.parent.mkdir(parents=True)
     old = """[ai.plugins.egm]
@@ -209,20 +210,24 @@ sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     path.write_text(candidate)
     api = "https://api.github.com/repos/google/elephant-goldfish-model"
     ref = "2" * 40
+    annotated_tag = "3" * 40
     archive = f"https://codeload.github.com/google/elephant-goldfish-model/tar.gz/{ref}"
     responses = {
         f"{api}/releases/tags/v0.3.0": release("v0.3.0"),
-        f"{api}/git/ref/tags/v0.3.0": {"object": {"sha": ref, "type": "commit"}},
+        f"{api}/git/ref/tags/v0.3.0": {"object": {"sha": annotated_tag, "type": "tag"}},
+        f"{api}/git/tags/{annotated_tag}": {"object": {"sha": ref, "type": "commit"}},
         f"{api}/commits/{ref}": {"sha": ref, "commit": {"committer": {"date": OLD}}},
     }
 
     def respond(request):
         url = str(request.url)
+        expected_auth = "Bearer test-token" if github_api_token and url in responses else None
+        assert request.headers.get("authorization") == expected_auth
         body = b"abc" if url == archive else json.dumps(responses[url]).encode()
         return httpx2.Response(200, stream=httpx2.ByteStream(body))
 
     with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
-        sync(path.as_posix(), base, client)
+        sync(path.as_posix(), base, client, github_api_token=github_api_token)
     assert path.read_text() == candidate.replace("1" * 40, ref).replace("a" * 64, HASH)
     path.write_text(path.read_text().replace("# Reviewed at v0.2.0.", "# Reviewed at v0.3.0."))
     head = commit("Retagged review")
@@ -263,15 +268,18 @@ darwin_arm64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     assert revised != old
     path.write_text(revised)
     api = "https://api.github.com/repos/anthropics/claude-code/releases/tags/v2.1.347"
+    redirected_api = f"{api}?redirected=1"
     vendor = "https://downloads.claude.ai/claude-code-releases/2.1.347"
     contacted = []
 
     def respond(request):
         url = str(request.url)
         contacted.append(url)
-        assert "authorization" not in request.headers
+        assert request.headers.get("authorization") == ("Bearer test-token" if url == api else None)
         assert "cookie" not in request.headers
         if url == api:
+            return httpx2.Response(302, headers={"location": redirected_api})
+        if url == redirected_api:
             return json_response(release("v2.1.347"))
         if url == f"{vendor}/manifest.json":
             body = {"version": "2.1.347", "platforms": {"darwin-arm64": {"binary": "claude", "checksum": HASH}}}
@@ -291,7 +299,7 @@ darwin_arm64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         ) as client,
         pytest.raises(ValueError, match="has not cleared the cooldown"),
     ):
-        sync(path.as_posix(), baseline, client)
+        sync(path.as_posix(), baseline, client, github_api_token="test-token")
     assert contacted[-1] == f"{vendor}/asset"
     assert path.read_text() == revised
 
