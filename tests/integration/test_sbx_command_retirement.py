@@ -29,7 +29,7 @@ OLD = {
     "claude": tuple(f"Bash({head}:*)" for head in RETIRED_HEADS),
     "antigravity": tuple(f"command({head})" for head in RETIRED_HEADS),
 }
-RETIRED_OVERRIDE = {"ai": {"command_policy": {"retired_commands": {head: True for head in RETIRED_HEADS}}}}
+RETIRED_OVERRIDE = {"ai": {"command_policy": {"retired_commands": dict.fromkeys(RETIRED_HEADS, True)}}}
 KEEP = {
     "claude": ("Bash(sbx env exec .sbx/sbxenv.yaml:*)", "Bash(sbx custom:*)", "Read(./notes.md)"),
     "antigravity": (
