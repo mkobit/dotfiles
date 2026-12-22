@@ -41,6 +41,8 @@ Review upstream skills and agents at their pinned commit before adding them.
 ## Tool delivery
 
 The [plugin bridge](../python/skill_filter/skill_filter/plugin_bridge.py) registers marketplaces and plugins through the Claude Code and Codex CLIs.
+For generated plugins, the bridge compares each installed copy with its package and reinstalls a copy that differs, even when the version is the same.
+The Antigravity check uses the same comparison.
 Grok Build receives the selected authored packages as local copies.
 The installer updates and removes copies it owns and adopts matching copies from earlier versions.
 Antigravity uses `agy` to install plugin directories and can also receive selected skills directly.
