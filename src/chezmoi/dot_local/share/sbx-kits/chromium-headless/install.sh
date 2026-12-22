@@ -4,6 +4,8 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
+    -o Dpkg::Options::="--force-confdef" \
+    -o Dpkg::Options::="--force-confold" \
     ca-certificates \
     fonts-freefont-ttf \
     fonts-ipafont-gothic \
