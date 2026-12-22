@@ -16,7 +16,6 @@ from termstatus.segments.claude import (
     format_usage,
 )
 from termstatus.segments.constants import (
-    BRIGHT_GREEN,
     GREEN,
     ORANGE,
     RED,
@@ -44,11 +43,10 @@ class TestFormatContextUsage:
     @pytest.mark.parametrize(
         ("used_pct", "expected_color"),
         [
-            (10.0, BRIGHT_GREEN),  # 90% remaining — >=85
-            (20.0, GREEN),  # 80% remaining — >=70
-            (40.0, YELLOW),  # 60% remaining — >=55
-            (60.0, ORANGE),  # 40% remaining — >=30
-            (92.0, RED),  # 8% remaining  — <30
+            (20.0, GREEN),  # 80% remaining
+            (50.0, YELLOW),  # 50% remaining
+            (75.0, ORANGE),  # 25% remaining
+            (92.0, RED),  # 8% remaining
         ],
     )
     def test_color_by_remaining(self, used_pct: float, expected_color: str) -> None:
@@ -61,43 +59,16 @@ class TestFormatContextUsage:
         assert res is not None
         assert "78%" in " ".join([r.segment.text for r in res])
 
-    @pytest.mark.parametrize(
-        ("input_tokens", "used_pct", "expected"),
-        [
-            (298_700, 75.0, "25% to compact"),
-            (298_700, 30.0, "70% left"),
-        ],
-    )
-    def test_percentage_label_names_its_limit(self, input_tokens: int, used_pct: float, expected: str) -> None:
-        cw = ContextWindowInfo(total_input_tokens=input_tokens, context_window_size=1_000_000, used_percentage=used_pct)
-        assert expected in " ".join([r.segment.text for r in format_context_usage(cw)])
-
-    def test_token_counts_shown_when_window_known(self) -> None:
-        cw = ContextWindowInfo(
-            total_input_tokens=40000,
-            total_output_tokens=10000,
-            context_window_size=200000,
-            used_percentage=25.0,
-        )
-        res = format_context_usage(cw)
-        assert res is not None
-        assert "50k" in " ".join([r.segment.text for r in res])
-        assert "200k" in " ".join([r.segment.text for r in res])
-
-    def test_no_token_counts_without_window_size(self) -> None:
-        res = format_context_usage(ContextWindowInfo(used_percentage=50.0))
-        assert res is not None
-        assert "/" not in " ".join([r.segment.text for r in res])
-
-    def test_zero_usage_defaults_to_bright_green(self) -> None:
-        res = format_context_usage(ContextWindowInfo(used_percentage=None))
-        assert res is not None
-        assert BRIGHT_GREEN in " ".join([r.segment.text for r in res])
+    def test_tokens_in_use_shown_without_the_model_window(self) -> None:
+        cw = ContextWindowInfo(total_input_tokens=298_700, context_window_size=1_000_000, used_percentage=75.0)
+        text = " ".join(r.segment.text for r in format_context_usage(cw))
+        assert "25%" in text
+        assert "298.7k" in text
+        assert "1M" not in text
 
     def test_placed_on_context_line(self) -> None:
         res = format_context_usage(ContextWindowInfo(used_percentage=50.0))
-        assert res is not None
-        assert (res[0].line if res else None) == 10
+        assert {r.line for r in res} == {10}
 
 
 class TestFormatModelInfo:
