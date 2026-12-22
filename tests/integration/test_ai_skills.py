@@ -188,7 +188,7 @@ async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_
         renders = {host: group.create_task(_render(relative, config)) for host, relative in templates.items()}
     rendered = {host: set(task.result().splitlines()) for host, task in renders.items()}
     for host, lines in rendered.items():
-        for name in ("webapp-testing", "socrates"):
+        for name in ("webapp-testing", "socratic-tutor"):
             assert f"skills/{name}" in lines, (templates[host], name)
         for name in (
             "beads",

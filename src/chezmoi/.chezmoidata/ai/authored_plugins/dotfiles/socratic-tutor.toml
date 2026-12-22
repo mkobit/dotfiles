@@ -1,0 +1,4 @@
+# Identity of the socratic-tutor plugin.
+[ai.authored_plugins.dotfiles.socratic-tutor]
+description = "Socratic tutoring skill from Jane Street."
+author = "Jane Street"
