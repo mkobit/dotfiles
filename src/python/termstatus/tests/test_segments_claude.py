@@ -61,42 +61,16 @@ class TestFormatContextUsage:
         assert res is not None
         assert "78%" in " ".join([r.segment.text for r in res])
 
-    @pytest.mark.parametrize(("configured", "shown"), [(400_000, "400k"), (2_000_000, "1M")])
-    def test_configured_compaction_window_shown(self, configured: int, shown: str) -> None:
-        cw = ContextWindowInfo(context_window_size=1_000_000, used_percentage=75.0)
-        res = format_context_usage(cw, configured)
-        assert [r.segment.text for r in res if r.line == 10 and r.column == 3] == [shown]
-
-    def test_unknown_compaction_window_is_not_guessed(self) -> None:
+    def test_tokens_in_use_shown_without_the_model_window(self) -> None:
         cw = ContextWindowInfo(total_input_tokens=298_700, context_window_size=1_000_000, used_percentage=75.0)
-        assert not [r for r in format_context_usage(cw) if r.line == 10 and r.column == 3]
-
-    def test_token_counts_shown_when_window_known(self) -> None:
-        cw = ContextWindowInfo(
-            total_input_tokens=40000,
-            total_output_tokens=10000,
-            context_window_size=200000,
-            used_percentage=25.0,
-        )
-        res = format_context_usage(cw)
-        assert res is not None
-        assert "40k" in " ".join([r.segment.text for r in res])
-        assert "200k" in " ".join([r.segment.text for r in res])
-
-    def test_no_token_counts_without_window_size(self) -> None:
-        res = format_context_usage(ContextWindowInfo(used_percentage=50.0))
-        assert res is not None
-        assert " of " not in " ".join([r.segment.text for r in res])
-
-    def test_zero_usage_defaults_to_bright_green(self) -> None:
-        res = format_context_usage(ContextWindowInfo(used_percentage=None))
-        assert res is not None
-        assert BRIGHT_GREEN in " ".join([r.segment.text for r in res])
+        text = " ".join(r.segment.text for r in format_context_usage(cw))
+        assert "25%" in text
+        assert "298.7k" in text
+        assert "1M" not in text
 
     def test_placed_on_context_line(self) -> None:
         res = format_context_usage(ContextWindowInfo(used_percentage=50.0))
-        assert res is not None
-        assert (res[0].line if res else None) == 10
+        assert {r.line for r in res} == {10}
 
 
 class TestFormatModelInfo:

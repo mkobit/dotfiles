@@ -438,7 +438,7 @@ def _settings(payload: AgyPayload) -> list[str]:
     if sandbox is not None and sandbox.enabled:
         net_mode = "net" if sandbox.allow_network else "no-net"
     return [
-        f"{DIM}{label}{RESET}  {value}" if label else value
+        f"{DIM}{label}{RESET} {value}" if label else value
         for label, value in (
             (label_icon("effort"), payload.effort),
             ("", mode),
@@ -467,7 +467,7 @@ def _stat_rows(payload: AgyPayload, max_width: int) -> list[list[str]]:
     if payload.remaining_context is not None:
         color = meter_color(payload.remaining_context)
         icon_text = f"{fullness_icon(payload.remaining_context)} " if use_icons() else ""
-        value = f"{color}{icon_text}{_format_meter(payload.remaining_context)} left{RESET}"
+        value = f"{color}{icon_text}{_format_meter(payload.remaining_context)}{RESET}"
         context = [(f"{DIM}{label_icon('context')}{RESET}", value)]
 
     activity = [

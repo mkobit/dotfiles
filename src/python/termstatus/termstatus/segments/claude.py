@@ -23,13 +23,7 @@ from termstatus.segments.constants import (
 
 _USAGE_LINE = 9
 _CONTEXT_LINE = 10
-_TOKENS_LINE = 11
 _DIRECTORY_LINE = 1
-
-
-_BAR_WIDTH = 5
-_BAR_FILLED = "▰"
-_BAR_EMPTY = "▱"
 
 
 def _format_tokens_compact(tokens: int) -> str:
@@ -52,13 +46,6 @@ def _context_color(remaining_pct: float) -> str:
     return RED
 
 
-def _make_bar(used_pct: float, color: str) -> str:
-    filled_count = round((used_pct / 100.0) * _BAR_WIDTH)
-    filled = _BAR_FILLED * filled_count
-    empty = _BAR_EMPTY * (_BAR_WIDTH - filled_count)
-    return f"{color}{filled}{DIM}{empty}{RESET}"
-
-
 def _segment(line: int, column: int, text: str) -> SegmentGenerationResult:
     return SegmentGenerationResult(
         line=line, index=column, column=column, generator="internal.claude", segment=Segment(text=text)
@@ -69,33 +56,16 @@ def _label(text: str) -> str:
     return f"{DIM}{text}{RESET}"
 
 
-def format_context_usage(cw: ContextWindowInfo, compaction_window: int | None = None) -> list[SegmentGenerationResult]:
-    """Formats the context that remains, the token counts, and the compaction window if it is configured."""
-    used_pct = cw.used_percentage or 0.0
-    remaining_pct = 100.0 - used_pct
-    color = _context_color(remaining_pct)
-    bar = _make_bar(used_pct, color)
-    size = cw.context_window_size or 0
-
-    results = [
+def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]:
+    """Formats the percentage of context that remains and the number of tokens in use."""
+    remaining_pct = 100.0 - (cw.used_percentage or 0.0)
+    meter = f"{_context_color(remaining_pct)}{fullness_icon(remaining_pct)} {int(remaining_pct)}%{RESET}"
+    if bool(cw.total_input_tokens):
+        meter = f"{meter}   {DIM}{_format_tokens_compact(cw.total_input_tokens)}{RESET}"
+    return [
         _segment(_CONTEXT_LINE, 0, _label(get_icon("context"))),
-        _segment(_CONTEXT_LINE, 1, f"{bar} {color}{int(remaining_pct)}% left{RESET}"),
+        _segment(_CONTEXT_LINE, 1, meter),
     ]
-    if compaction_window is not None:
-        window = min(compaction_window, size) if size > 0 else compaction_window
-        results = [
-            *results,
-            _segment(_CONTEXT_LINE, 2, _label(get_icon("compacts"))),
-            _segment(_CONTEXT_LINE, 3, _format_tokens_compact(window)),
-        ]
-    if size > 0:
-        used = _format_tokens_compact(cw.total_input_tokens or 0)
-        results = [
-            *results,
-            _segment(_TOKENS_LINE, 0, _label(get_icon("used"))),
-            _segment(_TOKENS_LINE, 1, f"{used} of {_format_tokens_compact(size)}"),
-        ]
-    return results
 
 
 def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
@@ -127,7 +97,7 @@ def format_session_info(payload: StatusLineStdIn) -> list[SegmentGenerationResul
     hours, remainder = divmod(elapsed_seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
     timer = f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours > 0 else f"{minutes:02d}:{seconds:02d}"
-    return [_segment(_DIRECTORY_LINE, 2, f"{_label(get_icon('time'))}  {timer}")]
+    return [_segment(_DIRECTORY_LINE, 2, f"{_label(get_icon('time'))} {timer}")]
 
 
 def _format_limits(payload: StatusLineStdIn) -> list[tuple[str, str]]:

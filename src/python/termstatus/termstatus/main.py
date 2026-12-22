@@ -15,7 +15,6 @@ from rich.text import Text
 from whenever import Instant
 
 from termstatus.cache import SegmentCache
-from termstatus.compaction import configured_window
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.payload import (
     ContextWindowInfo,
@@ -166,10 +165,7 @@ def claude_render(  # noqa: C901
             format_session_info(payload),
             format_directory(cwd),
             format_obsidian_vault(cwd),
-            format_context_usage(
-                payload.context_window,
-                configured_window(payload.model.id, payload.workspace.project_dir, home=Path.home(), env=os.environ),
-            ),
+            format_context_usage(payload.context_window),
             format_usage(payload),
         ]
         for result_list in internal_results_nested:

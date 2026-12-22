@@ -99,7 +99,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "!" in lines[3]
     assert "↑2" in lines[3] and "↓1" in lines[3]
 
-    assert "● 82% left" in lines[5]
+    assert "● 82%" in lines[5]
     assert "5h ◕ 50%" in lines[4]
     assert "7d ◔ 10%" in lines[4]
     assert lines[4].index("5h ◕ 50%") < lines[4].index("7d ◔ 10%")
