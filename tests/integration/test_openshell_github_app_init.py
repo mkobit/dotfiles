@@ -15,7 +15,7 @@ import pytest
 from chezmoi_cli import ChezmoiCli
 
 CHEZMOI_SOURCE = Path(__file__).resolve().parents[2] / "src" / "chezmoi"
-APP_CONFIG = ".config/openshell/github-app.json"
+APP_CONFIG = ".config/github-apps/mkobit-agent-dev.json"
 ENROLL_COMMAND = ".local/bin/openshell-enroll-github-app"
 GATEWAY_CONFIG = ".config/openshell/microvm-gateway.toml"
 WSL_PLATFORM = {

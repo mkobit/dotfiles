@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-CONFIG = Path({{ printf "%s/.config/openshell/github-app.json" .chezmoi.destDir | toJson }})
+CONFIG = Path({{ printf "%s/.config/github-apps/mkobit-agent-dev.json" .chezmoi.destDir | toJson }})
 OPENSHELL = {{ printf "%s/.local/bin/openshell" .chezmoi.destDir | toJson }}
 
 
