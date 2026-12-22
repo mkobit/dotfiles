@@ -213,13 +213,13 @@ No scripts or skills are deleted by this document. Classifications guide cleanup
 
 | Path | Role | Classification |
 | --- | --- | --- |
-| `src/openshell/tools/sign-commit.py` | Routes guest Git signing requests to a host key via the `GUEST_SIGNER` wrapper | **Retire** in favor of direct guest-side signing (no host-side signing relay) |
+| `src/openshell/tools/sign-commit.py` | Routes guest Git signing requests to a host key via the `GUEST_SIGNER` wrapper | **Removed** (retired in favor of GitHub App API workflows) |
 | `src/openshell/tools/sidekick.py` | Zero-network source snapshot launcher and collector | **Retire** once zero-network requirements and native guest clones are confirmed |
 | `src/openshell/tools/github-check.py` | Disposable read-only GitHub checkout helper | **Replace or retire** once native `openshell sandbox create` with `github-read-only.yaml` is verified |
-| `src/openshell/tools/github-delivery-profile.py` | Renders per-repo GitHub provider profile JSON | **Keep or replace** with native gateway provider configuration if practical |
-| `src/openshell/tools/task-checkpoint.py` | Validates host task and progress checkpoint JSON | **Retire** (custom state-coordination tooling; not dependent on GitHub delivery) |
-| `src/openshell/guest/github-delivery/delivery.py` | Guest Git and Beads (`bd`, the issue tracker CLI) delivery runner | **Retire** in favor of native `git`, `gh`, and `bd` under scoped policy |
-| `src/openshell/guest/github-delivery/github-askpass` | Supplies OpenShell placeholder to Git over HTTPS (`149` bytes) | **Keep** (minimal helper) |
+| `src/openshell/tools/github-delivery-profile.py` | Renders per-repo GitHub provider profile JSON | **Removed** (retired in favor of GitHub App API workflows) |
+| `src/openshell/tools/task-checkpoint.py` | Validates host task and progress checkpoint JSON | **Removed** (retired custom state-coordination tooling) |
+| `src/openshell/guest/github-delivery/delivery.py` | Guest Git and Beads (`bd`, the issue tracker CLI) delivery runner | **Removed** (retired in favor of native `git`, `gh`, and GitHub App API workflows) |
+| `src/openshell/guest/github-delivery/github-askpass` | Supplies OpenShell placeholder to Git over HTTPS (`149` bytes) | **Removed** (retired with `delivery.py`) |
 | `src/openshell/pilots/chezmoi-skills/run.py` | Pilot launcher including `auth.json` synthesis ([`run.py:55`](../../src/openshell/pilots/chezmoi-skills/run.py#L55)) | **Keep as reference** until OpenShell supports native Codex auth injection |
 | `src/openshell/pilots/chezmoi-skills/setup.sh` | Pilot tool setup script | **Keep with pilot** |
 

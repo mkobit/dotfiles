@@ -57,8 +57,4 @@ COPY --from=builder /usr/local/bin/chezmoi /usr/local/bin/chezmoi
 COPY --from=builder --chown=${SANDBOX_UID}:${SANDBOX_GID} /sandbox /sandbox
 WORKDIR /sandbox
 
-FROM shared AS github-delivery
-COPY --chmod=755 src/openshell/guest/github-delivery/github-askpass /usr/local/libexec/openshell/github-askpass
-COPY --chmod=755 src/openshell/guest/github-delivery/delivery.py /usr/local/bin/openshell-delivery
-
 FROM shared AS default

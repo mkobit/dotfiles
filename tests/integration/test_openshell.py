@@ -547,8 +547,6 @@ def _setup_pilot_test_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
         ),
         encoding="utf-8",
     )
-    signing_key = tmp_path / "signing_key"
-    signing_key.write_text("unused-key", encoding="utf-8")
     scratch_tmp = tmp_path / "tmp"
     scratch_tmp.mkdir()
     capture_dir = tmp_path / "captured"
@@ -556,14 +554,6 @@ def _setup_pilot_test_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    _write_executable(
-        bin_dir / "git",
-        f"#!/bin/sh\necho '{signing_key}'\n",
-    )
-    _write_executable(
-        bin_dir / "ssh-keygen",
-        "#!/bin/sh\necho 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest'\n",
-    )
     _write_executable(
         bin_dir / "openshell",
         f"""#!{sys.executable}

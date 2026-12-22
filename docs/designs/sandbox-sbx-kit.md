@@ -9,7 +9,7 @@ Do not copy human signing keys or `github-app.pem` into any worker guest.
 Status markers used in this document:
 
 - `[UNVERIFIED]`: Not yet verified on SBX `0.57.0` in this repository.
-- Unmarked statements were directly observed during the `2026-12-21` probes recorded below.
+- Unmarked statements were directly observed during the `2026-12-21` and `2026-12-22` probes recorded below.
 
 ## Summary
 
@@ -23,7 +23,9 @@ Status markers used in this document:
 ## Multi-agent kit layout
 
 Keeping [`.sbx/kit/`](../../.sbx/kit/spec.yaml) as a `kind: mixin` artifact separates the repository toolchain from the agent workload.
-The mixin installs system packages, bootstraps `mise@2026.11.15`, installs pinned tools (`uv = "0.12.10"`, `chezmoi = "2.74.0"`, `python = "3.14.10"`, `github:gastownhall/beads = "1.3.2"`), and runs `uv sync --all-packages --frozen`.
+The mixin pre-stages `mise@2026.11.15` and pinned tools (`uv = "0.12.10"`, `chezmoi = "2.74.0"`, `python = "3.14.10"`) at image build time in a multi-stage [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) ending in `FROM scratch`.
+`github:gastownhall/beads` was removed from dotfiles' `.sbx/kit/` because repositories that use `beads` can install it in their own kit or compose a separate kit.
+The runtime install hooks in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) only install missing OS packages and run `mise trust .mise/config.toml` plus `mise exec -- uv sync --all-packages --frozen`.
 It does not install agent binaries, override `entrypoint`, or inject credentials.
 
 | Agent | Status | Launch path | Notes |
@@ -76,20 +78,21 @@ CLI introspection (`sbx --help`, `sbx settings --help`, `sbx settings ls --forma
 - No human signing keys (`~/.ssh/id_*`, KeePass GPG backups) are copied into guests by `.sbx/kit/`.
 - No `github-app.pem` is referenced or copied anywhere in `.sbx/kit/` or `.sbx/sbxenv.yaml`.
 - Network policy in [`.sbx/kit/spec.yaml`](../../.sbx/kit/spec.yaml) allows only toolchain domains (`github.com`, `api.github.com`, `*.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `mise.jdx.dev`, plus OS package mirrors during install). Agent API domains stay scoped to each built-in agent workload kit.
-- No OpenShell scripts or `agent-workflows` skills were modified or deleted.
+- Legacy OpenShell Group A (`sign-commit.py`, `task-checkpoint.py`) and Group B (`delivery.py`, `github-askpass`, `github-delivery-profile.py`) scripts were removed with explicit approval. No `agent-workflows` skills were deleted.
+- Repository rulesets `28133808` and `7471743` on `mkobit/dotfiles` stay at `required_approving_review_count: 0` to avoid admin bypass friction; `mkobit-agent-dev` self-merge already returns `HTTP 405`.
 
 ## Verified vs. unverified matrix
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
 | `.sbx/sbxenv.yaml` has no `docker.io/` or `sbx-kit-codex` refs | Verified | `test_private_clone_uses_local_mixin_without_docker_io_refs` passed (`pytest` exit `0`). |
-| Local v3 source mixin builds and validates via `sbx-kit-builder` | Verified | `sbx kit validate ./.sbx/kit` exited `0` (`sbx-kit-src:spec-678f1bd39819`, `valid (directory)`). |
+| Local v3 source mixin builds and validates via `sbx-kit-builder` | Verified | `sbx kit validate ./.sbx/kit` exited `0` (`sbx-kit-src:spec-95a6e35c734a`, `valid (directory)`). |
 | Local v3 source mixin inspection | Verified | `sbx kit inspect ./.sbx/kit` exited `0` (`Kind: mixin`, `Schema: v3`, `Network: 7 allow, 0 deny`, `Commands: 2 install`). |
 | `sbx env plan` for `codex`, `claude`, and `shell` with `./kit` | Verified | All three exited `0` (`3 to add · 0 to change · 0 to destroy · 1 needs approval`). |
 | Offline kit validation without builder | Known limitation | `sbx kit validate --offline ./.sbx/kit` exited `1` (`v3 source kit and this load path has no kit builder configured`). |
 | `sbx kit pack` on v3 source kit | Known limitation | `sbx kit pack ./.sbx/kit --output <zip>` exited `1` (`field dockerfile not found in type spec.SpecFile`). |
 | `sbx env create --clone` from a Git worktree | Known limitation | Documented in [sandbox-isolation.md](sandbox-isolation.md); run from a standalone clone or main repo. |
-| Full `sbx env create` with `codex` + `./kit` mixin from a standalone clone | Verified | Passed on `2026-12-21` (`94.8 s`) and re-verified on `2026-12-22` (`114.8 s`, `dotfiles-mkobit-probe` from `/tmp/dotfiles-sbx-mkobit-probe`). Tool versions match pins; `/home/mkobit`, `/home/agent/.ssh`, `/home/agent/.gnupg`, and `/home/agent/.config/github-apps` are absent inside the guest. |
+| Full `sbx env create` with `codex` + `./kit` mixin from a standalone clone | Verified | Baseline passed on `2026-12-21` (`94.8 s`) and `2026-12-22` (`114.8 s`, `dotfiles-mkobit-probe` from `/tmp/dotfiles-sbx-mkobit-probe`); after build-time pre-staging, `sbx env create .sbx/sbxenv.yaml --name dotfiles-buildtime-probe --force --no-input` exited `0` in `49.701 s` (`49701 ms`) with `39.8 s` in install hooks (down from `97.0 s`). Verified `mise 2026.11.15`, `uv 0.12.10`, `chezmoi v2.74.0`, `python3 3.14.10`, `bd` absent, and `/home/mkobit`, `/home/agent/.ssh`, `/home/agent/.gnupg`, and `/home/agent/.config/github-apps` absent inside the guest. |
 | Full `sbx env create` with `claude` + `./kit` mixin and live Claude OAuth | `[UNVERIFIED]` | Pending returning Claude subscription and standalone clone run. |
 | Publishing and pulling a `ghcr.io` OCI kit artifact | `[UNVERIFIED]` | Blocked by missing `write:packages` scope and `kit.allowedSources` host override. |
 | AGY running inside SBX `0.57.0` with `./kit` | `[UNVERIFIED]` | Blocked on upstream AGY login, file-binding, and file-copying issues. |
@@ -123,12 +126,36 @@ A fresh standalone clone probe ran from `/tmp/dotfiles-sbx-mkobit-probe` with `s
 
 - **Why `/home/mkobit` appeared earlier**: Inside `dotfiles-mkobit-probe`, `ls -la /home` returned only `_apt` and `agent`; `/home/mkobit` returned `No such file or directory`. SBX mirrors the host workspace path as the guest working directory (`PWD=/tmp/dotfiles-sbx-mkobit-probe`) and mounts the source repo read-only at `/run/sandbox/source`. A prior clone placed under `/home/mkobit/...` caused that directory path prefix to exist inside the guest for the mirrored workspace path.
 - **Sensitive host paths**: `/home/agent/.ssh`, `/home/agent/.gnupg`, and `/home/agent/.config/github-apps` all returned `No such file or directory`.
-- **Verified tool versions**: `codex-cli 0.179.0`, `mise 2026.11.15`, `chezmoi v2.74.0`, `uv 0.12.10`, `Python 3.14.10`, and `bd 1.3.2`.
-- **Install hook timing breakdown**:
+- **Verified tool versions (baseline before build-time pre-staging)**: `codex-cli 0.179.0`, `mise 2026.11.15`, `chezmoi v2.74.0`, `uv 0.12.10`, `Python 3.14.10`, and `bd 1.3.2`.
+- **Install hook timing breakdown (baseline)**:
   - `Install system package prerequisites (kit=kit, user=0)`: `24.0 s`.
   - `Install the pinned project tools and frozen dependencies (kit=kit, user=1000)`: `73.0 s`.
   - Total install hook time: `97.0 s` of `114.8 s` (`84.5%` of sandbox creation).
 - **Cleanup**: `sbx rm --force dotfiles-mkobit-probe` and `rm -rf /tmp/dotfiles-sbx-mkobit-probe` exited `0`.
+
+### 2026-12-22 standalone-clone timing probe (build-time tool pre-staging)
+
+After moving `mise@2026.11.15`, `uv 0.12.10`, `chezmoi 2.74.0`, and `python 3.14.10` into the multi-stage [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) (and removing `github:gastownhall/beads`), `sbx kit validate ./.sbx/kit` validated the kit image as `sbx-kit-src:spec-95a6e35c734a`.
+
+Running `sbx env create .sbx/sbxenv.yaml --name dotfiles-buildtime-probe --force --no-input` from a standalone clone with the cached `sbx-kit-src:spec-95a6e35c734a` kit image measured:
+
+| Metric | Before (runtime tool install) | After (build-time pre-staging) | Change |
+| --- | --- | --- | --- |
+| Total `sbx env create` elapsed | `114.8 s` | `49.7 s` (`49701 ms`) | `-65.1 s` (`-56.7%`) |
+| Combined install hooks | `97.0 s` | `39.8 s` (`78 ms` + `59 ms` + `15.1 s` + `24.6 s`) | `-57.2 s` (`-59.0%`) |
+
+Install hook breakdown on `sbx-kit-src:spec-95a6e35c734a`:
+
+- Derive stable `/etc/machine-id` (`kit=codex, user=0`): `78 ms`
+- Seed Codex config/auth (`kit=codex, user=agent`): `59 ms`
+- Install system package prerequisites (`kit=kit, user=0`): `15.1 s`
+- Install pinned project tools and frozen dependencies (`kit=kit, user=1000`): `24.6 s`
+
+Guest tool and isolation verification in `dotfiles-buildtime-probe` (removed after probe):
+
+- Tools present: `mise 2026.11.15 linux-x64 (2026-11-29)`, `uv 0.12.10 (x86_64-unknown-linux-gnu)`, `chezmoi v2.74.0`, `Python 3.14.10`, `git 2.47.3`, `gh 2.108.0 (2026-12-18)`, `gpg 2.4.7` (libgcrypt `1.11.0`).
+- `bd` absent (`BD_ABSENT` confirmed).
+- Isolation confirmed: `~/.config/github-apps` absent, `gpg --list-secret-keys` empty, `~/.ssh` absent.
 
 ## OpenShell 0.1.12 vs. SBX 0.57.0 (declarative bar)
 
@@ -137,7 +164,7 @@ Our bar treats declarative schema files as acceptable and treats custom orchestr
 | Metric | OpenShell (`0.1.12`) | SBX (`0.57.0`) |
 | --- | --- | --- |
 | Declarative files in repo | `608` lines (`Dockerfile`, `Dockerfile.rego`, `sandbox-chezmoi.toml`, 4 YAML policies, 2 provider profiles, `microvm-gateway.toml.tmpl`) | `58` lines (`.sbx/sbxenv.yaml`, `.sbx/kit/spec.yaml`, `.sbx/kit/Dockerfile`, `settings.toml`) |
-| Custom scripts in repo | `2,184` lines total across `src/openshell/`, `.mise/tasks/openshell/`, and `run_onchange_after_openshell_image.sh.tmpl`. Most lines are legacy relays/wrappers (`sidekick.py` `496`, `sign-commit.py` `355`, `delivery.py` `328`, `github-check.py` `313`, `task-checkpoint.py` `130`, `github-delivery-profile.py` `118`). The remaining Codex-only workaround is `auth.json` synthesis in `run.py` (`340` lines total). | `170` lines total (`.sbx/kit/install.sh` `65`, `005_sbx/run_after_01_restart-daemon.py.tmpl` `66`, `005_sbx/run_after_02_setup-settings.sh.tmpl` `39`). |
+| Custom scripts in repo | `2,184` lines total across `src/openshell/`, `.mise/tasks/openshell/`, and `run_onchange_after_openshell_image.sh.tmpl` before cleanup. Legacy relays/wrappers were retired in follow-up cleanup; the remaining Codex-only workaround is `auth.json` synthesis in `run.py`. | `170` lines total (`.sbx/kit/install.sh` `65`, `005_sbx/run_after_01_restart-daemon.py.tmpl` `66`, `005_sbx/run_after_02_setup-settings.sh.tmpl` `39`). |
 | Native egress policy | Stronger: L7 host, port, path, and HTTP method allowlists (`openshell policy lint` passes offline). | Domain-only allowlists (`com.docker.sandbox/network-policy@1`). |
 | Post-teardown egress logs | Missing: `openshell logs <name> --source sandbox` returns `sandbox not found` after delete. `ocsf_json_enabled` is unset globally; no built-in post-delete log store is configured. | Present: `sbx policy log <name> --json` persists after `sbx rm --force` with query strings redacted. |
 | Native Codex auth | Requires `auth.json` synthesis because `codex login --with-access-token` rejects non-JWT placeholders. | Built-in `codex` kit seeds auth from stored OAuth credentials with zero scripts. |
@@ -146,5 +173,5 @@ Our bar treats declarative schema files as acceptable and treats custom orchestr
 
 ## Tracked follow-ups
 
-1. **Move install/startup hooks to build time**: Pre-build the toolchain in a kit or base image instead of running `.sbx/kit/install.sh` (`97.0 s` of `114.8 s`) on every `sbx env create`.
-2. **Decide `mkobit/dotfiles` ruleset review count**: Choose whether rulesets `28133808` and `7471743` (currently `bypass_actors: []`, `required_approving_review_count: 0`) should keep `0` or change to `1` with human-only bypass.
+1. **Move install/startup hooks to build time**: Completed for `mise`, `uv`, `chezmoi`, and `python` in [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) (`114.8 s` -> `49.7 s`). OS package prerequisites and `uv sync --all-packages --frozen` remain in `.sbx/kit/install.sh` (`39.8 s`).
+2. **Decide `mkobit/dotfiles` ruleset review count**: Resolved — rulesets `28133808` and `7471743` stay at `required_approving_review_count: 0` (see [Security boundary](#security-boundary)).
