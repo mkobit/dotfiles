@@ -910,7 +910,7 @@ def test_directory_shortening_and_link() -> None:
     )
     assert all(display_width(line) <= 80 for line in strip_ansi(raw_ultra).splitlines())
     ultra_lines = unframed(raw_ultra)
-    assert len(ultra_lines) == 3
+    assert len(ultra_lines) == 4
     assert ultra_lines[1].endswith("…")
     assert f"file://{ultra_long_cwd}\x1b\\" in raw_ultra
 
