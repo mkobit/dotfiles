@@ -1,5 +1,10 @@
 """Reconcile native Claude and Codex plugin registrations.
 
+``reconcile`` also writes ``<dest>/.local/state/dotfiles/agent-plugin-receipts.json``:
+one receipt for each owned plugin and host, with its upstream pins and the digests of
+the package and the installed copy. A receipt holds no timestamps. ``verify`` reads
+the receipts, the packages, and the installed copies, and writes nothing.
+
 Ownership state lives in ``<dest>/.local/state/dotfiles/agent-plugin-ownership``.
 Each line is ``kind<TAB>host<TAB>marketplace<TAB>plugin<TAB>provenance``.
 ``kind`` is ``plugin`` or ``marketplace``; a marketplace line has an empty plugin.
@@ -370,13 +375,18 @@ def _matches(installed: Path, package_root: Path, host: str) -> bool:
     return _installed_fingerprint(installed, package) == _digest(package)
 
 
+def _codex_cache(home: Path, expected: str) -> Path:
+    """Return the Codex cache directory that holds the version directories."""
+    root = os.environ.get("CODEX_HOME") or str(home / ".codex")
+    name, _, marketplace = expected.partition("@")
+    return Path(root, "plugins/cache", marketplace, name)
+
+
 def _codex_install_path(expected: str, version: str | None) -> Path | None:
-    """Return the Codex cache directory; ``plugin list`` reports only the source."""
+    """Return the installed copy; ``plugin list`` reports only the source."""
     if version is None:
         return None
-    home = os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")
-    name, _, marketplace = expected.partition("@")
-    return Path(home, "plugins/cache", marketplace, name, version)
+    return _codex_cache(Path.home(), expected) / version
 
 
 def _manifest_version(manifest: Path) -> str | None:
@@ -386,23 +396,6 @@ def _manifest_version(manifest: Path) -> str | None:
     except (OSError, ValueError, AttributeError):
         return None
     return version if isinstance(version, str) and version else None
-
-
-def _claude_package_root(marketplace_root: Path | None, plugin: str) -> Path | None:
-    if marketplace_root is None:
-        return None
-    try:
-        catalog = json.loads(
-            (marketplace_root / ".claude-plugin/marketplace.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        source = next(
-            item["source"] for item in catalog["plugins"] if item["name"] == plugin
-        )
-        return marketplace_root / source
-    except (OSError, ValueError, KeyError, TypeError, StopIteration):
-        return None
 
 
 def _claude_deployed_version(package_root: Path | None) -> str | None:
@@ -586,7 +579,7 @@ def _ensure_generated_plugin(
     """
     current = host.plugins.get(expected)
     if host.claude:
-        package_root = _claude_package_root(marketplace_root, plugin)
+        package_root = _catalog_package_root(marketplace_root, host.name, plugin)
         deployed = _claude_deployed_version(package_root)
         # Without a deployed version there is nothing to compare: never update.
         stale = (
@@ -925,6 +918,229 @@ def _converge_agy(
             own.drop(record)
 
 
+# --- receipts ---
+
+_RECEIPTS = "agent-plugin-receipts.json"
+# The catalog that each host reads, for plugins without a declared package path.
+_CATALOGS = {
+    "claude": ".claude-plugin/marketplace.json",
+    "codex": ".agents/plugins/marketplace.json",
+}
+
+
+def _catalog_package_root(root: Path | None, host: str, plugin: str) -> Path | None:
+    if root is None:
+        return None
+    try:
+        catalog = json.loads((root / _CATALOGS[host]).read_text(encoding="utf-8"))
+        source = next(
+            item["source"] for item in catalog["plugins"] if item["name"] == plugin
+        )
+        return root / (source["path"] if isinstance(source, Mapping) else source)
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return None
+
+
+def _installed_copy(home: Path, record: _Record) -> Path | None:
+    """Locate an installed plugin from host files, without a host command."""
+    expected = f"{record.plugin}@{record.marketplace}"
+    if record.host == _AGY_HOST:
+        copy = home / ".gemini/config/plugins" / record.plugin
+    elif record.host == "codex":
+        cache = _codex_cache(home, expected)
+        versions = (
+            [path for path in cache.iterdir() if path.is_dir()]
+            if cache.is_dir()
+            else []
+        )
+        if len(versions) != 1:
+            return None
+        copy = versions[0]
+    else:
+        config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
+        try:
+            installed = json.loads(
+                (config / "plugins/installed_plugins.json").read_text(encoding="utf-8")
+            )
+            copy = next(
+                Path(item["installPath"])
+                for item in installed["plugins"][expected]
+                if item.get("scope") == "user"
+            )
+        except (OSError, ValueError, KeyError, TypeError, StopIteration):
+            return None
+    return copy if copy.is_dir() else None
+
+
+def _upstream_sources(destination: Path) -> dict[tuple[str, str], list[Any]]:
+    """Read upstream pins from the deployed ``bridge-provenance.json``."""
+    path = destination / ".local/share/agent-plugins/marketplace/bridge-provenance.json"
+    if not path.is_file():
+        return {}
+    capabilities = json.loads(path.read_text(encoding="utf-8"))["capabilities"]
+    return {
+        (item["marketplace"], item["name"]): item["upstream_sources"]
+        for item in capabilities
+    }
+
+
+def _observe(package_root: Path, copy: Path, host: str) -> tuple[str, str]:
+    """Return the digests of the package (as ``host`` copies it) and the installed copy."""
+    package = _tree_entries(package_root, _SYMLINKS[host])
+    return _digest(package), _installed_fingerprint(copy, package)
+
+
+def _receipt_key(record: _Record) -> str:
+    return f"{record.host}/{record.plugin}@{record.marketplace}"
+
+
+def _write_receipts(
+    destination: Path,
+    own: _Ownership,
+    packages: Mapping[_Record, Path | None],
+) -> None:
+    """Record what each owned plugin holds now. A None package is not a local one.
+
+    A plugin that stays owned but is not part of this run (for example, its host is
+    switched off) keeps its earlier receipt.
+    """
+    sources = _upstream_sources(destination)
+    path = _validate_state_root(destination) / _RECEIPTS
+    previous = path.read_text(encoding="utf-8") if path.exists() else None
+    owned = {
+        _receipt_key(record)
+        for record in own.records
+        if record.kind == "plugin" and own.owns(record)
+    }
+    try:
+        earlier = json.loads(previous) if previous is not None else {}
+        receipts = {key: value for key, value in earlier.items() if key in owned}
+    except (ValueError, AttributeError):
+        receipts = {}  # derived data: rebuild it
+    for record, package_root in packages.items():
+        if not own.owns(record):
+            continue
+        receipt: dict[str, Any] = {
+            "host": record.host,
+            "marketplace": record.marketplace,
+            "plugin": record.plugin,
+            "upstream_sources": sources.get((record.marketplace, record.plugin), []),
+        }
+        if package_root is not None:
+            copy = _installed_copy(destination, record)
+            if copy is None or not package_root.is_dir():
+                logger.info(
+                    "%s: no receipt, package or copy not found", _receipt_key(record)
+                )
+                receipts.pop(_receipt_key(record), None)
+                continue
+            manifest = next(
+                (
+                    copy / relative
+                    for relative in (
+                        f".{record.host}-plugin/plugin.json",
+                        *_AGY_MANIFESTS,
+                    )
+                    if (copy / relative).is_file()
+                ),
+                None,
+            )
+            try:
+                relative_package = package_root.relative_to(destination)
+            except ValueError:
+                relative_package = package_root
+            receipt["version"] = _manifest_version(manifest) if manifest else None
+            receipt["package"] = relative_package.as_posix()
+            receipt["package_digest"], receipt["installed_digest"] = _observe(
+                package_root, copy, record.host
+            )
+        receipts[_receipt_key(record)] = receipt
+    text = json.dumps(receipts, indent=2, sort_keys=True) + "\n"
+    if text == previous:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(path)
+
+
+def _verify_receipt(
+    destination: Path,
+    record: _Record,
+    receipt: Mapping[str, Any],
+    sources: Mapping[tuple[str, str], list[Any]],
+) -> tuple[list[str], str]:
+    """Return the drift problems of one plugin and a description of what it holds."""
+    pins = receipt["upstream_sources"]
+    detail = " ".join(
+        f"source={pin['name']}@{pin['ref']} sha256={pin['sha256']}" for pin in pins
+    )
+    problems = []
+    if pins != sources.get((record.marketplace, record.plugin), []):
+        problems.append("upstream source changed after the receipt")
+    if "package" not in receipt:
+        return problems, f"{detail} no local package to compare".strip()
+    package_root = destination / receipt["package"]
+    copy = _installed_copy(destination, record)
+    if not package_root.is_dir():
+        problems.append("package is missing")
+    if copy is None:
+        problems.append("installed copy is missing or ambiguous")
+    if copy is None or not package_root.is_dir():
+        return problems, f"{detail} package={package_root}".strip()
+    package_digest, installed_digest = _observe(package_root, copy, record.host)
+    if installed_digest != package_digest:
+        problems.append("installed copy differs from the package")
+    if package_digest != receipt["package_digest"]:
+        problems.append("package changed after the receipt")
+    if installed_digest != receipt["installed_digest"]:
+        problems.append("installed copy changed after the receipt")
+    return problems, (
+        f"{detail} version={receipt['version']}"
+        f" package={package_root} digest={package_digest}"
+        f" installed={copy} digest={installed_digest}"
+    ).strip()
+
+
+def verify(destination: Path) -> int:
+    """Print one line for each owned plugin and host; return 1 on drift. Writes nothing."""
+    state = _validate_state_root(destination)
+    ownership = state / "agent-plugin-ownership"
+    owned = set()
+    for line in _read_ownership(ownership) if ownership.exists() else []:
+        fields = line.split("\t")
+        if fields[0] == "plugin" and fields[-1] == "owned":
+            owned.add(_Record(*fields[:4]))
+    path = state / _RECEIPTS
+    receipts = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    recorded = {
+        _Record("plugin", item["host"], item["marketplace"], item["plugin"]): item
+        for item in receipts.values()
+    }
+    sources = _upstream_sources(destination)
+    drift = 0
+    for record in sorted(owned | set(recorded)):
+        receipt = recorded.get(record)
+        if receipt is None:
+            problems, detail = ["no receipt; run chezmoi apply"], ""
+        else:
+            problems, detail = _verify_receipt(destination, record, receipt, sources)
+            if record not in owned:
+                problems.append("receipt without an ownership record")
+        drift += bool(problems)
+        if problems:
+            status = f"DRIFT ({'; '.join(problems)})"
+        elif receipt is not None and "package" not in receipt:
+            status = "unverified"
+        else:
+            status = "ok"
+        print(f"{_receipt_key(record)}: {status} {detail}".rstrip())
+    if not owned and not recorded:
+        print("no owned plugins or receipts found")
+        return 1
+    return 1 if drift else 0
+
+
 class _PluginRow(NamedTuple):
     name: str
     marketplace: str
@@ -1136,6 +1352,20 @@ def reconcile(
         for record in own.records
     ):
         _converge_agy({}, own, retire_only=retired_marketplaces)
+    packages: dict[_Record, Path | None] = {}
+    for host_name, row in plugin_rows:
+        root = marketplace_roots.get((row.marketplace, host_name))
+        package_root = None
+        if source_types[row.marketplace] == "generated":
+            package_root = row.package_root or _catalog_package_root(
+                root, host_name, row.name
+            )
+            if package_root is None:
+                continue
+        packages[_Record("plugin", host_name, row.marketplace, row.name)] = package_root
+    for name, (marketplace, plugin_dir, _) in agy_plugins.items():
+        packages[_Record("plugin", _AGY_HOST, marketplace, name)] = plugin_dir
+    _write_receipts(destination, own, packages)
 
 
 def _refresh_requested(arguments: str) -> bool:
@@ -1167,8 +1397,14 @@ def main(argv: list[str] | None = None) -> int:
         help="update owned public and internal marketplaces and their owned plugins;"
         " also implied by chezmoi -R",
     )
+    verify_parser = commands.add_parser(
+        "verify", help="compare receipts, packages, and installed plugins; read-only"
+    )
+    verify_parser.add_argument("--destination", type=Path, default=Path.home())
     args = parser.parse_args(argv)
     try:
+        if args.command == "verify":
+            return verify(args.destination.absolute())
         refresh = args.refresh or _refresh_requested(os.environ.get("CHEZMOI_ARGS", ""))
         reconcile(args.destination, json.load(sys.stdin), refresh=refresh)
     except (BridgeError, KeyError, TypeError, ValueError, OSError) as error:

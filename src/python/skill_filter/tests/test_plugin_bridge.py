@@ -183,9 +183,25 @@ def _symlinks(directory: str, names: list[str]) -> list[str]:
     return [name for name in names if os.path.islink(os.path.join(directory, name))]
 
 
-@pytest.fixture
-def fake(monkeypatch, tmp_path) -> FakeHosts:
+@pytest.fixture(autouse=True)
+def isolated_hosts(monkeypatch, tmp_path) -> None:
+    """No test can reach a real host CLI or the real host state.
+
+    A test that needs a host installs a fake over these guards.
+    """
+
+    def refuse(host: str, *args: str) -> str:
+        raise AssertionError(f"test ran a real host command: {host} {args}")
+
+    monkeypatch.setattr(plugin_bridge, "_run", refuse)
+    monkeypatch.setattr(plugin_bridge, "_cli_host_command", lambda command: None)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex-home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude-home"))
+
+
+@pytest.fixture
+def fake(monkeypatch) -> FakeHosts:
     hosts = FakeHosts()
     monkeypatch.setattr(plugin_bridge, "_run", hosts)
     return hosts
@@ -906,6 +922,142 @@ def test_generated_plugin_with_changed_content_and_same_version_is_reinstalled(
         ["uninstall", "install"] if host == "claude" else ["remove", "add"]
     )
     assert (_installed(tmp_path, host) / "payload").read_text() == "changed\n"
+
+
+# --- receipts ---
+
+
+def _receipts(tmp_path: Path) -> Path:
+    return tmp_path / ".local/state/dotfiles/agent-plugin-receipts.json"
+
+
+def _register_claude_copy(tmp_path: Path) -> None:
+    """Write the file in which Claude Code records its installed copy."""
+    registry = tmp_path / "claude-home/plugins/installed_plugins.json"
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"scope": "user", "installPath": str(tmp_path / "cache")}
+    registry.write_text(json.dumps({"plugins": {"demo@market": [entry]}}))
+
+
+def _snapshot(root: Path) -> dict[str, tuple[int, int]]:
+    return {
+        str(path): (path.lstat().st_mtime_ns, path.lstat().st_size)
+        for path in root.rglob("*")
+    }
+
+
+@pytest.fixture(params=HOSTS)
+def receipted(request, tmp_path, fake, package_host):
+    """A host with one reconciled package plugin and its receipt."""
+    host = request.param
+    _register_claude_copy(tmp_path)
+    (package_host / ".claude-plugin").mkdir()
+    shutil.copy(
+        package_host / ".codex-plugin/plugin.json", package_host / ".claude-plugin"
+    )
+    provenance = _root(tmp_path) / "bridge-provenance.json"
+    source = {"name": "up", "url": "u", "ref": "abc", "sha256": "def"}
+    capability = {"name": "demo", "marketplace": "market", "upstream_sources": [source]}
+    provenance.write_text(json.dumps({"capabilities": [capability]}))
+    _reconcile_package(tmp_path, host)
+    return host
+
+
+def test_receipt_records_source_and_digests_and_is_stable(tmp_path, receipted):
+    first = _receipts(tmp_path).read_bytes()
+    (receipt,) = json.loads(first).values()
+    assert receipt["host"] == receipted
+    assert receipt["version"] == "7.0.0"
+    assert receipt["upstream_sources"][0]["ref"] == "abc"
+    assert receipt["package_digest"] == receipt["installed_digest"]
+    before = _receipts(tmp_path).stat().st_mtime_ns
+
+    _reconcile_package(tmp_path, receipted)
+
+    assert _receipts(tmp_path).read_bytes() == first
+    assert _receipts(tmp_path).stat().st_mtime_ns == before
+
+
+def test_verify_passes_and_writes_nothing(tmp_path, receipted, capsys):
+    before = _snapshot(tmp_path)
+
+    assert plugin_bridge.main(["verify", "--destination", str(tmp_path)]) == 0
+
+    assert _snapshot(tmp_path) == before
+    output = capsys.readouterr().out
+    assert f"{receipted}/demo@market: ok" in output
+    assert "source=up@abc sha256=def" in output
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ("installed", "installed copy differs from the package"),
+        ("package", "package changed after the receipt"),
+        ("missing", "installed copy is missing"),
+        ("source", "upstream source changed"),
+        ("receipt", "no receipt"),
+    ],
+)
+def test_verify_reports_drift(
+    tmp_path, receipted, package_host, capsys, change, problem
+):
+    copy = _installed(tmp_path, receipted)
+    if change == "installed":
+        (copy / "payload").write_text("tampered\n")
+    elif change == "package":
+        (package_host / "payload").write_text("changed\n")
+    elif change == "missing":
+        shutil.rmtree(copy)
+    elif change == "source":
+        (_root(tmp_path) / "bridge-provenance.json").write_text('{"capabilities": []}')
+    else:
+        _receipts(tmp_path).unlink()
+
+    assert plugin_bridge.verify(tmp_path) == 1
+
+    assert problem in capsys.readouterr().out
+
+
+def test_removed_plugin_loses_its_receipt(tmp_path, receipted):
+    plugin_bridge.reconcile(tmp_path, _declaration({"market": _generated(receipted)}))
+
+    assert json.loads(_receipts(tmp_path).read_text()) == {}
+
+
+def test_switched_off_host_keeps_its_receipt(tmp_path, monkeypatch, fake):
+    agy = _FakeAgy({}, copies=tmp_path / ".gemini/config/plugins")
+    _, reconcile = _agy_setup(tmp_path, monkeypatch, agy, {"a": "1"})
+    reconcile()
+    before = _receipts(tmp_path).read_text()
+
+    off = {"source_type": "generated", "hosts": []}
+    plugin_bridge.reconcile(tmp_path, _declaration({"dotfiles": off}))
+
+    assert _receipts(tmp_path).read_text() == before
+
+
+def test_external_plugin_receipt_is_marked_unverified(tmp_path, external, capsys):
+    plugin_bridge.reconcile(tmp_path, _external("public", "claude"))
+
+    assert plugin_bridge.verify(tmp_path) == 0
+
+    assert "claude/demo@market: unverified no local package" in capsys.readouterr().out
+
+
+def test_verify_without_any_state_fails(tmp_path, capsys):
+    assert plugin_bridge.verify(tmp_path) == 1
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_agy_receipt_verifies(tmp_path, monkeypatch, capsys):
+    agy = _FakeAgy({}, copies=tmp_path / ".gemini/config/plugins")
+    _, reconcile = _agy_setup(tmp_path, monkeypatch, agy, {"a": "1"})
+    reconcile()
+
+    assert plugin_bridge.verify(tmp_path) == 0
+
+    assert "antigravity/a@dotfiles: ok" in capsys.readouterr().out
 
 
 # --- external marketplaces ---
