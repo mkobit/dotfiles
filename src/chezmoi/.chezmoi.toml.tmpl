@@ -30,12 +30,22 @@ installation_method = {{ if $obsidianEnabled }}"chezmoi_external"{{ else }}"none
 [data.ai]
 default_hosts = ["claude", "codex", "cursor", "antigravity"]
 
-# Overlays can select "absent" to remove installed copies.
-[data.ai.skills.external.openshell.skills]
-debug-inference = "present"
-debug-openshell-cluster = "present"
-generate-sandbox-policy = "present"
-openshell-cli = "present"
+# Upstream skills and agents. chezmoi downloads only these archives.
+# An overlay deselects one skill or agent with select.<name>.enabled = false.
+[data.ai.plugins.agency-agents]
+installation_method = "chezmoi_external"
+
+[data.ai.plugins.diataxis]
+installation_method = "chezmoi_external"
+
+[data.ai.plugins.janestreet-agent-skills]
+installation_method = "chezmoi_external"
+
+[data.ai.plugins.openshell]
+installation_method = "chezmoi_external"
+
+[data.ai.plugins.wshobson-agents]
+installation_method = "chezmoi_external"
 
 # BOM — static binaries strongly preferred over package managers.
 # github_releases = static binary download via chezmoi externals

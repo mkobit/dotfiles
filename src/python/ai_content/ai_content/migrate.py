@@ -38,6 +38,12 @@ def reject_old_keys(catalog: Any) -> None:
     if not isinstance(catalog, dict):
         return
     found = [f"ai.{key} is now {new}" for key, new in _OLD_KEYS.items() if key in catalog]
+    for key in ("skills", "agents"):
+        old = catalog.get(key)
+        if isinstance(old, dict) and "external" in old:
+            found.append(f'ai.{key}.external is now ai.plugins with kind = "{key}"')
+        if isinstance(old, dict) and "hosts" in old:
+            found.append(f"ai.{key}.hosts is now ai.archive_hosts")
     plugins = catalog.get("plugins")
     for name, value in sorted(plugins.items()) if isinstance(plugins, dict) else []:
         keys = sorted({"path", "retired"} & set(value)) if isinstance(value, dict) else []

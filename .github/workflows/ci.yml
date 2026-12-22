@@ -75,6 +75,7 @@ jobs:
       - name: Minimize uv cache
         run: uv cache prune --ci
 
+  # A branch rule requires this name. The job tests ai_content.
   skill-filter-compat:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -99,8 +100,6 @@ jobs:
             uv-python-3.8-${{ runner.os }}-${{ runner.arch }}-
       - name: Install Python 3.8
         run: uv python install 3.8
-      - name: Test skill_filter on Python 3.8
-        run: mise run python:test-skill-filter-compat
       - name: Test ai_content on Python 3.8
         run: mise run python:test-ai-content-compat
 
@@ -149,15 +148,6 @@ jobs:
             'src/chezmoi/.chezmoitemplates/**',
             'src/chezmoi/.chezmoi.toml.tmpl') }}
           restore-keys: ${{ github.event_name == 'pull_request' && format('chezmoi-external-v5-{0}-{1}-', runner.os, runner.arch) || '' }}
-
-      - name: Cache skill-filter output
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.cache/skill-filter
-          key: skill-filter-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/python/skill_filter/**') }}-${{ hashFiles('src/chezmoi/.chezmoidata/ai/**', 'src/chezmoi/.chezmoi.toml.tmpl', 'src/chezmoi/.chezmoiexternals/ai-*.toml.tmpl') }}
-          restore-keys: |
-            skill-filter-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/python/skill_filter/**') }}-
-            skill-filter-v1-${{ runner.os }}-${{ runner.arch }}-
 
       # Only main saves the 2 GB mise data cache. Pull request saves evict main's caches
       # from the 10 GB repository limit, so pull requests restore through restore-keys.

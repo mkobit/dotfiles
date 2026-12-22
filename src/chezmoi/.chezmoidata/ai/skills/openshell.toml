@@ -1,5 +1,11 @@
-[ai.skills.external.openshell]
-plugin = "openshell"
+[ai.plugins.openshell]
+kind = "skills"
 repo = "NVIDIA/OpenShell"
 ref = "ce58cf8e9b953281352d98a637e41616295b1318" # v0.1.9
 sha256 = "19510ae38d60bdeac5007807bf622e5d70aebf88c7e2fb0db4b8c902d5cdc54a"
+
+[ai.plugins.openshell.select]
+debug-inference = { enabled = true, plugin = "openshell" }
+debug-openshell-cluster = { enabled = true, plugin = "openshell" }
+generate-sandbox-policy = { enabled = true, plugin = "openshell" }
+openshell-cli = { enabled = true, plugin = "openshell" }

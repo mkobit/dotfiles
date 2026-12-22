@@ -128,7 +128,7 @@ It keeps the current Python 3.8 floor and compatibility test.
 
 ## Trust
 
-A committed lock holds, for each source, the archive SHA-256 and every item that can run code or grant access:
+A committed lock holds, for each source, the archive SHA-256 and every item in the content that the source can deliver that can run code or grant access:
 
 * Hooks and hook modules, as files, in manifests, or in marketplace entries
 * MCP servers and bundles, language servers, monitors, sidecars, and apps
@@ -246,9 +246,9 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 | Today | Overlay action |
 |---|---|
 | `ai.plugins.<name>` with `repo`, `ref`, `sha256`, `installation_method` | No change. Delete `path` |
-| `ai.skills.external.<name>` | Move to `ai.plugins.<name>` with `kind = "skills"`. Change `"present"`, `"absent"`, or a host name to `select.<skill>.enabled` and `hosts`. Move `plugin` into each selection |
+| `ai.skills.external.<name>` | Move to `ai.plugins.<name>` with `kind = "skills"`. Change `"present"`, `"absent"`, or a host name to `select.<skill>.enabled` and `hosts`. Move `plugin` into each selection. Add `installation_method` to the init template. `repo` and a 40-character `ref` are necessary. Declare each `plugin` in `ai.authored_plugins` |
 | `skill_file`, `skills_root`, per-source `url` | Keep on the moved source |
-| `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"` |
+| `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template |
 | `ai.skills.hosts.<host>.url_format`, `github_archives.tar_gz_url_format` | Move to `ai.archive_hosts.<host>.url_format` |
 | `ai.plugin_bridge.marketplaces` and `capabilities` for upstream plugins | Delete |
 | `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`. `order` stays |
@@ -268,6 +268,8 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 | `dot_local/share/agent-plugins/<root>/exact_plugins/` | Move to the authored input folder, one subfolder for each marketplace |
 | Native `plugin.json` or `plugin.json.tmpl` overrides | Keep them with the moved plugin |
 | Own `.chezmoiignore.tmpl` that includes `ai/plugin-ignore` | Remove the include. An empty template stays for one release |
+| Folder with only `.gitkeep`, for a plugin of upstream skills | Delete. The declaration is sufficient |
+| Own externals or scripts that call `src/python/skill_filter` or `python/filter-interpreter` | Remove them. Both are deleted. The interpreter template is now `python/interpreter` |
 | Own `.chezmoiremove` entries for AI content | Delete after each machine applies once |
 | No lock | Generate and commit `.ai-lock/<source>.json` for each overlay source |
 | Merge of `src/python/` | Must include the compiler package |

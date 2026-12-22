@@ -2,5 +2,3 @@
 [ai.authored_plugins.dotfiles.shell-scripting]
 description = "Selected shell scripting and testing skills from wshobson/agents."
 author = "wshobson"
-# Remove the plugin and its upstream skills.
-enabled = false

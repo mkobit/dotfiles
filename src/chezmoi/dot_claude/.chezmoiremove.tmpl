@@ -1,9 +1,0 @@
-{{- /*
-  Emits tombstones for direct Claude skill roots. Every catalog skill
-  deploys inside plugin packages, so old copies under ~/.claude/skills/<name> go.
-*/ -}}
-{{- range $sourceName, $source := dig "external" (dict) (dig "skills" (dict) .ai) -}}
-{{-   range $skillName, $_ := dig "skills" (dict) $source }}
-skills/{{ $skillName }}
-{{-   end -}}
-{{- end -}}

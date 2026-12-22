@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 
 from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _installs, _table, check_name
 from ai_content.tree import ContentError
+
+if TYPE_CHECKING:
+    from ai_content.pieces import FolderCopy
 
 _PREFIX = "ai.marketplaces."
 _SOURCE_TYPES = ("host-provided", "internal", "public")
@@ -54,6 +57,7 @@ class Desired:
     ignored_sources: set[str] = field(default_factory=set)
     ignored_marketplaces: set[str] = field(default_factory=set)
     errors: dict[str, str] = field(default_factory=dict)
+    folders: list[FolderCopy] = field(default_factory=list)
     empty: bool = False
 
 
@@ -179,6 +183,7 @@ def derive(catalog: Mapping[str, Any], report: Mapping[str, Any]) -> Desired:
         desired.held_sources.add(name)
         if name.startswith(_PREFIX):
             desired.held_marketplaces.add(name[len(_PREFIX) :])
+    desired.folders = [folder for folder in report["folders"] if folder.source not in desired.held_sources]
     for items in desired.hosts.values():
         # A collision with a marketplace that failed must not deliver the other one.
         items[:] = [

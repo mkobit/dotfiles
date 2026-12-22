@@ -11,7 +11,19 @@ MISE_STATE_DIR  = "/sandbox/.local/state/mise"
 interactive_bash_login_starts_zsh = true
 set_as_default_login_shell = false
 
+[data.ai.plugins.agency-agents]
+installation_method = "chezmoi_external"
+
+[data.ai.plugins.diataxis]
+installation_method = "chezmoi_external"
+
 [data.ai.plugins.egm]
+installation_method = "chezmoi_external"
+
+[data.ai.plugins.janestreet-agent-skills]
+installation_method = "chezmoi_external"
+
+[data.ai.plugins.wshobson-agents]
 installation_method = "chezmoi_external"
 
 [data.ai]

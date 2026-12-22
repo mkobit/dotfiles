@@ -1,7 +1,8 @@
 """List each item of an archive that can run code, grant access, or instruct an agent.
 
-The inventory covers the complete archive. It does not depend on hosts or selections, so an
-overlay can change those without a new lock.
+For a plugin source, the inventory covers the complete archive. It does not depend on hosts or
+selections, so an overlay can change those without a new lock. For a skill or agent source, it covers
+each declared skill or agent, also when it is not enabled.
 """
 
 from __future__ import annotations
@@ -394,6 +395,11 @@ def _skill(path: str, file: File) -> Inventory:
     if commands:
         items[f"{path}#commands"] = {"kind": "skill-command", "value": commands}
     return items
+
+
+def agent_items(tree: Mapping[str, Entry]) -> Inventory:
+    """Record each agent file, because its text instructs an agent and its frontmatter grants tools."""
+    return {path: _file_item("agent", entry) for path, entry in sorted(tree.items()) if isinstance(entry, File)}
 
 
 def take_inventory(tree: Mapping[str, Entry]) -> Inventory:

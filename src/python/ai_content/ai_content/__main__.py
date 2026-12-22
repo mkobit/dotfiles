@@ -17,7 +17,7 @@ from ai_content.installer import Result, converge, verify
 from ai_content.lock import check_locks, write_locks
 from ai_content.migrate import reject_old_keys
 from ai_content.state import State, state_lock
-from ai_content.tree import ContentError
+from ai_content.tree import ContentError, digest
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -108,7 +108,11 @@ def _run(args: argparse.Namespace) -> Mapping[str, str]:
     if args.command != "build":
         return (write_locks if args.command == "lock" else check_locks)(catalog, args.archives, args.locks)
     report = compile_catalog(catalog, args.archives, args.locks, args.output, args.authored)
-    print(json.dumps(report, indent=2, sort_keys=True))
+    folders = [
+        {"source": item.source, "host": item.host, "path": item.path, "digest": digest(item.tree), "pins": item.pins}
+        for item in report["folders"]
+    ]
+    print(json.dumps({**report, "folders": folders}, indent=2, sort_keys=True))
     return {error["source"]: error["message"] for error in report["errors"]}
 
 

@@ -26,14 +26,10 @@ SCRIPT = ".chezmoiscripts/run_after_ai-content.sh.tmpl"
 AUTHORED = "dot_local/share/dotfiles-ai/exact_authored"
 ROOT = ".local/share/dotfiles-ai"
 FAKE_HOST = PYTHON / "ai_content/tests/fake_host.py"
-OLD_PLUGINS = ("chezmoi", "egm", "obsidian")
 BASE_PACKAGES = {
     "agent-workflows",
     "beads-workflows",
     "code-writing",
-    "diataxis",
-    "openshell",
-    "socratic-tutor",
     "writing-guidelines",
 }
 
@@ -59,9 +55,8 @@ class Machine:
             target.parent.mkdir(parents=True, exist_ok=True)
             copy = shutil.copytree if (SOURCE_ROOT / name).is_dir() else shutil.copy2
             copy(SOURCE_ROOT / name, target)
-        for package in ("ai_content", "skill_filter"):
-            ignored = shutil.ignore_patterns("tests", "__pycache__")
-            shutil.copytree(PYTHON / package, root / "src/python" / package, ignore=ignored)
+        ignored = shutil.ignore_patterns("tests", "__pycache__")
+        shutil.copytree(PYTHON / "ai_content", root / "src/python/ai_content", ignore=ignored)
         commands = root / "bin"
         commands.mkdir()
         for name in ("claude", "codex", "agy"):
@@ -81,14 +76,8 @@ class Machine:
             no_tty=True,
         )
         # The real archives need the network.
-        for name in OLD_PLUGINS:
-            (self.source / f".chezmoidata/ai/plugins/{name}.toml").unlink()
-        self.write(".chezmoidata/ai/plugins/fixture.toml", "[ai.plugins]\n")
         self.run(self.cli.init(prompt_defaults=True))
-        text = self.config.read_text()
-        for name in OLD_PLUGINS:
-            text = text.replace(f"[data.ai.plugins.{name}]", f"[data.unused.{name}]")
-        self.config.write_text(text)
+        self.config.write_text(self.config.read_text().replace('"chezmoi_external"', '"none"'))
 
     def write(self, name: str, text: str) -> None:
         (self.source / name).parent.mkdir(parents=True, exist_ok=True)
@@ -122,43 +111,58 @@ class Machine:
     def hosts(self, name: str):
         return json.loads((self.home / f"{name}.json").read_text())
 
-    def add_upstream(self) -> None:
-        files = {
-            ".claude-plugin/marketplace.json": json.dumps(
-                {"name": "upstream", "plugins": [{"name": "up", "source": "./"}]}
-            ),
-            ".claude-plugin/plugin.json": '{"name": "up", "version": "1"}',
-            # chezmoi must not change or omit a file of an archive.
-            "AGENTS.md": "# Upstream",
-            "expected_fixture": "x",
-        }
+    def archive(self, files: dict[str, str]) -> Path:
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
             for path, content in files.items():
                 info = tarfile.TarInfo(f"top/{path}")
                 info.size = len(content)
                 archive.addfile(info, io.BytesIO(content.encode()))
-        archives = self.root / "upstream"
-        archives.mkdir()
-        (archives / "fixture.tar.gz").write_bytes(buffer.getvalue())
-        plugin = {
-            "installation_method": "chezmoi_external",
-            "repo": "owner/fixture",
-            "ref": "a" * 40,
-            "sha256": hashlib.sha256(buffer.getvalue()).hexdigest(),
-            "hosts": ["claude"],
+        path = self.root / f"{hashlib.sha256(buffer.getvalue()).hexdigest()}.tar.gz"
+        path.write_bytes(buffer.getvalue())
+        return path
+
+    def declare(self, archive: Path, **sources) -> None:
+        """Declare each source with the archive, and write its lock."""
+        for name, keys in sources.items():
+            source = {
+                "installation_method": "chezmoi_external",
+                "repo": "owner/fixture",
+                "ref": "a" * 40,
+                "sha256": archive.name.partition(".")[0],
+                "url": archive.as_uri(),
+                **keys,
+            }
+            # TOML permits JSON strings, and an inline table for each selection.
+            select = source.pop("select", {})
+            lines = [f"{key} = {json.dumps(value)}" for key, value in source.items()]
+            lines.append(f"[ai.plugins.{name}.select]")
+            for item, selection in select.items():
+                fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in selection.items())
+                lines.append(f'"{item}" = {{ {fields} }}')
+            self.write(f".chezmoidata/ai/{name}.toml", "\n".join([f"[ai.plugins.{name}]", *lines, ""]))
+            archives = self.root / "archives"
+            archives.mkdir(exist_ok=True)
+            shutil.copy(archive, archives / f"{name}.tar.gz")
+            catalog = self.root / "catalog.json"
+            catalog.write_text(
+                json.dumps({"plugins": {name: {**source, "select": select}}, "default_hosts": ["claude"]})
+            )
+            paths = {"--catalog": catalog, "--archives": archives, "--locks": self.source / ".ai-lock"}
+            arguments = [str(item) for pair in paths.items() for item in pair]
+            package = str(self.root / "src/python/ai_content")
+            self.command(sys.executable, "-B", "-m", "ai_content", "lock", *arguments, PYTHONPATH=package)
+
+    def add_upstream(self) -> None:
+        index = {"name": "upstream", "plugins": [{"name": "up", "source": "./"}]}
+        files = {
+            ".claude-plugin/marketplace.json": json.dumps(index),
+            ".claude-plugin/plugin.json": '{"name": "up", "version": "1"}',
+            # chezmoi must not change or omit a file of an archive.
+            "AGENTS.md": "# Upstream",
+            "expected_fixture": "x",
         }
-        lines = [f"{key} = {json.dumps(value)}" for key, value in plugin.items()]
-        self.write(".chezmoidata/ai/plugins/fixture.toml", "\n".join(["[ai.plugins.fixture]", *lines, ""]))
-        with self.config.open("a") as config:
-            url = json.dumps((archives / "fixture.tar.gz").as_uri())
-            config.write(f"\n[data.ai.skills.hosts.github]\nurl_format = {url}\n")
-        catalog = self.root / "catalog.json"
-        catalog.write_text(json.dumps({"plugins": {"fixture": plugin}}))
-        paths = {"--catalog": catalog, "--archives": archives, "--locks": self.source / ".ai-lock"}
-        arguments = [str(item) for pair in paths.items() for item in pair]
-        package = str(self.root / "src/python/ai_content")
-        self.command(sys.executable, "-B", "-m", "ai_content", "lock", *arguments, PYTHONPATH=package)
+        self.declare(self.archive(files), fixture={"hosts": ["claude"]})
 
 
 @pytest.fixture
@@ -227,7 +231,7 @@ def test_upstream_archive_is_installed_and_removed(machine):
     assert (package / "AGENTS.md").read_text() == "# Upstream"
     assert (package / "expected_fixture").is_file()
     assert "up@upstream" in machine.hosts("claude")["plugins"]
-    machine.write(".chezmoidata/ai/plugins/fixture.toml", "[ai.plugins]\n")
+    (machine.source / ".chezmoidata/ai/fixture.toml").unlink()
     machine.apply()
     assert "up@upstream" not in machine.hosts("claude")["plugins"]
     assert not package.exists()
@@ -264,23 +268,59 @@ def test_old_configuration_stops_apply(machine, table):
     assert not (machine.home / "claude.json").exists()
 
 
-def test_external_skills_go_to_the_input_folder_of_their_plugin(machine):
-    machine.write(
-        ".chezmoidata/ai/skills/fixture.toml",
-        '[ai.skills.external.fixture]\nplugin = "code-writing"\nurl = "https://example.invalid/fixture.tar.gz"\n'
-        f'ref = "{"0" * 40}"\nsha256 = "{"0" * 64}"\n'
-        '[ai.skills.external.fixture.skills]\nportable = "present"\ncursor-only = "cursor"\n',
-    )
-    template = SOURCE_ROOT / ".chezmoiexternals/ai-skills.toml.tmpl"
-    targets = tomllib.loads(machine.run(machine.cli.execute_template(file=template)).stdout)
-    package = f"{ROOT}/authored/dotfiles/code-writing"
-    assert {target for target in targets if target.startswith(package)} == {
-        f"{package}/skills/portable",
-        f"{package}/cursor/skills/cursor-only",
-    }
+def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
+    skill, agent = "---\nname: extra\ndescription: d\n---\n", "---\nname: x\ndescription: d\n---\nbody\n"
+    files = {"skills/extra/SKILL.md": skill, "skills/direct/SKILL.md": skill, "team/helper.md": agent}
+    archive = machine.archive(files)
+    select = {"extra": {"enabled": True, "plugin": "code-writing"}, "direct": {"enabled": True, "hosts": ["claude"]}}
+    machine.declare(archive, pack={"kind": "skills", "select": select})
+    machine.declare(archive, people={"kind": "agents", "agents_root": "team", "select": {"helper": {"enabled": True}}})
+    machine.apply()
+    built = machine.home / ROOT / "built"
+    paths = [
+        *(built / host / "dotfiles/plugins/code-writing/skills/extra/SKILL.md" for host in ("claude", "codex")),
+        machine.home / ".claude/skills/direct/SKILL.md",
+        machine.home / ".claude/agents/people/helper.md",
+        machine.home / ".codex/agents/people/helper.toml",
+        machine.home / ".cursor/skills/helper/SKILL.md",
+        machine.home / ".gemini/antigravity-cli/skills/helper/SKILL.md",
+    ]
+    assert [path for path in paths if not path.is_file()] == []
+    assert machine.apply().stdout == ""
+    for name in ("pack", "people"):
+        (machine.source / f".chezmoidata/ai/{name}.toml").unlink()
+    machine.apply()
+    assert [path for path in paths if path.exists()] == []
 
 
-def test_init_selects_the_upstream_plugins(tmp_path):
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [
+        ('[data.github_archives]\ntar_gz_url_format = "x"\n', "is now ai.archive_hosts.github.url_format"),
+        ('[data.ai.skills.hosts.x]\nurl_format = "x"\n', "ai.skills.hosts is now ai.archive_hosts"),
+        ('[data.ai.skills.external.x]\nrepo = "x"\n', "ai.skills.external is now ai.plugins"),
+        ('[data.ai.agents.external.x]\nrepo = "x"\n', "ai.agents.external is now ai.plugins"),
+    ],
+)
+def test_old_skill_and_agent_configuration_stops_apply(machine, table, message):
+    machine.config.write_text(f"{machine.config.read_text()}\n{table}")
+    result = machine.apply(check=False)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not (machine.home / "claude.json").exists()
+
+
+def test_interpreter_is_a_real_python(machine):
+    template = machine.source / ".chezmoitemplates/python/interpreter"
+    path = Path(machine.run(machine.cli.execute_template(file=template)).stdout.strip())
+    # A shim of a version manager starts slowly and runs a version that this repository does not declare.
+    assert path.is_absolute()
+    assert "shims" not in path.parts
+    version = machine.command(str(path), "-S", "-c", "import sys; print(sys.version_info >= (3, 8))")
+    assert version.stdout == "True\n"
+
+
+def test_init_selects_the_upstream_sources(tmp_path):
     (tmp_path / "source").mkdir()
     shutil.copy2(SOURCE_ROOT / ".chezmoi.toml.tmpl", tmp_path / "source")
     config = tmp_path / "chezmoi.toml"
@@ -288,5 +328,6 @@ def test_init_selects_the_upstream_plugins(tmp_path):
     result = cli.init().run(env={**os.environ, "CI": "true"})
     assert result.returncode == 0, result.stderr
     plugins = tomllib.loads(config.read_text())["data"]["ai"]["plugins"]
-    assert plugins["egm"]["installation_method"] == "chezmoi_external"
+    for name in ("egm", "agency-agents", "wshobson-agents", "diataxis", "janestreet-agent-skills", "openshell"):
+        assert plugins[name]["installation_method"] == "chezmoi_external"
     assert plugins["obsidian"]["enabled"] is False

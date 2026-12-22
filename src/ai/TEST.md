@@ -26,7 +26,7 @@ It parses tagged Bash, POSIX shell, YAML, TOML, JSON, and Python examples withou
 It allows TOML examples with Chezmoi template placeholders.
 It reports the token count for each `SKILL.md` body and enforces the 5,000-token budget with `o200k_base`.
 The first run can download tokenizer data.
-It does not download upstream skills, so a plugin with only upstream skills is empty here.
+It does not download upstream skills, so a plugin with only upstream skills is absent here.
 See the [Agent Skills specification](https://agentskills.io/specification#progressive-disclosure) and the [chezmoi-skills checks](https://github.com/mkobit/chezmoi-skills/tree/f6ca656c778b5d4792b305a8cf50d4b7e1ea4118/scripts/skills/validate).
 
 ## Focused checks
@@ -35,7 +35,7 @@ See the [Agent Skills specification](https://agentskills.io/specification#progre
 uv run --frozen ruff check .
 uv run --frozen ruff format --check .
 uv run --frozen ty check
-uv run --frozen pytest -p no:cacheprovider -m 'not integration' --basetemp "$ai_test_run/pytest" tests/integration/test_ai_content_apply.py tests/integration/test_ai_skills.py src/python/ai_content/tests/ src/python/skill_filter/tests/
+uv run --frozen pytest -p no:cacheprovider -m 'not integration' --basetemp "$ai_test_run/pytest" tests/integration/test_ai_content_apply.py tests/integration/test_ai_skills.py src/python/ai_content/tests/
 ```
 
 The pytest marker excludes integration tests that inspect deployed targets.

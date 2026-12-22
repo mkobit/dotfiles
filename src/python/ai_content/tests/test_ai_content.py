@@ -131,6 +131,7 @@ def test_upstream_marketplace_is_copied_without_changes(workspace, build):
     assert len(digest) == 64
     assert report == {
         "errors": [],
+        "folders": [],
         "packages": [
             {
                 "source": "source",
@@ -433,7 +434,7 @@ def test_sources_with_the_same_marketplace_name_both_fail(workspace, build):
 def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
     workspace.add("source", _files({CLAUDE: _marketplace()}), **keys)
     (workspace.archives / "source.tar.gz").unlink()
-    assert build() == {"errors": [], "packages": []}
+    assert build() == {"errors": [], "folders": [], "packages": []}
 
 
 @pytest.mark.parametrize(
@@ -444,7 +445,7 @@ def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
         ({"hosts": ["emacs"]}, "hosts"),
         ({"policy": "purge"}, "policy"),
         ({"polcy": "remove"}, "polcy"),
-        ({"kind": "skills"}, "not supported yet"),
+        ({"kind": "skills"}, "must name each skill"),
         ({"enabled": "banana"}, "enabled must be true or false"),
         ({"retired": True}, "unknown keys retired"),
         ({"installation_method": "none", "policy": "purge"}, "policy"),
@@ -544,7 +545,7 @@ def test_missing_hosts_and_unsafe_source_name_are_rejected(workspace, build):
 def test_plugin_with_policy_remove_is_not_built(workspace, build):
     select = {"tool": {"enabled": True, "policy": "remove"}}
     workspace.add("source", _files({CLAUDE: _marketplace()}), select=select)
-    assert build() == {"errors": [], "packages": []}
+    assert build() == {"errors": [], "folders": [], "packages": []}
 
 
 def _repin(workspace, name, data):

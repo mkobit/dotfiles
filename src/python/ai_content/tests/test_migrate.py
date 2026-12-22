@@ -210,3 +210,23 @@ def test_chezmoi_refresh_updates_remote_marketplaces(machine, monkeypatch, argum
     monkeypatch.setenv("CHEZMOI_ARGS", arguments)
     assert machine.run("apply") == 0
     assert ("claude marketplace update remote" in machine.calls()) is refreshed
+
+
+@pytest.mark.parametrize(
+    ("old_table", "message"),
+    [
+        ({"skills": {"external": {}}}, 'ai.skills.external is now ai.plugins with kind = "skills"'),
+        ({"agents": {"external": {}}}, 'ai.agents.external is now ai.plugins with kind = "agents"'),
+        ({"skills": {"hosts": {}}}, "ai.skills.hosts is now ai.archive_hosts"),
+    ],
+)
+def test_old_skill_and_agent_keys_stop_the_run(machine, capsys, old_table, message):  # noqa: F811
+    machine.catalog.update(old_table)
+    assert machine.run("apply") == 1
+    assert message in capsys.readouterr().err
+    assert machine.calls() == []
+
+
+def test_content_overrides_of_skills_are_not_old(machine):  # noqa: F811
+    machine.catalog["skills"] = {"content": {"a": {"description": "x"}}}
+    assert machine.run("apply") == 0

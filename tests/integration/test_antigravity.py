@@ -1,6 +1,5 @@
 import json
 import subprocess
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -225,41 +224,6 @@ def test_antigravity_keybindings_deletes_key_via_boolean_false() -> None:
     assert result.returncode == 0, result.stderr
     rendered = json.loads(result.stdout)
     assert "to.delete" not in rendered
-
-
-def _render_antigravity_externals(template_name: str, agy_method: str) -> dict[str, Any]:
-    template = Path.cwd() / "src/chezmoi/.chezmoiexternals" / template_name
-    result = (
-        ChezmoiCli(config="/dev/null", config_format="toml", source=Path.cwd())
-        .execute_template(
-            file=template,
-            override_data={"local": {"bin": {"agy": {"installation_method": agy_method}}}},
-        )
-        .run()
-    )
-    assert result.returncode == 0, result.stderr
-    return tomllib.loads(result.stdout)
-
-
-@pytest.mark.integration
-def test_antigravity_skills_are_not_copied_globally() -> None:
-    enabled = _render_antigravity_externals("ai-skills.toml.tmpl", "preinstalled")
-    disabled = _render_antigravity_externals("ai-skills.toml.tmpl", "none")
-    antigravity_prefix = ".gemini/antigravity-cli/skills/"
-    assert not any(path.startswith(antigravity_prefix) for path in enabled)
-    assert enabled == disabled
-
-
-@pytest.mark.integration
-def test_antigravity_externals_are_omitted_when_agy_is_disabled() -> None:
-    enabled = _render_antigravity_externals("ai-agents.toml.tmpl", "preinstalled")
-    disabled = _render_antigravity_externals("ai-agents.toml.tmpl", "none")
-    antigravity_prefix = ".gemini/antigravity-cli/skills/"
-    assert any(path.startswith(antigravity_prefix) for path in enabled)
-    assert not any(path.startswith(antigravity_prefix) for path in disabled)
-    assert {path: entry for path, entry in disabled.items() if not path.startswith(antigravity_prefix)} == {
-        path: entry for path, entry in enabled.items() if not path.startswith(antigravity_prefix)
-    }
 
 
 @pytest.mark.integration

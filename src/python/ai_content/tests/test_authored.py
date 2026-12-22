@@ -525,12 +525,12 @@ def test_marketplaces_that_are_not_built_are_not_read(workspace, build, policy):
         "public": {"source_type": "public", "plugins": {"x": {}}},
     }
     workspace.declare("tool")
-    assert build() == {"errors": [], "packages": []}
+    assert build() == {"errors": [], "folders": [], "packages": []}
 
 
 def test_authored_marketplaces_are_not_built_without_the_argument(workspace, build):
     workspace.write({"tool/a": ""})
-    assert build(authored=False) == {"errors": [], "packages": []}
+    assert build(authored=False) == {"errors": [], "folders": [], "packages": []}
 
 
 def test_missing_default_hosts_is_an_error(workspace, build):
