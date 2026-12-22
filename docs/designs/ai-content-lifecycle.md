@@ -50,11 +50,30 @@ hosts = ["claude", "codex"]    # optional
 ```
 
 `installation_method` stays the source-level opt-in, set in `.chezmoi.toml.tmpl`.
-Selections are maps with `enabled` flags, never lists or state strings.
+Selections are maps with `enabled` flags, never lists.
+
+### Policy
+
+Each marketplace and plugin has one `policy`, which an overlay can override.
+
+| `policy` | Behavior |
+|---|---|
+| `install` (default) | Converge to the declared content |
+| `remove` | Remove it and its plugins |
+| `ignore` | Do not install, update, remove, or report it |
+
+An owned item that is no longer declared gets `remove`.
+To stop management but keep an item, set `ignore` before you delete its declaration.
+Removal is permanent: Claude Code also deletes the options, secrets, and data of the plugins.
+
+An authored or internal marketplace uses the same policy as an upstream one.
 
 | Declared | Derived by the compiler |
 |---|---|
 | Source, pin, selection, hosts, installation choice | Marketplace source, manifests, versions, package paths, digests |
+
+The compiler and the installer take JSON and paths and do not depend on chezmoi.
+This keeps them usable if another tool replaces chezmoi.
 
 Marketplaces that the compiler does not build (`public`, `internal`, `host-provided`) move to `ai.marketplaces`, with their plugin choices under `ai.marketplaces.<name>.plugins`.
 The installer registers them, installs and enables their plugins, and updates owned ones on `chezmoi apply -R`, as today.
@@ -128,7 +147,8 @@ It replaces the ownership file and the receipts.
 |---|---|
 | Declared, absent | Install and record |
 | Owned, content differs | Update |
-| Owned, not declared | Remove |
+| Owned, not declared, or `policy = "remove"` | Remove |
+| `policy = "ignore"` | No change and no report |
 | Renamed | Remove the old identity and install the new one in one run |
 | Not owned | Report, do not change |
 | Owned, disabled by you | Keep disabled and report |
@@ -188,6 +208,17 @@ A test fixture fails the run if HOME or a host configuration folder is the real 
 
 An overlay replaces `.chezmoi.toml.tmpl` and can add files to the source tree.
 
+The overlay build merges this repository and private repositories into one chezmoi source root, with a method like `rsync`.
+That merge must:
+
+* Copy the new compiler package in `src/python/`.
+* Copy the hidden `.ai-lock/` folder.
+* Delete files that the base repository removed. A stale data file or template keeps old keys in the merged tree.
+
+The overlay generates its own internal marketplaces.
+Each becomes an authored marketplace with the same per-host output.
+It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
+
 ### Catalog and configuration keys
 
 | Today | Overlay action |
@@ -246,9 +277,8 @@ Update the [AI deployment rules](../../src/ai/AGENTS.md), which assign generatio
 
 * Keep a plugin disabled after you disable it? This document proposes yes.
 * Move agents into the same catalog? This document proposes yes.
-* Which catalog keys and marketplace types does the work overlay use?
+* Must apply remove a marketplace that someone added by hand and that is not declared? This document proposes no: report it.
+* Do the hosted internal marketplaces stay live registrations, or become pinned local copies? This document proposes live, as today.
 * Which OS and `/usr/bin/python3` version does the work machine have?
-* Does the work overlay download from a private host that needs authentication?
-* Does the work overlay merge `src/python/`?
 
 Not checked: macOS, and Cursor and Grok Build behavior.
