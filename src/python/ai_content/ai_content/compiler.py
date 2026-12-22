@@ -1,4 +1,4 @@
-"""Build one tree for each host and marketplace from pinned archives."""
+"""Build one tree for each host and marketplace from pinned archives and authored sources."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generator, Mapping, Sequence
 
 from ai_content.archive import read_archive
+from ai_content.authored import prepare_authored
 from ai_content.catalog import parse_source
 from ai_content.marketplace import package_for_host
 from ai_content.tree import ContentError, Entry, digest, read_tree, write_tree
@@ -25,9 +26,13 @@ _PREVIOUS = ".previous"
 
 @dataclass(frozen=True)
 class _Build:
-    source: Source
+    source: Source | None  # None for an authored marketplace
     host: str
     package: HostPackage
+
+    @property
+    def name(self) -> str:
+        return f"ai.marketplaces.{self.package.marketplace}" if self.source is None else self.source.name
 
     @property
     def path(self) -> str:
@@ -128,14 +133,16 @@ def _prepare(source: Source, archives: Path) -> list[_Build]:
 def _report(build: _Build, changed: bool) -> Mapping[str, Any]:
     source, package = build.source, build.package
     return {
-        "source": source.name,
+        "source": build.name,
         "host": build.host,
         "marketplace": package.marketplace,
         "generated": package.generated,
         "path": build.path,
         "digest": digest(package.tree),
         "changed": changed,
-        "pins": {"repo": source.repo, "ref": source.ref, "sha256": source.sha256, "version": source.version},
+        "pins": None
+        if source is None
+        else {"repo": source.repo, "ref": source.ref, "sha256": source.sha256, "version": source.version},
         "plugins": [{"name": plugin.name, "path": plugin.path} for plugin in package.plugins],
     }
 
@@ -154,7 +161,7 @@ def _collisions(builds: Mapping[str, Sequence[_Build]]) -> Mapping[str, str]:
     }
 
 
-def compile_catalog(catalog: object, archives: Path, output: Path) -> Mapping[str, Any]:
+def compile_catalog(catalog: object, archives: Path, output: Path, authored: Path | None = None) -> Mapping[str, Any]:
     """Build each selected source and return a report.
 
     A source that fails keeps its last good trees, and the other sources continue. The compiler does
@@ -171,6 +178,13 @@ def compile_catalog(catalog: object, archives: Path, output: Path) -> Mapping[st
                 builds[name] = _prepare(source, archives)
         except ContentError as error:  # noqa: PERF203 - one bad source must not stop the others
             errors[name] = str(error)
+    if authored is not None:
+        packages_by_source, authored_errors = prepare_authored(catalog, authored)
+        builds.update(
+            (name, [_Build(None, host, package) for host, package in items])
+            for name, items in packages_by_source.items()
+        )
+        errors.update(authored_errors)
     errors.update(_collisions(builds))
 
     packages = []

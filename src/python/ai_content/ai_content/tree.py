@@ -97,8 +97,13 @@ def digest(tree: Mapping[str, Entry]) -> str:
 
 def read_tree(root: Path) -> Tree:
     """Read a directory. A special file raises ContentError."""
+
+    def fail(error: OSError) -> None:
+        raise error
+
     tree: Tree = {}
-    for current, directories, files in os.walk(root):
+    # Without ``onerror``, os.walk skips a folder that it cannot read.
+    for current, directories, files in os.walk(root, onerror=fail):
         for name in (*directories, *files):
             path = Path(current, name)
             relative = path.relative_to(root).as_posix()

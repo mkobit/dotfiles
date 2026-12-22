@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ai_content.catalog import check_name
 from ai_content.tree import ContentError, Directory, Entry, File, Tree, add_entry, check_links, resolve
@@ -121,18 +121,23 @@ def _use_upstream(source: Source, host: str, tree: Tree, file: str, manifest: Ma
     )
 
 
-def _render(source: Source, host: str, plugin: Plugin) -> tuple[str, Mapping[str, Any]]:
-    path = f"./{plugin.path}"
+def render_index(
+    host: str, name: str, owner: str, display_name: str, plugins: Sequence[Plugin]
+) -> tuple[str, Mapping[str, Any]]:
+    """Return the path and content of a generated marketplace index for Claude Code or Codex."""
     if host == "codex":
-        entry = {
-            "name": plugin.name,
-            "source": {"source": "local", "path": path},
-            "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
-            "category": "Productivity",
-        }
-        return _CODEX, {"name": source.name, "interface": {"displayName": source.name}, "plugins": [entry]}
-    owner = {"name": source.repo.split("/")[0]}
-    return _CLAUDE, {"name": source.name, "owner": owner, "plugins": [{"name": plugin.name, "source": path}]}
+        entries = [
+            {
+                "name": plugin.name,
+                "source": {"source": "local", "path": f"./{plugin.path}"},
+                "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+                "category": "Productivity",
+            }
+            for plugin in plugins
+        ]
+        return _CODEX, {"name": name, "interface": {"displayName": display_name}, "plugins": entries}
+    entries = [{"name": plugin.name, "source": f"./{plugin.path}"} for plugin in plugins]
+    return _CLAUDE, {"name": name, "owner": {"name": owner}, "plugins": entries}
 
 
 def _generate(source: Source, host: str, tree: Tree) -> HostPackage:
@@ -148,7 +153,8 @@ def _generate(source: Source, host: str, tree: Tree) -> HostPackage:
     add_entry(package, plugin.path, Directory())
     package.update({f"{plugin.path}/{path}": entry for path, entry in tree.items()})
     if host in ("claude", "codex"):
-        index, content = _render(source, host, plugin)
+        owner = source.repo.split("/")[0]
+        index, content = render_index(host, source.name, owner, source.name, (plugin,))
         add_entry(package, index, File((json.dumps(content, indent=2, sort_keys=True) + "\n").encode("utf-8")))
     return HostPackage(
         marketplace=source.name,

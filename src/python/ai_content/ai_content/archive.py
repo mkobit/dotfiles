@@ -12,7 +12,7 @@ import posixpath
 import tarfile
 import unicodedata
 import zlib
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING, Iterable, Mapping
 
 from ai_content.tree import ContentError, Directory, Entry, File, Link, Tree, add_entry, check_links
 
@@ -62,6 +62,16 @@ def _check_case(paths: Iterable[str]) -> None:
         other = seen.setdefault(unicodedata.normalize("NFD", folded), path)
         if other != path:
             raise ContentError(f"paths {other!r} and {path!r} differ only in case or Unicode form")
+
+
+def check_paths(tree: Mapping[str, Entry]) -> None:
+    """Apply the name checks of an archive to a tree that does not come from one."""
+    for path, entry in sorted(tree.items()):
+        if not _is_safe_text(path):
+            raise ContentError(f"unsafe path {path!r}")
+        if isinstance(entry, Link) and not _is_safe_text(entry.target):
+            raise ContentError(f"unsafe link target at {path!r}")
+    _check_case(tree)
 
 
 def read_archive(path: Path, sha256: str) -> Tree:
