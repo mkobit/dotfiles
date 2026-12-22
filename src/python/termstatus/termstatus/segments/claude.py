@@ -100,7 +100,7 @@ def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]
 
 
 def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
-    effort = f"   {DIM}{payload.effort.level}{RESET}" if bool(payload.effort.level) else ""
+    effort = f"   {DIM}effort{RESET} {payload.effort.level}" if bool(payload.effort.level) else ""
     results = [
         SegmentGenerationResult(
             line=0, index=0, column=0, generator="internal.claude", segment=Segment(text=get_icon("robot"))
