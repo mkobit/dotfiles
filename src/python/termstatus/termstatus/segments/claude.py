@@ -161,7 +161,7 @@ def _format_limits(payload: StatusLineStdIn) -> str:
         reset = format_reset_duration(reset_in)
         badge = f"{meter_color(remaining)}{label} {fullness_icon(remaining)} {remaining}%{RESET}"
         badges.append(f"{badge} {reset}" if reset is not None else badge)
-    return "  ".join(badges)
+    return "   ".join(badges)
 
 
 def format_usage(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
