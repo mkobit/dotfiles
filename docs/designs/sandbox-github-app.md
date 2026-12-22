@@ -34,11 +34,10 @@ The repository already contains metadata templating, OpenShell enrollment, and p
   On the host, `~/.config/openshell/github-app.json` (mode `0600`) contains only four non-secret fields: `client_id`, `installation_id`, `key_file`, and `secret_name`.
 - Private key file: `~/.config/openshell/github-app.pem` (mode `0600`, owner-only, outside the source tree).
   This design never reads, prints, copies, or commits its contents.
-- OpenShell enrollment script: [`executable_openshell-enroll-github-app.tmpl`](../../src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl).
-  It validates owner-only permissions on `key_file` and uploads the key into the local `openshell-microvm` Gateway as the `github-app-key` workspace secret, restricted to `https://api.github.com/app/installations/{installation_id}/access_tokens`.
-- OpenShell profile generator: [`github-delivery-profile.py`](../../src/openshell/tools/github-delivery-profile.py).
-  It renders per-repository endpoint allowlists and configures `github_app_installation` refresh material (`client_id`, `installation_id`, `private_key`, `repository_ids`, `permissions`) with `refresh_before: "300s"` and `max_lifetime: "3600s"`.
-- Integration tests: [`test_openshell_github_app_init.py`](../../tests/integration/test_openshell_github_app_init.py) and [`test_openshell_guest_delivery.py`](../../tests/integration/test_openshell_guest_delivery.py).
+- OpenShell enrollment script: `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` (retired and removed; use native `openshell secret` commands on the host when managing `github-app-key` in the local `openshell-microvm` Gateway).
+- OpenShell profile generator: `src/openshell/tools/github-delivery-profile.py` (retired and removed after GitHub App API verification).
+  It rendered per-repository endpoint allowlists and configured `github_app_installation` refresh material (`client_id`, `installation_id`, `private_key`, `repository_ids`, `permissions`) with `refresh_before: "300s"` and `max_lifetime: "3600s"`.
+- Integration tests: [`test_openshell_github_app_init.py`](../../tests/integration/test_openshell_github_app_init.py) (`test_openshell_guest_delivery.py` was retired with the delivery wrapper).
 - Operational guide: [OpenShell host bootstrap — Enroll a GitHub App key](../openshell-bootstrap.md#enroll-a-github-app-key).
 
 ## Runtime-neutral architecture
@@ -149,7 +148,7 @@ Enforce merge separation in **GitHub branch rulesets** so a compromised worker c
 - Block force pushes and branch deletions on protected branches.
 - Set **no bypass actors** (neither the GitHub App nor any human PAT owner can bypass the ruleset).
 - Keep merge routes disabled in worker profiles by default.
-  In [`github-delivery-profile.py`](../../src/openshell/tools/github-delivery-profile.py), `PUT /repos/{repo}/pulls/{merge_pr}/merge` and the `markPullRequestReadyForReview` GraphQL mutation are omitted unless `--merge-pr <number>` is passed explicitly.
+  The retired `src/openshell/tools/github-delivery-profile.py` omitted `PUT /repos/{repo}/pulls/{merge_pr}/merge` and the `markPullRequestReadyForReview` GraphQL mutation unless `--merge-pr <number>` was passed explicitly.
 
 If automated merging is needed in the future, run it through a **separate merge gate** (a human action, GitHub auto-merge under rulesets, or a distinct merge-only App/token with no authoring rights).
 
@@ -183,7 +182,7 @@ On OpenShell `0.1.12`, it acts as defense in depth alongside L7 path and HTTP me
 - **App private key (`.pem`)**:
   1. Generate a new private key in the GitHub App settings page.
   2. Store the new key in the password manager and write it to an owner-only file (`0600`).
-  3. On OpenShell, run `openshell-enroll-github-app --rotate --key-file /path/to/new.pem` and then `openshell provider refresh rotate` for each writer provider.
+  3. On OpenShell, update the `github-app-key` workspace secret using native `openshell secret` commands and then run `openshell provider refresh rotate` for each writer provider.
   4. On SBX, point `github-app.json` (via chezmoi) or the broker secret store at the new key file and restart or reload the broker.
   5. Confirm a fresh test token mint succeeds.
   6. Delete the old private key in GitHub App settings ([Managing private keys for GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)).
@@ -240,10 +239,10 @@ Never place secrets, raw tokens, private prompt contents, or unredacted environm
 
 This includes:
 
-- `src/openshell/tools/github-delivery-profile.py`
-- `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl`
 - `src/chezmoi/dot_config/private_openshell/private_github-app.json.tmpl`
-- All remaining scripts in `src/openshell/` and all 9 skills under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/`
+- All remaining policies/profiles in `src/openshell/` and all 9 skills under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/`
+
+Note: `src/openshell/tools/github-delivery-profile.py` and `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` were subsequently removed with explicit user approval.
 
 See the [phased retirement plan](sandbox-isolation.md#phased-retirement-plan-pending-user-confirmation) in `sandbox-isolation.md`.
 

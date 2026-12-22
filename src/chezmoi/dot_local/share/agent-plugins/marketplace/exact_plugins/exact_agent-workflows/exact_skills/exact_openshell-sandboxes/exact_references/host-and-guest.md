@@ -1,7 +1,7 @@
 # Host and guest workflow
 
 Run host commands in the home machine's WSL shell. The Gateway is `openshell-microvm`.
-Use [the runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#2-run-the-stock-guest-smoke-test) for a smoke test and `openshell-doctor` if provisioning fails.
+Use [the runbook](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#2-run-the-stock-guest-smoke-test) for a smoke test and `openshell doctor` if provisioning fails.
 OpenShell 0.1.9 rejected sandbox names longer than 19 characters.
 
 ## Shared defaults with Gateway templates
@@ -16,7 +16,7 @@ openshell sandbox template create -g openshell-microvm dotfiles-task \
 
 - **Image tags and sizing**: Use `dotfiles-openshell-interactive:<sha>` (for example `dotfiles-openshell-interactive:bc60774d`) or `dotfiles-openshell-sandbox:local`. Pass `--cpu 4 --memory 4Gi` and `MISE_JOBS=2` when running `mise` or project builds inside the microVM.
 - **Non-interactive Codex isolation**: Attach a provider created from `codex-dispatch.json` (which permits REST plus the `/backend-api/codex/responses` WebSocket endpoint), use isolated writable `CODEX_HOME=/sandbox/.codex-dispatch`, and invoke `codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
-- **Commit signing**: Sign commits directly inside the guest with a dedicated signing-only key (see [Guest signing key boundary](https://github.com/mkobit/dotfiles/blob/main/docs/designs/sandbox-isolation.md#guest-signing-key-boundary)). `sign-commit.py` is retired/legacy and is not the target design.
+- **Commit signing**: Sign commits directly inside the guest with a dedicated signing-only key (see [Guest signing key boundary](https://github.com/mkobit/dotfiles/blob/main/docs/designs/sandbox-isolation.md#guest-signing-key-boundary)). `sign-commit.py` has been removed and is not the target design.
 
 ## Start a terminal in a guest
 

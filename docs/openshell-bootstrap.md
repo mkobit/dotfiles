@@ -14,10 +14,10 @@ Run `chezmoi init` to select the OpenShell installation method.
 
 ```bash
 chezmoi init
-chezmoi diff ~/.local/bin/openshell ~/.local/bin/openshell-doctor \
+chezmoi diff ~/.local/bin/openshell \
   ~/.local/bin/openshell-gateway ~/.local/bin/openshell-driver-vm \
   ~/.config/openshell/microvm-gateway.toml ~/.config/systemd
-chezmoi apply ~/.local/bin/openshell ~/.local/bin/openshell-doctor \
+chezmoi apply ~/.local/bin/openshell \
   ~/.local/bin/openshell-gateway ~/.local/bin/openshell-driver-vm \
   ~/.config/openshell/microvm-gateway.toml ~/.config/systemd
 ```
@@ -31,7 +31,7 @@ systemctl --user enable --now openshell-microvm.service
 OPENSHELL_LOCAL_TLS_DIR=~/.local/state/openshell-microvm/tls \
   openshell gateway add https://127.0.0.1:17671 --local --name openshell-microvm
 openshell status -g openshell-microvm
-openshell-doctor
+openshell doctor
 ```
 
 Pass `-g openshell-microvm` to Gateway-specific commands when more than one Gateway is registered.
@@ -61,16 +61,13 @@ Keep the PEM in a private local file or export it from your password manager for
 The managed `~/.config/openshell/github-app.json` contains only setup metadata.
 
 ```bash
-chezmoi diff ~/.config/openshell/microvm-gateway.toml
-chezmoi apply ~/.config/openshell ~/.local/bin/openshell-enroll-github-app
+chezmoi diff ~/.config/openshell/microvm-gateway.toml ~/.config/github-apps/mkobit-agent-dev.json
+chezmoi apply ~/.config/openshell ~/.config/github-apps
 systemctl --user restart openshell-microvm.service
-openshell-enroll-github-app
 ```
 
-The enrollment command stores `github-app-key` in the Gateway's `default` workspace.
-It limits use of the key to the GitHub token endpoint for that installation.
-Use `--key-file /path/to/key.pem` to enroll from a different private file.
-Use `--rotate` to replace the key for the same installation.
+The legacy `openshell-enroll-github-app` wrapper was retired and removed.
+Use native `openshell secret` commands on the host to enroll or rotate `github-app-key` in the Gateway's `default` workspace, restricted to `https://api.github.com/app/installations/<installation_id>/access_tokens`.
 Each repository writer references the shared key with `--material-secret private_key=github-app-key`.
 An ordinary `chezmoi apply` only manages the configuration.
 
@@ -146,41 +143,6 @@ auto_rebuild_image = false
 Builds run locally for now because of CI build and storage constraints.
 If local rebuilds become cumbersome, update the [OpenShell image workflow](../.github/workflows/openshell-image.yml) to publish the image to GHCR instead.
 
-### Run a GitHub check with a scoped credential
-
-Use the home machine's local Gateway and create one disposable guest for each task.
-Choose an image that contains Git, a shell, and the project's tools.
-Reuse an image between tasks that need the same tools.
-The guest runs the checkout and project command.
-
-On the host, load a short-lived, fine-grained GitHub PAT as `OPENSHELL_GITHUB_READ_TOKEN`.
-Select the one repository and grant read access to its contents when you create the token.
-Use a secret manager or a non-echoing shell input to load it.
-The helper checks access to the requested repo.
-GitHub token settings control which repos the PAT can access.
-[Fine-grained PATs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
-
-```bash
-python3 src/openshell/tools/github-check.py \
-  --repo "$repository" --commit "$reviewed_commit" --image "$image_tag" \
-  -- command argument
-```
-
-Set `repository` to `owner/repo` and use the full reviewed commit ID.
-For a public smoke check, add `--public` to use anonymous Git.
-The helper gives the temporary provider only the selected repository's Git read endpoints.
-OpenShell gives the guest a credential placeholder and resolves it for permitted requests.
-The helper verifies the commit before it runs the command from the guest checkout and removes its temporary resources when the command ends.
-[OpenShell provider credentials](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/overview)
-
-GitHub HTTPS access and SSH commit signing are separate.
-Use the existing host signer when a guest change needs a signature for delivery.
-The SSH signing key stays on the host.
-This helper runs a check with read access.
-For full repository tasks, launch native Codex or AGY in the guest with one prompt/task declaration naming the repository, reviewed base SHA, Bead, required checks, and authorized delivery actions.
-The guest checks out the repository, claims and performs the task, runs checks, and completes only the authorized delivery lifecycle. Keep its native session resumable across waits and interruptions.
-The host launches the session, signs the reviewed guest commit, and makes approval decisions. See the [rollout plan](designs/openshell-setup.md#1-run-repository-tasks-in-the-guest).
-
 ## 4. Start normal work without GitHub credentials
 
 For normal work on this public repository, clone it over HTTPS without a provider or token.
@@ -239,40 +201,8 @@ For a different repository, select its image and read-only policy before launch.
 Use its clone URL and guest checkout path in the transfer and signing commands.
 Verify its GitHub repository and target branch on the host before publication.
 
-### Start and collect a private checkout with Sidekick
-
-Use the host's local clone and review a full commit ID and the paths needed for the task.
-From the dotfiles checkout, run Sidekick with an existing local image that provides Git, Bash, coreutils, and the tools for the project.
-Use a dedicated local image with dependencies already installed if the project check needs them.
-
-```bash
-python3 src/openshell/tools/sidekick.py start \
-  --repo /path/to/local-clone --commit "$reviewed_commit" --image "$image_tag" \
-  -- README.md path/to/test-directory
-```
-
-Sidekick sends a new Git snapshot of the selected tracked files.
-The guest receives no original Git history, host mounts, or credential providers.
-The sandbox policy denies network access.
-Select regular files or executable files.
-Leave symlinks and submodules outside the selected paths.
-Keep real data outside the selected paths when the task can use fixtures.
-
-Use the printed connect command and work in `/tmp/sidekick-work`.
-Run the project check there.
-Commit the changes you want the host to review as one commit on top of the snapshot.
-Leave the guest checkout clean before collection.
-
-```bash
-python3 src/openshell/tools/sidekick.py collect "$session"
-```
-
-Use the session ID printed by `start`.
-Sidekick checks the result's base and changed paths, writes the verified result and patch to the private host session directory, and displays the patch.
-The default session directory is under `$XDG_STATE_HOME/openshell-sidekick` or `~/.local/state/openshell-sidekick`.
-Sidekick deletes the guest after it saves the verified result.
-If collection fails, fix the guest result and try again.
-Review the patch on the host before applying it to the original checkout.
+> [!NOTE]
+> The legacy checkout and snapshot wrappers (`github-check.py`, `sidekick.py`) were retired and removed in favor of native `openshell sandbox create` with `github-read-only.yaml` and SBX private-clone workflows.
 
 ### Update dependencies in a private repository
 
@@ -294,148 +224,12 @@ Attach that provider to each guest that works on the repository.
 Use the same provider for Beads when its Dolt remote uses the same GitHub repository.
 Add a separate model provider when the task needs inference.
 
-Render the profile once and import it into the local Gateway.
-Use the repo-scoped token from a host secret store to create the provider.
-Reuse the existing `chezmoi-skills-pilot` provider when it already matches the task. [Provider setup](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/overview)
-For multiple repositories, use the [GitHub App setup](#provision-a-github-app-writer).
+> [!NOTE]
+> The legacy guest delivery wrapper (`delivery.py`), askpass shim (`github-askpass`), profile renderer (`github-delivery-profile.py`), `github-delivery` image stage, and task checkpoint CLI (`task-checkpoint.py`) were retired and removed in favor of GitHub App API workflows (`mkobit-agent-dev`). See the [GitHub App identity design](designs/sandbox-github-app.md).
 
-```bash
-python3 src/openshell/tools/github-delivery-profile.py \
-  --repo mkobit/chezmoi-skills --id chezmoi-skills-delivery > profile.json
-openshell profile import -g openshell-microvm --file profile.json
-openshell provider create -g openshell-microvm --name chezmoi-skills-delivery \
-  --type chezmoi-skills-delivery --credential GITHUB_TOKEN
-```
-
-Set `GITHUB_TOKEN` in the host command environment for provider creation and clear it afterward.
-The `github-delivery` image stage installs the guest runner and the Git askpass helper.
-The helper supplies the OpenShell placeholder for HTTPS requests.
-The guest runner uses a writable Dolt directory under `/tmp` and syncs to the declared repo.
-
-Build the delivery image on the home machine from the reviewed dotfiles checkout.
-
-```bash
-image="dotfiles-openshell-delivery:$(git rev-parse --short HEAD)"
-git archive --format=tar HEAD | docker build --platform linux/amd64 \
-  --file src/openshell/images/shared/Dockerfile --target github-delivery --tag "$image" -
-```
-
-Start one guest with the repo policy, the chosen provider, and `--no-auto-providers`.
-The host launches native Codex or AGY in that guest with one prompt/task declaration containing the repository, full reviewed base SHA, open Beads issue, required checks, and delivery authorization. Use a distinct actor for each dispatch. The guest performs checkout and the authorized lifecycle. The original task declaration must come from the trusted host on every continuation. Progress collected from the fixed guest path is untrusted evidence. Verify referenced artifacts and read back completed external effects before continuing.
-
+Use the [GitHub App setup](#enroll-a-github-app-key) to enroll credentials outside worker guests.
 Exact-ID resume returned `list_turns is not supported yet` with Codex 0.171.0 and 0.174.0.
 Use NVIDIA [OpenShell sandbox lifecycle documentation](https://docs.nvidia.com/openshell/latest/how-it-works/sandboxes/overview) and the [OpenAI developer commands documentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli) when wiring a scoped launch.
-The caller supplies a private per-task `state_dir`; set `guest_codex_home=/sandbox/.codex-dispatch` (the isolated writable `CODEX_HOME` permitted by dispatch policies while `/sandbox` remains read-only), `guest_codex`, and `task_model` from the scoped launch. None may contain secrets.
-Use `umask 077` and create the state directory with mode `0700` in the host gating chain before redirecting files.
-The checkpoint contains the exact `task` and `progress` objects shown below; the optional task field `event_id` is a nonempty string.
-Task fields are `repo`, `base`, `issue`, `objective`, `checks`, and `delivery`; `base` is exactly 40 lowercase hexadecimal characters, and the two list fields may be empty.
-Progress fields are `completed`, `next_step`, and `evidence`; the two list fields may be empty.
-All other listed string fields are nonempty strings, and unknown or duplicate JSON fields are rejected.
-A minimal task can look like `{"repo":"mkobit/dotfiles","base":"6cf4b58f29e24ff6f4e41e07785e682a58a54b60","issue":"cz-skl-c32","objective":"Complete the authorized repair","checks":[],"delivery":[]}`.
-A minimal progress object can look like `{"completed":[],"next_step":"Run the requested checks","evidence":[]}`.
-Do not put secrets in either document.
-
-```bash
-umask 077
-task_guest="$task_sandbox"
-trusted_task="$state_dir/trusted-task.json"
-progress_file="$state_dir/progress.json"
-checkpoint_file="$state_dir/task-checkpoint.json"
-
-if install -d -m 0700 "$state_dir" &&
-  openshell -g openshell-microvm sandbox exec --no-tty --no-login-shell \
-  "$task_guest" -- cat /tmp/openshell-delivery/progress.json > "$progress_file"; then
-  python3 src/openshell/tools/task-checkpoint.py save \
-    --task "$trusted_task" --progress "$progress_file" \
-    --checkpoint "$checkpoint_file" &&
-  python3 src/openshell/tools/task-checkpoint.py prompt \
-    --checkpoint "$checkpoint_file" > "$state_dir/fresh-task-prompt.txt" &&
-  openshell -g openshell-microvm sandbox exec --no-tty --no-login-shell \
-    "$task_guest" -- env CODEX_HOME="$guest_codex_home" "$guest_codex" \
-    -a never exec -c 'approval_policy="never"' --sandbox danger-full-access --skip-git-repo-check \
-    --ephemeral --ignore-user-config -m "$task_model" - \
-    < "$state_dir/fresh-task-prompt.txt"
-else
-  printf 'Progress collection failed; Codex was not launched.\n' >&2
-  exit 1
-fi
-```
-
-The JSON collected from `/tmp/openshell-delivery/progress.json` is guest evidence. An empty `delivery` array authorizes no external writes.
-A fresh invocation in the same running guest can use its existing files.
-For a replacement guest, use the saved host checkpoint and restore only verified artifacts. Stop when required evidence is missing. Recover a verified artifact or restart the incomplete step after checking its effects.
-The host approves each delivery action and signs approved commits.
-Future workloads are homelab-gp4 for event-driven and MCP scope, homelab-vta for read-only health and inventory, and homelab-m80.5 for Spotify events and local music import.
-An optional `event_id` belongs in the same lifecycle, and this step makes no access changes.
-The runner task file carries the repository, base, issue, and checks. Include `merge_pr` only when that exact PR's merge is explicitly authorized.
-
-```json
-{
-  "repo": "mkobit/chezmoi-skills",
-  "base": "4c3b36dcf84463e3d85f55c6c27c600cfc09de2a",
-  "issue": "cz-skl-n00",
-  "actor": "openshell-n00-example",
-  "checks": ["validate"]
-}
-```
-
-Run `openshell-delivery --task /tmp/task.json checkout` inside the guest.
-For chezmoi-skills, use the `PATH` and writable mise directories from the [pilot setup script](../src/openshell/pilots/chezmoi-skills/setup.sh).
-Run `mise trust` and `mise install bun github:gastownhall/beads` in `/tmp/openshell-delivery/code`.
-Use the executable from `mise which bun` for project checks and the image's `chezmoi` for template checks.
-Pass the path from `mise which bd` with the runner's `--bd` option if Beads is outside `PATH`.
-
-Run `openshell-delivery --task /tmp/task.json claim` to claim and sync the issue before editing.
-Do the work in `/tmp/openshell-delivery/code` and run the project's checks.
-Use the [dedicated signer](#6-review-and-sign-a-guest-commit) for one commit on the declared base.
-Use `publish --title TITLE --body-file /tmp/pr.md` with the same task declaration to push the signed branch and open a draft PR.
-The runner records the PR in Beads and syncs the update.
-
-Per-PR auto-merge is an opt-in that queues that PR until required checks pass; repository support and settings vary. For an authorized merge through this guest runner, add the exact PR number as `merge_pr` in the task declaration. The ordinary profile has no merge API route; temporarily enable a route for only that PR, then restore the base profile. Do not grant broad merge access.
-Render the same profile with `--merge-pr NUMBER` and update it with the exported `--resource-version`.
-Include `--github-app` again if the provider uses installation tokens.
-Use this temporary profile change only when no other guest uses that provider.
-Start a guest with the updated profile or recreate the task guest after publication.
-Run `merge --head SHA` with the same task declaration and the exact signed PR head. `delivery.py` verifies that SHA is the PR head on the declared branch and repository, confirms its GitHub signature verification and all declared check runs passed, and sends the same SHA in the squash-merge request. Any changed head requires fresh verification and authorization. The runner then reads back the merge and closes and syncs the issue.
-Remove the guest and restore the base profile with its current resource version.
-Keep the repo provider for the next task.
-
-#### Provision a GitHub App writer
-
-Install a GitHub App on the repositories that need guest write access.
-Grant the app write access to contents and pull requests, and read access to checks.
-Set up one writer provider for each repository.
-The Gateway mints a short-lived token for the one repository ID and the permissions on that provider.
-The guest receives a token placeholder. [OpenShell GitHub App setup](https://docs.nvidia.com/openshell/v0.1.10/how-it-works/providers/profiles#github-app-installation-tokens)
-
-Complete [App key enrollment](#enroll-a-github-app-key) first.
-Read the IDs from the local metadata file.
-The dispatcher uses the provider name when it starts a guest.
-
-```bash
-repo="mkobit/chezmoi-skills"
-provider="chezmoi-skills-writer"
-app_config=~/.config/openshell/github-app.json
-app_client_id=$(jq -er .client_id "$app_config")
-app_installation_id=$(jq -er .installation_id "$app_config")
-repo_id=$(gh api "repos/$repo" --jq .id)
-python3 src/openshell/tools/github-delivery-profile.py \
-  --repo "$repo" --id "$provider" --github-app > profile.json
-openshell profile import -g openshell-microvm --file profile.json
-openshell provider create -g openshell-microvm \
-  --name "$provider" --type "$provider" --runtime-credentials
-openshell provider refresh configure -g openshell-microvm "$provider" \
-  --credential-key GITHUB_TOKEN --strategy github-app-installation \
-  --material "client_id=$app_client_id" --material "installation_id=$app_installation_id" \
-  --material "repository_ids=[$repo_id]" \
-  --material 'permissions={"checks":"read","contents":"write","pull_requests":"write"}' \
-  --material-secret private_key=github-app-key
-openshell provider refresh rotate -g openshell-microvm "$provider" --credential-key GITHUB_TOKEN
-openshell provider refresh status -g openshell-microvm "$provider"
-```
-
-After a successful mint, attach the named writer to a guest for the same repository.
-For the same GitHub credential slot, attach only one writer to a guest.
 
 #### Check or rotate the writer
 
@@ -454,7 +248,7 @@ Remove extra plaintext copies after you verify secure storage.
 The key can mint tokens for the App installation, so protect it even when each writer has a narrower scope.
 Keep a writer's merge route disabled until a specific pull request has approval.
 
-To replace the key, generate a new PEM in GitHub and import it with `openshell-enroll-github-app --rotate --key-file /path/to/new.pem`.
+To replace the key, generate a new PEM in GitHub and update `github-app-key` in the Gateway with native `openshell secret` commands.
 Run `openshell provider refresh rotate` for each writer and confirm the refresh succeeds.
 Revoke the old key in GitHub after the new key works. [GitHub App key management](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)
 
@@ -491,29 +285,13 @@ openshell provider refresh status -g openshell-microvm agy-dispatch
 
 Attach `--provider agy-dispatch` and `--policy src/openshell/policies/agents/agy.yaml` when you create the guest.
 Because the guest has no D-Bus keyring, `agy` reads `$HOME/.gemini/antigravity-cli/antigravity-oauth-token`.
-The guest startup hook (`agy-openshell-auth-init`, invoked automatically by shell initialization when `AGY_AUTH_ACCESS_TOKEN` starts with `openshell:resolve:env:`) writes that file with mode `0600` containing only the OpenShell credential placeholder and non-secret metadata.
-No refresh token or real OAuth secret is written inside the guest; the Gateway substitutes the short-lived bearer token on permitted `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com` requests.
+The legacy `agy-openshell-auth-init` shell hook was retired and removed; no refresh token or real OAuth secret is written inside the guest, and the Gateway substitutes the short-lived bearer token on permitted `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com` requests.
 
-## 5. Run the chezmoi-skills pilot
+## 5. Codex provider profile (legacy pilot retired)
 
-Run the pilot launcher from the repository root after you build or load its pinned image `dotfiles-openshell-sandbox:8a19efcd`.
-It uses the existing `openshell-microvm` Gateway by default, requests `--cpu 4` and `--memory 4Gi` (overridable with `--cpu` and `--memory`), limits `mise` setup concurrency with `MISE_JOBS=2`, uses `/sandbox/.codex-dispatch` as the isolated writable `CODEX_HOME`, and invokes Codex non-interactively with `-a never exec -c 'approval_policy="never"' --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
-It reads the host Codex ChatGPT login from `CODEX_HOME/auth.json`, or `~/.codex/auth.json` when `CODEX_HOME` is not set.
-Use a Codex login that stores credentials in this file.
-Set this checkout's `git config user.signingkey` to the path of a readable SSH private key without a passphrase.
-The launcher signs as the pilot identity, `Mike Kobit <mkobit@gmail.com>`.
-
-```bash
-python3 src/openshell/pilots/chezmoi-skills/run.py
-```
-
-Pass `--gateway <name>` to use another registered Gateway, or `--cpu` / `--memory` to override the `4` / `4Gi` defaults.
-The launcher uses a per-task copy of the tracked Codex provider profile, which includes both REST endpoints and the `wss://chatgpt.com/backend-api/codex/responses` WebSocket endpoint.
-Use `openshell profile lint -g openshell-microvm --file src/openshell/provider-profiles/codex-dispatch.json` to check the profile before import.
+The legacy `chezmoi-skills` pilot launcher and setup script (`src/openshell/pilots/chezmoi-skills/run.py`, `setup.sh`) were retired and removed in favor of native `openshell sandbox create` and Gateway templates.
+Use `openshell profile lint -g openshell-microvm --file src/openshell/provider-profiles/codex-dispatch.json` to check the tracked Codex provider profile before import, which includes both REST endpoints and the `wss://chatgpt.com/backend-api/codex/responses` WebSocket endpoint.
 Supply the access token on the host when you create a provider. [Codex provider profile](../src/openshell/provider-profiles/codex-dispatch.json)
-The task uses a read-only clone of the pinned `chezmoi-skills` revision and creates one empty, signed commit to check host signing.
-The launcher creates a private directory under the OS temporary directory and prints its path.
-It keeps logs there and saves the verified signed commit only after it removes the temporary Gateway profile, provider, and sandbox.
 
 ## 6. Review and sign a guest commit
 
@@ -559,41 +337,9 @@ review="$(mktemp -d)" &&
 
 Continue only if the checks pass and you approve the candidate.
 The display marks line ends with `$` and escapes nonprintable bytes.
-Run the trusted host signer with the reviewed parent, tree, and exact message hash.
-Use the same `signing_name` and `signing_email` as in the candidate.
 
-```bash
-python3 src/openshell/tools/sign-commit.py \
-  --gateway openshell-microvm --sandbox "$task_sandbox" --repo /tmp/dotfiles \
-  --key "$signing_key" --identity "$signing_name <$signing_email>" \
-  --expected-parent "$REVIEWED_COMMIT" --expected-tree "$reviewed_tree" \
-  --expected-message-sha256 "${reviewed_message%% *}"
-```
-
-When the signer reports that it is ready, amend the candidate in the guest.
-
-```bash
-git -C /tmp/dotfiles commit --amend -S --only --reset-author --no-edit --cleanup=verbatim
-```
-
-Check that the signer reports success and exits with status 0.
-Each single-commit signer invocation accepts one request and checks the parent, tree, author, committer, and exact message before it releases a signature.
-Any process that runs as the sandbox user can submit a request while the relay is active.
-
-### Session-scoped signing (`--session`)
-
-When an interactive or autonomous guest workflow creates multiple commits before host review, start `sign-commit.py` with `--session`:
-
-```bash
-python3 src/openshell/tools/sign-commit.py \
-  --gateway openshell-microvm --sandbox "$task_sandbox" --repo /tmp/project \
-  --key "$signing_key" --identity "$signing_name <$signing_email>" \
-  --session --max-commits 10
-```
-
-`--session` keeps the guest relay active for up to `--max-commits` commits (default `10`) and raises the default `--timeout` from `120` to `3600` seconds.
-Because commits are created dynamically during the session, `--session` cannot be combined with `--expected-parent`, `--expected-tree`, or `--expected-message-sha256`; it still verifies the commit size and authorized `--identity` (`author` and `committer` headers) while keeping the SSH private key on the host.
-Keep single-commit mode with `--expected-parent`, `--expected-tree`, and `--expected-message-sha256` when gating one pre-reviewed candidate commit before host publication.
+> [!NOTE]
+> The legacy host signing relay (`src/openshell/tools/sign-commit.py`) and its `--session` mode were retired and removed. Use GitHub App API commits (`mkobit-agent-dev`) for `Verified` signatures without copying host signing keys into worker guests. See the [GitHub App identity design](designs/sandbox-github-app.md).
 
 ## 7. Verify and publish from the host
 

@@ -16,7 +16,6 @@ from chezmoi_cli import ChezmoiCli
 
 CHEZMOI_SOURCE = Path(__file__).resolve().parents[2] / "src" / "chezmoi"
 APP_CONFIG = ".config/github-apps/mkobit-agent-dev.json"
-ENROLL_COMMAND = ".local/bin/openshell-enroll-github-app"
 GATEWAY_CONFIG = ".config/openshell/microvm-gateway.toml"
 WSL_PLATFORM = {
     "chezmoi": {
@@ -90,8 +89,7 @@ def test_github_app_managed_targets(
 
     destination = tmp_path / "dest"
     managed = set(cli.managed(override_data=override).run(check=True, timeout=15).stdout.splitlines())
-    app_targets = {APP_CONFIG, ENROLL_COMMAND}
-    assert managed & app_targets == (app_targets if managed_app else set())
+    assert (APP_CONFIG in managed) is managed_app
     assert (GATEWAY_CONFIG in managed) is microvm
 
     if microvm:

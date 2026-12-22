@@ -13,19 +13,13 @@ Use the installed OpenShell skills for CLI, policy, and troubleshooting guidance
   Use the push policy only for an explicitly approved guest push.
   The chezmoi-skills pilot and Antigravity CLI use their own policies (`task.yaml` grants `read_write` to `/sandbox/.codex-dispatch` while `/sandbox` remains `read_only`). [Read-only policy](policies/dotfiles/github-read-only.yaml) · [Read-only launch](../../docs/openshell-bootstrap.md#4-start-normal-work-without-github-credentials) · [Push policy](policies/dotfiles/github-push.yaml) · [Pilot policy](policies/chezmoi-skills/task.yaml) · [Antigravity policy](policies/agents/agy.yaml) · [Sandbox policies](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/policies/overview)
 - `provider-profiles/` contains the Codex and Antigravity CLI endpoint and credential slot definitions. `codex-dispatch.json` includes both REST endpoints and the `/backend-api/codex/responses` WebSocket endpoint to avoid retry delays. [Codex provider profile](provider-profiles/codex-dispatch.json) · [Antigravity provider profile](provider-profiles/agy-dispatch.json) · [Provider profiles](https://docs.nvidia.com/openshell/v0.1.9/how-it-works/providers/profiles)
-- `pilots/chezmoi-skills/` contains the pinned `chezmoi-skills` pilot launcher (`--cpu 4`, `--memory 4Gi`, `dotfiles-openshell-sandbox:8a19efcd`, `/sandbox/.codex-dispatch`, `-a never --ignore-user-config`) and guest setup script (`MISE_JOBS=2`). [Pilot launcher](pilots/chezmoi-skills/run.py) · [Pilot setup](pilots/chezmoi-skills/setup.sh)
-- `tools/sidekick.py` starts a scoped guest from a local checkout and returns a verified patch to the host. [Private checkout](../../docs/openshell-bootstrap.md#start-and-collect-a-private-checkout-with-sidekick)
-- `tools/github-delivery-profile.py` renders a GitHub profile for one repository.
-  The `github-delivery` image stage installs `openshell-delivery` for Git and Beads publication from the guest. [Guest delivery](../../docs/openshell-bootstrap.md#deliver-a-public-repository-task-from-a-guest)
-- `tools/` contains the host signer, which supports both single-commit verified signing (`--expected-parent`, `--expected-tree`, `--expected-message-sha256`) and multi-commit `--session` relays (`sign-commit.py --session`). [Signer](tools/sign-commit.py) · [Review and signing](../../docs/openshell-bootstrap.md#6-review-and-sign-a-guest-commit)
+- Legacy OpenShell scripts—host commit-signing relays (`sign-commit.py`), task checkpoints (`task-checkpoint.py`), guest GitHub delivery wrappers (`github-delivery-profile.py`, `delivery.py`, `github-askpass`), ad-hoc snapshot/checkout wrappers (`sidekick.py`, `github-check.py`), `chezmoi-skills` pilot launchers (`pilots/chezmoi-skills/run.py`, `setup.sh`), and helper wrappers (`openshell-doctor`, `openshell-enroll-github-app`, `agy-openshell-auth-init`)—were retired and removed in favor of native OpenShell/SBX commands and GitHub App API workflows (`mkobit-agent-dev`). [GitHub App design](../../docs/designs/sandbox-github-app.md)
 
 Keep project-specific image recipes, setup commands, and network requirements in the project that uses them.
 Chezmoi installs the WSL MicroVM Gateway configuration and systemd unit from its source tree.
 The host approval catalog controls which OpenShell CLI commands coding agents can run without approval. [Gateway configuration](../chezmoi/dot_config/private_openshell/microvm-gateway.toml.tmpl) · [Systemd unit](../chezmoi/dot_config/systemd/user/openshell-microvm.service.tmpl) · [Host command policy](../chezmoi/.chezmoidata/ai/command_policy/openshell.toml)
 
 ## Gateway resources
-
-Use `tools/github-check.py` when a task should fetch a reviewed GitHub commit directly in a disposable guest. [Scoped GitHub checkout](../../docs/openshell-bootstrap.md#run-a-github-check-with-a-scoped-credential)
 
 Track reusable build files, policies, provider profiles, and launch instructions in Git.
 Create providers, sandbox templates, and services on the Gateway.

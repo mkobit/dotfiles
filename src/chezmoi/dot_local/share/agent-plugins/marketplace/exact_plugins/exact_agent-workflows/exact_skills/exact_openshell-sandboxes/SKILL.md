@@ -5,7 +5,7 @@ description: Run or troubleshoot NVIDIA OpenShell sandboxes or refresh guest ski
 
 # OpenShell sandboxes
 
-Run `openshell` and `openshell-doctor` on the host under the central command policy. Run repository tools in the guest.
+Run `openshell` on the host under the central command policy. Run repository tools in the guest.
 Launch sandboxes with native `openshell sandbox create` (or a Gateway template created via `openshell sandbox template create` to share image, sizing, and non-secret `--env` defaults) rather than wrapper scripts. Non-interactive Codex runs isolate writable state in `CODEX_HOME=/sandbox/.codex-dispatch` and run with `-a never --ignore-user-config` against `codex-dispatch.json` (which permits the Codex WebSocket endpoint).
 For agent tasks, the host launches native Codex or AGY in the guest with one prompt/task declaration naming the repository, reviewed base SHA, Bead, required checks, and authorized delivery actions.
 The host launches sessions and sets isolation and egress boundaries. Sign commits inside the guest with a dedicated signing-only key; keep host worktrees, primary private keys, agent sockets, and raw host tokens outside the guest.
