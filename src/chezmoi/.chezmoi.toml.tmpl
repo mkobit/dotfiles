@@ -342,6 +342,12 @@ windows_integration = {{ if and (eq .chezmoi.os "linux") (contains "microsoft" (
 [data.claude_code]
 installation_method = "direct_release"
 
+# Turn off Claude Code telemetry, error reports, feedback uploads, surveys, and
+# other nonessential traffic. An overlay init template can set this to false
+# where the environment needs them (for example, central OpenTelemetry).
+[data.claude_code.privacy]
+enabled = true
+
 [data.npmrc]
 installation_method = "chezmoi"
 
