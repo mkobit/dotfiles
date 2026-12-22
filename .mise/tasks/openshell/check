@@ -3,4 +3,7 @@
 set -euo pipefail
 
 hadolint src/openshell/images/shared/Dockerfile
-git archive HEAD | docker buildx build --check --policy filename=src/openshell/images/shared/Dockerfile.rego,strict=true --file src/openshell/images/shared/Dockerfile -
+context_dir=$(mktemp -d)
+trap 'rm -rf -- "$context_dir"' EXIT
+git archive HEAD | tar -xf - -C "$context_dir"
+docker buildx build --check --policy strict=true --file "$context_dir/src/openshell/images/shared/Dockerfile" "$context_dir"
