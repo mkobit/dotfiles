@@ -50,4 +50,22 @@ Antigravity uses `agy` to install plugin directories and can also receive select
 Selected upstream agents are delivered as native agents for Claude Code, native roles for Codex, or skills for Grok Build and Antigravity.
 The [agent external](../chezmoi/.chezmoiexternals/ai-agents.toml.tmpl) defines these transformations.
 
+## Installation receipts
+
+After a successful reconcile, the plugin bridge writes `~/.local/state/dotfiles/agent-plugin-receipts.json`.
+It holds one receipt for each owned plugin and host: marketplace, version, upstream pins, package digest, and installed digest.
+The receipts have no timestamps.
+
+Run this command to compare each receipt with its package and installed copy:
+
+```sh
+python3 -S -B "$(chezmoi source-path)/../python/skill_filter/skill_filter/plugin_bridge.py" verify
+```
+
+The command reads files only.
+It does not run a host CLI, so it does not check that a plugin is enabled.
+It exits with status 1 when it finds drift or finds no state.
+Plugins from public, internal, and host-provided marketplaces have no local package, so the command reports them as unverified.
+The receipts do not include Grok Build copies.
+
 See [AI checks](TEST.md) for validation and tests.
