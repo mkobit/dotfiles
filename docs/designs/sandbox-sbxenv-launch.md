@@ -11,9 +11,9 @@ Each statement has one of these sources:
 
 ## Answer
 
-- SBX can give a one-command launch without a wrapper script: run `sbx env run` at the root of the main checkout.
-- The user-level file can declare the workspace, the private clone, the default agent, the default kit, and a GitHub token command for one repository.
-- The token command can find the repository from `origin`. This works only when you give `sbx env` no file path.
+- The user-level file can declare the workspace, the private clone, the default agent, and the default kit.
+- **Do not put `${{ env.projectDir }}` in a command string.** A directory name can then run commands on the host. See [Command injection through projectDir](#command-injection-through-projectdir).
+- SBX alone therefore cannot safely find the repository for a token command. Something on the host must read `origin` and give SBX a validated `owner/name` argument.
 - A private clone does not work from a git worktree. Launch from the main checkout.
 - A repository file in `.sbx/` is not discovered. Do not merge it with the user-level file unless it sets `workspace`.
 
@@ -21,6 +21,7 @@ Each statement has one of these sources:
 
 This replaces [`dot_sbxenv.yaml`](../../src/chezmoi/dot_sbxenv.yaml).
 It is not deployed.
+It has no token command.
 
 ```yaml
 schemaVersion: "1"
@@ -34,21 +35,38 @@ workspace:
   clone: true
 kits:
   - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base
-secrets:
-  github:
-    command: ${{ env.fileDir }}/.local/bin/github-app-mint-token --profile author --repo "$(git -C "${{ env.projectDir }}" config --get remote.origin.url | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
 ```
 
-The probes checked the parts of this file, not this exact file:
+The probes checked the parts of this file with an absolute kit path, not this exact file.
 
-| Part | Probe status |
-| --- | --- |
-| `workspace`, `clone`, `agent` argument, kit | Observed in a probe file with an absolute kit path. |
-| Repository name from `origin` with `git` and `sed` | Observed with a dummy command in place of the token helper. |
-| Token helper as a secret command | Observed with `--profile read` and an explicit repository argument. |
-| `${{ env.fileDir }}` in a secret command | Unverified. |
-| `--profile author` | Unverified. |
-| Quotes around `projectDir` | Unverified. The probe command did not quote it. |
+## Command injection through projectDir
+
+SBX puts `${{ env.projectDir }}` into a secret command as raw text, and the host shell runs that text.
+An earlier version of this document proposed a token command that used `projectDir`. Do not use it.
+
+To reproduce (**Observed**):
+
+1. Make an empty scratch directory as a second `HOME`. In its `.sbxenv.yaml`, set `clone: true` and this secret command:
+
+   ```yaml
+   secrets:
+     github:
+       command: 'echo "projectDir=${{ env.projectDir }}"; exit 1'
+   ```
+
+2. Make a git repository in a directory named `probe-env-inj$(touch ${HOME}_sub)`.
+3. In that directory, run `sbx env create --force --no-input` with the second `HOME`.
+
+The command substitution in the directory name ran on the host and made the marker file.
+The quotation marks around `projectDir` did not stop it.
+Single quotation marks cannot make it safe, because a directory name can contain `'` (not probed).
+
+A directory name can come from a clone or an archive.
+The plan shows the command text, but a reader can approve it without seeing the problem.
+
+The secret command runs in a new temporary directory on the host (**Observed**).
+The probe found no SBX environment variable for the project directory.
+A helper therefore cannot find the repository from its own working directory.
 
 Daily commands:
 
@@ -66,12 +84,9 @@ Use the same `--env-arg` and `--name` values for `run`, `exec`, and `rm`.
 
 ## Wrapper
 
-No wrapper is necessary for a main checkout with a GitHub `origin`.
-
-The secret command is long, and the approval prompt shows all of it.
-To make it shorter, add an option such as `--repo-from <directory>` to `github-app-mint-token`.
-That is a small change to the host helper, not a new launch script.
-The option does not exist now.
+A short launch with a token for one repository needs a small host wrapper.
+The wrapper reads `origin` without shell interpolation, validates `owner/name`, and passes it as an `--env-arg` with a strict `pattern`.
+The wrapper does not exist yet.
 
 ## Tested matrix
 
@@ -114,6 +129,7 @@ Probes with a changed user-level file used a second `HOME` and left `XDG_STATE_H
 | `GH_TOKEN` in the guest | The value is the placeholder `proxy-managed`. |
 | `GET /installation/repositories` from the guest, with a `read` token from the helper | Returns one repository, the one in `--repo`. |
 | `refresh: on-demand` with a command that records each run | The command runs at creation and again when the guest sends requests. |
+| `sbx env create` from a subdirectory with `clone: true` | Fails: `--clone requires a Git repository`. The secret command does not run. |
 | A secret command that exits with an error | Creation stops. No sandbox or secret stays. |
 | `env.args` and `env.projectDir` in the command | SBX puts the values into the command text. The plan shows the result. |
 
@@ -146,11 +162,11 @@ Documented: `sbx env rm` keeps credential bindings unless you give `--prune-bind
 
 - A repository `sbxenv.yaml` can add host commands, mounts, and secrets, or replace the token command.
   Read the plan, and do not use `--force` in a repository that you do not trust.
-- SBX puts `projectDir` into the shell command as text.
-  A directory name with shell characters can change the command (unverified).
-- The token command reads `origin` again at each refresh.
-  With `clone: true`, the guest cannot change the host repository.
+- Never put `${{ env.projectDir }}` in a command string.
+  Only put an argument there if a `pattern` limits it to safe characters.
+- A token command that reads `origin` at each refresh trusts the repository configuration.
   With a direct mount, the guest can change `origin` and get a token for another repository of the App installation (unverified).
+  Pass the repository name as a fixed argument instead.
 - The `author` profile permits writes to the repository.
   It does not prevent a merge to the default branch.
   Use repository rules for that, as in [the GitHub App design](sandbox-github-app.md).
@@ -164,9 +180,8 @@ The [dotfiles repository file](../../.sbx/sbxenv.yaml) declares a workspace and 
 
 ## Unverified
 
-- A repository with no GitHub `origin`, or with a repository that the App cannot access, under the proposed file. The failed-command probe suggests that creation stops.
+- A repository that the App cannot access. The failed-command probe suggests that creation stops.
 - A directory that is not a git repository.
-- A launch from a subdirectory of a repository.
 - A push or pull request from the guest with the injected token.
 - Agents other than `shell`, and agent argument forwarding after `--`.
 - A merged creation with both the personal kit and a repository kit.
