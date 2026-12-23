@@ -1,0 +1,119 @@
+version = 1
+prompt = """
+Use the mise-writing skill to set up Mise for this sample catalog.
+Do not add any tool dependencies.
+
+Set `catalog_name` to `sample-catalog` for Mise templates only. All
+commands should be able to read `CATALOG_LANGUAGE=en`. Make that value
+`fr` when I select the `preview` profile. Add the short task `describe`
+to the shared config: print the catalog name and language. Only this
+task needs `CATALOG_FORMAT=plain` in its environment; print that too.
+
+Add three executable shell file tasks. `check` prints `catalog-ok`,
+`check:links` prints `links-ok`, and the unrelated `export` task prints
+`export-ok`. Use `.sh` for the `links` and `export` scripts and no
+extension for the entry script. I will call these tasks from the
+project directory by the names above.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["vars", "catalog_name"]
+value = "sample-catalog"
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["env", "catalog_name"]
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["env", "CATALOG_LANGUAGE"]
+value = "en"
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["env", "CATALOG_FORMAT"]
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "describe", "env", "CATALOG_FORMAT"]
+value = "plain"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.preview.toml"
+key = ["env", "CATALOG_LANGUAGE"]
+value = "fr"
+
+[[checks]]
+type = "file-executable"
+file = ".mise/tasks/check/_default"
+
+[[checks]]
+type = "file-executable"
+file = ".mise/tasks/check/links.sh"
+
+[[checks]]
+type = "file-executable"
+file = ".mise/tasks/export.sh"
+
+[[checks]]
+type = "path-absent"
+file = "mise.toml"
+
+[[checks]]
+type = "path-absent"
+file = ".mise.toml"
+
+[[checks]]
+type = "path-absent"
+file = "mise.preview.toml"
+
+[[checks]]
+type = "path-absent"
+file = ".mise.preview.toml"
+
+[[checks]]
+type = "path-absent"
+file = "mise-tasks"
+
+[[checks]]
+type = "path-absent"
+file = ".mise-tasks"
+
+[[checks]]
+type = "path-absent"
+file = "mise"
+
+[[checks]]
+type = "path-absent"
+file = ".config/mise"
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["tools"]
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.preview.toml"
+key = ["tools"]
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.preview.toml"
+key = ["env", "CATALOG_FORMAT"]
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.preview.toml"
+key = ["env", "catalog_name"]

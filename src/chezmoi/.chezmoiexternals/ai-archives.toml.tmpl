@@ -1,0 +1,21 @@
+{{- /*
+  Download the pinned archive of each selected plugin source as one file.
+  The after-apply script extracts it and compares it with src/chezmoi/.ai-lock/.
+*/ -}}
+{{- $entries := dict -}}
+{{- range $name, $plugin := dig "ai" "plugins" (dict) . -}}
+{{-   $method := dig "installation_method" "none" $plugin -}}
+{{-   if and (eq $method "chezmoi_external") (dig "enabled" true $plugin) (eq (dig "policy" "install" $plugin) "install") -}}
+{{-     if not (and (regexMatch "^[0-9a-f]{40}$" (dig "ref" "" $plugin)) (regexMatch "^[0-9a-f]{64}$" (dig "sha256" "" $plugin))) -}}
+{{-       fail (printf "ai.plugins.%s requires a full commit ref and archive sha256" $name) -}}
+{{-     end -}}
+{{-     $hostName := dig "host" "github" $plugin -}}
+{{-     $format := includeTemplate "ai/archive-url-format.tmpl" (dict "root" $ "host" $hostName) -}}
+{{-     if not $format -}}
+{{-       fail (printf "ai.plugins.%s: no archive URL format for host %q" $name $hostName) -}}
+{{-     end -}}
+{{-     $url := $format | replace "{repo}" $plugin.repo | replace "{ref}" $plugin.ref -}}
+{{-     $_ := set $entries (printf ".local/share/dotfiles-ai/archives/%s.tar.gz" $name) (dict "type" "file" "url" $url "checksum" (dict "sha256" $plugin.sha256)) -}}
+{{-   end -}}
+{{- end -}}
+{{- if $entries -}}{{- toToml $entries -}}{{- end -}}

@@ -7,22 +7,4 @@ repo = "google/elephant-goldfish-model"
 ref = "95a088f4348798a1e0053d026d27d9b4b81ec613"
 sha256 = "fcc620d79a68ba8f2bdc49844451d8096621ba3679e9c8cadd3a229fbe2eae02"
 host = "github"
-path = ".local/share/agent-plugins/marketplaces/egm/plugins/egm"
-
-[ai.plugin_bridge.marketplaces.egm]
-source_type = "generated"
-external_source = "egm"
-source_locator = ".local/share/agent-plugins/marketplaces/egm"
-owner = "Google"
-source = "local"
-display_name = "Elephant-Goldfish Model"
-trust_class = "upstream"
 hosts = ["claude", "codex", "antigravity"]
-order = 120
-
-[ai.plugin_bridge.capabilities.egm]
-description = "Unmodified upstream Elephant-Goldfish Model plugin."
-marketplace = "egm"
-hosts = ["claude", "codex", "antigravity"]
-external_source = "egm"
-package_path = "./plugins/egm"

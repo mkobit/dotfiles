@@ -55,8 +55,8 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    The run directory also contains the final `workspace/`, `provenance.json`, `agy.jsonl` / `agy.stderr` / `response.txt` (or `codex.jsonl` / `codex.stderr` for Codex).
    The command exits with 0 for a pass, 1 for a failed check, or 2 for a trial or grader error recorded by Inspect.
 
-Browse the [mise-writing cases](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_code-writing/exact_skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.
-Use [Feedback loop](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_feedback-loop/SKILL.md) to design a skill or subagent eval from feedback. This runner stages skills. Use a runner with native role support for a subagent invocation test.
+Browse the [mise-writing cases](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.
+Use [Feedback loop](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/exact_feedback-loop/SKILL.md) to design a skill or subagent eval from feedback. This runner stages skills. Use a runner with native role support for a subagent invocation test.
 See [Review dotfiles sessions for skill evals](../chezmoi-session-evals.md) to inspect a sampled session.
 
 ## Run the original Mise runtime pilot

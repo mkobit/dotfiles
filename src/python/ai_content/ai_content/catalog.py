@@ -17,11 +17,9 @@ _SOURCE_KEYS = {
     "hosts",
     "installation_method",
     "kind",
-    "path",  # The current externals use it. Remove it when apply uses this compiler.
     "policy",
     "ref",
     "repo",
-    "retired",
     "select",
     "sha256",
     "version",
@@ -111,7 +109,7 @@ def _selection(value: object, source_hosts: tuple[str, ...], what: str) -> Selec
 
 
 def _parse_source(name: str, value: object, default_hosts: object) -> Source | None:
-    """Return one source, or None for a retired source or a kind that has no lock yet."""
+    """Return one source, or None for a kind that has no lock yet."""
     what = f"ai.plugins.{name}"
     table = _table(value, what)
     # Validate first, so a typing error cannot look like a source that is not selected.
@@ -126,9 +124,8 @@ def _parse_source(name: str, value: object, default_hosts: object) -> Source | N
         raise ContentError(f"{what}: unsupported installation_method {method!r}")
     installs = _installs(table, what)
     enabled = _flag(table, "enabled", True, what)
-    retired = _flag(table, "retired", False, what)
     install = method != "none" and installs and enabled
-    if retired or (kind != "plugins" and not install):
+    if kind != "plugins" and not install:
         return None
     if kind != "plugins":
         raise ContentError(f"{what}: kind {kind!r} is not supported yet")

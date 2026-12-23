@@ -428,7 +428,6 @@ def test_sources_with_the_same_marketplace_name_both_fail(workspace, build):
         {"enabled": False},
         {"policy": "remove"},
         {"policy": "ignore"},
-        {"retired": True},
     ],
 )
 def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
@@ -447,7 +446,7 @@ def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
         ({"polcy": "remove"}, "polcy"),
         ({"kind": "skills"}, "not supported yet"),
         ({"enabled": "banana"}, "enabled must be true or false"),
-        ({"retired": "yes"}, "retired must be true or false"),
+        ({"retired": True}, "unknown keys retired"),
         ({"installation_method": "none", "policy": "purge"}, "policy"),
         ({"installation_method": "none", "instalation_method": "x"}, "instalation_method"),
         ({"select": {"tool": {"enabled": True, "hosts": ["codex"]}}}, "does not have: codex"),
@@ -979,6 +978,3 @@ def test_check_covers_sources_that_are_not_installed(workspace, capsys):
     assert main(workspace.arguments(command="check")) == 1
     assert "has no source" in capsys.readouterr().err
     (workspace.locks / "old.json").unlink()
-    workspace.plugins["source"]["retired"] = True
-    assert main(workspace.arguments(command="check")) == 1
-    assert "has no source" in capsys.readouterr().err

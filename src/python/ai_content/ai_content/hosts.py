@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
 import subprocess
+import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -54,6 +57,11 @@ def read_table(path: Path) -> Mapping[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _log(text: str) -> None:
+    with contextlib.suppress(OSError):
+        print(f"ai-content: {text}", file=sys.stderr, flush=True)
+
+
 def _check_listed(path: Path, key: str | None, listed: set[str]) -> None:
     """Refuse a list that omits an entry of its file. Claude Code lists nothing when it cannot read one entry."""
     try:
@@ -91,6 +99,11 @@ class Cli:
         command = shutil.which(self.command, path=self.environment.get("PATH"))
         if command is None:
             raise HostUnavailableError(self.command)
+        # The operation has one word, or two for a marketplace. The arguments can hold a private location.
+        operation = " ".join(arguments[: 2 if arguments[0] == "marketplace" else 1])
+        started = time.monotonic()
+        _log(f"{self.command} {operation}: start")
+        status: int | None = None
         try:
             result = subprocess.run(
                 [command, "plugin", *arguments],
@@ -103,8 +116,11 @@ class Cli:
                 stdin=subprocess.DEVNULL,
                 timeout=_TIMEOUT,
             )
+            status = result.returncode
         except (OSError, subprocess.TimeoutExpired) as error:
             raise ContentError(f"{self.command} plugin {' '.join(arguments)}: {error}") from error
+        finally:
+            _log(f"{self.command} {operation}: end status={status} seconds={time.monotonic() - started:.1f}")
         if result.returncode:
             detail = result.stderr.strip() or result.stdout.strip()
             raise ContentError(f"{self.command} plugin {' '.join(arguments)} failed: {detail}")

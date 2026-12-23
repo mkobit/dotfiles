@@ -39,8 +39,11 @@
 # Ignore mise lock files in the destination
 **/.config/mise/mise.lock
 
-# Authored plugin content that the init decisions deselect.
-{{ includeTemplate "ai/plugin-ignore" . }}
+# Plugin documentation, and bytecode that plugin scripts create in an exact_ folder.
+.local/share/dotfiles-ai/authored/*/*/README.md
+**/__pycache__
+**/__pycache__/**
+**/*.pyc
 
 {{- $microvmEnabled := and (eq (dig "local" "bin" "openshell" "microvm" false .) true) (includeTemplate "openshell/microvm-enabled" .) }}
 # The GitHub App key stays in private local storage.

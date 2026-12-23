@@ -13,10 +13,11 @@ docker run --rm --network none --user 1000:1000 dotfiles-openshell-sandbox:ci sh
   claude --version
   fzf --version
   starship --version
-  plugin=/sandbox/.local/share/agent-plugins/marketplace/plugins/code-writing
-  test -s "$plugin/.claude-plugin/plugin.json"
-  test -s "$plugin/.codex-plugin/plugin.json"
-  test -s "$plugin/plugin.json"
-  test -s "$plugin/skills/black-box-testing/SKILL.md"
-  test ! -e "$plugin/.cursor-plugin/plugin.json"
+  built=/sandbox/.local/share/dotfiles-ai/built
+  test -s "$built/claude/dotfiles/plugins/code-writing/.claude-plugin/plugin.json"
+  test -s "$built/codex/dotfiles/plugins/code-writing/.codex-plugin/plugin.json"
+  test -s "$built/antigravity/dotfiles/plugins/code-writing/plugin.json"
+  test -s "$built/claude/dotfiles/plugins/code-writing/skills/black-box-testing/SKILL.md"
+  test ! -e "$built/cursor"
+  claude plugin list | grep -q code-writing@dotfiles
 '

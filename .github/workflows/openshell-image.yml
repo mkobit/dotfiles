@@ -17,6 +17,7 @@ on:
       - .mise/tasks/openshell/**
       - src/chezmoi/**
       - src/openshell/images/shared/**
+      - src/python/ai_content/**
       - src/python/skill_filter/**
       - src/python/*/pyproject.toml
   pull_request:
@@ -28,6 +29,7 @@ on:
       - .mise/config.toml
       - .mise/tasks/openshell/**
       - src/openshell/images/shared/**
+      - src/python/ai_content/**
       - src/python/skill_filter/**
   workflow_dispatch:
 

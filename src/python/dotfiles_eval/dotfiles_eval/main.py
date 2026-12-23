@@ -20,7 +20,7 @@ from dotfiles_eval.runner import RunnerKind, agy, evaluate
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
 CODEX_CATALOG = "src/chezmoi/.chezmoidata/bin/codex.toml"
-AUTHORED_PLUGINS = "src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins"
+AUTHORED_PLUGINS = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
 CASE_PATH = r"([a-z0-9-]+(?:/[a-z0-9-]+)*)/case[.]toml"
 
 

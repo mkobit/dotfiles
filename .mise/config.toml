@@ -31,7 +31,6 @@ depends = [
     "python:typecheck",
     "python:test",
     "test:workflow",
-    "check:skill-metadata",
     "check:skill-content",
     "check:ai-locks",
     "python:build",
@@ -66,7 +65,6 @@ run = "uv run --frozen --no-sync pytest src/python --cov --cov-report=term-missi
 
 [tasks."python:build"]
 description = "Build Python packages"
-wait_for = ["check:skill-metadata"]
 run = "uv build --all-packages"
 
 [tasks."python:test-skill-filter-compat"]
@@ -78,6 +76,16 @@ run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src
 description = "Test ai_content on Python 3.8"
 env = { PYTHONPATH = "src/python/ai_content", UV_PYTHON_DOWNLOADS = "manual" }
 run = "uv run --no-project --python 3.8 --with pytest --with pytest-xdist -- python -m pytest -c src/python/ai_content/pyproject.toml src/python/ai_content/tests/ -q -n 4"
+
+[tasks."ai:plan"]
+description = "Show what the next chezmoi apply changes in the AI hosts"
+shell = "bash -euo pipefail -c"
+run = "chezmoi execute-template --file src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl | sh -s plan"
+
+[tasks."ai:verify"]
+description = "Compare the installed AI content with the records of the last apply"
+shell = "bash -euo pipefail -c"
+run = "chezmoi execute-template --file src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl | sh -s verify"
 
 [tasks."ai:lock"]
 description = "Download the pinned AI sources and write their locks for a review"

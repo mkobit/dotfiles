@@ -2,7 +2,7 @@
 
 Builds AI tool content from pinned archives and authored sources.
 See the [AI content lifecycle design](../../../docs/designs/ai-content-lifecycle.md).
-`chezmoi apply` does not use this package yet.
+`chezmoi apply` runs it in [`run_after_ai-content.sh.tmpl`](../../chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl).
 
 ```sh
 PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content build \
@@ -34,7 +34,6 @@ One authored marketplace is one source, with the name `ai.marketplaces.<name>` i
 | `ai.marketplaces.<name>` | `authored`, `display_name`, `hosts`, `order`, `owner`, `policy` |
 | `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `enabled`, `environments`, `host_dirs`, `hosts`, `policy`, `skills.<skill>` |
 
-The compiler also accepts `source`, `source_locator`, `source_type`, and `trust_class` on a marketplace, but does not use them.
 An unknown key, a value with a wrong type, or a declared plugin without a folder is an error.
 A plugin folder does not need a declaration.
 A plugin with `policy = "remove"` is not built.
@@ -98,6 +97,9 @@ A marketplace that a host downloads is an `ai.marketplaces.<name>` table with th
 | `plugins.<plugin>` | `description`, `enabled`, `environments`, `hosts`, `order`, `policy` |
 
 `verify` does not read the Codex configuration, so it does not find a plugin that Codex no longer has registered.
+
+`apply` and `plan` also read `CHEZMOI_ARGS`, so `chezmoi apply -R` works like `--refresh`.
+The first run on a machine takes the records of the earlier plugin bridge, and deletes its trees when no host uses them. An old catalog key stops the run.
 
 ## Locks
 

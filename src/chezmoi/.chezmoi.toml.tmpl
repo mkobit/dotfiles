@@ -3,7 +3,7 @@ MISE_CONFIG_DIR = "{{ .chezmoi.destDir }}/.config/mise"
 MISE_DATA_DIR   = "{{ .chezmoi.destDir }}/.local/share/mise"
 MISE_STATE_DIR  = "{{ .chezmoi.destDir }}/.local/state/mise"
 
-# Upstream agent plugins are acquired by chezmoi and registered locally.
+# chezmoi downloads the upstream plugin archives, and an after-apply script builds and installs them.
 [data.ai.plugins.chezmoi]
 installation_method = "chezmoi_external"
 
@@ -24,9 +24,10 @@ installation_method = "chezmoi_external"
 enabled = {{ $obsidianEnabled }}
 installation_method = {{ if $obsidianEnabled }}"chezmoi_external"{{ else }}"none"{{ end }}
 
-# Hosts that each authored plugin targets unless ai.plugin_bridge.capabilities.<name>.hosts is set.
-# Per-plugin environments and skills.<skill> = "absent" exceptions also go under that key.
-[data.ai.plugin_bridge]
+# Hosts that each plugin targets unless its declaration has hosts.
+# An overlay sets enabled, hosts, environments, and skills.<skill> = "absent" for an authored plugin
+# in ai.authored_plugins.<marketplace>.<plugin>.
+[data.ai]
 default_hosts = ["claude", "codex", "cursor", "antigravity"]
 
 # Overlays can select "absent" to remove installed copies.

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import pwd
+import re
 import shutil
 import sys
 import tarfile
@@ -857,3 +858,12 @@ def test_built_in_codex_marketplace_and_its_plugins_stay(machine):
     assert machine.run("apply") == 0
     assert sorted(machine.state("codex")["marketplaces"]) == ["market", "vendor-curated"]
     assert sorted(machine.state("codex")["plugins"]) == ["mine@vendor-curated", "tool@market"]
+
+
+def test_each_host_command_is_logged_without_its_arguments(machine, capsys):
+    machine.fail("claude install")
+    machine.run("apply")
+    error = capsys.readouterr().err
+    assert "ai-content: claude marketplace add: start\n" in error
+    assert re.search(r"^ai-content: claude marketplace add: end status=0 seconds=\d+\.\d$", error, re.M)
+    assert re.search(r"^ai-content: claude install: end status=1 seconds=", error, re.M)
