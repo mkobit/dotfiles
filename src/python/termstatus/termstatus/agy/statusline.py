@@ -183,18 +183,18 @@ def git_branch(vcs: VcsState) -> tuple[str, str] | None:
     if vcs.rebase:
         status_items.append(f"{YELLOW}REBASE{RESET}")
     if vcs.dirty or vcs.staged:
-        status_items.append(f"{YELLOW}!{RESET}")
+        status_items.append(f"{YELLOW}! modified{RESET}")
     if vcs.untracked:
-        status_items.append(f"{CYAN}?{RESET}")
+        status_items.append(f"{CYAN}? untracked{RESET}")
     if vcs.ahead:
-        status_items.append(f"{CYAN}↑{vcs.ahead}{RESET}")
+        status_items.append(f"{CYAN}↑{vcs.ahead} ahead{RESET}")
     if vcs.behind:
-        status_items.append(f"{RED}↓{vcs.behind}{RESET}")
+        status_items.append(f"{RED}↓{vcs.behind} behind{RESET}")
     if not status_items:
         clean_icon = get_icon("clean") or "✓"
-        status_items.append(f"{GREEN}{clean_icon}{RESET}")
+        status_items.append(f"{GREEN}{clean_icon} clean{RESET}")
 
-    return pair_text, " ".join(status_items)
+    return pair_text, "  ".join(status_items)
 
 
 _VIM_MODES: Final[dict[str, tuple[str, str]]] = {
@@ -378,15 +378,19 @@ def _plan_band(payload: AgyPayload) -> Text | None:
     return Text.from_ansi(banner, no_wrap=True, overflow="ellipsis")
 
 
-def _harness_row(payload: AgyPayload, max_width: int) -> tuple[str, str]:
+def _model_row(payload: AgyPayload) -> tuple[str, str] | None:
+    model = _model_name(payload.model, payload.effort)
+    if model is None:
+        return None
+    return label_icon("robot") if use_icons() else "", f"{BLUE}{BOLD}{model}{RESET}"
+
+
+def _state_row(payload: AgyPayload) -> tuple[str, str]:
+    """The agent state and the vim mode."""
     mode_badge = _state_badge_mode(payload.execution_mode)
     state_parts = " ".join(part for part in (payload.state, mode_badge) if part)
     color = _STATE_COLORS.get(payload.state, "\033[37m")
-    lead = f"{color}[{state_parts}]{RESET} {_format_vim_mode(payload.vim_mode)}"
-
-    model = _model_name(payload.model, payload.effort)
-    cells = [lead, *([f"{BLUE}{BOLD}{model}{RESET}"] if model is not None else [])]
-    return state_icon(payload.state), _ITEM_GAP.join(_fit_row(cells, max_width, gap=len(_ITEM_GAP)))
+    return state_icon(payload.state), f"{color}[{state_parts}]{RESET} {_format_vim_mode(payload.vim_mode)}"
 
 
 def _effort_row(payload: AgyPayload, max_width: int) -> tuple[str, str] | None:
@@ -472,7 +476,8 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     rows = [
         row
         for row in (
-            _harness_row(payload, body_width),
+            _model_row(payload),
+            _state_row(payload),
             _effort_row(payload, body_width),
             _directory_row(payload, body_width),
             *_vcs_rows(payload, vcs),

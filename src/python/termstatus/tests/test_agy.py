@@ -81,15 +81,13 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     lines = rendered(FULL_PAYLOAD)
 
     assert lines[0] == "★ full ★"
-    assert "[working] [I] GPT-5.6 5h ◕ 50%" in lines[1]
-    assert "\U000f09d1 high autonomous \uf132 no-net" in strip_ansi(
-        render_statusline(decode_payload(FULL_PAYLOAD), None)
-    ).replace("   ", " ")
-    assert "7d ◔ 10%" in lines[2]
-    assert "/work/repo" in lines[3] and "● 82%" in lines[3]
-    assert "feature/renderer" in lines[4] and "confirm" in lines[4]
-    assert "origin/" not in lines[4]
-    assert all(flag in lines[5] for flag in ("!", "↑2", "↓1"))
+    assert "GPT-5.6 5h ◕ 50%" in lines[1]
+    assert "[working] [I] 7d ◔ 10%" in lines[2]
+    assert "high autonomous" in lines[3] and "● 82%" in lines[3]
+    assert "/work/repo" in lines[4] and "confirm" in lines[4]
+    assert "feature/renderer" in lines[5]
+    assert "origin/" not in lines[5]
+    assert all(flag in lines[6] for flag in ("! modified", "↑2 ahead", "↓1 behind"))
     plain = "\n".join(lines)
     assert "$0.01" not in plain
     assert "artifacts:" not in plain
@@ -111,7 +109,7 @@ def test_responsive_table_never_exceeds_terminal_width(width: int) -> None:
 
     assert len(lines) >= 2
     assert lines[0] == "★ full ★"
-    assert "working" in lines[1]
+    assert "working" in lines[2]
     assert all(display_width(line) <= width for line in lines)
 
 
@@ -146,7 +144,7 @@ def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -
     lines = rendered({**FULL_PAYLOAD, "terminal_width": 32})
 
     assert lines[0] == "★ full ★"
-    assert "[working] [I]" in lines[1]
+    assert "[working] [I]" in lines[2]
     assert "GPT-5.6" in lines[1]
     assert "autonomous" not in lines[1] and "\uf132 no-net" not in lines[1] and "full" not in lines[1]
     assert all(display_width(line) <= 32 for line in lines)
@@ -174,7 +172,7 @@ def test_payload_display_text_cannot_inject_terminal_controls_or_rows() -> None:
         VcsState("branch\nname\x1b[41m", True, True),
     )
 
-    assert len(unframed(output)) == 4
+    assert len(unframed(output)) == 5
     assert "\x1b[41m" not in output
     assert "\r" not in output
 
@@ -194,7 +192,7 @@ def test_enabled_sandbox_is_rendered() -> None:
 
 @pytest.mark.parametrize(
     ("dirty", "untracked", "flag"),
-    [(True, False, "!"), (False, True, "?"), (False, False, "✓")],
+    [(True, False, "! modified"), (False, True, "? untracked"), (False, False, "✓ clean")],
 )
 def test_detached_repository_shows_detached_state_with_status_flag(dirty: bool, untracked: bool, flag: str) -> None:
     line = render_statusline(
@@ -401,7 +399,7 @@ def test_parse_porcelain_v2_detached_head_extracts_commit_and_renders_link() -> 
         "113285f",
     )
     assert "(detached@" in line
-    assert unframed(line)[-1] == "✓"
+    assert unframed(line)[-1] == "✓ clean"
 
 
 def test_fallback_vcs_preserves_untracked_state() -> None:
@@ -428,15 +426,15 @@ def test_branch_status_icons() -> None:
     branch, chips = _chips(VcsState("main", False, True))
     assert LAVENDER in branch
     assert "\x1b[32m" in chips  # Green clean icon
-    assert strip_ansi(chips) == "✓"
+    assert strip_ansi(chips) == "✓ clean"
 
     branch, chips = _chips(VcsState("main", True, True))
     assert LAVENDER in branch
     assert "\x1b[33m" in chips  # Yellow dirty icon
-    assert strip_ansi(chips) == "!"
+    assert strip_ansi(chips) == "! modified"
 
     _, chips = _chips(VcsState("feature", True, True, ahead=3, behind=1, rebase=True, untracked=True))
-    assert strip_ansi(chips) == "REBASE ! ? ↑3 ↓1"
+    assert strip_ansi(chips) == "REBASE  ! modified  ? untracked  ↑3 ahead  ↓1 behind"
 
 
 def test_branch_pairing_format() -> None:
@@ -447,7 +445,7 @@ def test_branch_pairing_format() -> None:
 
     unpaired, chips = _chips(VcsState("feature/local", True, True))
     assert strip_ansi(unpaired) == "feature/local"
-    assert strip_ansi(chips) == "!"
+    assert strip_ansi(chips) == "! modified"
 
 
 def test_3p_quotas_filtered_and_quota_meters_formatted() -> None:
@@ -587,7 +585,7 @@ def test_upstream_with_the_same_name_is_not_repeated() -> None:
 def test_rows_share_one_content_column_inside_the_border() -> None:
     output = strip_ansi(render_statusline(decode_payload(FULL_PAYLOAD), None)).splitlines()
     assert output[0].startswith("╭") and output[-1].startswith("╰")
-    starts = {output[index].index(text) for index, text in ((2, "[working]"), (4, "/work/repo"), (5, "feature/"))}
+    starts = {output[index].index(text) for index, text in ((3, "[working]"), (5, "/work/repo"), (6, "feature/"))}
     assert len(starts) == 1
 
 
@@ -600,7 +598,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in lines[0]
-    assert lines[1] == "medium"
+    assert lines[2] == "medium"
     assert "think:" not in lines[0]
     assert "Gemini 3.8 Flash (Medium)" not in lines[0]
 
@@ -613,7 +611,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in no_icon_lines[0]
-    assert no_icon_lines[1] == "effort medium"
+    assert no_icon_lines[2] == "effort medium"
     assert "think:" not in no_icon_lines[0]
     assert "🧠" not in no_icon_lines[0]
 
@@ -801,7 +799,7 @@ def test_standard_payload_row0_fits_under_80_cols_at_width_120() -> None:
     lines = rendered(standard)
     assert lines[0] == "★ Google AI Pro ★"
     assert display_width(lines[1]) < 80
-    assert "[idle \uf040] [I]" in lines[1]
+    assert "[idle \uf040] [I]" in lines[2]
     assert "Gemini 4 Neon" in lines[1]
     assert "edits" not in lines[1]
     assert "Google AI Pro" not in lines[1]
@@ -828,7 +826,7 @@ def test_directory_shortening_and_link() -> None:
         ),
         None,
     )
-    assert "~/.local/share/chezmoi" in unframed(raw_60)[2]
+    assert "~/.local/share/chezmoi" in unframed(raw_60)[3]
     assert f"file://{chezmoi_cwd}\x1b\\" in raw_60
 
     # Deep nested path applies fish-style shortening when exceeding terminal width, preserving OSC-8 target
@@ -847,7 +845,7 @@ def test_directory_shortening_and_link() -> None:
             None,
         )
         long_lines = strip_ansi(raw_long).splitlines()
-        assert unframed(raw_long)[2].endswith("deeply-nested-service")
+        assert unframed(raw_long)[3].endswith("deeply-nested-service")
         assert all(display_width(line) <= width for line in long_lines)
         assert f"file://{long_cwd}\x1b\\" in raw_long
     assert (
@@ -873,7 +871,7 @@ def test_directory_shortening_and_link() -> None:
     )
     assert all(display_width(line) <= 80 for line in strip_ansi(raw_ultra).splitlines())
     ultra_lines = unframed(raw_ultra)
-    assert ultra_lines[2].endswith("…")
+    assert ultra_lines[3].endswith("…")
     assert f"file://{ultra_long_cwd}\x1b\\" in raw_ultra
 
 

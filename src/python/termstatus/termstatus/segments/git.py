@@ -79,21 +79,21 @@ async def generate_git_segment(cwd: Path, is_worktree: bool) -> Sequence[Segment
 
 def format_status_badge(info: GitInfo) -> str:
     status_parts = [
-        f"{YELLOW}{get_icon('dirty')}{RESET}" if info.dirty else None,
-        f"{GREEN}{get_icon('staged')}{RESET}" if info.staged else None,
-        f"{CYAN}{get_icon('untracked')}{RESET}" if info.untracked else None,
+        f"{YELLOW}{get_icon('dirty')} modified{RESET}" if info.dirty else None,
+        f"{GREEN}{get_icon('staged')} staged{RESET}" if info.staged else None,
+        f"{CYAN}{get_icon('untracked')} untracked{RESET}" if info.untracked else None,
     ]
     filled = [s for s in status_parts if s is not None]
     if not filled:
-        filled = [f"{GREEN}{get_icon('clean')}{RESET}"]
-    return " ".join(filled)
+        filled = [f"{GREEN}{get_icon('clean')} clean{RESET}"]
+    return "  ".join(filled)
 
 
 def format_right_parts(info: GitInfo) -> list[str]:
     right_parts = [
-        f"{GREEN}↑{info.ahead}{RESET}" if info.ahead > 0 else None,
-        f"{RED}↓{info.behind}{RESET}" if info.behind > 0 else None,
-        f"{YELLOW}{get_icon('stash')}{info.stash_count}{RESET}" if info.stash_count > 0 else None,
+        f"{GREEN}↑{info.ahead} ahead{RESET}" if info.ahead > 0 else None,
+        f"{RED}↓{info.behind} behind{RESET}" if info.behind > 0 else None,
+        f"{YELLOW}{get_icon('stash')} {info.stash_count} stashed{RESET}" if info.stash_count > 0 else None,
     ]
     return [p for p in right_parts if p is not None]
 
