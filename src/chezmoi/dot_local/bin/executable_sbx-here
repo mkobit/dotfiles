@@ -3,6 +3,9 @@
 
 SBX inserts `env.projectDir` into command strings as raw shell text. This helper
 reads the repository without a shell and gives SBX validated arguments instead.
+
+A clone-mode guest can read every file in the directory that SBX mounts, including
+untracked files. This helper therefore mounts a staging clone, not the checkout.
 """
 
 from __future__ import annotations
@@ -13,8 +16,10 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 # Keep these equal to the patterns in sbx-launch/sbxenv.yaml.
@@ -30,28 +35,53 @@ class LaunchError(Exception):
     """A condition that stops the launch before SBX changes anything."""
 
 
-def _git(*args: str) -> str | None:
+def _git(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run git with no inherited GIT_* state, hooks, fsmonitor, or lazy fetch."""
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    result = subprocess.run(["git", *args], capture_output=True, text=True, env=env, check=False)
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    env["GIT_LFS_SKIP_SMUDGE"] = "1"
+    command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
+    return subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+
+
+def _git_output(*args: str) -> str | None:
+    result = _git(*args)
     return result.stdout.removesuffix("\n") if result.returncode == 0 else None
 
 
+def _is_linked_worktree(dot_git: Path) -> bool:
+    """Accept a .git file only when the main repository links back to it.
+
+    A .git file from an archive can point at any repository on the host.
+    """
+    try:
+        pointer = dot_git.read_text(encoding="utf-8").removesuffix("\n")
+        if not pointer.startswith("gitdir: "):
+            return False
+        git_dir = (dot_git.parent / pointer.removeprefix("gitdir: ")).resolve()
+        back = Path((git_dir / "gitdir").read_text(encoding="utf-8").removesuffix("\n"))
+        return git_dir.parent.name == "worktrees" and (git_dir / back).resolve() == dot_git.resolve()
+    except OSError, UnicodeError:
+        return False
+
+
 def _repository_root() -> Path:
-    top = _git("rev-parse", "--show-toplevel")
-    if not top:
+    """Find the checkout without git, so repository config cannot redirect it."""
+    start = Path.cwd().resolve()
+    root = next((path for path in (start, *start.parents) if os.path.lexists(path / ".git")), None)
+    if root is None:
         raise LaunchError("this directory is not in a git repository.")
-    root = Path(top)
-    if not (root / ".git").is_dir():
-        raise LaunchError("this is a git worktree or submodule. SBX cannot clone it. Use the main checkout.")
-    if root.resolve() == Path.home().resolve():
-        raise LaunchError("the repository root is your home directory. SBX would mount it in the sandbox.")
-    if not WORKSPACE_RE.fullmatch(str(root)):
-        raise LaunchError(f"the repository path {str(root)!r} has characters that are not permitted.")
+    if root == Path.home().resolve():
+        raise LaunchError("the repository root is your home directory.")
+    dot_git = root / ".git"
+    plain = dot_git.is_dir() and not os.path.lexists(dot_git / "commondir")
+    if dot_git.is_symlink() or not (plain or (dot_git.is_file() and _is_linked_worktree(dot_git))):
+        raise LaunchError("only a main checkout or a linked git worktree is supported.")
     return root
 
 
 def _github_repository(root: Path) -> str:
-    url = _git("-C", str(root), "config", "--get", "remote.origin.url")
+    url = _git_output("-C", str(root), "config", "--get", "remote.origin.url")
     if not url:
         raise LaunchError("this repository has no origin remote.")
     match = ORIGIN_RE.fullmatch(url)
@@ -65,6 +95,53 @@ def _sandbox_name(agent: str, root: Path) -> str:
     stem = re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")[:30] or "repo"
     digest = hashlib.sha256(str(root).encode()).hexdigest()[:6]
     return f"{agent}-{stem}-{digest}"
+
+
+def _staging_path(name: str) -> Path:
+    path = Path.home() / ".cache" / "sbx-here" / name
+    if not WORKSPACE_RE.fullmatch(str(path)):
+        raise LaunchError(f"the staging path {str(path)!r} has characters that are not permitted.")
+    return path
+
+
+def _staging(staging: Path, *args: str) -> str:
+    result = _git("-C", str(staging), *args)
+    if result.returncode:
+        raise LaunchError(f"git {args[0]} failed in {staging}: {result.stderr.strip()}")
+    return result.stdout.removesuffix("\n")
+
+
+def _refresh_staging(root: Path, repo: str, staging: Path) -> list[str]:
+    """Copy the committed history of the current branch. SBX mounts only this copy."""
+    branch = _git_output("-C", str(root), "symbolic-ref", "--quiet", "--short", "HEAD")
+    if not branch:
+        raise LaunchError("HEAD is detached. Check out a branch.")
+    staging.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not (staging / ".git").is_dir():
+        _staging(staging, "init", "--quiet", "--template=")
+    elif _staging(staging, "status", "--porcelain", "--ignored", "--untracked-files=all"):
+        raise LaunchError(f"the staging clone has local files. The sandbox could read them. Move them: {staging}")
+    # A fetch uses upload-pack: no hardlinks, alternates, or unreachable objects.
+    _staging(staging, "fetch", "--quiet", "--no-tags", "--update-shallow", str(root), "+HEAD:refs/sbx-here/source")
+    new = _staging(staging, "rev-parse", "refs/sbx-here/source")
+    notes = []
+    old = _git_output("-C", str(staging), "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+    if old and _git("-C", str(staging), "merge-base", "--is-ancestor", old, new).returncode:
+        _staging(staging, "update-ref", f"refs/sbx-here/saved/{old}", old)
+        notes.append(f"kept the earlier staging commits at refs/sbx-here/saved/{old}")
+    _staging(staging, "checkout", "--quiet", "--force", "-B", branch, new)
+    url = f"https://github.com/{repo.removesuffix('.git')}.git"
+    _staging(staging, "config", "remote.origin.url", url)
+    return notes
+
+
+def _save_sandbox_commits(staging: Path, name: str) -> str:
+    """Fetch guest branches to new refs, so that removal cannot discard them."""
+    prefix = f"refs/sbx-here/{name}/{time.strftime('%Y%m%d%H%M%S')}"
+    result = _git("-C", str(staging), "fetch", "--quiet", "--no-tags", f"sandbox-{name}", f"refs/heads/*:{prefix}/*")
+    if result.returncode:
+        return "WARNING: could not fetch sandbox commits. To keep them, answer n, run `sbx-here`, and try again."
+    return f"saved the sandbox branches under {prefix}/"
 
 
 def _require_app_metadata() -> None:
@@ -109,29 +186,48 @@ def _launch(args: argparse.Namespace) -> list[str]:
     repo = _github_repository(root)
     name = _sandbox_name(args.agent, root)
     profile = "author" if args.author else "read"
+    staging = _staging_path(name)
     command = ["sbx", "env", args.action, str(environment), "--name", name]
-    for key, value in (("workspace", str(root)), ("repo", repo), ("profile", profile), ("agent", args.agent)):
+    for key, value in (("workspace", str(staging)), ("repo", repo), ("profile", profile), ("agent", args.agent)):
         command += ["--env-arg", f"{key}={value}"]
 
-    lines = [f"sandbox: {name}", f"checkout: {root}"]
+    exists = _sandbox_exists(name)
+    recover = f"git fetch {shlex.quote(str(staging))} 'refs/sbx-here/{name}/*:refs/remotes/sbx-here/{name}/*'"
+
+    lines = [f"sandbox: {name}", f"checkout: {root}", f"staging clone: {staging}"]
     if args.action == "run":
         if args.detach:
             command.append("--detach")
-        if _sandbox_exists(name):
-            lines.append("The sandbox exists. Its token does not change. To change it, run `sbx-here rm` first.")
+        if exists:
+            lines.append("The sandbox exists. It keeps its commits and token. To update them, run `sbx-here rm` first.")
         else:
             _require_app_metadata()
+            lines += _refresh_staging(root, repo, staging)
             lines.append(f"token: {repo}, profile {profile}")
+        lines.append("Uncommitted and untracked files are not included.")
+        lines.append(f"To get sandbox commits: git -C {shlex.quote(str(staging))} fetch sandbox-{name}")
+        lines.append(
+            f"then: git fetch {shlex.quote(str(staging))} 'refs/remotes/sandbox-{name}/*:refs/remotes/sandbox-{name}/*'"
+        )
         lines += [
             f"warning: sbx-here does not use the repository file {ignored}."
             for ignored in ("sbxenv.yaml", ".sbx/sbxenv.yaml")
             if (root / ignored).exists()
         ]
-    print(*(f"sbx-here: {line}" for line in lines), sep="\n", file=sys.stderr, flush=True)
+    elif not (staging / ".git").is_dir():
+        raise LaunchError(f"the staging clone is missing. Remove the sandbox with `sbx rm {name}`.")
+    elif exists:
+        lines.append(_save_sandbox_commits(staging, name))
+        lines.append(f"To get them in this checkout: {recover}")
+    _print(lines)
     # `sbx env rm` refuses a running sandbox without --force.
-    if args.action == "rm" and _sandbox_exists(name) and subprocess.run(["sbx", "stop", name], check=False).returncode:
+    if args.action == "rm" and exists and subprocess.run(["sbx", "stop", name], check=False).returncode:
         raise LaunchError(f"`sbx stop {name}` failed.")
     return command
+
+
+def _print(lines: list[str]) -> None:
+    print(*(f"sbx-here: {line}" for line in lines), sep="\n", file=sys.stderr, flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:

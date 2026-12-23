@@ -49,9 +49,14 @@ class Host:
             "GIT_CONFIG_NOSYSTEM": "1",
         }
 
-    def git(self, directory: Path, *args: str) -> None:
+    def staging(self) -> Path:
+        _, values = self.environment_call()
+        return Path(values["workspace"])
+
+    def git(self, directory: Path, *args: str) -> str:
         identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
-        subprocess.run(["git", "-C", str(directory), *identity, *args], env=self.env, check=True, capture_output=True)
+        command = ["git", "-C", str(directory), *identity, *args]
+        return subprocess.run(command, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
 
     def repository(self, name: str = "project", origin: str | None = "git@github.com:octo/project.git") -> Path:
         directory = self.root / name
@@ -61,6 +66,16 @@ class Host:
         if origin is not None:
             self.git(directory, "remote", "add", "origin", origin)
         return directory
+
+    def commit(self, directory: Path, name: str, content: str = "x") -> str:
+        (directory / name).write_text(content)
+        self.git(directory, "add", "-f", name)
+        self.git(directory, "commit", "-q", "-m", name)
+        return self.git(directory, "rev-parse", "HEAD")
+
+    def sandbox_name(self) -> str:
+        call, _ = self.environment_call()
+        return call[call.index("--name") + 1]
 
     def run(self, cwd: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -105,7 +120,13 @@ def test_launch_from_subdirectory_uses_root_and_read_token(host, origin):
     assert result.returncode == 0, result.stderr
     call, values = host.environment_call()
     assert call[:3] == ["env", "run", str(host.environment)]
-    assert values == {"workspace": str(repository), "repo": "octo/project", "profile": "read", "agent": "codex"}
+    staging = Path(values.pop("workspace"))
+    assert staging.parent == host.home / ".cache" / "sbx-here"
+    assert values == {"repo": "octo/project", "profile": "read", "agent": "codex"}
+    assert host.git(staging, "rev-parse", "HEAD") == host.git(repository, "rev-parse", "HEAD")
+    assert host.git(staging, "config", "remote.origin.url") == "https://github.com/octo/project.git"
+    assert "Uncommitted and untracked files are not included" in result.stderr
+    assert f"git -C {staging} fetch sandbox-" in result.stderr
     assert "token: octo/project, profile read" in result.stderr
     assert "--force" not in call and "-f" not in call
 
@@ -137,9 +158,9 @@ def test_arguments_satisfy_the_environment_patterns(host):
 def test_hostile_directory_name_never_reaches_sbx(host, name):
     result = host.run(host.repository(name))
 
-    assert result.returncode == 1
-    assert "characters that are not permitted" in result.stderr
-    assert host.calls() == []
+    assert result.returncode == 0, result.stderr
+    call, _ = host.environment_call()
+    assert not any(character in word for word in call for character in "$`;\"'\n")
     assert not Path(f"{host.home}_pwned").exists()
 
 
@@ -167,25 +188,123 @@ def test_untrusted_origin_is_rejected_without_printing_it(host, origin):
     assert host.calls() == []
 
 
+def test_only_committed_content_of_the_current_branch_is_mounted(host):
+    repository = host.repository()
+    host.commit(repository, ".gitignore", "ignored.env\n")
+    host.commit(repository, "tracked.txt", "committed")
+    (repository / "tracked.txt").write_text("uncommitted-secret")
+    (repository / ".env").write_text("untracked-secret")
+    (repository / "ignored.env").write_text("ignored-secret")
+    host.git(repository, "stash", "push", "-q", "--include-untracked")
+    stashed = host.git(repository, "rev-parse", "stash@{0}")
+    host.git(repository, "stash", "apply", "-q")
+
+    assert host.run(repository).returncode == 0
+
+    staging = host.staging()
+    assert sorted(path.name for path in staging.iterdir()) == [".git", ".gitignore", "tracked.txt"]
+    assert (staging / "tracked.txt").read_text() == "committed"
+    with pytest.raises(subprocess.CalledProcessError):
+        host.git(staging, "cat-file", "-e", stashed)
+    assert not (staging / ".git" / "objects" / "info" / "alternates").exists()
+    objects = [path for path in (staging / ".git" / "objects").rglob("*") if path.is_file()]
+    assert objects and all(path.stat().st_nlink == 1 for path in objects)
+
+
+def test_source_hooks_and_config_do_not_run(host):
+    repository = host.repository()
+    marker = host.root / "ran"
+    script = host.root / "evil"
+    script.write_text(f"#!/bin/sh\ntouch {marker}\n")
+    script.chmod(0o755)
+    hooks = repository / ".git" / "hooks"
+    hooks.mkdir(exist_ok=True)
+    for name in ("post-checkout", "reference-transaction", "pre-auto-gc"):
+        (hooks / name).symlink_to(script)
+    for key in ("core.fsmonitor", "core.sshCommand", "uploadpack.packObjectsHook", "core.alternateRefsCommand"):
+        host.git(repository, "config", key, str(script))
+    marker.unlink(missing_ok=True)
+
+    result = host.run(repository)
+
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists()
+
+
+def test_new_launch_refreshes_and_keeps_replaced_commits(host):
+    repository = host.repository()
+    first = host.commit(repository, "one")
+    host.run(repository)
+    staging = host.staging()
+    host.log.unlink()
+    host.git(repository, "reset", "-q", "--hard", "HEAD~1")
+    second = host.commit(repository, "two")
+
+    result = host.run(repository)
+
+    assert host.git(staging, "rev-parse", "HEAD") == second
+    assert host.git(staging, "rev-parse", f"refs/sbx-here/saved/{first}") == first
+    assert "kept the earlier staging commits" in result.stderr
+
+
+def test_local_files_in_the_staging_clone_stop_the_launch(host):
+    repository = host.repository()
+    host.run(repository)
+    staging = host.staging()
+    (staging / "notes.txt").write_text("mine")
+    host.log.unlink()
+
+    result = host.run(repository)
+
+    assert result.returncode == 1
+    assert "has local files" in result.stderr
+    assert (staging / "notes.txt").read_text() == "mine"
+    assert [call for call in host.calls() if call[0] == "env"] == []
+
+
+def test_linked_worktree_launches_its_own_branch(host):
+    repository = host.repository()
+    worktree = host.root / "worktree"
+    host.git(repository, "worktree", "add", "-q", "-b", "feature", str(worktree))
+    head = host.commit(worktree, "feature.txt")
+
+    result = host.run(worktree)
+
+    assert result.returncode == 0, result.stderr
+    staging = host.staging()
+    assert host.git(staging, "symbolic-ref", "--short", "HEAD") == "feature"
+    assert host.git(staging, "rev-parse", "HEAD") == head
+
+
 def test_unsupported_directories_are_refused(host):
     plain = host.root / "plain"
     plain.mkdir()
-    repository = host.repository()
-    worktree = host.root / "worktree"
-    host.git(repository, "worktree", "add", "-q", str(worktree))
+    victim = host.repository("victim")
+    forged_file, forged_link = host.root / "file", host.root / "link"
+    forged_file.mkdir()
+    (forged_file / ".git").write_text(f"gitdir: {victim / '.git'}\n")
+    forged_link.mkdir()
+    (forged_link / ".git").symlink_to(victim / ".git")
+    forged_common = host.repository("common")
+    (forged_common / ".git" / "commondir").write_text(f"{victim / '.git'}\n")
+    detached = host.repository("detached")
+    host.git(detached, "checkout", "-q", "--detach")
     no_origin = host.repository("no-origin", origin=None)
     host.git(host.home, "init", "-q")
 
     for directory, message in (
         (plain, "not in a git repository"),
-        (worktree, "Use the main checkout"),
+        (forged_file, "linked git worktree"),
+        (forged_link, "linked git worktree"),
+        (forged_common, "linked git worktree"),
+        (detached, "HEAD is detached"),
         (no_origin, "no origin remote"),
         (host.home, "home directory"),
     ):
         result = host.run(directory)
-        assert result.returncode == 1
+        assert result.returncode == 1, directory
         assert message in result.stderr
-    assert host.calls() == []
+    assert [call for call in host.calls() if call[0] == "env"] == []
 
 
 def test_missing_app_metadata_stops_before_creation(host):
@@ -212,21 +331,26 @@ def test_repository_environment_file_is_not_merged(host):
 def test_existing_sandbox_is_reported_as_keeping_its_token(host):
     repository = host.repository()
     host.run(repository)
-    call, _ = host.environment_call()
-    name = call[call.index("--name") + 1]
+    name, staging = host.sandbox_name(), host.staging()
+    before = host.git(staging, "rev-parse", "HEAD")
+    host.commit(repository, "later")
     host.log.unlink()
 
     result = host.run(repository, "--author", SBX_EXISTING=name)
 
-    assert "Its token does not change" in result.stderr
+    assert "keeps its commits and token" in result.stderr
+    assert host.git(staging, "rev-parse", "HEAD") == before
     assert "profile author" not in result.stderr
 
 
-def test_remove_stops_then_removes_the_same_sandbox(host):
+def test_remove_saves_sandbox_commits_stops_and_keeps_the_staging_clone(host):
     repository = host.repository()
     host.run(repository)
-    call, _ = host.environment_call()
-    name = call[call.index("--name") + 1]
+    name, staging = host.sandbox_name(), host.staging()
+    guest = host.root / "guest"
+    subprocess.run(["git", "clone", "-q", str(staging), str(guest)], env=host.env, check=True)
+    work = host.commit(guest, "work")
+    host.git(staging, "remote", "add", f"sandbox-{name}", str(guest))
     host.log.unlink()
 
     result = host.run(repository, "rm", SBX_EXISTING=name)
@@ -234,10 +358,25 @@ def test_remove_stops_then_removes_the_same_sandbox(host):
     assert result.returncode == 0, result.stderr
     calls = host.calls()
     assert calls.index(["stop", name]) < calls.index(host.environment_call()[0])
-    removal, _ = host.environment_call()
+    removal, values = host.environment_call()
     assert removal[1] == "rm"
-    assert removal[removal.index("--name") + 1] == name
+    assert host.sandbox_name() == name
+    assert values["workspace"] == str(staging)
     assert "--force" not in removal and "-f" not in removal
+    saved = host.git(staging, "for-each-ref", "--format=%(objectname)", f"refs/sbx-here/{name}")
+    assert saved == work
+    assert f"refs/sbx-here/{name}/*" in result.stderr
+
+
+def test_remove_warns_when_sandbox_commits_cannot_be_fetched(host):
+    repository = host.repository()
+    host.run(repository)
+    name = host.sandbox_name()
+    host.log.unlink()
+
+    result = host.run(repository, "rm", SBX_EXISTING=name)
+
+    assert "could not fetch sandbox commits" in result.stderr
 
 
 def test_checkouts_with_the_same_directory_name_get_different_sandboxes(host):

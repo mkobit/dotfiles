@@ -12,7 +12,12 @@ Keep `~/.config/github-apps/*.pem`, human signing keys, and raw host tokens outs
 From a GitHub repository without its own environment, run `sbx-here` for a private-clone sandbox with a read-only token for that repository.
 Add `--author` only when the user asks for write access. `sbx-here rm` removes the sandbox and its token.
 The user approves the plan; never add `--force` for them.
-`sbx-here` ignores repository environment files and refuses git worktrees.
+`sbx-here` ignores repository environment files. It works in a git worktree.
+It mounts a staging clone of the committed current branch, not the checkout. Commit the work that the sandbox needs.
+Keep the staging clone until the sandbox commits are in the checkout; `sbx-here` prints the commands.
+
+A guest can read every file in a mounted checkout, including untracked and ignored files such as `.env`, also with `clone: true`.
+Tell the user about this before you mount a checkout.
 
 To start an interactive sandbox from a tracked environment, run `sbx env run .sbx/sbxenv.yaml --env-arg agent=<agent>` (or `sbx env run` with no path to merge `~/.sbxenv.yaml` defaults with `./sbxenv.yaml`).
 For an ad-hoc sandbox with a repository kit, run `sbx create <agent> --kit ./.sbx/kit` (or `sbx run <agent>`).

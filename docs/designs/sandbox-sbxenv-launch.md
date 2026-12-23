@@ -12,9 +12,10 @@ Each statement has one of these sources:
 ## Answer
 
 - The user-level file can declare the workspace, the private clone, the default agent, and the default kit.
+- **A private clone does not hide the checkout.** The guest can read every file in the mounted directory. See [Guest access to the host checkout](#guest-access-to-the-host-checkout).
 - **Do not put `${{ env.projectDir }}` in a command string.** A directory name can then run commands on the host. See [Command injection through projectDir](#command-injection-through-projectdir).
 - SBX alone therefore cannot safely find the repository for a token command. Something on the host must read `origin` and give SBX a validated `owner/name` argument.
-- A private clone does not work from a git worktree. Launch from the main checkout.
+- SBX cannot make a private clone from a git worktree. `sbx-here` can, because it mounts a staging clone.
 - A repository file in `.sbx/` is not discovered. Do not merge it with the user-level file unless it sets `workspace`.
 
 ## Deployed configuration
@@ -23,11 +24,34 @@ chezmoi deploys these files:
 
 | File | Purpose |
 | --- | --- |
-| [`~/.sbxenv.yaml`](../../src/chezmoi/dot_sbxenv.yaml) | Defaults for `sbx env` with no path: private clone, `codex`, the personal kit. No token. |
+| [`~/.sbxenv.yaml`](../../src/chezmoi/dot_sbxenv.yaml) | Defaults for `sbx env` with no path: `codex` and the personal kit. No workspace and no token. |
 | [`sbx-here`](../../src/chezmoi/dot_local/bin/executable_sbx-here) | Launch and removal with a token for one repository. |
 | [`sbx-launch/sbxenv.yaml`](../../src/chezmoi/dot_local/share/sbx-launch/sbxenv.yaml) | The environment that `sbx-here` passes to SBX. |
 
-## Command injection through projectDir
+## Guest access to the host checkout
+
+With `clone: true`, SBX mounts the host directory read-only at `/run/sandbox/source` as the clone source.
+The guest can read every file in it, including untracked and ignored files (**Observed**: a fake `.env` in a scratch repository was readable).
+The private clone protects the host files from changes, not from reading.
+This applies to each environment file that mounts a checkout, such as the [dotfiles repository file](../../.sbx/sbxenv.yaml).
+
+`sbx-here` therefore never mounts the checkout. It mounts a staging clone in `~/.cache/sbx-here/<sandbox-name>/`:
+
+- A `git fetch` copies the committed history of the current branch. It uses no hardlinks and no alternates, and copies no stash or unreachable object.
+- Uncommitted, untracked, and ignored files are not in the staging clone.
+- `origin` is `https://github.com/<owner>/<name>.git`, with no credential.
+- The fetch uses `git upload-pack`, which [Git documents as safe for an untrusted source](https://git-scm.com/docs/git#_security). `sbx-here` also disables hooks, `fsmonitor`, and lazy fetch.
+- Each new sandbox refreshes the staging clone. If a branch cannot fast-forward, the earlier commits stay at `refs/sbx-here/saved/<commit>`.
+- An existing sandbox gets no new host commits.
+
+Secrets that are in the committed history are visible to the guest.
+
+### Sandbox commits
+
+The staging clone is the host repository that SBX knows, so sandbox refs go there.
+It stays after `sbx-here rm`. Do not delete it before you have the commits.
+`sbx-here rm` first fetches the guest branches to new refs under `refs/sbx-here/<sandbox-name>/`, and prints the command that gets them into the checkout.
+`sbx-here` prints the fetch commands for a running sandbox at launch.
 
 SBX puts `${{ env.projectDir }}` into a secret command as raw text, and the host shell runs that text.
 An earlier version of this document proposed a token command that used `projectDir`. Do not use it.
@@ -65,8 +89,8 @@ A helper therefore cannot find the repository from its own working directory.
 | Select another agent | `sbx-here --agent claude` |
 | Remove the sandbox and its token | `sbx-here rm` |
 
-Run them in any directory of a main checkout with a `github.com` `origin`.
-`sbx-here` prints the sandbox name, the repository, and the token profile before SBX shows its plan.
+Run them in any directory of a main checkout or a linked git worktree with a `github.com` `origin`.
+`sbx-here` prints the sandbox name, the staging clone, the repository, and the token profile before SBX shows its plan.
 It does not pass `--force`.
 Use the same `--agent` value for `rm`.
 To change the token profile, remove the sandbox first.
@@ -74,7 +98,7 @@ To change the token profile, remove the sandbox first.
 ## Wrapper
 
 A token for one repository needs `sbx-here`, because SBX cannot read `origin` safely.
-The wrapper runs `git` without a shell, permits only a limited set of characters in the path and the `owner/name` value, and passes them as `--env-arg` values with a `pattern`.
+The wrapper runs `git` without a shell, permits only a limited set of characters in the staging path and the `owner/name` value, and passes them as `--env-arg` values with a `pattern`.
 SBX also accepts no argument list for `command`: it fails with `expected a string, found a sequence` (**Observed**).
 
 The wrapper gives SBX one explicit environment file.
@@ -83,26 +107,26 @@ SBX then merges no `~/.sbxenv.yaml` and no repository file.
 It refuses:
 
 - A directory that is not in a git repository.
-- A git worktree or a submodule.
+- A submodule, or a `.git` entry that points to a repository that does not link back to the directory.
+- A detached `HEAD`.
 - Your home directory as the repository root.
-- A path or an `origin` URL with characters that are not permitted.
+- A staging path or an `origin` URL with characters that are not permitted.
+- A staging clone with modified, untracked, or ignored files.
 
 ## Wrapper probes
 
-These probes used a second `HOME` on SBX `0.57.0`, with a scratch repository and the `shell` agent.
+These probes used a second `HOME` on SBX `0.57.0`, with a scratch repository.
 
 | Probe | Observed result |
 | --- | --- |
 | `--env-arg` values with shell characters, a newline, or `xauthor` | SBX rejects them. The pattern matches the full value. |
-| `sbx-here --agent shell --detach` from a subdirectory | SBX shows the plan and asks for approval. It creates a private clone and provisions the `read` token secret. |
-| The answer `n` to the approval prompt | No sandbox stays. |
+| `sbx env plan` with the arguments from `sbx-here` | Mounts the staging clone, not the checkout. The plan shows the `read` token command and needs approval. |
+| `sbx env plan` with `~/.sbxenv.yaml` alone | Shows `codex` and the personal kit, with no secret. |
+| Sandbox creation from a subdirectory, before the staging clone | Creates a private clone and provisions the `read` token secret. The answer `n` leaves no sandbox. |
 | `sbx env rm` on a running sandbox | Fails without `--force`. `sbx-here rm` therefore runs `sbx stop` first. |
-| `sbx-here rm` | SBX asks for approval, then removes the sandbox, the secret, and the remote. |
-| `sbx env plan` with the new `~/.sbxenv.yaml` | Shows the private clone, `codex`, and the personal kit, with no secret. |
 
-With a second `HOME`, SBX stores secrets under that directory, and the daemon does not use them.
-The guest request to GitHub returned `401` for this reason.
-A probe of the token in the guest needs the real `HOME`.
+No probe created a sandbox from a staging clone. The automated tests cover the staging clone with real `git` and a fake `sbx`.
+With a second `HOME`, SBX stores secrets under that directory, and the daemon does not use them, so no probe used the token in the guest.
 
 ## Tested matrix
 
@@ -182,8 +206,7 @@ Documented: `sbx env rm` keeps credential bindings unless you give `--prune-bind
 - Never put `${{ env.projectDir }}` in a command string.
   Only put an argument there if a `pattern` limits it to safe characters.
 - `sbx-here` passes the repository name as a fixed argument, so a refresh does not read `origin` again.
-- The host repository is mounted read-only as the clone source.
-  Assume that the guest can read files that git does not track, such as `.env` (unverified).
+- The guest can read every file in a mounted checkout. See [Guest access to the host checkout](#guest-access-to-the-host-checkout).
 - The `author` profile permits writes to the repository.
   It does not prevent a merge to the default branch.
   Use repository rules for that, as in [the GitHub App design](sandbox-github-app.md).
@@ -197,6 +220,8 @@ The [dotfiles repository file](../../.sbx/sbxenv.yaml) declares a workspace and 
 
 ## Unverified
 
+- A sandbox that SBX creates from a staging clone, including a launch from a git worktree.
+- The fetch of guest commits before removal, and what SBX writes to `refs/sandboxes/` in the staging clone.
 - The token from `sbx-here` in the guest: the repository list and the permissions.
 - `--profile author` minting.
 - `sbx-here rm` for a sandbox that was created with `--author`.

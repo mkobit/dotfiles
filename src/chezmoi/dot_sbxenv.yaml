@@ -4,8 +4,5 @@ args:
     default: codex
     description: Coding agent to run in the sandbox
 agent: ${{ env.args.agent }}
-workspace:
-  path: ${{ env.projectDir }}
-  clone: true
 kits:
   - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base

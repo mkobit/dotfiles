@@ -17,6 +17,7 @@ Chezmoi installs the release archive on Linux and macOS.
 
 The mixin keeps the selected workload's native launch command.
 [sbxenv.yaml](sbxenv.yaml) defaults to `clone: true` (creating a private guest Git clone from `..`).
+The guest can read every file in that host checkout, including untracked and ignored files. Use a fresh standalone clone if the checkout has secrets.
 Run from a standalone clone or the main repository, not a Git worktree. Use `clone: false` in a separate local environment file when you want a direct host mount.
 The same `./kit` mixin supports multiple agents:
 

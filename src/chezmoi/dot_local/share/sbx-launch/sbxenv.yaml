@@ -4,7 +4,7 @@
 schemaVersion: "1"
 args:
   workspace:
-    description: Absolute path of the repository root
+    description: Absolute path of the staging clone. Never the user's checkout.
     required: true
     pattern: "(/[A-Za-z0-9 ._+@/-]+)"
   repo:
