@@ -36,7 +36,6 @@ def _add(machine, name, kind, files, select, **keys):  # noqa: F811
         "select": select,
         **keys,
     }
-    machine.run("lock")
 
 
 def _add_agent(machine, content=AGENT, **keys):  # noqa: F811
@@ -59,10 +58,6 @@ def _files(machine):  # noqa: F811
         for path in (machine.home / folder).rglob("*")
         if path.is_file()
     )
-
-
-def _lock(machine, name):  # noqa: F811
-    return json.loads((machine.locks / f"{name}.json").read_text())["items"]
 
 
 def test_agent_gets_the_format_of_each_host(machine):  # noqa: F811
@@ -275,7 +270,6 @@ def test_skill_goes_into_an_authored_plugin(machine):  # noqa: F811
 def test_plugin_of_only_upstream_skills_needs_no_folder(machine):  # noqa: F811
     _add_skill(machine, plugin="only")
     machine.catalog["authored_plugins"]["market"]["only"] = {"description": "d"}
-    machine.run("lock")
     assert machine.run("apply") == 0
     assert sorted(machine.state("claude")["plugins"]) == ["only@market", "tool@market"]
     machine.catalog["plugins"]["pack"]["select"]["extra"]["enabled"] = False
@@ -359,37 +353,12 @@ def test_upstream_skill_with_the_name_of_an_authored_skill_is_an_error(machine, 
     assert "more than one source has the skill 'extra'" in capsys.readouterr().err
 
 
-def test_lock_has_each_declared_skill_and_agent_and_nothing_else(machine):  # noqa: F811
-    _add_skill(machine)
-    assert list(_lock(machine, "pack")) == ["skills/extra/run.sh"]
-    files = {"team/helper.md": AGENT, "team/off.md": "off", "team/other.md": AGENT}
-    _add(machine, "people", "agents", files, {"team/helper": {"enabled": True}, "team/off": {"enabled": False}})
-    assert {path: item["kind"] for path, item in _lock(machine, "people").items()} == {
-        "team/helper.md": "agent",
-        "team/off.md": "agent",
-    }
-
-
-def test_new_agent_needs_a_new_lock(machine, capsys):  # noqa: F811
-    files = {"helper.md": AGENT, "other.md": AGENT}
-    _add(machine, "people", "agents", files, {"helper": {"enabled": True}})
-    machine.catalog["plugins"]["people"]["select"]["other"] = {"enabled": True}
-    assert machine.run("apply") == 1
-    assert "added other.md" in capsys.readouterr().err
-
-
 def test_ignored_authored_plugin_keeps_its_upstream_skills(machine):  # noqa: F811
     _add_skill(machine)
     machine.run("apply")
     machine.catalog["authored_plugins"]["market"]["tool"] = {"policy": "ignore", "enabled": False}
     assert machine.run("apply") == 0
     assert (machine.output / "claude/market/plugins/tool/skills/extra/SKILL.md").is_file()
-
-
-def test_lock_reads_a_skill_file_as_the_skill_that_a_host_gets(machine):  # noqa: F811
-    text = "---\nname: extra\nallowed-tools: Bash\n---\n!`run`\n"
-    _add(machine, "pack", "skills", {"docs/guide.md": text}, {"extra": {"enabled": True}}, skill_file="docs/guide.md")
-    assert sorted(_lock(machine, "pack")) == ["SKILL.md#allowed-tools", "SKILL.md#commands"]
 
 
 @pytest.mark.parametrize("path", [".claude-plugin/plugin.json", ".Claude-Plugin/plugin.json", "plugin.json"])

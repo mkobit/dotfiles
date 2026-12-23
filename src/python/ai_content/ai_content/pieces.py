@@ -6,7 +6,7 @@ import posixpath
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
-from ai_content.tree import ContentError, Directory, Entry, File, Tree, check_links, is_within
+from ai_content.tree import ContentError, Directory, Entry, File, Tree, check_links
 
 if TYPE_CHECKING:
     from ai_content.catalog import Source
@@ -71,32 +71,6 @@ def _missing(source: Source, name: str) -> ContentError:
     return ContentError(f"the archive has no {source.kind[:-1]} {_location(source, name)!r}")
 
 
-def selected_content(source: Source, tree: Mapping[str, Entry]) -> Tree:
-    """Return the archive content that a declaration names, also when it is not enabled.
-
-    The other files of the archive cannot reach a host, so the lock leaves them out.
-    """
-    content: Tree = {}
-    for name, selection in source.select.items():
-        path = _location(source, name)
-        if (
-            source.kind == "skills"
-            and selection.install
-            and any(
-                other.startswith(f"{path}/") and other[len(path) + 1 :].split("/")[0].casefold() in _PLUGIN_NAMES
-                for other in tree
-            )
-        ):
-            raise ContentError(f"{path!r} is a plugin and not only a skill")
-        if source.skill_file is not None and path in tree:
-            content["SKILL.md"] = tree[path]  # The name that a host gets decides how the lock reads it.
-        elif path in tree:
-            content.update({other: entry for other, entry in tree.items() if is_within(other, path)})
-        elif selection.install:
-            raise _missing(source, name)
-    return content
-
-
 def _skill(source: Source, name: str, tree: Mapping[str, Entry]) -> Tree:
     path = _location(source, name)
     entry = tree.get(path)
@@ -106,6 +80,8 @@ def _skill(source: Source, name: str, tree: Mapping[str, Entry]) -> Tree:
         raise _missing(source, name)
     check_links(tree, path)
     skill = {other[len(path) + 1 :]: item for other, item in tree.items() if other.startswith(f"{path}/")}
+    if any(other.split("/")[0].casefold() in _PLUGIN_NAMES for other in skill):
+        raise ContentError(f"{path!r} is a plugin and not only a skill")
     if not isinstance(skill.get("SKILL.md"), File):
         raise ContentError(f"{path!r} has no SKILL.md")
     return skill

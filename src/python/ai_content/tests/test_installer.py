@@ -25,9 +25,9 @@ class Machine:
 
     def __init__(self, root):
         self.root, self.home = root, root / "home"
-        self.authored, self.archives, self.locks = root / "authored", root / "archives", root / "locks"
+        self.authored, self.archives = root / "authored", root / "archives"
         self.output, self.bin = self.home / ".local/share/ai", root / "bin"
-        for folder in (self.home, self.archives, self.locks, self.bin):
+        for folder in (self.home, self.archives, self.bin):
             folder.mkdir()
         for name in ("claude", "codex", "agy"):
             self.command(name)
@@ -69,18 +69,13 @@ class Machine:
             "sha256": hashlib.sha256(data).hexdigest(),
             "hosts": ["claude"],
         }
-        self.run("lock")
 
     def run(self, command, *extra):
         catalog = self.root / "catalog.json"
         catalog.write_text(json.dumps(self.catalog))
         paths = {"--home": self.home, "--output": self.output}
         if command != "verify":
-            paths.update({"--catalog": catalog, "--archives": self.archives, "--locks": self.locks})
-        if command == "lock":
-            del paths["--home"], paths["--output"]
-        elif command != "verify":
-            paths["--authored"] = self.authored
+            paths.update({"--catalog": catalog, "--archives": self.archives, "--authored": self.authored})
         return main([command, *(str(item) for pair in paths.items() for item in pair), *extra])
 
     def state(self, host):
@@ -677,7 +672,7 @@ def test_interrupted_copy_is_updated_later(machine, monkeypatch):
 
 @pytest.mark.parametrize("command", ["apply", "plan"])
 def test_authored_folder_is_required(machine, command):
-    arguments = ["--catalog", "x", "--archives", "x", "--locks", "x", "--home", "x", "--output", "x"]
+    arguments = ["--catalog", "x", "--archives", "x", "--home", "x", "--output", "x"]
     with pytest.raises(SystemExit):
         main([command, *arguments])
 

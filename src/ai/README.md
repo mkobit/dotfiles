@@ -25,7 +25,7 @@ A plugin can replace the host list, and can have a native manifest for a host th
 The [marketplace catalog](../chezmoi/.chezmoidata/ai/marketplaces.toml) also declares public, internal, and host-provided marketplaces and their plugins.
 Apply removes a user-scope marketplace or plugin that no declaration names. To keep one that you added, declare its marketplace with `policy = "ignore"`.
 The [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/) pins complete upstream archives, which keep their hooks and agents. 
-Each archive has a committed [lock](../python/ai_content/README.md#locks), and CI checks it. After you change a pin, run `mise run ai:lock` and review the diff.
+Each source has a pinned commit and archive SHA-256. Before you change a pin, review the upstream diff.
 
 The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) and the [agent catalog](../chezmoi/.chezmoidata/ai/agents.toml) select single skills and agents from pinned archives.
 They are also `ai.plugins` tables, with a [`kind`](../python/ai_content/README.md#upstream-sources). Do not put them in the plugin catalog folder, because its pin checks need a `version` in each file.

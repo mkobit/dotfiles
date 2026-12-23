@@ -52,7 +52,7 @@ class Source:
     ref: str
     sha256: str
     version: str | None
-    # False for a source that this machine does not select. Its lock is checked anyway.
+    # False for a source that this machine does not select.
     install: bool
     hosts: tuple[str, ...]
     # For plugins, an empty map selects each plugin of the marketplace.

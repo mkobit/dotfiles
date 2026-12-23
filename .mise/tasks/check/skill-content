@@ -16,7 +16,7 @@ cp -R src/chezmoi/dot_local/share/dotfiles-ai/exact_authored "$scratch/source/do
 "${skill_chezmoi[@]}" apply --exclude=scripts "$scratch/dest/$authored"
 "${skill_chezmoi[@]}" execute-template '{{ range .ai.plugins }}{{ $_ := unset . "installation_method" }}{{ end }}{{ toJson .ai }}' > "$scratch/catalog.json"
 PYTHONPATH=src/python/ai_content "${skill_python[@]}" python -B -m ai_content build \
-  --catalog "$scratch/catalog.json" --archives "$scratch/archives" --locks src/chezmoi/.ai-lock \
+  --catalog "$scratch/catalog.json" --archives "$scratch/archives" \
   --authored "$scratch/dest/$authored" --output "$scratch/built" > "$scratch/report.json"
 for host in antigravity claude codex cursor; do
   "${skill_python[@]}" python scripts/check_skill_content.py "$scratch/built/$host/dotfiles" --host "$host"

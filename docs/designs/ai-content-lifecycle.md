@@ -17,7 +17,6 @@ Each path has its own catalog shape and removal method.
 * Apply enables a plugin again after you disable it.
 * One Claude Code or Codex failure stops the run.
 * An unused marketplace folder can stay on disk.
-* A pin update can add hooks or MCP servers without a separate review.
 
 ## Decisions
 
@@ -90,7 +89,7 @@ The compiler and the installer take JSON and paths and do not depend on chezmoi.
 This keeps them usable if another tool replaces chezmoi.
 
 Hosted internal marketplaces are fully trusted and stay live registrations.
-The host downloads from them, so they have no pin and no lock.
+The host downloads from them, so they have no pin.
 
 Marketplaces that the compiler does not build (`public`, `internal`, `host-provided`) move to `ai.marketplaces`, with their plugin choices under `ai.marketplaces.<name>.plugins`.
 The installer registers them, installs and enables their plugins, and updates owned ones on `chezmoi apply -R`, as today.
@@ -128,26 +127,12 @@ It keeps the current Python 3.8 floor and compatibility test.
 
 ## Trust
 
-A committed lock holds, for each source, the archive SHA-256 and every item in the content that the source can deliver that can run code or grant access:
+The `ref` and `sha256` of each source in the catalog are the trust boundary.
+The build stops for a source when its archive has a different digest, and keeps the last good package.
 
-* Hooks and hook modules, as files, in manifests, or in marketplace entries
-* MCP servers and bundles, language servers, monitors, sidecars, and apps
-* `bin/` files, scripts, workflows, and files with an execute bit
-* Agents, rules, commands, output styles, and tool grants or shell commands in skill files
-* Plugin dependencies, header helpers, channels, and user settings
-
-An unknown manifest key fails the build, so a new host feature cannot pass without a review.
-
-Each source has one lock file in `src/chezmoi/.ai-lock/<source>.json`.
-chezmoi does not deploy or merge this folder, so an overlay file replaces a base file with the same name.
-
-Every pin change needs a new lock.
-The build stops for a source when its archive or inventory does not match the lock, and keeps the last good package.
-CI runs the same check.
-You approve a change when you update the lock and review its diff.
-
-The pin bot cannot write the lock, so each AI pin pull request waits for a person.
-This is intentional, and it applies to [Renovate auto-merge](renovate-auto-merge.md).
+A pin change can add hooks, scripts, MCP servers, or agents.
+Review the upstream diff in the pin pull request before you merge it.
+A committed inventory of each source did not add integrity to a fixed pin, and it needed a manual step for each update, so the build has none.
 
 Host protection is not equal.
 Codex [asks you to trust a changed hook](https://learn.chatgpt.com/docs/hooks).
@@ -173,7 +158,7 @@ It replaces the ownership file and the receipts.
 | Owned, edited by you | Replace with the declared content and report |
 | Host CLI missing | Keep the records for a later run |
 | One item fails | Keep its last good state, continue, exit with an error |
-| Rollback | Revert the pin and lock in Git and apply |
+| Rollback | Revert the pin in Git and apply |
 
 The installer writes state after each change.
 A second apply with the same inputs makes no host changes.
@@ -234,7 +219,6 @@ The overlay build merges this repository and private repositories into one chezm
 That merge must:
 
 * Copy the new compiler package in `src/python/`.
-* Copy the hidden `.ai-lock/` folder.
 * Delete files that the base repository removed. A stale data file or template keeps old keys in the merged tree.
 
 The overlay generates its own internal marketplaces.
@@ -271,7 +255,6 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 | Folder with only `.gitkeep`, for a plugin of upstream skills | Delete. The declaration is sufficient |
 | Own externals or scripts that call `src/python/skill_filter` or `python/filter-interpreter` | Remove them. Both are deleted. The interpreter template is now `python/interpreter` |
 | Own `.chezmoiremove` entries for AI content | Delete after each machine applies once |
-| No lock | Run `python scripts/ai_locks.py lock --source <merged source root>`, and commit `.ai-lock/<source>.json` for each overlay source. The script downloads without a login, so for a private archive use `python -m ai_content lock` with a local copy |
 | Merge of `src/python/` | Must include the compiler package |
 
 A machine that did not apply for a long time can have ownership records in an older format.
@@ -284,7 +267,7 @@ The OpenShell configuration in this repository, `src/openshell/images/shared/san
 Each step is one pull request with its own Beads issue.
 
 1. Compiler library for upstream plugins, with no apply changes.
-2. Inventory, lock, and CI check.
+2. Inventory, lock, and CI check. Removed later, see [Trust](#trust).
 3. Authored outputs for each host. Update the metadata and content checks that use the authored paths.
 4. State file, installer, machine migration, `verify`, and `plan`. Apply switches to the new path.
 5. Skills and agents move to `ai.plugins`. Update the pin tools for sources without a `version`. Remove the old externals and templates.

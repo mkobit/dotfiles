@@ -6,17 +6,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
+from ai_content.archive import read_archive
 from ai_content.authored import Upstream, prepare_authored
 from ai_content.catalog import parse_sources
-from ai_content.lock import read_locked_archive
 from ai_content.marketplace import package_for_host
 from ai_content.pieces import FolderCopy, PluginSkill, take_agents, take_skills
-from ai_content.publish import locked, publish, recover
+from ai_content.publish import publish, recover
 from ai_content.tree import ContentError, digest
 
 if TYPE_CHECKING:
     from ai_content.catalog import Source
     from ai_content.marketplace import HostPackage
+    from ai_content.tree import Tree
 
 
 @dataclass(frozen=True)
@@ -34,8 +35,7 @@ class _Build:
         return f"{self.host}/{self.package.marketplace}"
 
 
-def _prepare(source: Source, archives: Path, locks: Path) -> list[_Build]:
-    tree = read_locked_archive(source, archives, locks)
+def _prepare(source: Source, tree: Tree) -> list[_Build]:
     packages = ((host, package_for_host(source, host, tree)) for host in source.hosts)
     return [_Build(source, host, package) for host, package in packages if package.plugins]
 
@@ -121,7 +121,6 @@ def _copy_errors(copies: Sequence[FolderCopy]) -> Mapping[str, str]:
 def compile_catalog(
     catalog: Any,
     archives: Path,
-    locks: Path,
     output: Path,
     authored: Path | None = None,
     owners: Mapping[str, str] | None = None,
@@ -143,10 +142,10 @@ def compile_catalog(
         try:
             if not source.install:
                 continue
+            tree = read_archive(archives / f"{source.name}.tar.gz", source.sha256)
             if source.kind == "plugins":
-                builds[source.name] = _prepare(source, archives, locks)
+                builds[source.name] = _prepare(source, tree)
                 continue
-            tree = read_locked_archive(source, archives, locks)
             if source.kind == "agents":
                 folders.extend(take_agents(source, tree))
                 continue
@@ -170,20 +169,20 @@ def compile_catalog(
     errors.update(_taken(builds, owners or {}, errors))
 
     packages = []
-    with locked(output):
-        recover(output)
-        for name, items in builds.items():
-            if name in errors:
-                continue
-            try:
-                # A generator keeps the packages that are complete when a later one fails.
-                packages.extend(
-                    _report(build, publish(build.package.tree, output, build.path))
-                    for build in items
-                    if build.host not in skip_hosts
-                )
-            except (ContentError, OSError, UnicodeError) as error:
-                errors[name] = str(error)
+    output.mkdir(parents=True, exist_ok=True)
+    recover(output)
+    for name, items in builds.items():
+        if name in errors:
+            continue
+        try:
+            # A generator keeps the packages that are complete when a later one fails.
+            packages.extend(
+                _report(build, publish(build.package.tree, output, build.path))
+                for build in items
+                if build.host not in skip_hosts
+            )
+        except (ContentError, OSError, UnicodeError) as error:
+            errors[name] = str(error)
     return {
         "packages": packages,
         "folders": [folder for folder in folders if folder.source not in errors],

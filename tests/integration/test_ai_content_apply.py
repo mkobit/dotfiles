@@ -123,7 +123,7 @@ class Machine:
         return path
 
     def declare(self, archive: Path, **sources) -> None:
-        """Declare each source with the archive, and write its lock."""
+        """Declare each source with the archive."""
         for name, keys in sources.items():
             source = {
                 "installation_method": "chezmoi_external",
@@ -141,17 +141,6 @@ class Machine:
                 fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in selection.items())
                 lines.append(f'"{item}" = {{ {fields} }}')
             self.write(f".chezmoidata/ai/{name}.toml", "\n".join([f"[ai.plugins.{name}]", *lines, ""]))
-            archives = self.root / "archives"
-            archives.mkdir(exist_ok=True)
-            shutil.copy(archive, archives / f"{name}.tar.gz")
-            catalog = self.root / "catalog.json"
-            catalog.write_text(
-                json.dumps({"plugins": {name: {**source, "select": select}}, "default_hosts": ["claude"]})
-            )
-            paths = {"--catalog": catalog, "--archives": archives, "--locks": self.source / ".ai-lock"}
-            arguments = [str(item) for pair in paths.items() for item in pair]
-            package = str(self.root / "src/python/ai_content")
-            self.command(sys.executable, "-B", "-m", "ai_content", "lock", *arguments, PYTHONPATH=package)
 
     def add_upstream(self) -> None:
         index = {"name": "upstream", "plugins": [{"name": "up", "source": "./"}]}

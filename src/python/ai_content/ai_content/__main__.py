@@ -14,9 +14,8 @@ from ai_content.catalog import HOSTS
 from ai_content.compiler import compile_catalog
 from ai_content.desired import derive
 from ai_content.installer import Result, converge, verify
-from ai_content.lock import check_locks, write_locks
 from ai_content.migrate import reject_old_keys
-from ai_content.state import State, state_lock
+from ai_content.state import State
 from ai_content.tree import ContentError, digest
 
 
@@ -43,14 +42,11 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         command.add_argument(
             "--skip-host", action="append", choices=HOSTS, default=[], help="do not change a host, and keep its records"
         )
-    lock = commands.add_parser("lock", help="write the lock of each source for a review")
-    check = commands.add_parser("check", help="compare each source with its lock")
-    for command in (build, apply, plan, lock, check):
+    for command in (build, apply, plan):
         command.add_argument("--catalog", required=True, help="JSON file with the merged ai table, or - for stdin")
         command.add_argument(
             "--archives", required=True, type=Path, help="directory with one <source>.tar.gz per source"
         )
-        command.add_argument("--locks", required=True, type=Path, help="directory with one <source>.json per source")
     return parser.parse_args(argv)
 
 
@@ -84,7 +80,7 @@ def _install(args: argparse.Namespace, catalog: Any) -> Result:
 
     def run(built: Path) -> Result:
         owners = State(home, read_only=True).trees
-        report = compile_catalog(catalog, args.archives, args.locks, built, args.authored, owners, args.skip_host)
+        report = compile_catalog(catalog, args.archives, built, args.authored, owners, args.skip_host)
         return converge(
             derive(catalog, report),
             home=home,
@@ -98,16 +94,12 @@ def _install(args: argparse.Namespace, catalog: Any) -> Result:
     if args.command == "plan":
         with tempfile.TemporaryDirectory(prefix="ai-content-") as built:
             return run(Path(built))
-    with state_lock(home):
-        return run(output)
+    return run(output)
 
 
-def _run(args: argparse.Namespace) -> Mapping[str, str]:
-    """Run a command and return the message for each source that failed."""
-    catalog = _read_catalog(args.catalog)
-    if args.command != "build":
-        return (write_locks if args.command == "lock" else check_locks)(catalog, args.archives, args.locks)
-    report = compile_catalog(catalog, args.archives, args.locks, args.output, args.authored)
+def _build(args: argparse.Namespace) -> Mapping[str, str]:
+    """Print the report and return the message for each source that failed."""
+    report = compile_catalog(_read_catalog(args.catalog), args.archives, args.output, args.authored)
     folders = [
         {"source": item.source, "host": item.host, "path": item.path, "digest": digest(item.tree), "pins": item.pins}
         for item in report["folders"]
@@ -124,7 +116,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print(verify(args.home.absolute(), args.output.absolute()))
         if args.command in ("apply", "plan"):
             return _print(_install(args, _read_catalog(args.catalog)))
-        errors = _run(args)
+        errors = _build(args)
     except (ContentError, OSError, ValueError) as error:
         print(f"ai-content: {error}", file=sys.stderr)
         return 1

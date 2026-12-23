@@ -1,6 +1,6 @@
 {{- /*
   Download the pinned archive of each selected plugin, skill, and agent source as one file.
-  The after-apply script extracts it and compares it with src/chezmoi/.ai-lock/.
+  The after-apply script extracts it and checks its sha256.
 */ -}}
 {{- if dig "github_archives" "tar_gz_url_format" "" . -}}
 {{-   fail "github_archives.tar_gz_url_format is now ai.archive_hosts.github.url_format" -}}

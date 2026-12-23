@@ -32,7 +32,6 @@ depends = [
     "python:test",
     "test:workflow",
     "check:skill-content",
-    "check:ai-locks",
     "python:build",
 ]
 
@@ -81,14 +80,6 @@ run = "chezmoi execute-template --file src/chezmoi/.chezmoiscripts/run_after_ai-
 description = "Compare the installed AI content with the records of the last apply"
 shell = "bash -euo pipefail -c"
 run = "chezmoi execute-template --file src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl | sh -s verify"
-
-[tasks."ai:lock"]
-description = "Download the pinned AI sources and write their locks for a review"
-run = "uv run --no-project --python 3.14 python scripts/ai_locks.py lock"
-
-[tasks."check:ai-locks"]
-description = "Compare each pinned AI source with its committed lock"
-run = "uv run --no-project --python 3.14 python scripts/ai_locks.py check"
 
 [tasks."test:integration"]
 description = "Run system integration tests"
