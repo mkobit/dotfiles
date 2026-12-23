@@ -58,7 +58,7 @@ Each `ai.marketplaces.<name>` must have an `installation_method`:
 |---|---|
 | `authored` | The compiler builds it from `<marketplace>/` in `--authored` |
 | `host_download` | Claude Code or Codex downloads it from `source_locator` |
-| `preinstalled` | Another tool or person manages it, and `apply` does not change it. Its other keys have no effect |
+| `preinstalled` | Another tool or person registers it, and `apply` does not change it. `apply` installs only the plugins in its optional `plugins.<plugin>` table, as for `host_download`. Its other keys have no effect |
 
 ## Authored marketplaces
 
@@ -114,12 +114,15 @@ A `host_download` marketplace has these keys:
 
 | Key | Value |
 |---|---|
-| `source_locator` | Repository or URL, the same for each host. If the hosts register the marketplace from different addresses, use `preinstalled` |
+| `source_locator` | Repository or URL, the same for each host. If the hosts register the marketplace from different addresses, use `preinstalled` with `plugins` |
 | `hosts` | `claude`, `codex`. Other hosts cannot register a marketplace, and get nothing |
 | `plugins.<plugin>` | `description`, `hosts` |
 
 Claude Code refuses to move a registered marketplace to a new `source_locator`, and `apply` reports the error.
 Run `claude plugin marketplace remove <name>` and apply again. This deletes the options, secrets, and data of its plugins.
+
+For a `preinstalled` marketplace, `apply` skips its plugins on a host that has not registered it, and installs them in a later run.
+When you remove a plugin from its list, `apply` removes that plugin. It keeps the other plugins of the marketplace.
 
 [`migrate.py`](ai_content/migrate.py) is temporary. It rejects old catalog keys, converts the first state format, and names the files of the earlier plugin bridge to delete.
 
