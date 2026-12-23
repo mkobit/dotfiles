@@ -2,7 +2,7 @@
 
 Chezmoi manages the AI capabilities used by the supported tools.
 The [`ai-content`](../python/ai_content/README.md) package builds one marketplace tree for each host and installs it through the host CLIs.
-The [lifecycle design](../../docs/designs/ai-content-lifecycle.md) explains the rules and the migration.
+The [lifecycle design](../../docs/designs/ai-content-lifecycle.md) explains the rules.
 
 ## Add or change content
 
@@ -156,14 +156,6 @@ Claude Code reads its tree in place. Codex, Antigravity, and Grok Build get copi
 Apply enables a plugin that you disabled, and replaces a declared Grok Build plugin, skill, or agent folder that you changed.
 It keeps other folders in `~/.cursor/plugins/local`.
 Selected upstream agents are delivered as native agents for Claude Code, native roles for Codex, or skills for Grok Build and Antigravity.
-
-## Plan
-
-```sh
-mise run ai:plan
-```
-
-Run it in this repository. `ai:plan` shows what the next apply changes, and writes nothing. `chezmoi diff` does not show the generated content.
-It uses the sources that chezmoi already deployed, so run `chezmoi apply --exclude scripts` first when they changed.
+Apply prints each change that it makes. `chezmoi diff` does not show the generated content.
 
 See [AI checks](TEST.md) for validation and tests.

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Dict, Mapping
 
-from ai_content.migrate import from_version_1
 from ai_content.pieces import AGENT_FOLDERS, CURSOR_PLUGINS, SKILL_FOLDERS
 from ai_content.tree import ContentError
 
@@ -42,10 +41,9 @@ def load(home: Path) -> State:
         return {}
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-        if value["version"] not in (1, _VERSION):
+        if value["version"] != _VERSION:
             raise ContentError(f"{path} has version {value['version']!r}, but this tool reads {_VERSION}")
-        items = from_version_1(value) if value["version"] == 1 else value["items"]
-        state = {str(key): str(item) for key, item in items.items()}
+        state = {str(key): str(item) for key, item in value["items"].items()}
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise ContentError(f"{path} is not valid: {error!r}") from error
     for key in filter(is_folder, state):

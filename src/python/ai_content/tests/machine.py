@@ -1,4 +1,4 @@
-"""A temporary HOME with fake host commands, for the tests of ``apply`` and ``plan``."""
+"""A temporary HOME with fake host commands, for the tests of ``apply``."""
 
 import json
 import sys

@@ -181,22 +181,7 @@ Antigravity delivery stays off when `agy` is not selected for installation.
 
 Keep these protections: symlink refusal in state and target paths, and the Codex name and description limits.
 
-`plan` shows what the next apply changes, because `chezmoi diff` no longer shows generated files.
-
-## Migration on each machine
-
-1. Merge and run `chezmoi init`. The old rendered configuration does not have the new keys.
-2. Run `chezmoi apply --exclude scripts`, then `mise run ai:plan`, and check each removal.
-3. Run `chezmoi apply`.
-
-Apply converts the first state format, so it can remove an item that is deselected in the same update.
-It deletes the trees and state files of the earlier plugin bridge after Claude Code and Codex finish without an error.
-It does not read the records of that bridge. An Antigravity or Cursor plugin that the same update deselects stays, and a person must delete it.
-
-The `chezmoi init` template selects Obsidian by default, and keeps an earlier answer.
-
-Apply fails with the old and new key names when it finds an old key.
-It does not ignore old keys, because that would remove installed content.
+`chezmoi diff` does not show the generated files. Apply prints each change that it makes, and the next apply after a Git revert undoes a declaration.
 
 ## Tests
 
@@ -209,6 +194,7 @@ A test fixture fails the run if HOME or a host configuration folder is the real 
 An overlay replaces `.chezmoi.toml.tmpl` and can add files to the source tree. The [recipes](../../src/ai/README.md#add-or-change-content) show how it declares and changes content.
 A merge of this repository into the source root of an overlay must delete the files that this repository removes, because a stale data file or template keeps old keys.
 A data file of the overlay must not have the path of a base data file.
+An overlay with its own `.chezmoiignore.tmpl` must keep `!.local/share/dotfiles-ai/sources/**`, because the ignore patterns also apply to the extracted sources.
 
 ## Delivery
 
@@ -217,11 +203,12 @@ Each step is one pull request with its own Beads issue.
 1. Compiler library for upstream plugins, with no apply changes.
 2. Inventory, lock, and CI check. Removed later, see [Trust](#trust).
 3. Authored outputs for each host. Update the metadata and content checks that use the authored paths.
-4. State file, installer, machine migration, and `plan`. Apply switches to the new path.
+4. State file and installer. Apply switches to the new path.
 5. Skills and agents move to `ai.plugins`. Update the pin tools for sources without a `version`. Remove the old externals and templates.
 6. Check the overlay table against a synthetic overlay.
 7. Reduce the package to generate and converge (`dotfiles-y3z`).
 8. Replace the boolean switches with `installation_method` and `hosts` (`dotfiles-b6h`).
+9. Delete the machine migration and the `plan` command, after each machine applied the final schema (`dotfiles-chr`).
 
 Steps 1 and 4 replace `dotfiles-6w9.6`.
 Update the [AI deployment rules](../../src/ai/AGENTS.md), which assign generation to templates, in the step that changes each path.

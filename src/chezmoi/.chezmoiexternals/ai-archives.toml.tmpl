@@ -2,17 +2,8 @@
   Extract the pinned archive of each selected plugin, skill, and agent source.
   exact_sources deletes the folder of a source that is not selected.
 */ -}}
-{{- if dig "github_archives" "tar_gz_url_format" "" . -}}
-{{-   fail "github_archives.tar_gz_url_format is now ai.archive_hosts.github.url_format" -}}
-{{- end -}}
-{{- if dig "ai" "skills" "hosts" dict . -}}
-{{-   fail "ai.skills.hosts is now ai.archive_hosts" -}}
-{{- end -}}
 {{- $entries := dict -}}
 {{- range $name, $plugin := dig "ai" "plugins" (dict) . -}}
-{{-   if hasKey $plugin "url" -}}
-{{-     fail (printf "ai.plugins.%s.url is now url_format" $name) -}}
-{{-   end -}}
 {{-   $method := dig "installation_method" "none" $plugin -}}
 {{-   if eq $method "chezmoi_external" -}}
 {{-     if not (and (regexMatch "^[0-9a-f]{40}$" (dig "ref" "" $plugin)) (regexMatch "^[0-9a-f]{64}$" (dig "sha256" "" $plugin))) -}}

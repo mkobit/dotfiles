@@ -12,7 +12,6 @@ from typing import Sequence
 from ai_content.catalog import HOSTS, parse_catalog
 from ai_content.compiler import compile_catalog
 from ai_content.installer import install
-from ai_content.migrate import reject_old_keys
 from ai_content.publish import publish
 from ai_content.tree import ContentError
 
@@ -24,8 +23,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="write one tree for each host and marketplace")
     apply = commands.add_parser("apply", help="build, then make each host hold the declared content")
-    plan = commands.add_parser("plan", help="print what apply changes, and change nothing")
-    for command in (build, apply, plan):
+    for command in (build, apply):
         command.add_argument("--catalog", required=True, help="JSON file with the merged ai table, or - for stdin")
         command.add_argument(
             "--sources", required=True, type=Path, help="directory with one extracted <source>/ folder"
@@ -34,10 +32,9 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
             "--authored", required=True, type=Path, help="directory with <marketplace>/<plugin> authored sources"
         )
         command.add_argument("--output", required=True, type=Path, help="directory for the <host>/<marketplace> trees")
-    for command in (apply, plan):
-        command.add_argument("--home", required=True, type=Path, help="home directory that the hosts use")
-        command.add_argument("--refresh", action="store_true", help="update the marketplaces that hosts download")
-        command.add_argument("--skip-host", action="append", choices=HOSTS, default=[], help="do not change a host")
+    apply.add_argument("--home", required=True, type=Path, help="home directory that the hosts use")
+    apply.add_argument("--refresh", action="store_true", help="update the marketplaces that hosts download")
+    apply.add_argument("--skip-host", action="append", choices=HOSTS, default=[], help="do not change a host")
     return parser.parse_args(argv)
 
 
@@ -55,9 +52,7 @@ def _refresh_requested(arguments: str) -> bool:
 
 def _run(args: argparse.Namespace) -> bool:
     text = sys.stdin.read() if args.catalog == "-" else Path(args.catalog).read_text(encoding="utf-8")
-    value = json.loads(text)
-    reject_old_keys(value)
-    catalog = parse_catalog(value)
+    catalog = parse_catalog(json.loads(text))
     build = compile_catalog(catalog, args.sources, args.authored)
     output = args.output.absolute()
     if args.command == "build":
@@ -69,7 +64,6 @@ def _run(args: argparse.Namespace) -> bool:
         catalog,
         home=args.home.absolute(),
         output=output,
-        dry_run=args.command == "plan",
         refresh=args.refresh or _refresh_requested(os.environ.get("CHEZMOI_ARGS", "")),
         skip_hosts=args.skip_host,
     )

@@ -1,6 +1,5 @@
-"""Test ``apply`` and ``plan`` with fake host commands and a temporary HOME."""
+"""Test ``apply`` with fake host commands and a temporary HOME."""
 
-import json
 import shutil
 
 import pytest
@@ -45,12 +44,10 @@ def test_new_machine_gets_each_plugin_and_a_second_apply_changes_nothing(machine
     assert {path for path in before if before[path] != after.get(path)} <= {"calls"}
 
 
-def test_plan_lists_each_change_and_writes_nothing(machine, capsys):
+def test_apply_prints_each_change_once(machine, capsys):
     machine.add_by_hand("claude")
     machine.add_by_hand("codex")
-    machine.arguments()  # writes the catalog
-    before = snapshot(machine.root)
-    assert machine.run("plan") == 0
+    assert machine.run("apply") == 0
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == len(set(lines))
     for line in (
@@ -64,7 +61,6 @@ def test_plan_lists_each_change_and_writes_nothing(machine, capsys):
         f"write {machine.home}/.cursor/plugins/local/tool",
     ):
         assert line in lines
-    assert snapshot(machine.root) == before
 
 
 def test_changed_content_updates_each_copy(machine, capsys):
@@ -72,9 +68,8 @@ def test_changed_content_updates_each_copy(machine, capsys):
     machine.calls()
     machine.write({f"tool/{SKILL}": "two"})
     capsys.readouterr()
-    assert machine.run("plan") == 0
-    assert f"write {machine.output}/claude/market" in capsys.readouterr().out
     assert machine.run("apply") == 0
+    assert f"write {machine.output}/claude/market" in capsys.readouterr().out
     assert machine.calls() == [
         f"agy install {machine.output}/antigravity/market/plugins/tool",
         "codex add tool@market",
@@ -361,7 +356,6 @@ def test_symlink_on_the_way_to_a_target_is_refused(machine, capsys, folder):
         "{}",
         '{"version": 3, "items": {}}',
         '{"version": 2, "items": [1]}',
-        '{"version": 1, "items": [1]}',
         '{"version": 2, "items": {"Documents/x": "cursor"}}',
         '{"version": 2, "items": {".claude/skills/..": "claude"}}',
         '{"version": 2, "items": {".claude/skills/": "claude"}}',
@@ -489,87 +483,3 @@ def test_upstream_marketplace_is_installed_and_removed(machine):
     assert machine.run("apply") == 0
     assert list(machine.state("claude")["marketplaces"]) == ["market"]
     assert not (machine.output / "claude/upstream").exists()
-
-
-# TEMPORARY: delete the tests below together with migrate.py.
-
-
-def _version_1(machine):
-    """Rewrite the state in the first format."""
-    items = json.loads(machine.state_file.read_text())["items"]
-    records, folders = [], {}
-    for key, value in items.items():
-        host, _, item = key.partition(":")
-        plugin, _, marketplace = item.rpartition("@")
-        if key.startswith(".cursor/plugins"):
-            records.append({"host": "cursor", "marketplace": "market", "plugin": key.split("/")[-1], "digest": "x"})
-        elif not item:
-            folders[key] = {"host": value, "source": "x", "digest": "x"}
-        elif host == "antigravity":
-            records.append({"host": host, "marketplace": "market", "plugin": item, "digest": value})
-        elif plugin:
-            records.append({"host": host, "marketplace": marketplace, "plugin": plugin, "digest": value})
-        else:
-            records.append({"host": host, "marketplace": item, "plugin": "", "locator": value})
-    machine.state_file.write_text(json.dumps({"version": 1, "items": records, "trees": {}, "folders": folders}))
-
-
-def test_first_state_format_is_converted(machine, capsys):
-    machine.write({"other/a": ""})
-    machine.catalog["marketplaces"]["live"] = DOWNLOAD
-    machine.run("apply")
-    records = machine.records()
-    _version_1(machine)
-    machine.calls()
-    capsys.readouterr()
-    assert machine.run("apply") == 0
-    assert (machine.calls(), capsys.readouterr().out) == ([], "")
-    assert machine.records() == records
-
-    _version_1(machine)
-    shutil.rmtree(machine.authored / "market/other")
-    assert machine.run("apply") == 0
-    assert list(machine.state("agy")["plugins"]) == ["tool"]
-    assert not (machine.home / ".cursor/plugins/local/other").exists()
-
-
-@pytest.mark.parametrize("failure", ["", "codex", "missing"])
-def test_files_of_the_earlier_bridge_are_deleted_after_the_move(machine, failure):
-    old = machine.home / ".local/share/agent-plugins/marketplace"
-    machine.run("apply")
-    machine.output.joinpath("codex/market").rename(machine.home / "codex-market")
-    old.parent.mkdir(parents=True)
-    machine.home.joinpath("codex-market").rename(old)
-    machine.edit("codex", lambda state: state["marketplaces"]["market"].update(path=str(old)))
-    ownership = machine.state_file.with_name("agent-plugin-ownership")
-    ownership.touch()
-    if failure == "missing":
-        (machine.bin / "codex").unlink()
-    elif failure:
-        machine.fail("codex marketplace add")
-    assert machine.run("apply") == (1 if failure == "codex" else 0)
-    assert old.parent.exists() is bool(failure)
-    assert ownership.exists() is bool(failure)
-
-
-@pytest.mark.parametrize(
-    ("table", "value", "message"),
-    [
-        ("marketplaces", {"live": {"source_type": "public"}}, "ai.marketplaces.live.source_type is not used"),
-        ("marketplaces", {"live": {"order": 1}}, "ai.marketplaces.live.order is not used"),
-        (
-            "marketplaces",
-            {"corp": {"source_type": "host-provided"}},
-            'replace the keys with installation_method = "preinstalled"',
-        ),
-        ("marketplaces", {"live": {"authored": True}}, 'live.authored is now installation_method = "authored"'),
-        ("marketplaces", {"live": {"policy": "ignore"}}, 'live.policy is now installation_method = "preinstalled"'),
-        ("plugins", {"pack": {"url": "x"}}, "ai.plugins.pack.url is now url_format"),
-        ("plugin_bridge", {}, "ai.plugin_bridge is not used"),
-    ],
-)
-def test_old_key_stops_the_run(machine, capsys, table, value, message):
-    machine.catalog[table] = value
-    assert machine.run("apply") == 1
-    assert message in capsys.readouterr().err
-    assert machine.calls() == []
