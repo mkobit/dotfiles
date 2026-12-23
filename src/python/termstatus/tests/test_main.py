@@ -112,7 +112,7 @@ class TestFormatObsidianVault:
 
         results = format_obsidian_vault(sub_dir)
         assert len(results) == 1
-        assert results[0].line == 1
+        assert results[0].line == 2
         assert results[0].index == 40
         assert results[0].column == 4
         assert "MyNotes" in results[0].segment.text

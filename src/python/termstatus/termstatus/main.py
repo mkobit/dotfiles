@@ -30,7 +30,6 @@ from termstatus.segments.chezmoi import _format_repo, detect_chezmoi_root, gener
 from termstatus.segments.claude import (
     format_context_usage,
     format_model_info,
-    format_session_info,
     format_usage,
 )
 from termstatus.segments.git import GitInfo, generate_git_segment
@@ -97,7 +96,7 @@ def claude_render(  # noqa: C901
         if show_errors:
             return [
                 SegmentGenerationResult(
-                    line=3,
+                    line=7,
                     index=999,
                     generator=name,
                     segment=Segment(text=f"[Error: {name}]"),
@@ -162,7 +161,6 @@ def claude_render(  # noqa: C901
     try:
         internal_results_nested = [
             format_model_info(payload),
-            format_session_info(payload),
             format_directory(cwd),
             format_obsidian_vault(cwd),
             format_context_usage(payload.context_window),
@@ -217,7 +215,6 @@ def _build_scenario(name: str) -> list[SegmentGenerationResult]:
     common = [
         *format_model_info(payload),
         *format_directory(Path("/Users/example/project")),
-        *format_session_info(payload),
         *format_usage(payload),
         *format_context_usage(payload.context_window),
     ]

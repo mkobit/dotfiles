@@ -9,6 +9,7 @@ from termstatus.git_status import probe_git
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.segments.constants import (
     CYAN,
+    DIM,
     GREEN,
     MAGENTA,
     RED,
@@ -18,6 +19,9 @@ from termstatus.segments.constants import (
 )
 
 # Wider than agy's probe budget: slow git wrappers can exceed 100 ms per call.
+# The first repository row. Each repository uses this row and the one below it.
+BRANCH_LINE: Final = 3
+
 _GIT_TIMEOUT: Final[TimeDelta] = TimeDelta(milliseconds=300)
 
 
@@ -108,35 +112,76 @@ def format_right_parts(info: GitInfo) -> list[str]:
 def format_git_full(info: GitInfo | None) -> list[SegmentGenerationResult]:
     if not info:
         return []
+    return list(format_repo("", info, line=BRANCH_LINE, generator="internal.git"))
 
-    branch_icon = get_icon("worktree") if info.is_worktree else get_icon("branch")
+
+_MAX_BRANCH_LEN = 32
+
+
+def _truncate(text: str, max_len: int) -> str:
+    if len(text) <= max_len:
+        return text
+    return text[: max_len - 1] + "…"
+
+
+def format_repo(
+    label: str,
+    info: GitInfo,
+    line: int,
+    label_width: int = 0,
+    generator: str = "internal.chezmoi",
+) -> Sequence[SegmentGenerationResult]:
+    # label/body/right map to render.py's shared lead/body/right table columns —
+    # cross-row alignment is that table's job now, not this function's. It aligns
+    # column boundaries across rows, but the label and branch share one cell here,
+    # so a ragged label (e.g. "overlay" vs "base") would still offset the branch
+    # text within that cell; label_width pads the label so branches line up too.
     branch_url = build_branch_url(info.remote, info.branch) if bool(info.remote) else None
-    branch_display = f"\033]8;;{branch_url}\033\\{info.branch}\033]8;;\033\\" if bool(branch_url) else info.branch
+    branch_label = _truncate(info.branch, _MAX_BRANCH_LEN)
+    branch_display = f"\033]8;;{branch_url}\033\\{branch_label}\033]8;;\033\\" if bool(branch_url) else branch_label
 
-    branch_text = f"{MAGENTA}{branch_icon} {branch_display}{RESET} {format_status_badge(info)}"
+    label_prefix = f"{DIM}{label.ljust(label_width)}{RESET}  " if label else ""
+    body_text = f"{label_prefix}{MAGENTA}{branch_display}{RESET}"
+    badge_text = format_status_badge(info)
+
+    right_filled = format_right_parts(info)
 
     results = [
         SegmentGenerationResult(
-            line=1,
-            index=10,
-            column=1,
-            segment=Segment(text=branch_text),
-            generator="internal.git",
+            line=line,
+            index=0,
+            column=0,
+            segment=Segment(text=get_icon("worktree" if info.is_worktree else "branch")),
+            generator=generator,
             cache_duration=TimeDelta(seconds=5),
-        )
+        ),
+        SegmentGenerationResult(
+            line=line,
+            index=0,
+            column=1,
+            segment=Segment(text=body_text),
+            generator=generator,
+            cache_duration=TimeDelta(seconds=5),
+        ),
+        SegmentGenerationResult(
+            line=line + 1,
+            index=0,
+            column=1,
+            segment=Segment(text=badge_text),
+            generator=generator,
+            cache_duration=TimeDelta(seconds=5),
+        ),
     ]
-
-    right_filled = format_right_parts(info)
 
     if right_filled:
         results = [
             *results,
             SegmentGenerationResult(
-                line=1,
-                index=30,
-                column=3,
+                line=line + 1,
+                index=10,
+                column=1,
                 segment=Segment(text=" ".join(right_filled)),
-                generator="internal.git",
+                generator=generator,
                 cache_duration=TimeDelta(seconds=5),
             ),
         ]
