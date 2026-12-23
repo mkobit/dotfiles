@@ -30,7 +30,8 @@ jobs:
             const source = { ...repo, run_id: run.id };
             const skip = reason => core.info(`Skipping run ${run.id}, attempt ${run.run_attempt}: ${reason}`);
 
-            if (run.run_attempt >= 4) return skip('attempt limit reached');
+            // Each attempt waits about 15 minutes for a runner, so 20 attempts cover about 5 hours.
+            if (run.run_attempt >= 20) return skip('attempt limit reached');
             if (run.head_repository?.full_name !== `${repo.owner}/${repo.repo}`) {
               return skip('source repository is a fork or unavailable');
             }
