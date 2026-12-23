@@ -1,0 +1,67 @@
+{{- $method := dig "local" "bin" "sbx" "installation_method" "none" . -}}
+{{- $configure := dig "sbx" "oauth" "configure" false . -}}
+{{- if and (ne $method "none") $configure -}}
+#!/usr/bin/env bash
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir }}/.chezmoitemplates/shell/logging.sh"
+
+# SBX stores credentials under HOME. Keep them with the apply destination.
+export HOME="{{ .chezmoi.destDir }}"
+export PATH="{{ .chezmoi.destDir }}/.local/bin:${PATH}"
+
+if [[ -n "${CI:-}" ]]; then
+    log_warn "CI session detected. Skipping SBX OAuth configuration."
+    exit 0
+fi
+
+if [[ ! -t 0 || ! -t 1 ]]; then
+    log_warn "Non-interactive session detected. Skipping SBX OAuth configuration."
+    exit 0
+fi
+
+if ! SBX="$(command -v sbx)"; then
+    log_warn "sbx is unavailable. Skipping SBX OAuth configuration."
+    exit 0
+fi
+
+if ! secrets_output="$("$SBX" secret ls --format json </dev/null)"; then
+    log_warn "Unable to list SBX secrets. Skipping SBX OAuth configuration."
+    exit 0
+fi
+
+has_global_oauth() {
+    local service="$1"
+    printf '%s\n' "$secrets_output" | python3 -c '
+import json, sys
+service = sys.argv[1]
+data = json.load(sys.stdin)
+for item in data.get("secrets", []):
+    if (
+        item.get("scope") == "global"
+        and item.get("type") == "service"
+        and item.get("name") == service
+        and "oauth" in str(item.get("secret", "")).lower()
+    ):
+        sys.exit(0)
+sys.exit(1)
+' "$service"
+}
+
+configure_oauth_secret() {
+    local service="$1"
+    local label="$2"
+    if has_global_oauth "$service"; then
+        return 0
+    fi
+    log_info "Configuring SBX ${label} OAuth secret (${service})..."
+    if ! "$SBX" secret set "$service" --oauth; then
+        log_warn "Unable to configure SBX ${label} OAuth secret (${service})."
+        return 0
+    fi
+    log_success "Configured SBX ${label} OAuth secret (${service})."
+}
+
+configure_oauth_secret "openai" "Codex"
+configure_oauth_secret "anthropic" "Claude"
+{{- end -}}

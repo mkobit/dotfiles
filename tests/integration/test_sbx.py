@@ -1,5 +1,6 @@
 import json
 import os
+import pty
 import re
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ SBX_CATALOG = CHEZMOI_SOURCE / ".chezmoidata" / "bin" / "sbx.toml"
 SBX_SETTINGS_CATALOG = CHEZMOI_SOURCE / ".chezmoidata" / "sbx" / "settings.toml"
 SBX_RESTART_SCRIPT = CHEZMOI_SOURCE / ".chezmoiscripts" / "005_sbx" / "run_after_01_restart-daemon.py.tmpl"
 SBX_SETTINGS_SCRIPT = CHEZMOI_SOURCE / ".chezmoiscripts" / "005_sbx" / "run_after_02_setup-settings.sh.tmpl"
+SBX_OAUTH_SCRIPT = CHEZMOI_SOURCE / ".chezmoiscripts" / "005_sbx" / "run_once_after_03_setup-oauth.sh.tmpl"
 SBX_KVM_SCRIPT = CHEZMOI_SOURCE / ".chezmoiscripts" / "run_after_04_configure-kvm-group.sh.tmpl"
 LEGACY_TARGETS = (
     ".local/bin/sbx-agy",
@@ -588,3 +590,227 @@ def test_sbx_installed_kit_allowed_sources(host, chezmoi_data):
     result = host.run("sbx settings get kit.allowedSources")
     assert result.rc == 0, f"Unable to read SBX kit.allowedSources: {result.stderr}"
     assert json.loads(result.stdout) == [expected_sources[key] for key in sorted(expected_sources)]
+
+
+def _render_sbx_oauth_script(
+    override_data: dict[str, object], destination: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    return (
+        ChezmoiCli(config="/dev/null", config_format="toml", source=CHEZMOI_SOURCE, destination=destination)
+        .execute_template(file=SBX_OAUTH_SCRIPT, override_data=override_data)
+        .run()
+    )
+
+
+def test_sbx_oauth_init_defaults_to_false_in_ci(tmp_path):
+    """Keep SBX OAuth opt-in disabled by default in non-interactive/CI init."""
+    chezmoi = shutil.which("chezmoi")
+    assert chezmoi is not None
+    initialized = (
+        ChezmoiCli(
+            executable=chezmoi,
+            config="/dev/null",
+            config_format="toml",
+            source=REPO_ROOT,
+            destination=tmp_path,
+        )
+        .execute_template(
+            file=CHEZMOI_SOURCE / ".chezmoi.toml.tmpl",
+            init=True,
+            override_data={"chezmoi": {"os": "linux", "arch": "amd64"}},
+        )
+        .run(env={**os.environ, "CI": "1"}, check=True)
+    )
+    data = tomllib.loads(initialized.stdout)["data"]
+    assert data["sbx"]["oauth"]["configure"] is False
+
+
+@pytest.mark.parametrize(
+    ("method", "configure"),
+    [
+        ("none", False),
+        ("none", True),
+        ("github_releases", False),
+    ],
+)
+def test_sbx_oauth_script_renders_only_when_opted_in(method, configure):
+    rendered = _render_sbx_oauth_script(
+        {
+            "local": {"bin": {"sbx": {"installation_method": method}}},
+            "sbx": {"oauth": {"configure": configure}},
+        }
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    assert rendered.stdout == ""
+
+
+def test_sbx_oauth_script_passes_shellcheck(tmp_path):
+    shellcheck = shutil.which("shellcheck")
+    if shellcheck is None:
+        pytest.skip("shellcheck is not installed")
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    rendered = _render_sbx_oauth_script(
+        {
+            "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
+            "sbx": {"oauth": {"configure": True}},
+        },
+        destination=tmp_path,
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    script = tmp_path / "setup-oauth.sh"
+    script.write_text(rendered.stdout, encoding="utf-8")
+    result = subprocess.run([shellcheck, "-x", str(script)], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _run_sbx_oauth_script(
+    tmp_path: Path, secrets_payload: dict, *, use_pty: bool = True, ci: str = "", include_sbx: bool = True
+):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    rendered = _render_sbx_oauth_script(
+        {
+            "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
+            "sbx": {"oauth": {"configure": True}},
+        },
+        destination=tmp_path,
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    script = tmp_path / "setup-oauth.sh"
+    script.write_text(rendered.stdout, encoding="utf-8")
+    script.chmod(0o755)
+
+    calls = tmp_path / "calls"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    if include_sbx:
+        fake_sbx = fake_bin / "sbx"
+        fake_sbx.write_text(
+            "#!/bin/sh\n"
+            'printf \'%s\\n\' "$*" >> "$SBX_TEST_CALLS"\n'
+            'if [ "$1 $2" = "secret ls" ]; then\n'
+            "  printf '%s\\n' \"$SBX_TEST_SECRETS_JSON\"\n"
+            "  exit 0\n"
+            "fi\n"
+            'if [ "$1 $2" = "secret set" ]; then\n'
+            "  exit 0\n"
+            "fi\n"
+            "exit 1\n",
+            encoding="utf-8",
+        )
+        fake_sbx.chmod(0o755)
+
+    # Keep python3 available even when excluding sbx from PATH.
+    base_path = os.path.dirname(shutil.which("python3") or "/usr/bin/python3")
+    path_value = f"{fake_bin}:{base_path}" if include_sbx else base_path
+    env = {
+        "HOME": str(tmp_path),
+        "PATH": path_value,
+        "SBX_TEST_CALLS": str(calls),
+        "SBX_TEST_SECRETS_JSON": json.dumps(secrets_payload),
+    }
+    if ci:
+        env["CI"] = ci
+
+    if use_pty:
+        master_fd, slave_fd = pty.openpty()
+        try:
+            proc = subprocess.Popen(
+                ["/bin/bash", str(script)],
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                env=env,
+                close_fds=True,
+            )
+            os.close(slave_fd)
+            slave_fd = -1
+            output = bytearray()
+            while True:
+                try:
+                    chunk = os.read(master_fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+            rc = proc.wait(timeout=10)
+        finally:
+            if slave_fd != -1:
+                os.close(slave_fd)
+            os.close(master_fd)
+        stdout = output.decode("utf-8", errors="replace")
+    else:
+        completed = subprocess.run(
+            ["/bin/bash", str(script)],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+            timeout=10,
+        )
+        rc = completed.returncode
+        stdout = completed.stdout + completed.stderr
+
+    recorded_calls = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+    return rc, stdout, recorded_calls
+
+
+@pytest.mark.parametrize(
+    ("secrets_payload", "expected_calls"),
+    [
+        (
+            {"secrets": []},
+            [
+                "secret ls --format json",
+                "secret set openai --oauth",
+                "secret set anthropic --oauth",
+            ],
+        ),
+        (
+            {
+                "secrets": [
+                    {"scope": "global", "type": "service", "name": "openai", "secret": "(oauth configured)"},
+                ]
+            },
+            [
+                "secret ls --format json",
+                "secret set anthropic --oauth",
+            ],
+        ),
+        (
+            {
+                "secrets": [
+                    {"scope": "global", "type": "service", "name": "openai", "secret": "(oauth configured)"},
+                    {"scope": "global", "type": "service", "name": "anthropic", "secret": "(oauth configured)"},
+                ]
+            },
+            [
+                "secret ls --format json",
+            ],
+        ),
+    ],
+    ids=["both-missing", "only-anthropic-missing", "both-configured"],
+)
+def test_sbx_oauth_script_configures_only_missing_global_oauth_secrets(tmp_path, secrets_payload, expected_calls):
+    rc, output, calls = _run_sbx_oauth_script(tmp_path, secrets_payload, use_pty=True)
+    assert rc == 0, output
+    assert calls == expected_calls
+
+
+def test_sbx_oauth_script_skips_in_ci_and_non_interactive_sessions(tmp_path):
+    rc_ci, out_ci, calls_ci = _run_sbx_oauth_script(tmp_path / "ci", {"secrets": []}, use_pty=True, ci="1")
+    assert rc_ci == 0, out_ci
+    assert "CI session detected" in out_ci
+    assert calls_ci == []
+
+    rc_tty, out_tty, calls_tty = _run_sbx_oauth_script(tmp_path / "non-tty", {"secrets": []}, use_pty=False)
+    assert rc_tty == 0, out_tty
+    assert "Non-interactive session detected" in out_tty
+    assert calls_tty == []
+
+
+def test_sbx_oauth_script_skips_when_sbx_is_unavailable(tmp_path):
+    rc, output, calls = _run_sbx_oauth_script(tmp_path, {"secrets": []}, use_pty=True, include_sbx=False)
+    assert rc == 0, output
+    assert "sbx is unavailable" in output
+    assert calls == []
