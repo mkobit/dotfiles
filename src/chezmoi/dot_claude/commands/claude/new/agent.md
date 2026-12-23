@@ -11,6 +11,5 @@ Use `.claude/agents/<name>.md` for a project agent.
 Use `~/.claude/agents/<name>.md` for a personal agent by default.
 If a repository or overlay manages the agent, edit its source there.
 To add a pinned upstream agent to these dotfiles, follow `src/ai/README.md` in
-the dotfiles repository and register it in
-`src/chezmoi/.chezmoidata/ai/agents.toml`.
+the dotfiles repository.
 Confirm the proposed path and content with the user before writing.

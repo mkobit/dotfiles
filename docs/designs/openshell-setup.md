@@ -46,8 +46,7 @@ See the [OpenShell runbook](../openshell-bootstrap.md) for host and guest setup.
 
 Use the [chezmoi-built guest image](../../src/openshell/images/shared/Dockerfile) for tasks that need the shared plugins, skills, terminal setup, or CLI tools.
 The build installs the shared agent configuration under `/sandbox`.
-Codex receives native subagent roles from the [agent catalog](../../src/chezmoi/.chezmoidata/ai/agents.toml).
-Antigravity CLI receives the catalog entries as skills and can load native subagent roles from plugins such as [EGM](../../src/chezmoi/.chezmoidata/ai/plugins/egm.toml).
+The base catalog has no single upstream agents. Antigravity CLI can load native subagent roles from plugins such as [EGM](../../src/chezmoi/.chezmoidata/ai/plugins/egm.toml).
 Keep the image build in this repository until the shared environment needs its own release or ownership.
 Keep the chezmoi components selectable for host and guest builds.
 Reuse the image when its inputs are unchanged.

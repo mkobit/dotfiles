@@ -143,8 +143,9 @@ Apply removes a user-scope marketplace or plugin that no declaration names. To k
 The [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/) pins complete upstream archives, which keep their hooks and agents. 
 Each source has a pinned commit and archive SHA-256. Before you change a pin, review the upstream diff.
 
-The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) and the [agent catalog](../chezmoi/.chezmoidata/ai/agents.toml) select single skills and agents from pinned archives.
-They are also `ai.plugins` tables, with a [`kind`](../python/ai_content/README.md#upstream-sources). Do not put them in the plugin catalog folder, because its pin checks need a `version` in each file.
+The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) selects single skills from pinned archives.
+The base catalog has no upstream agents, because general agents add context and review work. An overlay can still declare them.
+Skills and agents are also `ai.plugins` tables, with a [`kind`](../python/ai_content/README.md#upstream-sources). Do not put them in the plugin catalog folder, because its pin checks need a `version` in each file.
 The [init template](../chezmoi/.chezmoi.toml.tmpl) selects each source with `installation_method`, and the [archive external](../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) downloads, checks, and extracts it.
 To remove a skill or an agent, delete its entry, or set `hosts = []` in an overlay. The next apply removes the copies that it owns.
 Review upstream skills and agents at their pinned commit before adding them.
