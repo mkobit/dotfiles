@@ -1,32 +1,23 @@
-"""TEMPORARY: move a machine from the earlier plugin bridge to the state file.
+"""TEMPORARY: move a machine from an earlier version.
 
-Delete this module, its call in the installer, and its tests after each machine has applied once.
+Delete this module and its uses after each machine has applied once.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Container, Iterable, Mapping
+from typing import Any, Mapping
 
-from ai_content.state import Item, State, checked_path
 from ai_content.tree import ContentError
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
-_STATE = ".local/state/dotfiles"
-_OWNERSHIP = f"{_STATE}/agent-plugin-ownership"
-_CURSOR = ".cursor/plugins/local"
-_MARKER = ".dotfiles-cursor-local"
-_TREES = (".local/share/agent-plugins/marketplace", ".local/share/agent-plugins/marketplaces")
-_FILES = (
-    _OWNERSHIP,
-    f"{_STATE}/agent-plugin-capability-ownership.json",
-    f"{_STATE}/agent-plugin-deselected",
-    f"{_STATE}/agent-plugin-receipts.json",
+# The trees and the state of the earlier plugin bridge
+OLD_PATHS = (
+    ".local/share/agent-plugins",
+    ".local/state/dotfiles/agent-plugin-ownership",
+    ".local/state/dotfiles/agent-plugin-capability-ownership.json",
+    ".local/state/dotfiles/agent-plugin-deselected",
+    ".local/state/dotfiles/agent-plugin-receipts.json",
 )
-_BRIDGE_MARKETPLACES = ("chezmoi-skills", "dotfiles", "egm", "obsidian-skills")
-# Files that name the marketplace folders that a host uses, also when its command is missing
-_HOST_FILES = {"claude": ".claude/plugins/known_marketplaces.json", "codex": ".codex/config.toml"}
+_REMOVED = ("order", "source_type")
 _OLD_KEYS = {
     "plugin_bridge.capabilities": "ai.marketplaces.<name>.plugins, or ai.authored_plugins.<marketplace>.<plugin>",
     "plugin_bridge.default_hosts": "ai.default_hosts",
@@ -64,6 +55,12 @@ def reject_old_keys(catalog: Any) -> None:
                 f"ai.authored_plugins.<marketplace>.{name}"
             )
         found.extend(f"ai.plugins.{name}.{key} is not used. Delete it" for key in sorted(keys & {"path", "retired"}))
+    marketplaces = catalog.get("marketplaces")
+    for name, value in sorted(marketplaces.items()) if isinstance(marketplaces, dict) else []:
+        if isinstance(value, dict) and value.get("source_type") == "host-provided":
+            found.append(f'ai.marketplaces.{name}: replace the keys with policy = "ignore"')
+        elif isinstance(value, dict):
+            found.extend(f"ai.marketplaces.{name}.{key} is not used. Delete it" for key in _REMOVED if key in value)
     if found:
         raise ContentError(
             "the catalog has old keys. Run chezmoi init, or change the overlay: "
@@ -72,46 +69,17 @@ def reject_old_keys(catalog: Any) -> None:
         )
 
 
-def seed(state: State, home: Path) -> None:
-    """Record what the earlier bridge owned. The records have no source, because it is not known."""
-    if state.exists:
-        return
-    path = checked_path(home, _OWNERSHIP)
-    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
-        fields = line.split("\t")
-        if len(fields) == 4 and fields[2] in _BRIDGE_MARKETPLACES:
-            fields.append("owned")
-        # Lines with four fields come from an older format, which also recorded items of other owners.
-        if len(fields) != 5 or fields[4] != "owned":
-            continue
-        kind, host, marketplace, plugin, _ = fields
-        if kind == ("plugin" if plugin else "marketplace"):
-            state.items[Item(host, marketplace, plugin)] = {}
-    try:
-        local = checked_path(home, _CURSOR)
-    except ContentError:
-        return  # The work on Cursor reports it, and the other hosts continue.
-    for folder in sorted(local.iterdir()) if local.is_dir() else []:
-        marker = folder / _MARKER
-        if folder.is_symlink() or marker.is_symlink() or not marker.is_file():
-            continue
-        if marker.read_bytes() == f"{folder.name}\n".encode():
-            state.items[Item("cursor", "dotfiles", folder.name)] = {}
-
-
-def old_paths(home: Path, registered: Iterable[Path], finished: Container[str]) -> list[Path]:
-    """Return the old trees and state files. Return nothing while a host has a marketplace in an old tree."""
-    trees = [checked_path(home, path) for path in _TREES]
-    roots = [tree.resolve() for tree in trees]
-    for path in registered:
-        parents: Mapping[Path, None] = dict.fromkeys([path.resolve(), *path.resolve().parents])
-        if any(root in parents for root in roots):
-            return []
-    for host, name in _HOST_FILES.items():
-        if host in finished:
-            continue  # Its command gave the folders in ``registered``.
-        file = home / name
-        text = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
-        if any(f"{path}/" in f"{text}/".replace('"', "/") for path in _TREES):
-            return []
-    return [path for path in (*trees, *(checked_path(home, name) for name in _FILES)) if path.exists()]
+def from_version_1(value: Mapping[str, Any]) -> dict[str, str]:
+    """Convert the records of the first state file, so that apply can remove what is not declared now."""
+    items = {path: record["host"] for path, record in value.get("folders", {}).items()}
+    for record in value["items"]:
+        host, marketplace, plugin = record["host"], record["marketplace"], record.get("plugin", "")
+        if host == "cursor":
+            items[f".cursor/plugins/local/{plugin}"] = host
+        elif host == "antigravity":
+            items[f"{host}:{plugin}"] = record.get("digest") or ""
+        elif plugin:
+            items[f"{host}:{plugin}@{marketplace}"] = record.get("digest") or ""
+        else:
+            items[f"{host}:{marketplace}"] = record.get("locator") or ""
+    return items

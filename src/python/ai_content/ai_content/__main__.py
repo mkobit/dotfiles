@@ -6,17 +6,15 @@ import argparse
 import json
 import os
 import sys
-import tempfile
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Sequence
 
-from ai_content.catalog import HOSTS
+from ai_content.catalog import HOSTS, parse_catalog
 from ai_content.compiler import compile_catalog
-from ai_content.desired import derive
-from ai_content.installer import Result, converge, verify
+from ai_content.installer import install
 from ai_content.migrate import reject_old_keys
-from ai_content.state import State
-from ai_content.tree import ContentError, digest
+from ai_content.publish import publish
+from ai_content.tree import ContentError
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -25,41 +23,22 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="write one tree for each host and marketplace")
-    build.add_argument("--output", required=True, type=Path, help="directory for the <host>/<marketplace> trees")
-    build.add_argument("--authored", type=Path, help="directory with <marketplace>/<plugin> authored sources")
     apply = commands.add_parser("apply", help="build, then make each host hold the declared content")
     plan = commands.add_parser("plan", help="print what apply changes, and change nothing")
-    compare = commands.add_parser("verify", help="compare the records with the files of each host. Read-only")
-    for command in (apply, plan, compare):
-        command.add_argument("--home", required=True, type=Path, help="home directory that the hosts use")
-        command.add_argument("--output", required=True, type=Path, help="directory for the <host>/<marketplace> trees")
-    for command in (apply, plan):
-        # Without it, apply would remove all authored content.
-        command.add_argument(
-            "--authored", required=True, type=Path, help="directory with <marketplace>/<plugin> authored sources"
-        )
-        command.add_argument("--refresh", action="store_true", help="update the marketplaces that hosts download")
-        command.add_argument(
-            "--skip-host", action="append", choices=HOSTS, default=[], help="do not change a host, and keep its records"
-        )
     for command in (build, apply, plan):
         command.add_argument("--catalog", required=True, help="JSON file with the merged ai table, or - for stdin")
         command.add_argument(
-            "--archives", required=True, type=Path, help="directory with one <source>.tar.gz per source"
+            "--sources", required=True, type=Path, help="directory with one extracted <source>/ folder"
         )
+        command.add_argument(
+            "--authored", required=True, type=Path, help="directory with <marketplace>/<plugin> authored sources"
+        )
+        command.add_argument("--output", required=True, type=Path, help="directory for the <host>/<marketplace> trees")
+    for command in (apply, plan):
+        command.add_argument("--home", required=True, type=Path, help="home directory that the hosts use")
+        command.add_argument("--refresh", action="store_true", help="update the marketplaces that hosts download")
+        command.add_argument("--skip-host", action="append", choices=HOSTS, default=[], help="do not change a host")
     return parser.parse_args(argv)
-
-
-def _read_catalog(path: str) -> Any:
-    return json.loads(sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8"))
-
-
-def _print(result: Result) -> int:
-    for line in result.actions:
-        print(line)
-    for line in (*result.notes, *result.errors):
-        print(f"ai-content: {line}", file=sys.stderr)
-    return 1 if result.errors else 0
 
 
 def _refresh_requested(arguments: str) -> bool:
@@ -74,55 +53,36 @@ def _refresh_requested(arguments: str) -> bool:
     return False
 
 
-def _install(args: argparse.Namespace, catalog: Any) -> Result:
-    reject_old_keys(catalog)
-    home, output = args.home.absolute(), args.output.absolute()
-
-    def run(built: Path) -> Result:
-        owners = State(home, read_only=True).trees
-        report = compile_catalog(catalog, args.archives, built, args.authored, owners, args.skip_host)
-        return converge(
-            derive(catalog, report),
-            home=home,
-            built=built,
-            output=output,
-            dry_run=args.command == "plan",
-            refresh=args.refresh or _refresh_requested(os.environ.get("CHEZMOI_ARGS", "")),
-            skip_hosts=args.skip_host,
-        )
-
-    if args.command == "plan":
-        with tempfile.TemporaryDirectory(prefix="ai-content-") as built:
-            return run(Path(built))
-    return run(output)
-
-
-def _build(args: argparse.Namespace) -> Mapping[str, str]:
-    """Print the report and return the message for each source that failed."""
-    report = compile_catalog(_read_catalog(args.catalog), args.archives, args.output, args.authored)
-    folders = [
-        {"source": item.source, "host": item.host, "path": item.path, "digest": digest(item.tree), "pins": item.pins}
-        for item in report["folders"]
-    ]
-    print(json.dumps({**report, "folders": folders}, indent=2, sort_keys=True))
-    return {error["source"]: error["message"] for error in report["errors"]}
+def _run(args: argparse.Namespace) -> bool:
+    text = sys.stdin.read() if args.catalog == "-" else Path(args.catalog).read_text(encoding="utf-8")
+    value = json.loads(text)
+    reject_old_keys(value)
+    catalog = parse_catalog(value)
+    build = compile_catalog(catalog, args.sources, args.authored)
+    output = args.output.absolute()
+    if args.command == "build":
+        for package in build.packages:
+            publish(package.tree, output, f"{package.host}/{package.marketplace}")
+        return True
+    return install(
+        build,
+        catalog,
+        home=args.home.absolute(),
+        output=output,
+        dry_run=args.command == "plan",
+        refresh=args.refresh or _refresh_requested(os.environ.get("CHEZMOI_ARGS", "")),
+        skip_hosts=args.skip_host,
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run one command. Return 1 when a source or an item fails."""
+    """Run one command. Return 1 for an error."""
+    args = _parse_args(argv)
     try:
-        args = _parse_args(argv)
-        if args.command == "verify":
-            return _print(verify(args.home.absolute(), args.output.absolute()))
-        if args.command in ("apply", "plan"):
-            return _print(_install(args, _read_catalog(args.catalog)))
-        errors = _build(args)
+        return 0 if _run(args) else 1
     except (ContentError, OSError, ValueError) as error:
         print(f"ai-content: {error}", file=sys.stderr)
         return 1
-    for name, message in errors.items():
-        print(f"ai-content: {name}: {message}", file=sys.stderr)
-    return 1 if errors else 0
 
 
 if __name__ == "__main__":

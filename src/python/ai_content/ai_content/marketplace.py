@@ -7,7 +7,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ai_content.catalog import check_name
-from ai_content.tree import ContentError, Directory, Entry, File, Tree, add_entry, check_links, resolve
+from ai_content.tree import (
+    ContentError,
+    Directory,
+    Entry,
+    File,
+    Tree,
+    add_entry,
+    add_tree,
+    check_links,
+    resolve,
+    subtree,
+)
 
 if TYPE_CHECKING:
     from ai_content.catalog import Source
@@ -40,10 +51,15 @@ class Plugin:
 
 @dataclass(frozen=True)
 class HostPackage:
+    source: str  # the declaration, for a message
+    host: str
     marketplace: str
-    generated: bool
     plugins: tuple[Plugin, ...]
     tree: Mapping[str, Entry]
+
+
+def json_file(value: Mapping[str, Any]) -> File:
+    return File((json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
 
 def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -116,24 +132,23 @@ def _use_upstream(source: Source, host: str, tree: Tree, file: str, manifest: Ma
     if len(sources) != len(entries):
         raise ContentError(f"{file} has duplicate plugin names")
     _check_selection(source, set(sources), file)
-    return HostPackage(
-        marketplace=check_name(manifest.get("name"), file),
-        generated=False,
-        plugins=tuple(
-            Plugin(name, _plugin_path(tree, file, name, sources[name]))
-            for name in sorted(sources)
-            if _is_selected(source, name, host)
-        ),
-        tree=tree,
+    marketplace = check_name(manifest.get("name"), file)
+    plugins = tuple(
+        Plugin(name, _plugin_path(tree, file, name, sources[name]))
+        for name in sorted(sources)
+        if _is_selected(source, name, host)
     )
+    for plugin in plugins:
+        # These hosts read only the plugin folder.
+        if host in ("antigravity", "cursor") and _first_json(subtree(tree, plugin.path), _MANIFESTS[host]) is None:
+            raise ContentError(f"plugin {plugin.name!r} has no {_MANIFESTS[host][0]}")
+    return HostPackage(f"ai.plugins.{source.name}", host, marketplace, plugins, tree)
 
 
-def render_index(
-    host: str, name: str, owner: str, display_name: str, plugins: Sequence[Plugin]
-) -> tuple[str, Mapping[str, Any]]:
-    """Return the path and content of a generated marketplace index for Claude Code or Codex."""
+def add_index(tree: Tree, host: str, name: str, owner: str, display_name: str, plugins: Sequence[Plugin]) -> None:
+    """Add a generated marketplace index for Claude Code or Codex. The other hosts read none."""
     if host == "codex":
-        entries = [
+        entries: list[dict[str, Any]] = [
             {
                 "name": plugin.name,
                 "source": {"source": "local", "path": f"./{plugin.path}"},
@@ -142,9 +157,11 @@ def render_index(
             }
             for plugin in plugins
         ]
-        return CODEX_INDEX, {"name": name, "interface": {"displayName": display_name}, "plugins": entries}
-    entries = [{"name": plugin.name, "source": f"./{plugin.path}"} for plugin in plugins]
-    return CLAUDE_INDEX, {"name": name, "owner": {"name": owner}, "plugins": entries}
+        index = {"name": name, "interface": {"displayName": display_name}, "plugins": entries}
+        add_entry(tree, CODEX_INDEX, json_file(index))
+    elif host == "claude":
+        entries = [{"name": plugin.name, "source": f"./{plugin.path}"} for plugin in plugins]
+        add_entry(tree, CLAUDE_INDEX, json_file({"name": name, "owner": {"name": owner}, "plugins": entries}))
 
 
 def _generate(source: Source, host: str, tree: Tree) -> HostPackage:
@@ -155,20 +172,11 @@ def _generate(source: Source, host: str, tree: Tree) -> HostPackage:
     file, manifest = found
     name = check_name(manifest.get("name"), file)
     _check_selection(source, {name}, file)
-    plugin = Plugin(name, f"plugins/{name}")
+    plugins = (Plugin(name, f"plugins/{name}"),) if _is_selected(source, name, host) else ()
     package: Tree = {}
-    add_entry(package, plugin.path, Directory())
-    package.update({f"{plugin.path}/{path}": entry for path, entry in tree.items()})
-    if host in ("claude", "codex"):
-        owner = source.repo.split("/")[0]
-        index, content = render_index(host, source.name, owner, source.name, (plugin,))
-        add_entry(package, index, File((json.dumps(content, indent=2, sort_keys=True) + "\n").encode("utf-8")))
-    return HostPackage(
-        marketplace=source.name,
-        generated=True,
-        plugins=(plugin,) if _is_selected(source, name, host) else (),
-        tree=package,
-    )
+    add_tree(package, f"plugins/{name}", tree)
+    add_index(package, host, source.name, source.owner, source.name, plugins)
+    return HostPackage(f"ai.plugins.{source.name}", host, source.name, plugins, package)
 
 
 def package_for_host(source: Source, host: str, tree: Tree) -> HostPackage:

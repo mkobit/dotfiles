@@ -1,189 +1,89 @@
-"""Build one tree for each host and marketplace from pinned archives and authored sources."""
+"""Build the packages of each host in memory, from the extracted archives and the authored sources."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Sequence
 
-from ai_content.archive import read_archive
-from ai_content.authored import Upstream, prepare_authored
-from ai_content.catalog import parse_sources
+from ai_content.authored import build_authored
 from ai_content.marketplace import package_for_host
-from ai_content.pieces import FolderCopy, PluginSkill, take_agents, take_skills
-from ai_content.publish import publish
-from ai_content.tree import ContentError, digest
+from ai_content.pieces import CURSOR_PLUGINS, FolderCopy, take_agents, take_skills
+from ai_content.tree import ContentError, check_links, read_tree, subtree
 
 if TYPE_CHECKING:
-    from ai_content.catalog import Source
+    from pathlib import Path
+
+    from ai_content.catalog import Catalog, Source
     from ai_content.marketplace import HostPackage
+    from ai_content.pieces import PluginSkill
     from ai_content.tree import Tree
 
 
 @dataclass(frozen=True)
-class _Build:
-    source: Source | None  # None for an authored marketplace
-    host: str
-    package: HostPackage
-
-    @property
-    def name(self) -> str:
-        return f"ai.marketplaces.{self.package.marketplace}" if self.source is None else self.source.name
-
-    @property
-    def path(self) -> str:
-        return f"{self.host}/{self.package.marketplace}"
+class Build:
+    packages: Sequence[HostPackage]
+    # Folders that go directly to a host: skills, agents, and Cursor plugins
+    folders: Sequence[FolderCopy]
 
 
-def _prepare(source: Source, tree: Tree) -> list[_Build]:
-    packages = ((host, package_for_host(source, host, tree)) for host in source.hosts)
-    return [_Build(source, host, package) for host, package in packages if package.plugins]
+def _read_source(source: Source, root: Path) -> Tree:
+    if not root.is_dir():
+        raise ContentError(f"no folder {root}. Run chezmoi apply --exclude scripts")
+    tree = read_tree(root)
+    check_links(tree)
+    return tree
 
 
-def _report(build: _Build, changed: bool) -> Mapping[str, Any]:
-    source, package = build.source, build.package
-    return {
-        "source": build.name,
-        "host": build.host,
-        "marketplace": package.marketplace,
-        "generated": package.generated,
-        "path": build.path,
-        "digest": digest(package.tree),
-        "changed": changed,
-        "pins": None if source is None else source.pins,
-        "plugins": [{"name": plugin.name, "path": plugin.path} for plugin in package.plugins],
-    }
+def _check_unique(build: Build, catalog: Catalog) -> None:
+    claims = [(f"{package.host} marketplace {package.marketplace}", package.source) for package in build.packages]
+    claims += [
+        (f"{host} marketplace {download.name}", f"ai.marketplaces.{download.name}")
+        for download in catalog.downloads
+        for host in download.plugins
+    ]
+    # Antigravity has one name space for all plugins.
+    claims += [
+        (f"antigravity plugin {plugin.name}", package.source)
+        for package in build.packages
+        if package.host == "antigravity"
+        for plugin in package.plugins
+    ]
+    claims += [(folder.path, folder.source) for folder in build.folders]
+    owners: dict[str, str] = {}
+    for what, source in claims:
+        if what in owners:
+            raise ContentError(f"{what} has more than one source: {owners[what]}, {source}")
+        owners[what] = source
 
 
-def _taken(
-    builds: Mapping[str, Sequence[_Build]], owners: Mapping[str, str], errors: Mapping[str, str]
-) -> Mapping[str, str]:
-    """Return an error for each source that would replace the last good tree of a source that failed."""
-    return {
-        name: f"{build.path} holds the last good tree of {owners[build.path]}, which failed"
-        for name, items in builds.items()
-        for build in items
-        if owners.get(build.path, name) != name and owners[build.path] in errors
-    }
-
-
-def _collisions(builds: Mapping[str, Sequence[_Build]]) -> Mapping[str, str]:
-    """Return an error for each source that shares an output path with a different source."""
-    owners: dict[str, list[str]] = {}
-    for name, items in builds.items():
-        for build in items:
-            owners.setdefault(build.path, []).append(name)
-    return {
-        name: f"sources {', '.join(sorted(names))} all build {path}"
-        for path, names in sorted(owners.items())
-        if len(names) > 1
-        for name in names
-    }
-
-
-def _declared_skills(catalog: Mapping[str, Any]) -> Mapping[str, Mapping[str, set[str]]]:
-    """Return plugin -> source -> upstream skills, also of a source or skill that is not enabled or not valid."""
-    found: dict[str, dict[str, set[str]]] = {}
-    for name, source in catalog["plugins"].items():
-        select = source.get("select") if isinstance(source, dict) and source.get("kind") == "skills" else None
-        for skill, selection in select.items() if isinstance(select, dict) else []:
-            plugin = selection.get("plugin") if isinstance(selection, dict) else None
-            if isinstance(plugin, str):
-                found.setdefault(plugin, {}).setdefault(name, set()).add(skill)
-    return found
-
-
-def _check_targets(catalog: Mapping[str, Any], source: Source, skills: Iterable[PluginSkill]) -> None:
-    """Reject a skill for a plugin that no authored marketplace declares, because it would go nowhere."""
-    declared = catalog.get("authored_plugins", {})
-    for skill in skills:
-        markets = [name for name, plugins in declared.items() if isinstance(plugins, dict) and skill.plugin in plugins]
-        if len(markets) != 1:
-            raise ContentError(
-                f"ai.plugins.{source.name}.select.{skill.name}.plugin: "
-                f"declare {skill.plugin!r} in one table of ai.authored_plugins, found {len(markets)}"
-            )
-
-
-def _copy_errors(copies: Sequence[FolderCopy]) -> Mapping[str, str]:
-    """Return an error for each source that shares a target folder."""
-    owners: dict[str, list[str]] = {}
-    for copy in copies:
-        owners.setdefault(copy.path, []).append(copy.source)
-    return {
-        name: f"{path} has more than one source: {', '.join(names)}"
-        for path, names in sorted(owners.items())
-        if len(names) > 1
-        for name in names
-    }
-
-
-def compile_catalog(
-    catalog: Any,
-    archives: Path,
-    output: Path,
-    authored: Path | None = None,
-    owners: Mapping[str, str] | None = None,
-    skip_hosts: Sequence[str] = (),
-) -> Mapping[str, Any]:
-    """Build each selected source and return a report.
-
-    A source that fails keeps its last good trees, and the other sources continue. The compiler does
-    not delete the tree of a source that is not declared, because a host can still have it registered.
-    A host in ``skip_hosts`` keeps its trees, because it can read them in place.
-    ``owners`` maps each ``<host>/<marketplace>`` path to the source that built it before.
-    The direct skills and the agents are in ``folders``. The installer writes them to the home directory.
-    """
-    sources, errors = parse_sources(catalog)
-    builds: dict[str, list[_Build]] = {}
+def compile_catalog(catalog: Catalog, sources: Path, authored: Path) -> Build:
+    """Build all content. An error in one source stops the run, so nothing changes."""
+    packages: list[HostPackage] = []
     folders: list[FolderCopy] = []
     skills: list[PluginSkill] = []
-    for source in sources:
-        try:
-            if not source.install:
-                continue
-            tree = read_archive(archives / f"{source.name}.tar.gz", source.sha256)
-            if source.kind == "plugins":
-                builds[source.name] = _prepare(source, tree)
-                continue
-            if source.kind == "agents":
-                folders.extend(take_agents(source, tree))
-                continue
-            for_plugins, direct = take_skills(source, tree)
-            _check_targets(catalog, source, for_plugins)
-            skills.extend(for_plugins)
-            folders.extend(direct)
-        except (ContentError, RecursionError) as error:
-            errors[source.name] = str(error)
-    errors.update(_copy_errors(folders))
-    if authored is not None:
-        packages_by_source, authored_errors = prepare_authored(
-            catalog, authored, Upstream(skills, _declared_skills(catalog), set(errors))
-        )
-        builds.update(
-            (name, [_Build(None, host, package) for host, package in items])
-            for name, items in packages_by_source.items()
-        )
-        errors.update(authored_errors)
-    errors.update(_collisions(builds))
-    errors.update(_taken(builds, owners or {}, errors))
-
-    packages = []
-    output.mkdir(parents=True, exist_ok=True)
-    for name, items in builds.items():
-        if name in errors:
+    for source in catalog.sources:
+        if not source.install:
             continue
         try:
-            # A generator keeps the packages that are complete when a later one fails.
-            packages.extend(
-                _report(build, publish(build.package.tree, output, build.path))
-                for build in items
-                if build.host not in skip_hosts
-            )
-        except (ContentError, OSError, UnicodeError) as error:
-            errors[name] = str(error)
-    return {
-        "packages": packages,
-        "folders": [folder for folder in folders if folder.source not in errors],
-        "errors": [{"source": name, "message": message} for name, message in sorted(errors.items())],
-    }
+            tree = _read_source(source, sources / source.name)
+            if source.kind == "plugins":
+                packages += [package_for_host(source, host, tree) for host in source.hosts]
+            elif source.kind == "agents":
+                folders += take_agents(source, tree)
+            else:
+                for_plugins, direct = take_skills(source, tree)
+                skills += for_plugins
+                folders += direct
+        except ContentError as error:
+            raise ContentError(f"ai.plugins.{source.name}: {error}") from error
+    packages += build_authored(catalog, authored, skills)
+    packages = [item for item in packages if item.plugins and item.marketplace not in catalog.ignored]
+    folders += [
+        FolderCopy(package.source, "cursor", f"{CURSOR_PLUGINS}/{plugin.name}", subtree(package.tree, plugin.path))
+        for package in packages
+        if package.host == "cursor"
+        for plugin in package.plugins
+    ]
+    build = Build(packages, folders)
+    _check_unique(build, catalog)
+    return build

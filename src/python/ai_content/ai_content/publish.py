@@ -42,8 +42,8 @@ def _is_current(tree: Mapping[str, Entry], target: Path) -> bool:
     } == tree
 
 
-def publish(tree: Mapping[str, Entry], output: Path, path: str) -> bool:
-    """Replace ``path`` only when its content differs. Return True after a replacement.
+def publish(tree: Mapping[str, Entry], output: Path, path: str, *, dry_run: bool = False) -> bool:
+    """Replace ``path`` only when its content differs. Return True when it does. A dry run only compares.
 
     A run that stops here leaves no folder or a complete one, and the next run converges.
     """
@@ -52,6 +52,8 @@ def publish(tree: Mapping[str, Entry], output: Path, path: str) -> bool:
         raise ContentError(f"{target.parent} is a symlink")
     if _is_current(tree, target):
         return False
+    if dry_run:
+        return True
     try:
         remove(output / _STAGING)
         write_tree(tree, staged)

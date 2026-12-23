@@ -8,8 +8,8 @@ The [lifecycle design](../../docs/designs/ai-content-lifecycle.md) explains the 
 
 [Plugin source folders](../chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/) contain the skills and resources for each authored plugin.
 A plugin that gets all its skills from upstream archives needs only a declaration, and no source folder.
-The [authored catalog](../chezmoi/.chezmoidata/ai/authored_plugins/) stores descriptions, authors, and optional choices (`enabled`, `hosts`, `environments`, `host_dirs`, `skills.<skill>`) under `ai.authored_plugins.<marketplace>.<plugin>`.
-Each plugin name can occur in only one authored marketplace.
+The [authored catalog](../chezmoi/.chezmoidata/ai/authored_plugins/) stores descriptions, authors, and optional choices (`enabled`, `hosts`, `environments`, `skills.<skill>`) under `ai.authored_plugins.<marketplace>.<plugin>`.
+For Antigravity and Cursor, a plugin name can occur in only one marketplace.
 An overlay can declare a marketplace with `authored = true` in `ai.marketplaces.<name>` and put its plugins in [`exact_authored/`](../chezmoi/dot_local/share/dotfiles-ai/exact_authored/)`exact_<name>/`.
 chezmoi deploys the sources to `~/.local/share/dotfiles-ai/authored/`, and the compiler writes `~/.local/share/dotfiles-ai/built/<host>/<marketplace>/` with generated manifests.
 
@@ -22,34 +22,32 @@ A plugin can replace the host list, and can have a native manifest for a host th
 
 ## Third-party capabilities
 
-The [marketplace catalog](../chezmoi/.chezmoidata/ai/marketplaces.toml) also declares public, internal, and host-provided marketplaces and their plugins.
+The [marketplace catalog](../chezmoi/.chezmoidata/ai/marketplaces.toml) also declares marketplaces that a host downloads, and their plugins.
 Apply removes a user-scope marketplace or plugin that no declaration names. To keep one that you added, declare its marketplace with `policy = "ignore"`.
 The [plugin catalog](../chezmoi/.chezmoidata/ai/plugins/) pins complete upstream archives, which keep their hooks and agents. 
 Each source has a pinned commit and archive SHA-256. Before you change a pin, review the upstream diff.
 
 The [skill catalog](../chezmoi/.chezmoidata/ai/skills/) and the [agent catalog](../chezmoi/.chezmoidata/ai/agents.toml) select single skills and agents from pinned archives.
 They are also `ai.plugins` tables, with a [`kind`](../python/ai_content/README.md#upstream-sources). Do not put them in the plugin catalog folder, because its pin checks need a `version` in each file.
-The [init template](../chezmoi/.chezmoi.toml.tmpl) selects each source with `installation_method`, and the [archive external](../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) downloads it.
+The [init template](../chezmoi/.chezmoi.toml.tmpl) selects each source with `installation_method`, and the [archive external](../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) downloads, checks, and extracts it.
 To remove a skill or an agent, set `enabled = false` or delete its entry. The next apply removes the copies that it owns.
 Review upstream skills and agents at their pinned commit before adding them.
 
 ## Tool delivery
 
 The [after-apply script](../chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl) builds the trees and installs the plugins of each host.
-Claude Code reads its tree in place. Codex, Antigravity, and Grok Build get copies, which apply compares by content.
-Apply keeps a plugin that you disabled disabled, and replaces a managed copy that you changed.
-It reports other folders in `~/.cursor/plugins/local` and keeps them.
+Claude Code reads its tree in place. Codex, Antigravity, and Grok Build get copies.
+Apply enables a plugin that you disabled, and replaces a declared Grok Build plugin, skill, or agent folder that you changed.
+It keeps other folders in `~/.cursor/plugins/local`.
 Selected upstream agents are delivered as native agents for Claude Code, native roles for Codex, or skills for Grok Build and Antigravity.
 
-## Plan and verify
+## Plan
 
 ```sh
-mise run ai:plan    # show what the next apply changes, without a change
-mise run ai:verify  # compare the installed content with the records of the last apply
+mise run ai:plan
 ```
 
-`chezmoi diff` does not show the generated content. `ai:plan` uses the sources and archives that chezmoi already deployed, so run `chezmoi apply --exclude scripts` first when they changed.
-Both commands exit with status 1 when they find a problem.
-The records are in `~/.local/state/dotfiles/ai-content.json`.
+`ai:plan` shows what the next apply changes, and writes nothing. `chezmoi diff` does not show the generated content.
+It uses the sources that chezmoi already deployed, so run `chezmoi apply --exclude scripts` first when they changed.
 
 See [AI checks](TEST.md) for validation and tests.

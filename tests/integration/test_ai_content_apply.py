@@ -24,6 +24,7 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
 PYTHON = REPOSITORY_ROOT / "src/python"
 SCRIPT = ".chezmoiscripts/run_after_ai-content.sh.tmpl"
 AUTHORED = "dot_local/share/dotfiles-ai/exact_authored"
+SOURCES = "dot_local/share/dotfiles-ai/exact_sources"
 ROOT = ".local/share/dotfiles-ai"
 FAKE_HOST = PYTHON / "ai_content/tests/fake_host.py"
 BASE_PACKAGES = {
@@ -50,6 +51,7 @@ class Machine:
             ".chezmoiexternals/ai-archives.toml.tmpl",
             SCRIPT,
             AUTHORED,
+            SOURCES,
         ):
             target = self.source / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -150,6 +152,7 @@ class Machine:
             # chezmoi must not change or omit a file of an archive.
             "AGENTS.md": "# Upstream",
             "expected_fixture": "x",
+            "dot_name.tmpl": "{{ not a template",
         }
         self.declare(self.archive(files), fixture={"hosts": ["claude"]})
 
@@ -174,7 +177,6 @@ def test_apply_installs_the_base_plugins_and_is_idempotent(machine):
     assert machine.apply().stdout == ""
     assert (machine.home / "calls").read_text() == ""
     assert machine.run(machine.cli.diff(exclude=("scripts",))).stdout == ""
-    machine.script("verify")
 
 
 @pytest.mark.skipif(shutil.which("agy") is None, reason="AGY is not installed")
@@ -219,11 +221,26 @@ def test_upstream_archive_is_installed_and_removed(machine):
     package = machine.home / ROOT / "built/claude/upstream"
     assert (package / "AGENTS.md").read_text() == "# Upstream"
     assert (package / "expected_fixture").is_file()
+    assert (package / "dot_name.tmpl").read_text() == "{{ not a template"
+    source = machine.home / ROOT / "sources/fixture"
+    (source / "stray").touch()
+    machine.apply()
+    assert not (source / "stray").exists()
     assert "up@upstream" in machine.hosts("claude")["plugins"]
     (machine.source / ".chezmoidata/ai/fixture.toml").unlink()
     machine.apply()
     assert "up@upstream" not in machine.hosts("claude")["plugins"]
     assert not package.exists()
+    assert not source.exists()
+
+
+def test_archive_with_a_wrong_digest_stops_apply(machine):
+    machine.add_upstream()
+    file = machine.source / ".chezmoidata/ai/fixture.toml"
+    digest = tomllib.loads(file.read_text())["ai"]["plugins"]["fixture"]["sha256"]
+    file.write_text(file.read_text().replace(digest, "0" * 64))
+    assert machine.apply(check=False).returncode != 0
+    assert not (machine.home / "claude.json").exists()
 
 
 def test_apply_moves_a_machine_from_the_earlier_bridge(machine):

@@ -9,15 +9,15 @@ skill_python=(uv run --frozen --isolated --only-group skill-check)
 authored=.local/share/dotfiles-ai/authored
 
 # This source has no externals, so chezmoi downloads nothing. A plugin of only downloaded skills is absent here.
-mkdir -p "$scratch/dest/${authored%/*}" "$scratch/archives" "$scratch/source/dot_local/share/dotfiles-ai"
-cp -R src/chezmoi/{.chezmoi.toml.tmpl,.chezmoidata,.chezmoidata.toml,.chezmoitemplates} "$scratch/source/"
+mkdir -p "$scratch/dest/${authored%/*}" "$scratch/sources" "$scratch/source/dot_local/share/dotfiles-ai"
+cp -R src/chezmoi/{.chezmoi.toml.tmpl,.chezmoidata,.chezmoidata.toml,.chezmoiignore.tmpl,.chezmoitemplates} "$scratch/source/"
 cp -R src/chezmoi/dot_local/share/dotfiles-ai/exact_authored "$scratch/source/dot_local/share/dotfiles-ai/"
 "${skill_chezmoi[@]}" init --promptDefaults
 "${skill_chezmoi[@]}" apply --exclude=scripts "$scratch/dest/$authored"
 "${skill_chezmoi[@]}" execute-template '{{ range .ai.plugins }}{{ $_ := unset . "installation_method" }}{{ end }}{{ toJson .ai }}' > "$scratch/catalog.json"
 PYTHONPATH=src/python/ai_content "${skill_python[@]}" python -B -m ai_content build \
-  --catalog "$scratch/catalog.json" --archives "$scratch/archives" \
-  --authored "$scratch/dest/$authored" --output "$scratch/built" > "$scratch/report.json"
+  --catalog "$scratch/catalog.json" --sources "$scratch/sources" \
+  --authored "$scratch/dest/$authored" --output "$scratch/built"
 for host in antigravity claude codex cursor; do
   "${skill_python[@]}" python scripts/check_skill_content.py "$scratch/built/$host/dotfiles" --host "$host"
 done

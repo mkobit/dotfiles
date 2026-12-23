@@ -1,40 +1,32 @@
-"""Read and change plugins through the command line of each host."""
+"""Install and remove plugins through the command line of each host."""
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import shutil
 import subprocess
-import sys
-import time
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Sequence
 
 from ai_content._compat import override
-from ai_content.tree import ContentError, Directory, Entry, Link, Tree, digest, is_within, read_tree, resolve
+from ai_content.tree import ContentError, digest, subtree
+
+if TYPE_CHECKING:
+    from ai_content.catalog import Catalog
+    from ai_content.marketplace import HostPackage
+    from ai_content.state import State
 
 _TIMEOUT = 600  # A host can clone a marketplace.
 # Claude Code uses these marketplace names for plugins that do not come from a marketplace.
 _NO_MARKETPLACE = ("builtin", "claude-plugin-test", "inline", "skills-dir", "synced")
-# Files that a host writes at the top of its copy.
-_HOST_FILES = (".in_use", ".orphaned_at")
 
 
 class HostUnavailableError(Exception):
     """Raised when the command of a host is not installed."""
 
 
-@dataclass(frozen=True)
-class Installed:
-    enabled: bool
-    version: str | None
-    path: Path | None  # the folder that the host reads, or for Codex the source folder
-
-
-def host_environment(home: Path) -> dict[str, str]:
+def _environment(home: Path) -> dict[str, str]:
     """Return an environment that keeps a host inside ``home``."""
     environment = {**os.environ, "HOME": str(home)}
     if home.resolve() != Path.home().resolve():
@@ -45,65 +37,29 @@ def host_environment(home: Path) -> dict[str, str]:
 
 
 def _path(value: object) -> Path | None:
-    return Path(value) if isinstance(value, str) and value else None
+    return Path(value).resolve() if isinstance(value, str) and value.startswith("/") else None
 
 
-def read_table(path: Path) -> Mapping[str, Any]:
-    """Return a JSON object, or an empty one when the file is absent or not valid."""
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return value if isinstance(value, dict) else {}
-
-
-def _log(text: str) -> None:
-    with contextlib.suppress(OSError):
-        print(f"ai-content: {text}", file=sys.stderr, flush=True)
-
-
-def _check_listed(path: Path, key: str | None, listed: set[str]) -> None:
-    """Refuse a list that omits an entry of its file. Claude Code lists nothing when it cannot read one entry."""
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return
-    except (OSError, ValueError) as error:
-        raise ContentError(f"{path} is not valid: {error}") from error
-    entries = value.get(key) if key is not None and isinstance(value, dict) else value
-    if not isinstance(entries, dict):
-        raise ContentError(f"{path} is not valid")
-    omitted = sorted(name for name, entry in entries.items() if entry and name not in listed)
-    if omitted:
-        raise ContentError(f"claude does not list {', '.join(omitted)}, which {path} has")
-
-
-class Cli:
-    """The command of one host. A dry run records each change and does not make it."""
+class Host:
+    """The command of one host. A dry run prints each change and does not make it."""
 
     name = ""
-    # Not for Claude Code, where a removal deletes the options, secrets, and data of the plugins.
-    removes_marketplace_first = False
+    command = ""
 
-    def __init__(self, home: Path, *, dry_run: bool) -> None:
-        self.home = home
-        self.dry_run = dry_run
-        self.actions: list[str] = []
-        self.environment = host_environment(home)
-        self._plugins: dict[str, Installed] | None = None
-        self._marketplaces: dict[str, Path | None] | None = None
-        # Marketplaces that the host provides itself, as the last list shows them.
-        self.built_in: set[str] = set()
+    def __init__(
+        self, home: Path, output: Path, state: State, catalog: Catalog, *, dry_run: bool = False, refresh: bool = False
+    ) -> None:
+        self.home, self.output, self.state, self.catalog = home, output, state, catalog
+        self.dry_run, self.refresh = dry_run, refresh
+        self.plugins: dict[str, bool] = {}  # installed plugin -> enabled
+        self.in_use: set[str] = set()  # marketplaces that a project uses
 
     def call(self, *arguments: str) -> str:
-        command = shutil.which(self.command, path=self.environment.get("PATH"))
+        environment = _environment(self.home)
+        command = shutil.which(self.command, path=environment.get("PATH"))
         if command is None:
             raise HostUnavailableError(self.command)
-        # The operation has one word, or two for a marketplace. The arguments can hold a private location.
-        operation = " ".join(arguments[: 2 if arguments[0] == "marketplace" else 1])
-        started = time.monotonic()
-        _log(f"{self.command} {operation}: start")
-        status: int | None = None
+        text = f"{self.command} plugin {' '.join(arguments)}"
         try:
             result = subprocess.run(
                 [command, "plugin", *arguments],
@@ -111,312 +67,219 @@ class Cli:
                 check=False,
                 cwd=self.home,
                 encoding="utf-8",
-                env=self.environment,
+                env=environment,
                 errors="replace",
                 stdin=subprocess.DEVNULL,
                 timeout=_TIMEOUT,
             )
-            status = result.returncode
         except (OSError, subprocess.TimeoutExpired) as error:
-            raise ContentError(f"{self.command} plugin {' '.join(arguments)}: {error}") from error
-        finally:
-            _log(f"{self.command} {operation}: end status={status} seconds={time.monotonic() - started:.1f}")
+            raise ContentError(f"{text}: {error}") from error
         if result.returncode:
-            detail = result.stderr.strip() or result.stdout.strip()
-            raise ContentError(f"{self.command} plugin {' '.join(arguments)} failed: {detail}")
+            raise ContentError(f"{text} failed: {result.stderr.strip() or result.stdout.strip()}")
         return result.stdout
 
-    @property
-    def command(self) -> str:
-        return self.name
-
     def change(self, *arguments: str) -> None:
-        """Make a change and discard what the last list returned."""
-        self.actions.append(f"{self.command} plugin {' '.join(arguments)}")
+        print(f"{self.command} plugin {' '.join(arguments)}", flush=True)
         if not self.dry_run:
-            self._plugins = self._marketplaces = None
             self.call(*arguments)
 
-    def register(self, name: str, locator: str) -> None:
-        """Add a marketplace, or move it to a new path."""
-        if self.removes_marketplace_first and name in self.marketplaces:
-            self.change("marketplace", "remove", name)
-        self.change("marketplace", "add", locator)
+    def list(self, *arguments: str) -> Any:
+        return json.loads(self.call(*arguments, "list", "--json"))
 
-    def note(self, text: str) -> None:
-        """Record a change that needs no command."""
-        self.actions.append(text)
-
-    def _list(self, *arguments: str) -> Any:
+    def converge(self, packages: Sequence[HostPackage]) -> None:
+        """Install and remove until the host has the declared plugins. The first failure stops this host."""
         try:
-            return json.loads(self.call(*arguments, "list", "--json"))
-        except ValueError as error:
-            raise ContentError(f"{self.command} returned a plugin list that is not JSON") from error
+            self.read()
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise ContentError(f"{self.command} returned an unknown list: {error!r}") from error
+        wanted = self.update(packages)
+        for key in [key for key in self.state if key.startswith(f"{self.name}:") and key not in wanted]:
+            del self.state[key]
 
-    @property
-    def plugins(self) -> Mapping[str, Installed]:
-        """Return the installed plugins by ``<plugin>@<marketplace>``."""
-        if self._plugins is None:
-            try:
-                self._plugins = self._read_plugins()
-            except (AttributeError, KeyError, TypeError) as error:
-                raise ContentError(f"{self.command} returned an unknown plugin list: {error!r}") from error
-        return self._plugins
-
-    @property
-    def marketplaces(self) -> Mapping[str, Path | None]:
-        """Return the registered marketplaces, with the folder of each local one."""
-        if self._marketplaces is None:
-            try:
-                self._marketplaces = self._read_marketplaces()
-            except (AttributeError, KeyError, TypeError) as error:
-                raise ContentError(f"{self.command} returned an unknown marketplace list: {error!r}") from error
-        return self._marketplaces
-
-    def _read_plugins(self) -> dict[str, Installed]:
+    def read(self) -> None:
+        """Read all lists, before the first change."""
         raise NotImplementedError
 
-    def _read_marketplaces(self) -> dict[str, Path | None]:
+    def update(self, packages: Sequence[HostPackage]) -> set[str]:
+        """Make the changes, and return the keys of the declared items in the state."""
         raise NotImplementedError
 
 
-class Claude(Cli):
-    name = "claude"
+class _MarketplaceHost(Host):
+    """Claude Code and Codex, which register marketplaces. ``plugins`` has ``<plugin>@<marketplace>`` names."""
 
-    def __init__(self, home: Path, *, dry_run: bool) -> None:
-        super().__init__(home, dry_run=dry_run)
-        # Marketplaces that a project uses. Their removal also removes the project plugins.
-        self.project_marketplaces: set[str] = set()
-        self._folders: dict[str, Path | None] = {}
+    refresh_command = ""
+    # Codex refuses a second source for a name. For Claude Code, a removal deletes the options, secrets,
+    # and data of the plugins, so never remove first.
+    removes_first = False
+    # Claude Code reads a local marketplace in place, so new content needs no command.
+    runs_copy = False
+
+    def __init__(self, *arguments: Any, **keys: Any) -> None:
+        super().__init__(*arguments, **keys)
+        self.marketplaces: dict[str, Path | None] = {}  # with the folder of each local one
+        self.built_in: set[str] = set()  # marketplaces that the host provides itself
+
+    def install(self, plugin: str) -> None:
+        raise NotImplementedError
+
+    def enable(self, plugin: str) -> None:
+        raise NotImplementedError
+
+    def upgrade(self, plugin: str) -> None:
+        raise NotImplementedError
+
+    def uninstall(self, plugin: str) -> None:
+        raise NotImplementedError
+
+    def _register(self, name: str, locator: str, *, downloaded: bool) -> None:
+        key = f"{self.name}:{name}"
+        # A host does not report a remote source in the form of the catalog, so compare it with the state.
+        moved = self.marketplaces.get(name) != _path(locator) or (
+            downloaded and self.state.get(key, locator) != locator
+        )
+        if name not in self.marketplaces or moved:
+            if self.removes_first and name in self.marketplaces:
+                self.change("marketplace", "remove", name)
+            self.change("marketplace", "add", locator)
+        elif downloaded and self.refresh:
+            self.change("marketplace", self.refresh_command, name)
+        self.state[key] = locator
 
     @override
-    def _read_plugins(self) -> dict[str, Installed]:
-        items = self._list()
-        _check_listed(claude_plugins(self.home) / "installed_plugins.json", "plugins", {item["id"] for item in items})
-        plugins = {}
-        self.project_marketplaces.clear()
-        for item in items:
+    def update(self, packages: Sequence[HostPackage]) -> set[str]:
+        downloads = [item for item in self.catalog.downloads if self.name in item.plugins]
+        locators = {item.marketplace: str(self.output / self.name / item.marketplace) for item in packages}
+        for name, locator in locators.items():
+            self._register(name, locator, downloaded=False)
+        for item in downloads:
+            self._register(item.name, item.locator, downloaded=True)
+        built = {
+            f"{plugin.name}@{item.marketplace}": digest(subtree(item.tree, plugin.path))
+            for item in packages
+            for plugin in item.plugins
+        }
+        downloaded = {f"{plugin}@{item.name}": "" for item in downloads for plugin in item.plugins[self.name]}
+        wanted = {**built, **downloaded}
+        for plugin, content in wanted.items():
+            key = f"{self.name}:{plugin}"
+            changed = self.runs_copy and self.state.get(key) != content
+            if plugin not in self.plugins:
+                self.install(plugin)
+            elif not self.plugins[plugin]:
+                self.enable(plugin)
+            elif changed or (self.refresh and plugin in downloaded):
+                self.upgrade(plugin)
+            self.state[key] = content
+
+        names = {*locators, *(item.name for item in downloads)}
+        kept = self.catalog.ignored | self.built_in
+        installed = set(self.plugins)
+        if self.runs_copy:
+            # Codex does not list a plugin that its marketplace no longer has, but keeps its configuration.
+            owned = (key.partition(":") for key in self.state)
+            installed.update(item for host, _, item in owned if host == self.name and "@" in item)
+        for plugin in sorted(installed - set(wanted)):
+            if plugin.rpartition("@")[2] not in kept:
+                self.uninstall(plugin)
+        for name in sorted(set(self.marketplaces) - names - kept - self.in_use):
+            self.change("marketplace", "remove", name)
+        return {f"{self.name}:{item}" for item in (*names, *wanted)}
+
+
+class Claude(_MarketplaceHost):
+    name = command = "claude"
+    refresh_command = "update"
+
+    @override
+    def read(self) -> None:
+        for item in self.list("marketplace"):
+            self.marketplaces[item["name"]] = _path(item.get("path")) if item.get("source") == "directory" else None
+        for item in self.list():
             marketplace = item["id"].rpartition("@")[2]
             if marketplace in _NO_MARKETPLACE or "installPath" not in item:
                 continue
-            if item["scope"] != "user":
-                self.project_marketplaces.add(marketplace)
-                continue
-            path = _path(item.get("readFromFolder")) or _path(item["installPath"])
-            plugins[item["id"]] = Installed(item["enabled"] is True, item.get("version"), path)
-        return plugins
+            if item["scope"] == "user":
+                self.plugins[item["id"]] = item["enabled"] is True
+            else:
+                # The removal of a marketplace also removes the plugins of a project.
+                self.in_use.add(marketplace)
 
     @override
-    def _read_marketplaces(self) -> dict[str, Path | None]:
-        items = self._list("marketplace")
-        _check_listed(claude_plugins(self.home) / "known_marketplaces.json", None, {item["name"] for item in items})
-        self._folders = {item["name"]: _path(item.get("installLocation")) for item in items}
-        return {item["name"]: _path(item.get("path")) if item.get("source") == "directory" else None for item in items}
-
-    @override
-    def register(self, name: str, locator: str) -> None:
-        if name in self.marketplaces and not locator.startswith("/"):
-            # Claude Code refuses this. A removal deletes data, so a person must decide.
-            raise ContentError(
-                f"Claude Code cannot move a registered marketplace to {locator}. To replace it, and to delete the "
-                f"options, secrets, and data of its plugins, run: claude plugin marketplace remove {name}"
-            )
-        super().register(name, locator)
-
-    def dependencies(self, plugin: str) -> set[str]:
-        """Return the plugins that the installed ``plugin`` needs."""
-        self.marketplaces  # noqa: B018 - reads the folders
-        name, _, marketplace = plugin.rpartition("@")
-        installed, folder = self.plugins.get(plugin), self._folders.get(marketplace)
-        tables = [read_table(installed.path / ".claude-plugin/plugin.json")] if installed and installed.path else []
-        index = read_table(folder / ".claude-plugin/marketplace.json") if folder else {}
-        entries = index.get("plugins")
-        tables.extend(
-            entry
-            for entry in (entries if isinstance(entries, list) else [])
-            if isinstance(entry, dict) and entry.get("name") == name
-        )
-        return dependency_names(tables, marketplace)
-
-    def refresh(self, name: str) -> None:
-        self.change("marketplace", "update", name)
-
     def install(self, plugin: str) -> None:
         self.change("install", plugin, "--scope", "user")
-        if not self.dry_run and plugin in self.plugins and not self.plugins[plugin].enabled:
-            self.change("enable", plugin, "--scope", "user")
 
-    def update(self, plugin: str) -> None:
+    @override
+    def enable(self, plugin: str) -> None:
+        self.change("enable", plugin, "--scope", "user")
+
+    @override
+    def upgrade(self, plugin: str) -> None:
         self.change("update", plugin, "--scope", "user")
 
+    @override
     def uninstall(self, plugin: str) -> None:
         self.change("uninstall", plugin, "--scope", "user")
 
 
-class Codex(Cli):
-    name = "codex"
-    # Codex refuses a second path. It keeps the enabled state of the plugins in its configuration.
-    removes_marketplace_first = True
+class Codex(_MarketplaceHost):
+    name = command = "codex"
+    refresh_command = "upgrade"
+    removes_first = True
+    runs_copy = True
 
     @override
-    def _read_plugins(self) -> dict[str, Installed]:
-        return {
-            item["pluginId"]: Installed(
-                item["enabled"] is True, item.get("version"), _path((item.get("source") or {}).get("path"))
-            )
-            for item in self._list()["installed"]
-            if item["installed"] is True
-        }
-
-    @override
-    def _read_marketplaces(self) -> dict[str, Path | None]:
-        marketplaces = {}
-        for item in self._list("marketplace")["marketplaces"]:
-            source = item.get("marketplaceSource") or {}
+    def read(self) -> None:
+        for item in self.list("marketplace")["marketplaces"]:
+            source = item.get("marketplaceSource")
             if not source:
                 # The name depends on the login, such as openai-curated. No command can remove it.
                 self.built_in.add(item["name"])
-            marketplaces[item["name"]] = _path(source.get("source")) if source.get("sourceType") == "local" else None
-        return marketplaces
+                continue
+            self.marketplaces[item["name"]] = (
+                _path(source.get("source")) if source.get("sourceType") == "local" else None
+            )
+        self.plugins = {
+            item["pluginId"]: item["enabled"] is True for item in self.list()["installed"] if item["installed"] is True
+        }
 
-    def repair(self, names: Mapping[str, str | None]) -> None:
-        """Remove registrations whose folder has no manifest. One of them makes each list command fail."""
-        try:
-            self.marketplaces  # noqa: B018 - reading raises
-        except ContentError as error:
-            suffix = ": marketplace root does not contain a supported manifest"
-            broken = [
-                name
-                for name in sorted(names)
-                if any(line.startswith(f"- `{name}` at ") and line.endswith(suffix) for line in str(error).splitlines())
-            ]
-            if not broken:
-                raise
-            for name in broken:
-                self.change("marketplace", "remove", name)
-                locator = names[name]
-                if locator is not None:
-                    self.change("marketplace", "add", locator)
-            if self.dry_run:
-                raise ContentError(
-                    f"no list is available until apply repairs {', '.join(broken)}, so this plan omits other changes"
-                ) from error
-
-    def refresh(self, name: str) -> None:
-        self.change("marketplace", "upgrade", name)
-
+    @override
     def install(self, plugin: str) -> None:
         """Install a plugin, or replace its copy. This also enables it."""
         self.change("add", plugin)
 
-    update = install
+    enable = upgrade = install
 
+    @override
     def uninstall(self, plugin: str) -> None:
         self.change("remove", plugin)
 
-    def copy(self, plugin: str) -> Path | None:
-        """Return the installed copy. The plugin list has only the source."""
-        installed = self.plugins.get(plugin)
-        if installed is None or installed.version is None:
-            return None
-        return codex_cache(self.home, plugin) / installed.version
 
+class Antigravity(Host):
+    """Antigravity runs a copy of each plugin and does not report a marketplace."""
 
-class Antigravity(Cli):
-    name = "antigravity"
-
-    @property
-    @override
-    def command(self) -> str:
-        return "agy"
+    name, command = "antigravity", "agy"
 
     @override
-    def _read_plugins(self) -> dict[str, Installed]:
-        """Return the plugins by name. Antigravity does not report a marketplace."""
-        return {
-            item["name"]: Installed(item.get("enabled") is not False, item.get("version"), Path(item["path"]))
-            for item in self._list()
-        }
+    def read(self) -> None:
+        self.plugins = {item["name"]: item.get("enabled") is not False for item in self.list()}
 
-
-def dependency_names(tables: Iterable[Mapping[str, Any]], marketplace: str) -> set[str]:
-    """Return the dependencies in plugin manifests and marketplace entries, as ``<plugin>@<marketplace>``."""
-    names = set()
-    for table in tables:
-        items = table.get("dependencies")
-        for item in items if isinstance(items, list) else []:
-            entry = item if isinstance(item, dict) else {"name": item}
-            other = entry.get("name")
-            if isinstance(other, str):
-                names.add(other if "@" in other else f"{other}@{entry.get('marketplace') or marketplace}")
-    return names
-
-
-def claude_plugins(home: Path) -> Path:
-    """Return the folder with the plugin records of Claude Code."""
-    return Path(host_environment(home).get("CLAUDE_CONFIG_DIR") or home / ".claude", "plugins")
-
-
-def codex_cache(home: Path, plugin: str) -> Path:
-    """Return the folder that holds one folder for each installed version."""
-    root = host_environment(home).get("CODEX_HOME") or str(home / ".codex")
-    name, _, marketplace = plugin.rpartition("@")
-    return Path(root, "plugins/cache", marketplace, name)
-
-
-def _follow(tree: Mapping[str, Entry], root: str) -> Tree:
-    """Return a folder with each link replaced by its target."""
-    children: dict[str, list[str]] = {}
-    for path in tree:
-        parent, _, name = path.rpartition("/")
-        children.setdefault(parent or ".", []).append(name)
-    result: Tree = {}
-
-    def add(real: str, prefix: str, parents: tuple[str, ...]) -> None:
-        if real in parents:
-            raise ContentError(f"link loop at {prefix!r}")
-        for name in children.get(real, []):
-            target = resolve(tree, name if real == "." else f"{real}/{name}")
-            content = tree.get(target, Directory() if target == "." else None)
-            if content is None:
-                raise ContentError(f"link {prefix + name!r} has no target")
-            result[prefix + name] = content
-            if isinstance(content, Directory):
-                add(target, f"{prefix}{name}/", (*parents, real))
-
-    add(resolve(tree, root), "", ())
-    return result
-
-
-def as_copied(tree: Mapping[str, Entry], root: str, host: str) -> Tree:
-    """Return one plugin folder of a tree as ``host`` copies it.
-
-    Observed with Claude Code 2.1.355, codex-cli 0.178.0, and agy 1.6.2: Codex skips links, and
-    Antigravity follows them.
-    """
-    if host == "antigravity":
-        return _follow(tree, root)
-    root = resolve(tree, root)
-    prefix = 0 if root == "." else len(root) + 1
-    return {
-        path[prefix:]: entry
-        for path, entry in tree.items()
-        if path != root and is_within(path, root) and not (host == "codex" and isinstance(entry, Link))
-    }
-
-
-def copy_digest(copy: Path, package: Mapping[str, Entry]) -> str | None:
-    """Return the digest of an installed copy without the files that its host or Python added."""
-    if copy.is_symlink() or not copy.is_dir():
-        return None
-    try:
-        tree = read_tree(copy)
-    except (ContentError, OSError):
-        return None
-    return digest(
-        {
-            path: entry
-            for path, entry in tree.items()
-            if path in package or not (path.split("/")[0] in _HOST_FILES or "__pycache__" in path.split("/"))
-        }
-    )
+    @override
+    def update(self, packages: Sequence[HostPackage]) -> set[str]:
+        wanted = set()
+        for package in packages:
+            for plugin in package.plugins:
+                key, content = f"{self.name}:{plugin.name}", digest(subtree(package.tree, plugin.path))
+                wanted.add(key)
+                if plugin.name not in self.plugins or self.state.get(key) != content:
+                    self.change("install", str(self.output / self.name / package.marketplace / plugin.path))
+                if not self.plugins.get(plugin.name, True):
+                    # An installation over the copy keeps a plugin disabled.
+                    self.change("enable", plugin.name)
+                self.state[key] = content
+        for key in sorted(self.state):
+            host, _, name = key.partition(":")
+            # Other plugins can belong to a person, because there is no marketplace to declare.
+            if host == self.name and key not in wanted and name in self.plugins:
+                self.change("uninstall", name)
+        return wanted

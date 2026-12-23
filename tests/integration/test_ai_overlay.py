@@ -36,16 +36,12 @@ owner = "Example team"
 display_name = "Team"
 
 [ai.marketplaces.hosted-one]
-source_type = "internal"
 source_locator = "example/hosted-one"
 hosts = ["claude"]
-order = 10
 
 [ai.marketplaces.hosted-one.plugins.alpha]
-order = 1
 
 [ai.marketplaces.hosted-two]
-source_type = "internal"
 source_locator = "example/hosted-two"
 hosts = ["claude", "codex"]
 
@@ -143,7 +139,6 @@ def test_overlay_that_follows_the_section_applies(overlay):
     for path in (".claude/agents/people/helper.md", ".codex/agents/people/helper.toml"):
         assert (overlay.home / path).is_file()
     assert overlay.apply().stdout == ""
-    overlay.script("verify")
 
 
 @pytest.mark.parametrize(
@@ -166,6 +161,9 @@ def test_overlay_that_follows_the_section_applies(overlay):
         ("[ai.plugin_bridge]\ndefault_hosts = []", "ai.plugin_bridge.default_hosts is now ai.default_hosts"),
         ('[ai.plugin_bridge]\nenvironment = "e"', "ai.plugin_bridge.environment is now ai.environment"),
         ("[ai.plugin_bridge.marketplace]", "ai.plugin_bridge.marketplace is now ai.marketplaces.<name>"),
+        ('[ai.marketplaces.x]\nsource_type = "internal"', "ai.marketplaces.x.source_type is not used"),
+        ('[ai.marketplaces.x]\nsource_type = "host-provided"', 'replace the keys with policy = "ignore"'),
+        ("[ai.marketplaces.x]\norder = 1", "ai.marketplaces.x.order is not used"),
         ("[ai.plugin_manifest_paths]", "ai.plugin_manifest_paths is not used"),
     ],
 )

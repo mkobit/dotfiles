@@ -138,15 +138,14 @@ def test_built_marketplace_index_is_valid(chezmoi_dest, plugin_host, index):
 
 @pytest.mark.integration
 def test_ai_content_state(chezmoi_dest):
-    """The state file records the source of each installed item, and nothing of the earlier bridge stays."""
+    """The state file records the installed items, and nothing of the earlier versions stays."""
     state = chezmoi_dest / ".local/state/dotfiles"
     records = json.loads((state / "ai-content.json").read_text(encoding="utf-8"))
-    assert records["version"] == 1
-    assert records["items"]
-    assert all(item["source"] for item in records["items"])
-    assert {record["source"] for record in records["folders"].values()} == {"agency-agents", "wshobson-agents"}
+    assert records["version"] == 2
+    assert {".claude/agents/agency-agents", ".claude/agents/wshobson-agents"} <= set(records["items"])
     assert not list(state.glob("agent-plugin-*"))
     assert not (chezmoi_dest / ".local/share/agent-plugins").exists()
+    assert not (chezmoi_dest / ".local/share/dotfiles-ai/archives").exists()
 
 
 # Tool agent directories actively deployed to by the ai_content package.
