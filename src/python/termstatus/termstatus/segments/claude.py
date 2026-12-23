@@ -14,9 +14,9 @@ from termstatus.segments.constants import (
     DIM,
     GREEN,
     MAGENTA,
-    ORANGE,
-    RED,
     RESET,
+    effort_style,
+    format_effort,
     get_icon,
 )
 
@@ -55,13 +55,6 @@ def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]
     ]
 
 
-_EFFORT_COLORS = {"low": DIM, "medium": GREEN, "high": MAGENTA, "xhigh": ORANGE, "max": RED}
-
-
-def _effort_color(level: str) -> str:
-    return _EFFORT_COLORS.get(level, DIM)
-
-
 def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
     results = [
         _segment(0, 0, get_icon("robot")),
@@ -79,11 +72,10 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
             ),
         ]
     if bool(payload.effort.level):
-        color = _effort_color(payload.effort.level)
         results = [
             *results,
-            _segment(_EFFORT_LINE, 0, f"{color}{get_icon('effort')}{RESET}"),
-            _segment(_EFFORT_LINE, 1, payload.effort.level),
+            _segment(_EFFORT_LINE, 0, f"{effort_style(payload.effort.level)}{get_icon('effort')}{RESET}"),
+            _segment(_EFFORT_LINE, 1, format_effort(payload.effort.level)),
         ]
     if bool(payload.fast_mode):
         results = [*results, _segment(_EFFORT_LINE, 1, f"{AMBER}{get_icon('fast')} fast{RESET}")]

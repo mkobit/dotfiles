@@ -136,7 +136,7 @@ def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text
     )
 
 
-def _identity_grid(rows: Sequence[tuple[Text, Text, Text]], max_width: int) -> Table:
+def identity_grid(rows: Sequence[tuple[Text, Text, Text]], max_width: int) -> Table:
     """A narrow terminal puts each trailing cell below its body, so that neither is cut off."""
     widths = [max((row[column].cell_len for row in rows), default=0) for column in range(3)]
     if sum(widths) + _IDENTITY_GAP * 2 > max_width:
@@ -212,6 +212,17 @@ def _beside(identity: Table, rows: Sequence[dict[int, str]], max_width: int) -> 
     return outer
 
 
+def compose(identity: Table, stat_rows: Sequence[dict[int, str]], max_width: int) -> list[Table | Text]:
+    """Puts the stats beside the identity rows, or below them when the terminal is too narrow."""
+    beside = _beside(identity, stat_rows, max_width) if identity.row_count else None
+    if beside is not None:
+        return [beside]
+    stats = _stats_grid(stat_rows, max_width)
+    if not stats.row_count:
+        return [identity]
+    return [identity, Text(""), stats] if identity.row_count else [stats]
+
+
 def render_lines(
     payload: StatusLineStdIn | None,
     git_info: GitInfo | None,
@@ -232,23 +243,14 @@ def render_lines(
     effective_width = _effective_width(terminal_width)
     lines_map = _group_segments_by_line(segments_list)
 
-    identity = _identity_grid(
+    identity = identity_grid(
         [_build_row_cells(segs) for line, segs in lines_map.items() if line < STATS_LINE], effective_width
     )
 
     stat_rows = [
         {s.column or 0: s.segment.text for s in segs} for line, segs in lines_map.items() if line >= STATS_LINE
     ]
-    beside = _beside(identity, stat_rows, effective_width) if identity.row_count else None
-
-    tables: list[Table | Text]
-    if beside is not None:
-        tables = [beside]
-    else:
-        stats = _stats_grid(stat_rows, effective_width)
-        tables = [identity]
-        if stats.row_count:
-            tables = [*tables, Text(""), stats] if identity.row_count else [stats]
+    tables = compose(identity, stat_rows, effective_width)
 
     console = Console(
         width=effective_width + _PANEL_WIDTH,

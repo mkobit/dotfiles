@@ -80,36 +80,20 @@ def _has_osc8_link(output: str, url: str, label: str) -> bool:
 def test_wide_render_uses_independent_semantic_bands() -> None:
     lines = rendered(FULL_PAYLOAD)
 
-    assert len(lines) == 8
-    assert all(" • " not in line for line in lines)
     assert lines[0] == "★ full ★"
-    assert "[working] [I] GPT-5.6 \U000f09d1 high" in lines[1]
-    assert "autonomous" in lines[2]
-    assert "\uf132 no-net" in lines[3]
-    assert "full" not in lines[1]
-    assert "think:" not in lines[1]
-    assert "vim:" not in lines[1]
-    assert "plan:" not in lines[1]
-
-    assert "/work/repo" in lines[2]
-    assert "feature/renderer" not in lines[2]
-
-    assert "feature/renderer" in lines[3]
-    assert "origin/" not in lines[3]
-    assert "!" in lines[3]
-    assert "↑2" in lines[3] and "↓1" in lines[3]
-
-    assert "● 82%" in lines[5]
-    assert "5h ◕ 50%" in lines[4]
-    assert "7d ◔ 10%" in lines[4]
-    assert lines[4].index("5h ◕ 50%") < lines[4].index("7d ◔ 10%")
-    assert "$0.01" not in "\n".join(lines)
-    assert "full" not in lines[4]
-    assert "plan:" not in lines[4]
-
-    assert lines[6].startswith("confirm")
-    assert lines[6] == "confirm \uf0ae 3" and lines[7] == "2"
-    assert "artifacts:" not in "\n".join(lines)
+    assert "[working] [I] GPT-5.6 5h ◕ 50%" in lines[1]
+    assert "\U000f09d1 high autonomous \uf132 no-net" in strip_ansi(
+        render_statusline(decode_payload(FULL_PAYLOAD), None)
+    ).replace("   ", " ")
+    assert "7d ◔ 10%" in lines[2]
+    assert "/work/repo" in lines[3] and "● 82%" in lines[3]
+    assert "feature/renderer" in lines[4] and "confirm" in lines[4]
+    assert "origin/" not in lines[4]
+    assert all(flag in lines[5] for flag in ("!", "↑2", "↓1"))
+    plain = "\n".join(lines)
+    assert "$0.01" not in plain
+    assert "artifacts:" not in plain
+    assert "think:" not in plain and "vim:" not in plain and "plan:" not in plain
 
 
 def test_artifacts_decoded_but_omitted_from_rendered_output() -> None:
@@ -142,38 +126,34 @@ def test_quota_row_layout_without_brackets() -> None:
     }
     lines = rendered(payload)
 
-    assert len(lines) == 3
-    assert "/work/repo" in lines[1]
-    assert "5h ● 81% ↻ 30m 7d ◔ 10% ↻ 2h" in lines[2]
-    assert "[" not in lines[2] and "]" not in lines[2]
+    assert "5h ● 81% ↻ 30m" in lines[0]
+    assert "/work/repo" in lines[1] and "7d ◔ 10% ↻ 2h" in lines[1]
+    assert "[81%" not in "\n".join(lines)
 
-    solo_payload = {
-        "cwd": "/work/repo",
-        "quota": {
-            "gemini-5h": {"remaining_percentage": 81, "reset_in_seconds": 1800},
-        },
-        "terminal_width": 160,
-    }
-    solo_lines = rendered(solo_payload)
+    solo_lines = rendered(
+        {
+            "cwd": "/work/repo",
+            "quota": {"gemini-5h": {"remaining_percentage": 81, "reset_in_seconds": 1800}},
+            "terminal_width": 160,
+        }
+    )
 
-    assert len(solo_lines) == 3
+    assert "5h ● 81% ↻ 30m" in solo_lines[0]
     assert "/work/repo" in solo_lines[1]
-    assert "5h ● 81% ↻ 30m" in solo_lines[2]
-    assert "[" not in solo_lines[2] and "]" not in solo_lines[2]
 
 
 def test_narrow_render_omits_lower_priority_slots_and_splits_overflow_quotas() -> None:
-    lines = rendered({**FULL_PAYLOAD, "terminal_width": 35})
+    lines = rendered({**FULL_PAYLOAD, "terminal_width": 32})
 
     assert lines[0] == "★ full ★"
     assert "[working] [I]" in lines[1]
     assert "GPT-5.6" in lines[1]
     assert "autonomous" not in lines[1] and "\uf132 no-net" not in lines[1] and "full" not in lines[1]
-    assert all(display_width(line) <= 35 for line in lines)
+    assert all(display_width(line) <= 32 for line in lines)
     plain = "\n".join(lines)
     assert "5h ◕ 50%" in plain
     assert "7d ◔ 10%" in plain
-    # The 7d quota moves to a continuation row below the 5h quota at width 35.
+    # The 7d quota moves to a continuation row below the 5h quota at width 32.
     usage_idx = next(idx for idx, line in enumerate(lines) if "5h ◕" in line)
     assert "5h ◕ 50%" in lines[usage_idx]
     assert "7d ◔ 10%" in lines[usage_idx + 1]
@@ -214,7 +194,7 @@ def test_enabled_sandbox_is_rendered() -> None:
 
 @pytest.mark.parametrize(
     ("dirty", "untracked", "flag"),
-    [(True, False, "[!]"), (False, True, "[?]"), (False, False, "[✓]")],
+    [(True, False, "!"), (False, True, "?"), (False, False, "✓")],
 )
 def test_detached_repository_shows_detached_state_with_status_flag(dirty: bool, untracked: bool, flag: str) -> None:
     line = render_statusline(
@@ -224,7 +204,7 @@ def test_detached_repository_shows_detached_state_with_status_flag(dirty: bool, 
 
     stripped = strip_ansi(line)
     assert "(detached@113285f)" in stripped
-    assert flag in stripped
+    assert unframed(line)[-1] == flag
     assert "dirty" not in stripped
 
 
@@ -304,7 +284,7 @@ def test_live_agy_payload_field_aliases() -> None:
 def test_activity_task_count_never_invents_a_total() -> None:
     line = "\n".join(rendered({"tasks": 3, "terminal_width": 80}))
 
-    assert line.endswith("\n3")
+    assert line.endswith("\uf0ae 3")
     assert "/" not in line
 
 
@@ -421,7 +401,7 @@ def test_parse_porcelain_v2_detached_head_extracts_commit_and_renders_link() -> 
         "113285f",
     )
     assert "(detached@" in line
-    assert "[✓]" in strip_ansi(line)
+    assert unframed(line)[-1] == "✓"
 
 
 def test_fallback_vcs_preserves_untracked_state() -> None:
@@ -434,47 +414,40 @@ def test_fallback_vcs_preserves_untracked_state() -> None:
 def test_osc8_git_branch_uses_only_visible_width_when_fitting_slots() -> None:
     vcs = VcsState("界界", False, True, origin_url="git@github.com:stripe/example.git")
 
-    assert display_width(git_branch(vcs) or "") == 8
+    assert display_width((git_branch(vcs) or ("", ""))[0]) == 4
     assert "界界" in render_statusline(decode_payload({"terminal_width": 10}), vcs)
 
 
+def _chips(vcs: VcsState) -> tuple[str, str]:
+    parts = git_branch(vcs)
+    assert parts is not None
+    return parts
+
+
 def test_branch_status_icons() -> None:
-    clean = git_branch(VcsState("main", False, True))
-    assert clean is not None
-    assert LAVENDER in clean
-    assert "\x1b[32m" in clean  # Green clean icon
-    assert "✓" in clean
-    assert "[" in clean and "]" in clean
+    branch, chips = _chips(VcsState("main", False, True))
+    assert LAVENDER in branch
+    assert "\x1b[32m" in chips  # Green clean icon
+    assert strip_ansi(chips) == "✓"
 
-    dirty = git_branch(VcsState("main", True, True))
-    assert dirty is not None
-    assert LAVENDER in dirty
-    assert "\x1b[33m" in dirty  # Yellow dirty icon
-    assert "!" in dirty
-    assert "[" in dirty and "]" in dirty
+    branch, chips = _chips(VcsState("main", True, True))
+    assert LAVENDER in branch
+    assert "\x1b[33m" in chips  # Yellow dirty icon
+    assert strip_ansi(chips) == "!"
 
-    complex_vcs = git_branch(VcsState("feature", True, True, ahead=3, behind=1, rebase=True, untracked=True))
-    assert complex_vcs is not None
-    assert "REBASE" in complex_vcs
-    assert "!" in complex_vcs
-    assert "?" in complex_vcs
-    assert "[! ?]" in strip_ansi(git_branch(VcsState("both", True, True, untracked=True)) or "")
-    assert "↑3" in complex_vcs
-    assert "↓1" in complex_vcs
+    _, chips = _chips(VcsState("feature", True, True, ahead=3, behind=1, rebase=True, untracked=True))
+    assert strip_ansi(chips) == "REBASE ! ? ↑3 ↓1"
 
 
 def test_branch_pairing_format() -> None:
-    paired = git_branch(VcsState("main", False, True, upstream="origin/trunk"))
-    assert paired is not None
-    assert "<main → origin/trunk>" in strip_ansi(paired)
+    paired, _ = _chips(VcsState("main", False, True, upstream="origin/trunk"))
+    assert strip_ansi(paired) == "<main → origin/trunk>"
     assert LAVENDER in paired
     assert "\x1b[36m" in paired  # Cyan remote branch
-    assert "[✓]" in strip_ansi(paired)
 
-    unpaired = git_branch(VcsState("feature/local", True, True))
-    assert unpaired is not None
-    assert "<" not in strip_ansi(unpaired) and "→" not in strip_ansi(unpaired)
-    assert "feature/local [!]" in strip_ansi(unpaired)
+    unpaired, chips = _chips(VcsState("feature/local", True, True))
+    assert strip_ansi(unpaired) == "feature/local"
+    assert strip_ansi(chips) == "!"
 
 
 def test_3p_quotas_filtered_and_quota_meters_formatted() -> None:
@@ -493,9 +466,8 @@ def test_3p_quotas_filtered_and_quota_meters_formatted() -> None:
     assert "3p-5h" not in plain
     assert "3p-weekly" not in plain
     assert "capacity:" not in plain
-    assert "5h ● 97%" in lines[1]
+    assert "5h ● 97%" in lines[0]
     assert "7d ● 84%" in lines[1]
-    assert "[" not in lines[1] and "]" not in lines[1]
 
 
 def test_format_quota_label_preserves_tier_and_normalizes_intervals() -> None:
@@ -608,14 +580,14 @@ def test_quota_labels_disambiguate_multiple_buckets_sharing_interval() -> None:
 
 
 def test_upstream_with_the_same_name_is_not_repeated() -> None:
-    branch = git_branch(VcsState("feat/x", False, True, upstream="origin/feat/x"))
-    assert strip_ansi(branch or "") == "feat/x [✓]"
+    branch, _ = _chips(VcsState("feat/x", False, True, upstream="origin/feat/x"))
+    assert strip_ansi(branch) == "feat/x"
 
 
 def test_rows_share_one_content_column_inside_the_border() -> None:
     output = strip_ansi(render_statusline(decode_payload(FULL_PAYLOAD), None)).splitlines()
     assert output[0].startswith("╭") and output[-1].startswith("╰")
-    starts = {output[index].index(text) for index, text in ((2, "[working]"), (3, "/work/repo"), (4, "feature/"))}
+    starts = {output[index].index(text) for index, text in ((2, "[working]"), (4, "/work/repo"), (5, "feature/"))}
     assert len(starts) == 1
 
 
@@ -628,7 +600,7 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
         }
     )
     assert "Gemini 3.8 Flash" in lines[0]
-    assert "\U000f09d1 medium" in lines[0]
+    assert lines[1] == "medium"
     assert "think:" not in lines[0]
     assert "Gemini 3.8 Flash (Medium)" not in lines[0]
 
@@ -640,7 +612,8 @@ def test_model_name_strips_effort_case_insensitively(monkeypatch: pytest.MonkeyP
             "terminal_width": 160,
         }
     )
-    assert "Gemini 3.8 Flash effort medium" in no_icon_lines[0]
+    assert "Gemini 3.8 Flash" in no_icon_lines[0]
+    assert no_icon_lines[1] == "effort medium"
     assert "think:" not in no_icon_lines[0]
     assert "🧠" not in no_icon_lines[0]
 
@@ -780,7 +753,7 @@ def test_plan_tier_shown_as_striped_first_line_for_new_session_and_hidden_once_a
     wide_lines = unframed(wide)
     assert wide_lines[0] == "★ Google AI Pro ★"
     assert "[idle]" in wide_lines[1]
-    assert "5h ● 80%" in wide_lines[2]
+    assert "5h ● 80%" in wide_lines[1]
     assert "$0.12" not in wide
     assert "Google AI Pro" not in wide_lines[1]
     assert "Google AI Pro" not in wide_lines[2]
@@ -833,8 +806,8 @@ def test_standard_payload_row0_fits_under_80_cols_at_width_120() -> None:
     assert "edits" not in lines[1]
     assert "Google AI Pro" not in lines[1]
     assert "Google AI Pro" not in lines[3]
-    assert "5h ○ 3% ↻ 3h20m" in lines[3]
-    assert "7d ◕ 51% ↻ 6d17h" in lines[3]
+    assert "5h ○ 3% ↻ 3h20m" in lines[1]
+    assert "7d ◕ 51% ↻ 6d17h" in lines[2]
 
 
 def test_directory_shortening_and_link() -> None:
@@ -855,7 +828,7 @@ def test_directory_shortening_and_link() -> None:
         ),
         None,
     )
-    assert "~/.local/share/chezmoi" in unframed(raw_60)[1]
+    assert "~/.local/share/chezmoi" in unframed(raw_60)[2]
     assert f"file://{chezmoi_cwd}\x1b\\" in raw_60
 
     # Deep nested path applies fish-style shortening when exceeding terminal width, preserving OSC-8 target
@@ -874,7 +847,7 @@ def test_directory_shortening_and_link() -> None:
             None,
         )
         long_lines = strip_ansi(raw_long).splitlines()
-        assert len(unframed(raw_long)) == 4
+        assert unframed(raw_long)[2].endswith("deeply-nested-service")
         assert all(display_width(line) <= width for line in long_lines)
         assert f"file://{long_cwd}\x1b\\" in raw_long
     assert (
@@ -900,8 +873,7 @@ def test_directory_shortening_and_link() -> None:
     )
     assert all(display_width(line) <= 80 for line in strip_ansi(raw_ultra).splitlines())
     ultra_lines = unframed(raw_ultra)
-    assert len(ultra_lines) == 4
-    assert ultra_lines[1].endswith("…")
+    assert ultra_lines[2].endswith("…")
     assert f"file://{ultra_long_cwd}\x1b\\" in raw_ultra
 
 

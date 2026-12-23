@@ -69,6 +69,7 @@ IconKey = Literal[
     "worktree",
     "obsidian",
     "chezmoi",
+    "git",
 ]
 
 ICONS: dict[IconKey, IconPair] = {
@@ -101,6 +102,7 @@ ICONS: dict[IconKey, IconPair] = {
     "worktree": IconPair("\uf1bb", "🌳"),
     "obsidian": IconPair("\ue65d", "🟣"),
     "chezmoi": IconPair("\U000f0112", "⚙"),
+    "git": IconPair("\ue702", "git"),
 }
 
 
@@ -108,6 +110,30 @@ def get_icon(key: IconKey) -> str:
     """Returns the nerd font icon or emoji fallback based on environment."""
     icon_pair = ICONS[key]
     return icon_pair.nerd_font if use_icons() else icon_pair.fallback
+
+
+_EFFORT_STYLES = {
+    "minimal": DIM,
+    "low": DIM,
+    "medium": LIGHT_BLUE,
+    "high": LAVENDER,
+    "xhigh": BOLD + PINK,
+}
+# The top level gets one color for each letter.
+_MAX_EFFORT_COLORS = (PINK, LAVENDER, LIGHT_BLUE)
+
+
+def effort_style(level: str) -> str:
+    """The style of the icon for an effort level."""
+    key = level.strip().lower()
+    return BOLD + PINK if key == "max" else _EFFORT_STYLES.get(key, DIM)
+
+
+def format_effort(level: str) -> str:
+    if level.strip().lower() == "max":
+        letters = (f"{BOLD}{_MAX_EFFORT_COLORS[i % len(_MAX_EFFORT_COLORS)]}{char}" for i, char in enumerate(level))
+        return f"{''.join(letters)}{RESET}"
+    return f"{effort_style(level)}{level}{RESET}"
 
 
 DIVIDER_DOT = " • "
