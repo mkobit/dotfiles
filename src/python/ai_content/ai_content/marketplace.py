@@ -110,11 +110,11 @@ def _is_selected(source: Source, name: str, host: str) -> bool:
     if not source.select:
         return True
     selection = source.select.get(name)
-    return selection is not None and selection.install and host in selection.hosts
+    return selection is not None and host in selection.hosts
 
 
 def _check_selection(source: Source, names: set[str], where: str) -> None:
-    missing = sorted(name for name, selection in source.select.items() if selection.install and name not in names)
+    missing = sorted(name for name in source.select if name not in names)
     if missing:
         raise ContentError(f"{where} has no plugin {', '.join(missing)}")
 

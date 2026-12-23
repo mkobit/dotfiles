@@ -136,17 +136,17 @@ def test_source_that_is_not_a_folder_in_the_archive_is_rejected(workspace, sourc
 def test_live_source_is_allowed_only_when_it_is_not_selected(workspace):
     plugins = [("tool", "./tool"), ("live", {"source": "github", "repo": "owner/other"})]
     files = {CLAUDE: marketplace(plugins=plugins), "tool/a": ""}
-    workspace.add("source", files, select={"tool": {"enabled": True}, "live": {"enabled": False}})
+    workspace.add("source", files, select={"tool": {}, "live": {"hosts": []}})
     assert workspace.build() == {"claude/market": {"tool": "tool"}}
-    workspace.catalog["plugins"]["source"]["select"] = {"live": {"enabled": True}}
+    workspace.catalog["plugins"]["source"]["select"] = {"live": {}}
     assert "'live'" in workspace.error()
 
 
 def test_selection_filters_hosts_and_reports_a_missing_plugin(workspace):
-    select = {"tool": {"enabled": True, "hosts": ["codex", "cursor"]}}
+    select = {"tool": {"hosts": ["codex", "cursor"]}}
     workspace.add("source", {CLAUDE: marketplace()}, hosts=["claude", "codex"], select=select)
     assert list(workspace.build()) == ["codex/market"]
-    workspace.catalog["plugins"]["source"]["select"] = {"other": {"enabled": True}}
+    workspace.catalog["plugins"]["source"]["select"] = {"other": {}}
     assert "no plugin other" in workspace.error()
 
 
@@ -281,11 +281,11 @@ def test_selected_source_without_a_folder_is_an_error(workspace):
         ({"hosts": ["emacs"]}, "hosts"),
         ({"polcy": "remove"}, "unknown keys polcy"),
         ({"kind": "skills"}, "must name each skill"),
-        ({"enabled": False}, "unknown keys enabled"),
+        ({"enabled": False}, "ai.plugins.source.enabled is now"),
         ({"installation_method": "none", "instalation_method": "x"}, "instalation_method"),
         ({"kind": "other"}, "unknown kind"),
         ({"select": {"tool": True}}, "tool must be a table"),
-        ({"select": {"tool": {}}}, "enabled is missing"),
+        ({"select": {"tool": {"enabled": True}}}, "ai.plugins.source.select.tool.enabled is now"),
         ({"installation_method": "other"}, "installation_method"),
     ],
 )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping, TypeVar
 
 from ai_content.tree import ContentError
@@ -12,7 +12,7 @@ HOSTS = ("antigravity", "claude", "codex", "cursor")
 _MARKETPLACE_HOSTS = ("claude", "codex")
 _NAME = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _PATH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
-# chezmoi uses ref, sha256, host, and url to download the source.
+# chezmoi uses ref, sha256, host, and url_format to download the source.
 _SOURCE_KEYS = {
     "host",
     "hosts",
@@ -22,21 +22,20 @@ _SOURCE_KEYS = {
     "repo",
     "select",
     "sha256",
-    "url",
+    "url_format",
     "version",
 }
 _KIND_KEYS = {"plugins": set(), "skills": {"skill_file", "skills_root"}, "agents": {"agents_root"}}
-_AUTHORED_KEYS = {"authored", "display_name", "hosts", "owner"}
-_AUTHORED_PLUGIN_KEYS = {"author", "description", "enabled", "environments", "hosts", "skills"}
-_DOWNLOAD_KEYS = {"hosts", "plugins", "source_locator"}
-_DOWNLOAD_PLUGIN_KEYS = {"description", "enabled", "environments", "hosts"}
-_TYPES: Mapping[type, str] = {bool: "true or false", dict: "a table", list: "a list", str: "a string"}
+_AUTHORED_KEYS = {"display_name", "hosts", "installation_method", "owner"}
+_AUTHORED_PLUGIN_KEYS = {"author", "description", "hosts", "skills"}
+_DOWNLOAD_KEYS = {"hosts", "installation_method", "plugins", "source_locator"}
+_DOWNLOAD_PLUGIN_KEYS = {"description", "hosts"}
+_TYPES: Mapping[type, str] = {dict: "a table", list: "a list", str: "a string"}
 _T = TypeVar("_T")
 
 
 @dataclass(frozen=True)
 class Selection:
-    install: bool
     hosts: tuple[str, ...]
     # The authored plugin that gets an upstream skill. Without it, the skill goes directly to each host.
     plugin: str | None
@@ -61,10 +60,10 @@ class Source:
 @dataclass(frozen=True)
 class AuthoredPlugin:
     hosts: tuple[str, ...]
-    install: bool = True
     description: str = ""
     author: str | None = None
-    absent: frozenset[str] = frozenset()
+    # The hosts of a skill that does not go to each host of the plugin
+    skills: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -93,7 +92,7 @@ class Catalog:
     sources: tuple[Source, ...]
     authored: tuple[Authored, ...]
     downloads: tuple[Download, ...]
-    ignored: frozenset[str]  # marketplaces that a person manages
+    ignored: frozenset[str]  # preinstalled marketplaces, which apply does not change
 
 
 def check_name(value: object, what: str) -> str:
@@ -132,11 +131,6 @@ def _common(hosts: tuple[str, ...], other: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(host for host in hosts if host in other)
 
 
-def _is_selected(table: Mapping[str, Any], environment: str, what: str) -> bool:
-    environments: list[Any] = _get(table, "environments", list, [environment], what)
-    return _get(table, "enabled", bool, True, what) and environment in environments
-
-
 def _path(table: Mapping[str, Any], key: str, default: str, what: str) -> str:
     """Return a relative path in an archive, or "." for its top."""
     value = _get(table, key, str, default, what)
@@ -149,11 +143,8 @@ def _selection(name: str, table: Mapping[str, Any], kind: str, hosts: tuple[str,
     if kind == "agents":  # The name is a path.
         _path({"name": name}, "name", "", what)
     check_name(name.rpartition("/")[2] if kind == "agents" else name, what)
-    _check_keys(table, {"enabled", "hosts"} | ({"plugin"} if kind == "skills" else set()), what)
-    if "enabled" not in table:
-        raise ContentError(f"{what}.enabled is missing")
+    _check_keys(table, {"hosts"} | ({"plugin"} if kind == "skills" else set()), what)
     return Selection(
-        install=_get(table, "enabled", bool, False, what),
         hosts=_common(_hosts(table, hosts, what), hosts),
         plugin=check_name(table["plugin"], f"{what}.plugin") if "plugin" in table else None,
     )
@@ -193,26 +184,25 @@ def _parse_source(name: str, table: Mapping[str, Any], default_hosts: tuple[str,
 
 
 def _parse_authored_plugin(
-    name: str, table: Mapping[str, Any], default_hosts: tuple[str, ...], environment: str, what: str
+    name: str, table: Mapping[str, Any], default_hosts: tuple[str, ...], what: str
 ) -> AuthoredPlugin:
     check_name(name, what)
     _check_keys(table, _AUTHORED_PLUGIN_KEYS, what)
-    skills = _get(table, "skills", dict, {}, what)
-    for skill, state in skills.items():
-        if state not in ("present", "absent"):
-            raise ContentError(f"{what}.skills.{skill} must be present or absent, got {state!r}")
+    hosts = _hosts(table, default_hosts, what)
+    skills: dict[str, tuple[str, ...]] = {}
+    for skill, entry in _tables(table, "skills", what):
+        where = f"{what}.skills.{skill}"
+        _check_keys(entry, {"hosts"}, where)
+        skills[skill] = _hosts(entry, hosts, where)
     return AuthoredPlugin(
-        hosts=_hosts(table, default_hosts, what),
-        install=_is_selected(table, environment, what),
+        hosts=hosts,
         description=_get(table, "description", str, "", what),
         author=_get(table, "author", str, "", what) if "author" in table else None,
-        absent=frozenset(skill for skill, state in skills.items() if state == "absent"),
+        skills=skills,
     )
 
 
-def _parse_download(
-    name: str, table: Mapping[str, Any], default_hosts: tuple[str, ...], environment: str, what: str
-) -> Download:
+def _parse_download(name: str, table: Mapping[str, Any], default_hosts: tuple[str, ...], what: str) -> Download:
     _check_keys(table, _DOWNLOAD_KEYS, what)
     locator = _get(table, "source_locator", str, "", what)
     if not locator or locator.startswith("-"):
@@ -223,9 +213,8 @@ def _parse_download(
         where = f"{what}.plugins.{plugin}"
         check_name(plugin, where)
         _check_keys(entry, _DOWNLOAD_PLUGIN_KEYS, where)
-        selected = _is_selected(entry, environment, where)
         for host in _common(_hosts(entry, hosts, where), hosts):
-            plugins[host] += (plugin,) if selected else ()
+            plugins[host] += (plugin,)
     return Download(name, locator, plugins)
 
 
@@ -236,7 +225,6 @@ def parse_catalog(value: object) -> Catalog:
     if "default_hosts" not in value:
         raise ContentError("ai.default_hosts is not set")
     default_hosts = _hosts(value, (), "ai", "default_hosts")
-    environment = _get(value, "environment", str, "default", "ai")
     declared = dict(_tables(value, "authored_plugins", "ai"))
     authored: list[Authored] = []
     downloads: list[Download] = []
@@ -244,13 +232,16 @@ def parse_catalog(value: object) -> Catalog:
     for name, table in _tables(value, "marketplaces", "ai"):
         what = f"ai.marketplaces.{name}"
         check_name(name, what)
-        plugins = declared.pop(name, {}) if _get(table, "authored", bool, False, what) else {}
-        if "policy" in table:
-            if table["policy"] != "ignore":
-                raise ContentError(f"{what}.policy can only be ignore, got {table['policy']!r}")
+        method = table.get("installation_method")
+        if method == "preinstalled":  # An overlay can set this on a table that has the keys of another method.
             ignored.add(name)
-        elif not table.get("authored"):
-            downloads.append(_parse_download(name, table, default_hosts, environment, what))
+            declared.pop(name, None)
+        elif method == "host_download":
+            downloads.append(_parse_download(name, table, default_hosts, what))
+        elif method != "authored":
+            raise ContentError(
+                f"{what}.installation_method must be authored, host_download, or preinstalled, got {method!r}"
+            )
         else:
             _check_keys(table, _AUTHORED_KEYS, what)
             where = f"ai.authored_plugins.{name}"
@@ -261,8 +252,8 @@ def parse_catalog(value: object) -> Catalog:
                     display_name=_get(table, "display_name", str, name, what),
                     hosts=_hosts(table, default_hosts, what),
                     plugins={
-                        plugin: _parse_authored_plugin(plugin, entry, default_hosts, environment, f"{where}.{plugin}")
-                        for plugin, entry in _tables({name: plugins}, name, "ai.authored_plugins")
+                        plugin: _parse_authored_plugin(plugin, entry, default_hosts, f"{where}.{plugin}")
+                        for plugin, entry in _tables({name: declared.pop(name, {})}, name, "ai.authored_plugins")
                     },
                 )
             )

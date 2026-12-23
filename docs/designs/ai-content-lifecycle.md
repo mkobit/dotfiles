@@ -39,39 +39,47 @@ kind = "skills"                # plugins (default), skills, or agents
 repo = "owner/repo"
 ref = "<40-character commit>"
 sha256 = "<archive digest>"
-host = "github"                # archive URL format
+host = "github"                # optional, selects ai.archive_hosts.<name>.url_format
 skills_root = "skills"         # skills and agents only
 
 [ai.plugins.example.select.some-skill]
-enabled = true
 plugin = "example"             # package that receives the skill
 hosts = ["claude", "codex"]    # optional
 ```
 
 `installation_method` stays the source-level opt-in, set in `.chezmoi.toml.tmpl`.
-Selections are maps with `enabled` flags, never lists.
+Selections are maps, because chezmoi merges maps but replaces lists.
 
 ### Switches
 
-There is one switch at each level:
+There are no boolean switches. `installation_method` says how content gets to the machine, and `hosts` says where it goes:
 
 | Level | Switch |
 |---|---|
 | Pinned source, `ai.plugins.<name>` | `installation_method`. Without it, the source is off |
-| Plugin, skill, or agent | `enabled` |
-| Marketplace that you manage yourself | `ai.marketplaces.<name>` with `policy = "ignore"`. Apply does not install, update, remove, or report it or its plugins |
+| Plugin, skill, or agent | `hosts`. A declaration means on, and `hosts = []` means off |
+| Marketplace, `ai.marketplaces.<name>` | `installation_method`: `authored`, `host_download`, or `preinstalled`. For `preinstalled`, apply does not install, update, remove, or report it or its plugins |
 
-To remove an item, disable it or delete its declaration.
+To remove an item, set `hosts = []` or delete its declaration.
 Removal is permanent: Claude Code also deletes the options, secrets, and data of the plugins.
-To stop management of a marketplace but keep it, set `policy = "ignore"` and keep that declaration.
+To stop management of a marketplace but keep it, set `installation_method = "preinstalled"` and keep that declaration.
+
+An overlay cannot delete a base key, so it needs a value that means off. `hosts` already had one, and a second key could contradict it.
+Plugins and skills have no `installation_method`, because they come with their marketplace or archive.
+The method of a marketplace is not inferred from `source_locator`, because an overlay cannot delete an inherited key, and an empty table must be an error.
+
+### Download addresses
+
+`url_format` on a source, or else on its `ai.archive_hosts` table, gives the download address, as for the binaries.
+An overlay can use it for a proxy or an internal store. The address is not part of the trust: `sha256` checks the bytes.
 
 ### Undeclared marketplaces and plugins
 
 Apply removes a user-scope marketplace or plugin that is not declared, also one that you added by hand.
 It keeps these:
 
-* Built-in marketplaces and their plugins, such as `claude-plugins-official` and `openai-curated`. The base catalog declares them with `ignore`.
-* Marketplaces and plugins that a work wrapper loads before a tool runs. The overlay declares each one with `ignore`, because one from an earlier run can be present during apply.
+* Built-in marketplaces and their plugins, such as `claude-plugins-official` and `openai-curated`. The base catalog declares them as `preinstalled`.
+* Marketplaces and plugins that a work wrapper loads before a tool runs. The overlay declares each one as `preinstalled`, because one from an earlier run can be present during apply.
 * Project-scope installs, and plugins that do not come from a marketplace.
 
 A Claude Code plugin that a declared plugin needs as a dependency must also be declared.
@@ -144,9 +152,9 @@ One state file maps each item that a host does not show to a digest, a marketpla
 |---|---|
 | Declared, absent or disabled | Install and enable |
 | Content differs | Update |
-| Installed by apply, not declared or not enabled | Remove |
+| Installed by apply, not declared or not for this host | Remove |
 | Undeclared marketplace or plugin of Claude Code or Codex | Remove, also one that a person added |
-| `policy = "ignore"` | No change to the marketplace and its plugins |
+| `preinstalled` | No change to the marketplace and its plugins |
 | Declared folder with the name of a folder that apply did not make | Replace |
 | Other folder or Antigravity plugin that apply did not install | Keep |
 | Host CLI missing | Keep its records and trees for a later run |
@@ -185,7 +193,7 @@ Apply converts the first state format, so it can remove an item that is deselect
 It deletes the trees and state files of the earlier plugin bridge after Claude Code and Codex finish without an error.
 It does not read the records of that bridge. An Antigravity or Cursor plugin that the same update deselects stays, and a person must delete it.
 
-The `chezmoi init` template reads the current Obsidian answer as its default, so a non-interactive run does not remove Obsidian.
+The `chezmoi init` template selects Obsidian by default, and keeps an earlier answer.
 
 Apply fails with the old and new key names when it finds an old key.
 It does not ignore old keys, because that would remove installed content.
@@ -198,7 +206,10 @@ A test fixture fails the run if HOME or a host configuration folder is the real 
 
 ## Overlay changes
 
+This section is for an overlay that has the keys from before `ai_content`. The [recipes](../../src/ai/README.md#add-or-change-content) show the final form.
+
 An overlay replaces `.chezmoi.toml.tmpl` and can add files to the source tree.
+Declare new items in `.chezmoidata/`, and change base items in the init template, because a data file can lose to a base file with a later path.
 
 The overlay build merges this repository and private repositories into one chezmoi source root, with a method like `rsync`.
 That merge must:
@@ -214,17 +225,21 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 
 | Today | Overlay action |
 |---|---|
-| `ai.plugins.<name>` with `repo`, `ref`, `sha256`, `installation_method` | No change. Delete `path` |
-| `ai.skills.external.<name>` | Move to `ai.plugins.<name>` with `kind = "skills"`. Change `"present"`, `"absent"`, or a host name to `select.<skill>.enabled` and `hosts`. Move `plugin` into each selection. Add `installation_method` to the init template. `repo` and a 40-character `ref` are necessary. Declare each `plugin` in `ai.authored_plugins` |
-| `skill_file`, `skills_root`, per-source `url` | Keep on the moved source |
+| `ai.plugins.<name>` with `repo`, `ref`, `sha256`, `installation_method` | No change. Delete `path`. Rename `url` to `url_format` |
+| `ai.skills.external.<name>` | Move to `ai.plugins.<name>` with `kind = "skills"`. Change `"present"` to `select.<skill> = {}`, `"absent"` to no entry or `hosts = []`, and a host name to `hosts`. Move `plugin` into each selection. Add `installation_method` to the init template. `repo` and a 40-character `ref` are necessary. Declare each `plugin` in `ai.authored_plugins` |
+| `skill_file`, `skills_root` | Keep on the moved source |
+| Per-source `url` | Rename to `url_format`, which can use `{repo}` and `{ref}` |
 | `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template. Agents now follow `ai.default_hosts`. To deliver them to a host that is not in it, set `hosts` on the source |
 | `ai.skills.hosts.<host>.url_format`, `github_archives.tar_gz_url_format` | Move to `ai.archive_hosts.<host>.url_format` |
 | `ai.plugin_bridge.marketplaces` and `capabilities` for upstream plugins | Delete |
-| `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`, with each plugin in `ai.marketplaces.<name>.plugins.<plugin>`. Delete `source`, `marketplace`, `source_type`, and `order`. Replace a host-provided marketplace with `policy = "ignore"` |
-| `ai.plugin_bridge.marketplaces.<name>` with `authored = true` | Move to `ai.marketplaces.<name>`. Delete `source_type`, `source_locator`, `source`, and `trust_class` |
-| `capabilities.<authored plugin>`: `enabled`, `hosts`, `environments`, `skills.<name>` | Move to `ai.authored_plugins.<marketplace>.<plugin>` |
+| `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`, with each plugin in `ai.marketplaces.<name>.plugins.<plugin>`. Add `installation_method = "host_download"`. Delete `source`, `marketplace`, `source_type`, and `order`. Replace the keys of a host-provided marketplace with `installation_method = "preinstalled"` |
+| `ai.plugin_bridge.marketplaces.<name>` with `authored = true` | Move to `ai.marketplaces.<name>` with `installation_method = "authored"`. Delete `authored`, `source_type`, `source_locator`, `source`, and `trust_class` |
+| `capabilities.<authored plugin>`: `hosts`, `skills.<name>` | Move to `ai.authored_plugins.<marketplace>.<plugin>`. Change `skills.<name> = "absent"` to `skills.<name>.hosts = []` |
+| `enabled` | Delete `true`. Change `false` to `hosts = []` |
+| `environments` | Delete. In the init template, put the declaration in an `if`. For an authored plugin, put `hosts = []` in the `if`, because its folder turns it on |
 | `host_paths`, `package_path` | Delete. The compiler sets paths |
-| `ai.plugin_bridge.default_hosts`, `environment` | Move to `ai.default_hosts`, `ai.environment` |
+| `ai.plugin_bridge.default_hosts` | Move to `ai.default_hosts` |
+| `ai.plugin_bridge.environment` | Delete. An own template can read its own key instead |
 | `ai.plugin_bridge.marketplace` (old single form) | Delete |
 | `ai.plugins.<plugin>` identity for authored plugins | Move to `ai.authored_plugins.<marketplace>.<plugin>`. Replace `host_dirs` with a `<host>/skills/` folder or native manifests |
 | `ai.plugin_manifest_paths` | Delete |
@@ -255,6 +270,7 @@ Each step is one pull request with its own Beads issue.
 5. Skills and agents move to `ai.plugins`. Update the pin tools for sources without a `version`. Remove the old externals and templates.
 6. Check the overlay table against a synthetic overlay.
 7. Reduce the package to generate and converge (`dotfiles-y3z`).
+8. Replace the boolean switches with `installation_method` and `hosts` (`dotfiles-b6h`).
 
 Steps 1 and 4 replace `dotfiles-6w9.6`.
 Update the [AI deployment rules](../../src/ai/AGENTS.md), which assign generation to templates, in the step that changes each path.

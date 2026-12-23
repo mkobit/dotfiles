@@ -132,7 +132,7 @@ class Machine:
                 "repo": "owner/fixture",
                 "ref": "a" * 40,
                 "sha256": archive.name.partition(".")[0],
-                "url": archive.as_uri(),
+                "url_format": archive.as_uri(),
                 **keys,
             }
             # TOML permits JSON strings, and an inline table for each selection.
@@ -278,9 +278,9 @@ def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
     skill, agent = "---\nname: extra\ndescription: d\n---\n", "---\nname: x\ndescription: d\n---\nbody\n"
     files = {"skills/extra/SKILL.md": skill, "skills/direct/SKILL.md": skill, "team/helper.md": agent}
     archive = machine.archive(files)
-    select = {"extra": {"enabled": True, "plugin": "code-writing"}, "direct": {"enabled": True, "hosts": ["claude"]}}
+    select = {"extra": {"plugin": "code-writing"}, "direct": {"hosts": ["claude"]}}
     machine.declare(archive, pack={"kind": "skills", "select": select})
-    machine.declare(archive, people={"kind": "agents", "agents_root": "team", "select": {"helper": {"enabled": True}}})
+    machine.declare(archive, people={"kind": "agents", "agents_root": "team", "select": {"helper": {}}})
     machine.apply()
     built = machine.home / ROOT / "built"
     paths = [
@@ -304,6 +304,7 @@ def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
     [
         ('[data.github_archives]\ntar_gz_url_format = "x"\n', "is now ai.archive_hosts.github.url_format"),
         ('[data.ai.skills.hosts.x]\nurl_format = "x"\n', "ai.skills.hosts is now ai.archive_hosts"),
+        ('[data.ai.plugins.x]\nurl = "x"\n', "ai.plugins.x.url is now url_format"),
         ('[data.ai.skills.external.x]\nrepo = "x"\n', "ai.skills.external is now ai.plugins"),
         ('[data.ai.agents.external.x]\nrepo = "x"\n', "ai.agents.external is now ai.plugins"),
     ],
@@ -326,14 +327,22 @@ def test_interpreter_is_a_real_python(machine):
     assert version.stdout == "True\n"
 
 
-def test_init_selects_the_upstream_sources(tmp_path):
+@pytest.mark.parametrize(
+    ("choice", "obsidian"), [(None, "chezmoi_external"), ("true", "chezmoi_external"), ("false", "none")]
+)
+def test_init_selects_the_upstream_sources(tmp_path, choice, obsidian):
     (tmp_path / "source").mkdir()
     shutil.copy2(SOURCE_ROOT / ".chezmoi.toml.tmpl", tmp_path / "source")
     config = tmp_path / "chezmoi.toml"
     cli = ChezmoiCli(source=tmp_path / "source", destination=tmp_path, config=config, no_tty=True)
-    result = cli.init().run(env={**os.environ, "CI": "true"})
-    assert result.returncode == 0, result.stderr
+    environment = {**os.environ, "CI": "true"}
+    environment.pop("CHEZMOI_INSTALL_OBSIDIAN_SKILLS", None)
+    chosen = {"CHEZMOI_INSTALL_OBSIDIAN_SKILLS": choice} if choice else {}
+    # The second init must keep the choice of the first.
+    for extra in (chosen, {}):
+        result = cli.init().run(env={**environment, **extra})
+        assert result.returncode == 0, result.stderr
     plugins = tomllib.loads(config.read_text())["data"]["ai"]["plugins"]
     for name in ("egm", "agency-agents", "wshobson-agents", "diataxis", "janestreet-agent-skills", "openshell"):
         assert plugins[name]["installation_method"] == "chezmoi_external"
-    assert plugins["obsidian"] == {"installation_method": "none"}
+    assert plugins["obsidian"] == {"installation_method": obsidian}

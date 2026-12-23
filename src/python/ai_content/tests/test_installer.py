@@ -8,7 +8,12 @@ from workspace import HOSTS, snapshot
 
 SKILL = "skills/a/SKILL.md"
 COPIES = (".gemini/config/plugins/tool", ".cursor/plugins/local/tool")
-DOWNLOAD = {"source_locator": "x/live", "hosts": ["claude", "codex"], "plugins": {"net": {}}}
+DOWNLOAD = {
+    "installation_method": "host_download",
+    "source_locator": "x/live",
+    "hosts": ["claude", "codex"],
+    "plugins": {"net": {}},
+}
 
 
 def test_new_machine_gets_each_plugin_and_a_second_apply_changes_nothing(machine, capsys):
@@ -92,7 +97,7 @@ def test_undeclared_marketplace_and_plugin_are_removed(machine, host):
 @pytest.mark.parametrize("host", ["claude", "codex"])
 def test_ignored_marketplace_and_its_plugins_stay(machine, capsys, host):
     machine.add_by_hand(host)
-    machine.catalog["marketplaces"]["hand"] = {"policy": "ignore"}
+    machine.catalog["marketplaces"]["hand"] = {"installation_method": "preinstalled"}
     assert machine.run("apply") == 0
     assert "hand" in machine.state(host)["marketplaces"]
     assert "mine@hand" in machine.state(host)["plugins"]
@@ -101,7 +106,7 @@ def test_ignored_marketplace_and_its_plugins_stay(machine, capsys, host):
 
 def test_built_marketplace_that_becomes_ignored_stays_registered(machine):
     machine.run("apply")
-    machine.catalog["marketplaces"]["market"]["policy"] = "ignore"
+    machine.catalog["marketplaces"]["market"]["installation_method"] = "preinstalled"
     assert machine.run("apply") == 0
     for host in ("claude", "codex"):
         assert "tool@market" in machine.state(host)["plugins"]
@@ -124,7 +129,7 @@ def test_removed_plugin_leaves_each_host_but_its_marketplace_stays(machine):
 
 def test_removed_marketplace_leaves_each_host_and_its_trees_are_deleted(machine):
     machine.write({"other/a": ""}, marketplace="second")
-    machine.catalog["marketplaces"]["second"] = {"authored": True}
+    machine.catalog["marketplaces"]["second"] = {"installation_method": "authored"}
     machine.run("apply")
     assert (machine.output / "claude/second").is_dir()
     shutil.rmtree(machine.authored / "second")
@@ -143,7 +148,7 @@ def test_removed_marketplace_leaves_each_host_and_its_trees_are_deleted(machine)
 def test_renamed_marketplace_is_replaced_in_one_run(machine):
     machine.run("apply")
     machine.authored.joinpath("market").rename(machine.authored / "renamed")
-    machine.catalog["marketplaces"] = {"renamed": {"authored": True}}
+    machine.catalog["marketplaces"] = {"renamed": {"installation_method": "authored"}}
     assert machine.run("apply") == 0
     for host in ("claude", "codex"):
         assert list(machine.state(host)["plugins"]) == ["tool@renamed"]
@@ -204,7 +209,7 @@ def test_missing_command_keeps_the_records_and_the_trees(machine, capsys):
     records = machine.records()
     (machine.bin / "claude").unlink()
     shutil.rmtree(machine.authored / "market")
-    machine.catalog["marketplaces"] = {"other": {"policy": "ignore"}}
+    machine.catalog["marketplaces"] = {"other": {"installation_method": "preinstalled"}}
     assert machine.run("apply") == 0
     assert "claude: the command is not installed" in capsys.readouterr().err
     assert machine.records() == {record for record in records if record.startswith("claude:")}
@@ -284,7 +289,7 @@ def test_project_plugin_and_its_marketplace_stay(machine):
 
 def test_marketplace_of_a_project_plugin_keeps_its_tree(machine):
     machine.write({"other/a": ""}, marketplace="second")
-    machine.catalog["marketplaces"]["second"] = {"authored": True}
+    machine.catalog["marketplaces"]["second"] = {"installation_method": "authored"}
     machine.run("apply")
     machine.edit("claude", lambda state: state["plugins"]["other@second"].update(scope="project"))
     shutil.rmtree(machine.authored / "second")
@@ -364,11 +369,10 @@ def test_skipped_host_is_not_changed(machine):
 def test_downloaded_marketplace_is_registered_and_updated_only_with_refresh(machine):
     plugins = {
         "net": {},
-        "off": {"enabled": False},
-        "work": {"environments": ["work"]},
+        "off": {"hosts": []},
         "one": {"hosts": ["codex", "cursor"]},
     }
-    machine.catalog["marketplaces"]["live"] = {"source_locator": "x/live", "plugins": plugins}
+    machine.catalog["marketplaces"]["live"] = {**DOWNLOAD, "plugins": plugins}
     assert machine.run("apply") == 0
     assert set(machine.state("claude")["plugins"]) == {"net@live", "tool@market"}
     assert set(machine.state("codex")["plugins"]) == {"net@live", "one@live", "tool@market"}
@@ -383,9 +387,9 @@ def test_downloaded_marketplace_is_registered_and_updated_only_with_refresh(mach
         "codex add net@live",
         "codex add one@live",
     ]
-    machine.catalog["environment"] = "work"
+    del plugins["off"]["hosts"]
     assert machine.run("apply") == 0
-    assert "work@live" in machine.state("claude")["plugins"]
+    assert "off@live" in machine.state("claude")["plugins"]
 
 
 @pytest.mark.parametrize(
@@ -396,7 +400,7 @@ def test_downloaded_marketplace_is_registered_and_updated_only_with_refresh(mach
         ({"path": "x"}, "unknown keys path"),
         ({"plugins": {"net": {"order": 1}}}, "unknown keys order"),
         ({"plugins": {"Net": {}}}, "invalid name"),
-        ({"policy": "no"}, "policy can only be ignore"),
+        ({"installation_method": "none"}, "must be authored, host_download, or preinstalled"),
     ],
 )
 def test_marketplace_that_is_not_valid_is_an_error(machine, capsys, change, message):
@@ -432,7 +436,7 @@ def test_changed_address_of_a_downloaded_marketplace(machine, capsys):
 def test_built_marketplace_that_becomes_a_download(machine):
     machine.run("apply")
     shutil.rmtree(machine.authored / "market")
-    machine.catalog["marketplaces"]["market"] = {"source_locator": "x/market", "plugins": {"tool": {}}}
+    machine.catalog["marketplaces"]["market"] = {**DOWNLOAD, "source_locator": "x/market", "plugins": {"tool": {}}}
     assert machine.run("apply") == 1
     assert machine.state("codex")["marketplaces"] == {"market": {"path": None}}
     assert not (machine.output / "codex/market").exists()
@@ -529,7 +533,14 @@ def test_files_of_the_earlier_bridge_are_deleted_after_the_move(machine, failure
     [
         ("marketplaces", {"live": {"source_type": "public"}}, "ai.marketplaces.live.source_type is not used"),
         ("marketplaces", {"live": {"order": 1}}, "ai.marketplaces.live.order is not used"),
-        ("marketplaces", {"corp": {"source_type": "host-provided"}}, 'replace the keys with policy = "ignore"'),
+        (
+            "marketplaces",
+            {"corp": {"source_type": "host-provided"}},
+            'replace the keys with installation_method = "preinstalled"',
+        ),
+        ("marketplaces", {"live": {"authored": True}}, 'live.authored is now installation_method = "authored"'),
+        ("marketplaces", {"live": {"policy": "ignore"}}, 'live.policy is now installation_method = "preinstalled"'),
+        ("plugins", {"pack": {"url": "x"}}, "ai.plugins.pack.url is now url_format"),
         ("plugin_bridge", {}, "ai.plugin_bridge is not used"),
     ],
 )

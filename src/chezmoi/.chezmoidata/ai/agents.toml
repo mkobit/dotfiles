@@ -1,6 +1,6 @@
 # Upstream agents. Each key of a select table is a path in the archive below agents_root,
 # without the .md suffix. The ai-content package makes these copies, and removes the ones that
-# are not enabled:
+# are not declared:
 # * Claude Code: the unchanged file in ~/.claude/agents/<source>/
 # * Codex: a TOML role in ~/.codex/agents/<source>/
 # * Antigravity and Grok Build: one skill for each agent, with the file name as the skill name
@@ -16,48 +16,48 @@ ref = "86a6695d4cee1c9720e2be4fd8ae007f9b6d96ae" # 2026-07-15
 sha256 = "cc7e99ab1f744f2a97960d1a1953e0bdf951e7f64a1044f89e0180079835ec2d"
 
 [ai.plugins.agency-agents.select]
-"engineering/engineering-backend-architect" = { enabled = true }
-"engineering/engineering-codebase-onboarding-engineer" = { enabled = true }
-"engineering/engineering-database-optimizer" = { enabled = true }
-"engineering/engineering-prompt-engineer" = { enabled = true }
-"engineering/engineering-software-architect" = { enabled = true }
-"engineering/engineering-sre" = { enabled = true }
+"engineering/engineering-backend-architect" = {}
+"engineering/engineering-codebase-onboarding-engineer" = {}
+"engineering/engineering-database-optimizer" = {}
+"engineering/engineering-prompt-engineer" = {}
+"engineering/engineering-software-architect" = {}
+"engineering/engineering-sre" = {}
 # Audit caveat 2026-07-15: step 1 assumes an ai/memory-bank/ requirements doc
 # from the author's own pipeline — gather requirements normally if absent.
-"engineering/engineering-ai-engineer" = { enabled = true }
-"engineering/engineering-api-platform-engineer" = { enabled = true }
-"engineering/engineering-code-reviewer" = { enabled = true }
+"engineering/engineering-ai-engineer" = {}
+"engineering/engineering-api-platform-engineer" = {}
+"engineering/engineering-code-reviewer" = {}
 # Audit caveat 2026-07-15: recommends scheduling live failover/restore drills
 # and production game-days — confirm target environment and blast-radius
 # controls first.
-"engineering/engineering-database-reliability-engineer" = { enabled = true }
-"engineering/engineering-developer-tooling-engineer" = { enabled = true }
+"engineering/engineering-database-reliability-engineer" = {}
+"engineering/engineering-developer-tooling-engineer" = {}
 # Audit caveat 2026-07-15: workflow implies applying Terraform and kubectl
 # mutations directly with no dry-run/approval gate — require plan review and
 # non-prod confirmation first.
-"engineering/engineering-devops-automator" = { enabled = true }
-"engineering/engineering-git-workflow-master" = { enabled = true }
-"engineering/engineering-i18n-engineer" = { enabled = true }
-"engineering/engineering-identity-access-engineer" = { enabled = true }
+"engineering/engineering-devops-automator" = {}
+"engineering/engineering-git-workflow-master" = {}
+"engineering/engineering-i18n-engineer" = {}
+"engineering/engineering-identity-access-engineer" = {}
 # Audit caveat 2026-07-15: "delete this and see what breaks" technique
 # assumes reliable test coverage — deprecate instead in low-coverage repos.
-"engineering/engineering-minimal-change-engineer" = { enabled = true }
+"engineering/engineering-minimal-change-engineer" = {}
 # Audit caveat 2026-07-15: numeric thresholds (chain length, fan-out, eval
 # counts) are opinionated defaults for production-scale pipelines — treat as
 # heuristics for prototypes.
-"engineering/engineering-multi-agent-systems-architect" = { enabled = true }
+"engineering/engineering-multi-agent-systems-architect" = {}
 # Audit caveat 2026-07-15: hardcoded numeric success metrics assume
 # analytics/support-ticket infra this agent won't have access to — ignore them.
-"engineering/engineering-technical-writer" = { enabled = true }
-"engineering/engineering-webassembly-engineer" = { enabled = true }
+"engineering/engineering-technical-writer" = {}
+"engineering/engineering-webassembly-engineer" = {}
 # Rejected 2026-08-18: context-footprint trim; keeping only
 # ai-generated-code-auditor (matches this catalog's own supply-chain /
 # prompt-injection review practice) as the grounded pick of the security cluster.
-"security/security-ai-generated-code-auditor" = { enabled = true }
+"security/security-ai-generated-code-auditor" = {}
 # Audit caveat 2026-06-12: no malicious content, but the prompt eagerly directs
 # running real load/stress/penetration tests — only point it at safe targets.
-"testing/testing-api-tester" = { enabled = true }
-"testing/testing-performance-benchmarker" = { enabled = true }
+"testing/testing-api-tester" = {}
+"testing/testing-performance-benchmarker" = {}
 
 # Onboarded 2026-07-20: 91-plugin marketplace (agents/skills/commands per
 # plugin). Hook/MCP-bundling plugins (protect-mcp, review-agent-governance,
@@ -72,15 +72,15 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 agents_root = "plugins"
 
 [ai.plugins.wshobson-agents.select]
-"llm-application-dev/agents/vector-database-engineer" = { enabled = true }
-"machine-learning-ops/agents/data-scientist" = { enabled = true }
-"machine-learning-ops/agents/ml-engineer" = { enabled = true }
-"machine-learning-ops/agents/mlops-engineer" = { enabled = true }
-"llm-finetuning/agents/llm-finetuning-architect" = { enabled = true }
-"llm-finetuning/agents/llm-finetuning-eval-engineer" = { enabled = true }
+"llm-application-dev/agents/vector-database-engineer" = {}
+"machine-learning-ops/agents/data-scientist" = {}
+"machine-learning-ops/agents/ml-engineer" = {}
+"machine-learning-ops/agents/mlops-engineer" = {}
+"llm-finetuning/agents/llm-finetuning-architect" = {}
+"llm-finetuning/agents/llm-finetuning-eval-engineer" = {}
 # Audit caveat 2026-07-20: soft-references an optional dgx-spark-ops plugin
 # and /spark-preflight command not selected here — degrades to a generic
 # fallback, but the reference will point at nothing.
-"llm-finetuning/agents/llm-finetuning-training-engineer" = { enabled = true }
-"shell-scripting/agents/bash-pro" = { enabled = true }
-"shell-scripting/agents/posix-shell-pro" = { enabled = true }
+"llm-finetuning/agents/llm-finetuning-training-engineer" = {}
+"shell-scripting/agents/bash-pro" = {}
+"shell-scripting/agents/posix-shell-pro" = {}

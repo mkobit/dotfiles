@@ -1,27 +1,27 @@
 # Marketplaces that this repository builds, and marketplaces that a host provides.
 # Apply removes a user-scope marketplace or plugin that no declaration names.
 [ai.marketplaces.dotfiles]
-authored = true
+installation_method = "authored"
 owner = "mkobit"
 display_name = "Dotfiles"
 hosts = ["claude", "codex", "cursor", "antigravity"]
 
 # Built into Claude Code.
 [ai.marketplaces.claude-plugins-official]
-policy = "ignore"
+installation_method = "preinstalled"
 
 # Built into Codex. The login of Codex decides which ones it has.
 [ai.marketplaces.openai-api-curated]
-policy = "ignore"
+installation_method = "preinstalled"
 
 [ai.marketplaces.openai-bundled]
-policy = "ignore"
+installation_method = "preinstalled"
 
 [ai.marketplaces.openai-curated]
-policy = "ignore"
+installation_method = "preinstalled"
 
 [ai.marketplaces.openai-curated-remote]
-policy = "ignore"
+installation_method = "preinstalled"
 
 [ai.marketplaces.openai-primary-runtime]
-policy = "ignore"
+installation_method = "preinstalled"

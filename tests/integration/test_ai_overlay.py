@@ -15,54 +15,64 @@ AGENT = "---\nname: Helper\ndescription: d\n---\nbody\n"
 INIT = """\
 [data.ai]
 default_hosts = ["claude", "codex", "cursor", "antigravity"]
-environment = "desk"
+
+[data.ai.archive_hosts.github]
+url_format = "file://@ROOT@/mirror/{repo}/{ref}.tar.gz"
 
 [data.ai.plugins.notes]
 installation_method = "chezmoi_external"
 
 [data.ai.plugins.people]
 installation_method = "chezmoi_external"
+url_format = "file://{{ .chezmoi.sourceDir }}/.ai-archives/{ref}.tar.gz"
+
+[data.ai.plugins.notes.select.off]
+hosts = []
+
+[data.ai.authored_plugins.dotfiles.beads-workflows]
+hosts = []
+
+[data.ai.authored_plugins.dotfiles.code-writing.skills.java-writing]
+hosts = []
+
+[data.ai.authored_plugins.team.elsewhere]
+hosts = []
+
+[data.ai.marketplaces.wrapper]
+installation_method = "preinstalled"
+
+{{ if eq .chezmoi.os "no-such-machine" -}}
+[data.ai.marketplaces.hosted-two.plugins.beta]
+{{ end }}
 
 [data.local.bin.agy]
 installation_method = "preinstalled"
 """
 DATA = """\
-[ai.archive_hosts.mirror]
-url_format = "file://{root}/mirror/{{repo}}/{{ref}}.tar.gz"
-
 [ai.marketplaces.team]
-authored = true
+installation_method = "authored"
 owner = "Example team"
 display_name = "Team"
 
 [ai.marketplaces.hosted-one]
+installation_method = "host_download"
 source_locator = "example/hosted-one"
 hosts = ["claude"]
 
 [ai.marketplaces.hosted-one.plugins.alpha]
 
 [ai.marketplaces.hosted-two]
+installation_method = "host_download"
 source_locator = "example/hosted-two"
 hosts = ["claude", "codex"]
 
-[ai.marketplaces.hosted-two.plugins.beta]
-environments = ["elsewhere"]
-
 [ai.marketplaces.wrapper]
-policy = "ignore"
-
-[ai.authored_plugins.dotfiles.code-writing.skills]
-java-writing = "absent"
-
-[ai.authored_plugins.dotfiles.beads-workflows]
-enabled = false
+installation_method = "host_download"
+source_locator = "example/wrapper"
 
 [ai.authored_plugins.team.runbooks]
 description = "Runbooks."
 hosts = ["claude", "codex"]
-
-[ai.authored_plugins.team.elsewhere]
-environments = ["elsewhere"]
 
 [ai.authored_plugins.team.notes]
 description = "Upstream notes."
@@ -74,24 +84,27 @@ class Overlay(Machine):
 
     def __init__(self, root) -> None:
         super().__init__(root)
-        self.write(".chezmoi.toml.tmpl", INIT)
-        self.write(".chezmoidata/ai/overlay.toml", DATA.format(root=root))
+        self.write(".chezmoi.toml.tmpl", INIT.replace("@ROOT@", str(root)))
+        self.write(".chezmoidata/ai/overlay.toml", DATA)
         team = f"{AUTHORED}/exact_team"
         self.write(f"{team}/exact_runbooks/exact_skills/exact_restart/SKILL.md", SKILL.format("restart"))
         self.write(
             f"{team}/exact_runbooks/dot_claude-plugin/plugin.json.tmpl",
-            '{"name": "runbooks", "version": "{{ .ai.environment }}-1", "skills": "./skills"}',
+            '{"name": "runbooks", "version": "{{ .chezmoi.os }}-1", "skills": "./skills"}',
         )
         self.write(f"{team}/exact_elsewhere/exact_skills/exact_other/SKILL.md", SKILL.format("other"))
         names = ("daily", "off", "claude-only")
         archive = self.archive(
             {**{f"content/{name}/SKILL.md": SKILL.format(name) for name in names}, "team/helper.md": AGENT}
         )
-        mirrored = root / "mirror/example/archive" / f"{'a' * 40}.tar.gz"
-        mirrored.parent.mkdir(parents=True)
-        shutil.copy(archive, mirrored)
+        for path in (
+            f"mirror/example/archive/{'a' * 40}.tar.gz",
+            f"{self.source.relative_to(root)}/.ai-archives/{'a' * 40}.tar.gz",
+        ):
+            (root / path).parent.mkdir(parents=True)
+            shutil.copy(archive, root / path)
         # The section tells the overlay to keep pins in its data, and to select the source in its init template.
-        source = {"installation_method": "none", "repo": "example/archive", "host": "mirror", "url": ""}
+        source = {"installation_method": "none", "repo": "example/archive"}
         self.declare(
             archive,
             notes={
@@ -99,17 +112,17 @@ class Overlay(Machine):
                 "kind": "skills",
                 "skills_root": "content",
                 "select": {
-                    "daily": {"enabled": True, "plugin": "notes"},
-                    "off": {"enabled": False, "plugin": "notes"},
-                    "claude-only": {"enabled": True, "plugin": "notes", "hosts": ["claude"]},
+                    "daily": {"plugin": "notes"},
+                    "off": {"plugin": "notes"},
+                    "claude-only": {"plugin": "notes", "hosts": ["claude"]},
                 },
             },
-            people={**source, "kind": "agents", "agents_root": "team", "select": {"helper": {"enabled": True}}},
+            people={**source, "kind": "agents", "agents_root": "team", "select": {"helper": {}}},
         )
         for name in ("notes", "people"):
             file = self.source / f".chezmoidata/ai/{name}.toml"
             lines = file.read_text().splitlines(keepends=True)
-            file.write_text("".join(line for line in lines if not re.match("installation_method|url ", line)))
+            file.write_text("".join(line for line in lines if not re.match("installation_method|url_format", line)))
         self.run(self.cli.init(prompt_defaults=True))
 
     def skills(self, host, marketplace, plugin):
@@ -135,7 +148,7 @@ def test_overlay_that_follows_the_section_applies(overlay):
     assert overlay.skills("cursor", "team", "runbooks") == []
     assert "java-writing" not in overlay.skills("claude", "dotfiles", "code-writing")
     manifest = overlay.home / ROOT / "built/claude/team/plugins/runbooks/.claude-plugin/plugin.json"
-    assert json.loads(manifest.read_text())["version"] == "desk-1"
+    assert json.loads(manifest.read_text())["version"].endswith("-1")
     for path in (".claude/agents/people/helper.md", ".codex/agents/people/helper.toml"):
         assert (overlay.home / path).is_file()
     assert overlay.apply().stdout == ""
@@ -159,11 +172,21 @@ def test_overlay_that_follows_the_section_applies(overlay):
         ("[ai.plugin_bridge.plugins.x]", "ai.plugin_bridge.plugins is now ai.marketplaces.<name>.plugins"),
         ("[ai.plugin_bridge.capabilities.x]", "ai.plugin_bridge.capabilities is now ai.marketplaces.<name>.plugins"),
         ("[ai.plugin_bridge]\ndefault_hosts = []", "ai.plugin_bridge.default_hosts is now ai.default_hosts"),
-        ('[ai.plugin_bridge]\nenvironment = "e"', "ai.plugin_bridge.environment is now ai.environment"),
+        ('[ai.plugin_bridge]\nenvironment = "e"', "ai.plugin_bridge.environment is now hosts"),
         ("[ai.plugin_bridge.marketplace]", "ai.plugin_bridge.marketplace is now ai.marketplaces.<name>"),
         ('[ai.marketplaces.x]\nsource_type = "internal"', "ai.marketplaces.x.source_type is not used"),
-        ('[ai.marketplaces.x]\nsource_type = "host-provided"', 'replace the keys with policy = "ignore"'),
+        (
+            '[ai.marketplaces.x]\nsource_type = "host-provided"',
+            'replace the keys with installation_method = "preinstalled"',
+        ),
         ("[ai.marketplaces.x]\norder = 1", "ai.marketplaces.x.order is not used"),
+        ("[ai.marketplaces.x]\nauthored = true", 'x.authored is now installation_method = "authored"'),
+        ('[ai.marketplaces.x]\npolicy = "ignore"', 'x.policy is now installation_method = "preinstalled"'),
+        ("[ai.marketplaces.x.plugins.y]\nenabled = false", "x.plugins.y.enabled is now hosts = []"),
+        ('[ai.authored_plugins.x.y]\nenvironments = ["e"]', "x.y.environments is now hosts"),
+        ('[ai.authored_plugins.x.y.skills]\nz = "absent"', "skills.z = 'absent' is now hosts = []"),
+        ("[ai.plugins.x.select.y]\nenabled = true", "x.select.y.enabled is now hosts = []"),
+        ('[ai.plugins.x]\nurl = "u"', "ai.plugins.x.url is now url_format"),
         ("[ai.plugin_manifest_paths]", "ai.plugin_manifest_paths is not used"),
     ],
 )

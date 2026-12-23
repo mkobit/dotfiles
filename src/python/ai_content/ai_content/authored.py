@@ -124,7 +124,7 @@ def _package(
         if f"skills/{skill.name}" in package:
             raise ContentError(f"more than one source has the skill {skill.name!r}")
         add_tree(package, f"skills/{skill.name}", skill.tree)
-    package = _without(package, [f"skills/{skill}" for skill in plugin.absent])
+    package = _without(package, [f"skills/{skill}" for skill, hosts in plugin.skills.items() if host not in hosts])
     path = _MANIFESTS[host]
     native = read_json(package, path)
     if native is None:
@@ -151,11 +151,11 @@ def _check_source(tree: Mapping[str, Entry], plugin: AuthoredPlugin, upstream: s
     roots = ("skills", *(f"{host}/skills" for host in HOSTS))
     unknown = [
         skill
-        for skill in plugin.absent
+        for skill in plugin.skills
         if skill not in upstream and all(f"{root}/{skill}" not in tree for root in roots)
     ]
     if unknown:
-        raise ContentError(f"no skill folder for the absent skills {', '.join(sorted(unknown))}")
+        raise ContentError(f"no skill folder for the declared skills {', '.join(sorted(unknown))}")
 
 
 def _build_marketplace(
@@ -177,8 +177,6 @@ def _build_marketplace(
     for name in sorted({*folders, *market.plugins}):
         check_name(name, f"{folder}: plugin folder")
         plugin = market.plugins.get(name, AuthoredPlugin(hosts=default_hosts))
-        if not plugin.install:
-            continue
         try:
             source = read_tree(folder / name) if name in folders else {}
             source = {path: entry for path, entry in source.items() if _is_content(path)}

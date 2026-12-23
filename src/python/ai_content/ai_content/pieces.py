@@ -92,8 +92,6 @@ def take_skills(source: Source, tree: Mapping[str, Entry]) -> tuple[Sequence[Plu
     skills: list[PluginSkill] = []
     copies: list[FolderCopy] = []
     for name, selection in source.select.items():
-        if not selection.install:
-            continue
         content = _skill(source, name, tree)
         if selection.plugin is not None:
             skills.append(PluginSkill(name, selection.plugin, selection.hosts, content))
@@ -158,8 +156,6 @@ def take_agents(source: Source, tree: Mapping[str, Entry]) -> Sequence[FolderCop
     native: dict[str, Tree] = {}
     copies: list[FolderCopy] = []
     for name, selection in source.select.items():
-        if not selection.install:
-            continue
         path = _location(source, name)
         file = tree.get(path)
         if not isinstance(file, File):
