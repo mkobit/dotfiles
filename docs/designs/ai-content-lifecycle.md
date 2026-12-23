@@ -51,21 +51,19 @@ hosts = ["claude", "codex"]    # optional
 `installation_method` stays the source-level opt-in, set in `.chezmoi.toml.tmpl`.
 Selections are maps with `enabled` flags, never lists.
 
-### Policy
+### Switches
 
-Each marketplace and plugin has one `policy`, which an overlay can override.
+There is one switch at each level:
 
-| `policy` | Behavior |
+| Level | Switch |
 |---|---|
-| `install` (default) | Converge to the declared content |
-| `remove` | Remove it and its plugins |
-| `ignore` | Do not install, update, remove, or report it |
+| Pinned source, `ai.plugins.<name>` | `installation_method`. Without it, the source is off |
+| Plugin, skill, or agent | `enabled` |
+| Marketplace that you manage yourself | `ai.marketplaces.<name>` with `policy = "ignore"`. Apply does not install, update, remove, or report it or its plugins |
 
-An owned item that is no longer declared gets `remove`.
-To stop management but keep an item, set `ignore` and keep that declaration. Apply removes an item that has no declaration.
+To remove an item, disable it or delete its declaration.
 Removal is permanent: Claude Code also deletes the options, secrets, and data of the plugins.
-
-An authored or internal marketplace uses the same policy as an upstream one.
+To stop management of a marketplace but keep it, set `policy = "ignore"` and keep that declaration.
 
 ### Undeclared marketplaces and plugins
 
@@ -99,7 +97,7 @@ The installer registers them, installs and enables their plugins, and updates ow
 1. chezmoi downloads each pinned archive as one file and deploys the authored sources to an input folder.
 2. One `run_after` script passes the merged catalog to the compiler as JSON.
 3. The compiler checks each digest, extracts, and writes `<host>/<marketplace>/` trees in a staging folder.
-4. It replaces a tree only when the content changed, with two renames and rollback.
+4. It replaces a tree only when the content changed, and does not restore the old tree when the replacement fails. The next apply converges.
 5. The same script then runs the installer.
 
 The same inputs give the same bytes: sorted output, normalized modes, and no timestamps.
@@ -149,8 +147,8 @@ It replaces the ownership file and the receipts.
 |---|---|
 | Declared, absent | Install and record |
 | Owned, content differs | Update |
-| Owned, not declared, or `policy = "remove"` | Remove |
-| `policy = "ignore"` | No change and no report. An ignored plugin stays in its built marketplace, which Claude Code reads in place |
+| Owned, not declared or not enabled | Remove |
+| `policy = "ignore"` | No change and no report. Apply forgets its records |
 | Renamed | Remove the old identity and install the new one in one run |
 | Undeclared marketplace or plugin, not owned | Remove |
 | Other file that is not owned | Report, do not change |

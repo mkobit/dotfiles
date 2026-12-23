@@ -319,4 +319,4 @@ def test_init_selects_the_upstream_sources(tmp_path):
     plugins = tomllib.loads(config.read_text())["data"]["ai"]["plugins"]
     for name in ("egm", "agency-agents", "wshobson-agents", "diataxis", "janestreet-agent-skills", "openshell"):
         assert plugins[name]["installation_method"] == "chezmoi_external"
-    assert plugins["obsidian"]["enabled"] is False
+    assert plugins["obsidian"] == {"installation_method": "none"}

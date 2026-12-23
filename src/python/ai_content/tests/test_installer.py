@@ -246,17 +246,13 @@ def test_removed_plugin_leaves_each_host_but_its_marketplace_stays(machine):
     assert not [record for record in machine.records() if record[2] == "other"]
 
 
-@pytest.mark.parametrize("how", ["policy", "undeclared"])
-def test_removed_marketplace_leaves_each_host_and_its_trees_are_deleted(machine, how):
+def test_removed_marketplace_leaves_each_host_and_its_trees_are_deleted(machine):
     machine.write("other", {"a": ""}, marketplace="second")
     machine.catalog["marketplaces"]["second"] = {"authored": True}
     machine.run("apply")
     assert (machine.output / "claude/second").is_dir()
-    if how == "policy":
-        machine.catalog["marketplaces"]["second"]["policy"] = "remove"
-    else:
-        shutil.rmtree(machine.authored / "second")
-        del machine.catalog["marketplaces"]["second"]
+    shutil.rmtree(machine.authored / "second")
+    del machine.catalog["marketplaces"]["second"]
     machine.calls()
     assert machine.run("apply") == 0
     calls = machine.calls()
@@ -517,7 +513,7 @@ def test_host_provided_marketplace_is_never_changed(machine, capsys):
         ({"hosts": ["cursor"]}, "cannot register a marketplace"),
         ({"path": "x"}, "unknown keys path"),
         ({"plugins": {"net": {"hosts": ["cursor"]}}}, "hosts that the marketplace does not have"),
-        ({"policy": "no"}, "policy must be one of"),
+        ({"policy": "no"}, "policy can only be ignore"),
     ],
 )
 def test_marketplace_that_is_not_valid_is_reported_and_kept(machine, capsys, change, message):
@@ -529,34 +525,6 @@ def test_marketplace_that_is_not_valid_is_reported_and_kept(machine, capsys, cha
     assert machine.run("apply") == 1
     assert message in capsys.readouterr().err
     assert "net@live" in machine.state("claude")["plugins"]
-
-
-def test_upstream_plugin_is_ignored_with_its_marketplace(machine):
-    machine.add_upstream("source", "upstream", plugins=("up", "own"))
-    assert machine.run("apply") == 0
-    assert {"up@upstream", "own@upstream"} <= set(machine.state("claude")["plugins"])
-    machine.catalog["plugins"]["source"]["select"] = {
-        "own": {"enabled": True, "policy": "ignore"},
-        "up": {"enabled": False},
-    }
-    machine.calls()
-    assert machine.run("apply") == 0
-    assert "own@upstream" in machine.state("claude")["plugins"]
-    assert "up@upstream" not in machine.state("claude")["plugins"]
-    assert "upstream" in machine.state("claude")["marketplaces"]
-    assert (machine.output / "claude/upstream").is_dir()
-
-
-@pytest.mark.parametrize("policy", ["ignore", "remove"])
-def test_policy_of_an_upstream_source(machine, policy):
-    machine.add_upstream("source", "upstream")
-    machine.run("apply")
-    machine.catalog["plugins"]["source"]["policy"] = policy
-    machine.calls()
-    assert machine.run("apply") == 0
-    kept = policy == "ignore"
-    assert ("up@upstream" in machine.state("claude")["plugins"]) is kept
-    assert (machine.output / "claude/upstream").exists() is kept
 
 
 def test_failed_source_keeps_its_tree_when_another_source_has_the_same_marketplace(machine, capsys):
@@ -686,32 +654,14 @@ def test_empty_authored_marketplace_removes_nothing(machine, capsys):
     assert "has no plugin folder" in capsys.readouterr().err
 
 
-def test_ignored_authored_plugin_stays_usable(machine, capsys):
-    machine.write("other", {"skills/o/SKILL.md": "x"})
-    machine.run("apply")
-    machine.catalog["authored_plugins"]["market"] = {"other": {"policy": "ignore"}}
-    machine.write("other", {"skills/o/SKILL.md": "y"})
-    capsys.readouterr()
-    machine.calls()
-    assert machine.run("apply") == 0
-    assert machine.calls() == []
-    assert machine.run("verify") == 0
-    assert "other" not in capsys.readouterr().out
-    assert (machine.output / "claude/market/plugins/other").is_dir()
-    machine.catalog["authored_plugins"]["market"] = {}
-    assert machine.run("apply") == 0
-    assert (machine.home / ".cursor/plugins/local/other/skills/o/SKILL.md").read_text() == "y"
-    assert machine.run("verify") == 0
-
-
 def test_ignored_copy_is_not_replaced_or_deleted_by_another_marketplace(machine, capsys):
     machine.run("apply")
     machine.authored.joinpath("market").rename(machine.authored / "second")
     machine.write("tool", {"skills/a/SKILL.md": "two"}, marketplace="second")
     machine.catalog["marketplaces"] = {"market": {"policy": "ignore"}, "second": {"authored": True}}
     copies = [machine.home / ".gemini/config/plugins/tool", machine.home / ".cursor/plugins/local/tool"]
-    assert machine.run("apply") == 1
-    assert "tool@market has the same name, and is not changed" in capsys.readouterr().err
+    assert machine.run("apply") == 0
+    assert "tool is not managed and has different content, and stays" in capsys.readouterr().err
     assert [(copy / "skills/a/SKILL.md").read_text() for copy in copies] == ["one", "one"]
     shutil.rmtree(machine.authored / "second")
     del machine.catalog["marketplaces"]["second"]
@@ -840,7 +790,7 @@ def test_folder_that_you_make_after_a_failed_install_is_reported(machine, capsys
     machine.edit("agy", lambda state: state["plugins"].update(tool={}))
     capsys.readouterr()
     assert machine.run("apply") == 0
-    assert "after an installation that did not finish" in capsys.readouterr().err
+    assert "was changed after the installation, and is replaced" in capsys.readouterr().err
 
 
 def test_built_in_codex_marketplace_and_its_plugins_stay(machine):

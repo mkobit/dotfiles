@@ -21,7 +21,7 @@ from ai_content.hosts import (
 )
 from ai_content.marketplace import read_json
 from ai_content.migrate import old_paths, seed
-from ai_content.publish import publish, recover, remove
+from ai_content.publish import publish, remove
 from ai_content.state import Item, State, checked_path
 from ai_content.tree import ContentError, File, Tree, digest, read_tree
 
@@ -107,12 +107,7 @@ class _Converge:
             item.marketplace in self.desired.held_marketplaces
             or item.marketplace in self.blocked
             or source in self.desired.held_sources
-            or (source, item.plugin) in self.desired.ignored
-            or (f"ai.marketplaces.{item.marketplace}", item.plugin) in self.desired.ignored
         )
-
-    def is_ignored(self, marketplace: Marketplace, plugin: Plugin) -> bool:
-        return (marketplace.source, plugin.name) in self.desired.ignored
 
     def may_remove(self, item: Item) -> bool:
         """Return False, with a note, when an item must stay until a later run."""
@@ -152,7 +147,7 @@ class _CliConverge(_Converge):
                 self.error(marketplace.name, error)
         for marketplace in self.marketplaces:
             for plugin in marketplace.plugins:
-                if marketplace.name in self.blocked or self.is_ignored(marketplace, plugin):
+                if marketplace.name in self.blocked:
                     continue
                 try:
                     self._plugin(marketplace, plugin)
@@ -413,8 +408,6 @@ class _CopyConverge(_Converge):
         for marketplace in self.marketplaces:
             for plugin in marketplace.plugins:
                 item = Item(self.host, marketplace.name, plugin.name)
-                if self.is_ignored(marketplace, plugin):
-                    continue
                 try:
                     if plugin.name in names:
                         raise ContentError(f"{names[plugin.name].id} has the same name")
@@ -440,8 +433,7 @@ class _CopyConverge(_Converge):
                 self.state.drop(item)
         owned = {item.plugin for item in self.state.items if item.host == self.host}
         for name in sorted(set(present) - owned - set(names)):
-            if not any(plugin == name for _, plugin in self.desired.ignored):
-                self.note(f"{name} is not managed, and stays")
+            self.note(f"{name} is not managed, and stays")
 
     def _records(self, name: str) -> dict[Item, Mapping[str, Any]]:
         return {item: record for item, record in self.state.items.items() if item[::2] == (self.host, name)}
@@ -461,15 +453,14 @@ class _CopyConverge(_Converge):
             if not records:
                 self.note(f"{plugin.name} is not managed and has different content, and stays")
                 return
-            if any(record.get("pending") for record in records.values()):
-                self.note(f"{item.id} has different content after an installation that did not finish, and is replaced")
-            digests = [record["digest"] for record in records.values() if record.get("digest")]
+            # A record of the earlier bridge is empty, so a change is not known.
+            digests = [record.get("digest") for record in records.values() if record]
             if digests and installed not in digests:
                 self.note(f"{item.id} was changed after the installation, and is replaced")
         if installed != content:
             if item not in records:
                 # Record the item first. A copy that an interruption leaves without a record is never updated.
-                self.claim(marketplace, plugin.name, path=plugin.path, pending=True)
+                self.claim(marketplace, plugin.name, path=plugin.path)
             self.deliver(_Delivery(plugin.name, f"{marketplace.name}/{plugin.path}", package))
             if not self.dry_run:
                 fresh = self.present().get(plugin.name)
@@ -505,12 +496,6 @@ class _CursorConverge(_CopyConverge):
         self.local = checked_path(home, f"{_CURSOR_FOLDER}/local")
 
     @override
-    def run(self) -> None:
-        if not self.dry_run and self.folder.is_dir():
-            recover(self.folder)
-        super().run()
-
-    @override
     def present(self) -> Mapping[str, Path]:
         if not self.local.is_dir():
             return {}
@@ -539,8 +524,6 @@ def _split_folder(path: str) -> tuple[str, str]:
 def _deliver_folder(home: Path, copy: FolderCopy, state: State, result: Result, dry_run: bool) -> None:
     target = checked_path(home, copy.path)
     root, below = _split_folder(copy.path)
-    if not dry_run and (home / root).is_dir():
-        recover(home / root)
     record, content = state.folders.get(copy.path), digest(copy.tree)
     installed = copy_digest(target, copy.tree)
     if installed != content:
@@ -550,14 +533,14 @@ def _deliver_folder(home: Path, copy: FolderCopy, state: State, result: Result, 
                 "To get the declared content, delete it and apply again"
             )
             return
-        if record is not None and target.exists() and installed != record.get("digest") and not record.get("pending"):
+        if record is not None and target.exists() and record.get("digest") not in (None, installed):
             result.notes.append(f"{copy.host}: {target} was changed after the installation, and is replaced")
         result.actions.append(f"copy {copy.source} to {target}")
         if dry_run:
             return
         if record is None:
             # An interrupted copy without a record would look like a folder that is not managed.
-            state.folders[copy.path] = {"host": copy.host, "source": copy.source, "pending": True}
+            state.folders[copy.path] = {"host": copy.host, "source": copy.source}
             state.save()
         (home / root).mkdir(parents=True, exist_ok=True)
         publish(copy.tree, home / root, below)
@@ -589,7 +572,7 @@ def _converge_folders(
         try:
             target = checked_path(home, path)
             if target.exists():
-                if copy_digest(target, {}) != record.get("digest") and not record.get("pending"):
+                if record.get("digest") not in (None, copy_digest(target, {})):
                     result.notes.append(f"{record.get('host')}: {target} was changed after the installation")
                 result.actions.append(f"delete {target}")
             if not dry_run:
@@ -647,23 +630,6 @@ def _delete_old_files(
             result.errors.append(f"{path}: {error}")
 
 
-def _mark_ignored(desired: Desired, state: State) -> None:
-    """Record which items ``verify`` must not check."""
-    for path, record in state.folders.items():
-        rest = {key: value for key, value in record.items() if key != "ignored"}
-        state.folders[path] = {**rest, "ignored": True} if record.get("source") in desired.ignored_sources else rest
-    for item, record in state.items.items():
-        source = record.get("source", "")
-        ignored = (
-            item.marketplace in desired.ignored_marketplaces
-            or source in desired.ignored_sources
-            or (source, item.plugin) in desired.ignored
-            or (f"ai.marketplaces.{item.marketplace}", item.plugin) in desired.ignored
-        )
-        rest = {key: value for key, value in record.items() if key != "ignored"}
-        state.items[item] = {**rest, "ignored": True} if ignored else rest
-
-
 def converge(
     desired: Desired,
     *,
@@ -681,7 +647,9 @@ def converge(
     result = Result(errors=[f"{name}: {message}" for name, message in sorted(desired.errors.items())])
     state = State(home, read_only=dry_run)
     seed(state, home)
-    _mark_ignored(desired, state)
+    for item in list(state.items):
+        if item.marketplace in desired.ignored_marketplaces:
+            state.drop(item)
     packages = _Packages(built)
     for host, items in desired.hosts.items():
         state.trees.update((f"{host}/{item.name}", item.source) for item in items if item.source_type is None)
@@ -776,8 +744,6 @@ def _folder_problem(home: Path, path: str, record: Mapping[str, Any]) -> str | N
         installed = copy_digest(checked_path(home, path), {})
     except ContentError as error:
         return str(error)
-    if record.get("pending"):
-        return "the last apply did not finish the copy"
     if installed is None:
         return "the folder is missing or not readable"
     return None if installed == record.get("digest") else "the content changed after the last apply"
@@ -788,7 +754,7 @@ def verify(home: Path, output: Path) -> Result:
     result = Result()
     state = State(home, read_only=True)
     for item, record in sorted(state.items.items(), key=lambda pair: pair[0]):
-        if not item.plugin or record.get("ignored"):
+        if not item.plugin:
             continue
         name = f"{item.host}/{item.id}"
         if record.get("path") is None:
@@ -802,8 +768,6 @@ def verify(home: Path, output: Path) -> Result:
         else:
             result.errors.append(f"{name}: {problem}")
     for path, record in sorted(state.folders.items()):
-        if record.get("ignored"):
-            continue
         problem = _folder_problem(home, path, record)
         if problem is None:
             pins = record.get("pins") or {}

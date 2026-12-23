@@ -9,15 +9,12 @@ from typing import Any, Mapping
 from ai_content.tree import ContentError
 
 HOSTS = ("antigravity", "claude", "codex", "cursor")
-_POLICIES = ("install", "remove", "ignore")
 _NAME = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _SOURCE_KEYS = {
-    "enabled",  # The answer that the init template keeps for an optional source
     "host",
     "hosts",
     "installation_method",
     "kind",
-    "policy",
     "ref",
     "repo",
     "select",
@@ -27,7 +24,7 @@ _SOURCE_KEYS = {
 }
 _KIND_KEYS = {"plugins": set(), "skills": {"skill_file", "skills_root"}, "agents": {"agents_root"}}
 _SELECTION_KEYS = {
-    "plugins": {"enabled", "hosts", "policy"},
+    "plugins": {"enabled", "hosts"},
     "skills": {"enabled", "hosts", "plugin"},
     "agents": {"enabled", "hosts"},
 }
@@ -37,8 +34,6 @@ _PATH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
 @dataclass(frozen=True)
 class Selection:
     install: bool
-    # The package keeps an ignored plugin, because a host can read the package in place.
-    ignored: bool
     hosts: tuple[str, ...]
     # The authored plugin that gets an upstream skill. Without it, the skill goes directly to each host.
     plugin: str | None = None
@@ -90,11 +85,11 @@ def _hosts(value: object, what: str) -> tuple[str, ...]:
     return tuple(sorted(set(value)))
 
 
-def _installs(table: Mapping[str, Any], what: str) -> bool:
-    policy = table.get("policy", "install")
-    if policy not in _POLICIES:
-        raise ContentError(f"{what}.policy must be one of {', '.join(_POLICIES)}, got {policy!r}")
-    return policy == "install"
+def _ignored(table: Mapping[str, Any], what: str) -> bool:
+    """Return True for a marketplace that a person manages."""
+    if table.get("policy", "ignore") != "ignore":
+        raise ContentError(f"{what}.policy can only be ignore, got {table['policy']!r}")
+    return "policy" in table
 
 
 def _flag(table: Mapping[str, Any], key: str, default: bool, what: str) -> bool:
@@ -122,8 +117,7 @@ def _selection(value: object, source_hosts: tuple[str, ...], kind: str, what: st
     if extra:
         raise ContentError(f"{what}.hosts has hosts that the source does not have: {', '.join(extra)}")
     return Selection(
-        install=_installs(table, what) and enabled,
-        ignored=table.get("policy") == "ignore",
+        install=enabled,
         hosts=hosts,
         plugin=check_name(table["plugin"], f"{what}.plugin") if "plugin" in table else None,
     )
@@ -155,9 +149,7 @@ def _parse_source(name: str, value: object, default_hosts: object) -> Source:
     method = table.get("installation_method", "none")
     if method not in ("none", "chezmoi_external"):
         raise ContentError(f"{what}: unsupported installation_method {method!r}")
-    installs = _installs(table, what)
-    enabled = _flag(table, "enabled", True, what)
-    install = method != "none" and installs and enabled
+    install = method != "none"
     version = table.get("version")
     if version is not None and not isinstance(version, str):
         raise ContentError(f"{what}.version must be a string")
@@ -173,9 +165,6 @@ def _parse_source(name: str, value: object, default_hosts: object) -> Source:
     }
     if kind != "plugins" and not select:
         raise ContentError(f"{what}.select must name each {kind[:-1]}")
-    # The package of a plugin has one owner, so only the plugin can have this policy.
-    if table.get("policy") == "ignore" and any(selection.plugin for selection in select.values()):
-        raise ContentError(f"{what}: set policy ignore on the authored plugins that get its skills")
     skill_file = _path(table["skill_file"], f"{what}.skill_file") if "skill_file" in table else None
     if skill_file is not None and ("skills_root" in table or len(select) != 1):
         raise ContentError(f"{what}.skill_file needs exactly one skill, and no skills_root")

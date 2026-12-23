@@ -94,7 +94,7 @@ def _is_selected(source: Source, name: str, host: str) -> bool:
     if not source.select:
         return True
     selection = source.select.get(name)
-    return selection is not None and (selection.install or selection.ignored) and host in selection.hosts
+    return selection is not None and selection.install and host in selection.hosts
 
 
 def _check_selection(source: Source, names: set[str], where: str) -> None:
