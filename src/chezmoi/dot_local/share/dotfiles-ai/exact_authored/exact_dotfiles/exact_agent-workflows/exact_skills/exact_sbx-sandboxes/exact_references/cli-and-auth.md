@@ -47,3 +47,12 @@ If `sbx` reports an expired Docker session and starts sign-in, show the verifica
 Ask the user to run `sbx login` in an external terminal and complete browser sign-in.
 Wait for the user to finish, then verify with `sbx diagnose --format json`.
 Do not run `sbx diagnose --upload` without separate user approval; it sends diagnostics to Docker support.
+
+## Teardown and pruning
+
+Treat sandboxes as ephemeral and remove them after each task or swarm finishes to reclaim disk space.
+
+- Remove one completed sandbox after saving needed diffs or branch changes: `sbx rm <sandbox>`.
+- Confirm no sandboxes are running (`sbx ls`), then prune all stopped sandboxes: `sbx rm --all --force`.
+- Local `sbx rm` deletes sandbox VM state, sandbox-added Git remotes, and sandbox-scoped secrets. It leaves host-mount directories intact, and `sbx policy log <sandbox> --json` remains readable after removal.
+- Retained kit volumes survive `sbx rm` until you delete them with `sbx volume rm`.

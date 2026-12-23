@@ -49,3 +49,12 @@ openshell sb create --name dotfiles-dev \
 
 Keep the guest isolated from the host; do not expect the guest to send data back unless the task specifies an explicit return path.
 For private dependency updates, use a source-only snapshot and the [registry policy](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#update-dependencies-in-a-private-repository).
+
+## Teardown and pruning
+
+Treat sandboxes as ephemeral and remove them after each task or swarm finishes to reclaim disk space.
+
+- Use `--no-keep` on `openshell sb create` when a disposable guest runs one command.
+- Save any required logs (`openshell logs <sandbox> --source sandbox`) before removal because OpenShell discards guest logs on delete.
+- Confirm no sandboxes are needed (`openshell sandbox list`), then delete completed or stopped guests: `openshell sandbox delete <sandbox>`.
+- Check the active template image (`openshell sandbox template list`) before pruning old image tags with `docker rmi`. Keep the active `dotfiles-task` tag and `dotfiles-openshell-sandbox:local`.
