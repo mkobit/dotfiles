@@ -10,3 +10,6 @@
 .local/bin/agy-openshell-auth-init
 .local/bin/openshell-doctor
 .local/bin/openshell-enroll-github-app
+
+# Cache of the retired skill filter
+.cache/skill-filter

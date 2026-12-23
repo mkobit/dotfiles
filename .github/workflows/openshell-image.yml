@@ -18,7 +18,6 @@ on:
       - src/chezmoi/**
       - src/openshell/images/shared/**
       - src/python/ai_content/**
-      - src/python/skill_filter/**
       - src/python/*/pyproject.toml
   pull_request:
     branches: [main]
@@ -30,7 +29,6 @@ on:
       - .mise/tasks/openshell/**
       - src/openshell/images/shared/**
       - src/python/ai_content/**
-      - src/python/skill_filter/**
   workflow_dispatch:
 
 permissions:

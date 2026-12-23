@@ -1,0 +1,15 @@
+{{- /*
+  Renders the absolute path to the python interpreter that runs ai_content.
+
+  Include with includeTemplate, once per template:
+
+    {{- $python := includeTemplate "python/interpreter" . -}}
+
+  The resolution itself lives in ../python/ai_content/resolve-interpreter.sh, and that script carries the
+  rationale. It is shell rather than template logic so it can be run and tested
+  standalone, and so the version-preference loop reads as a loop; this template
+  is only the render-time call site. output aborts the render if the script
+  exits non-zero, which is the wanted behaviour when no interpreter is found.
+*/ -}}
+{{- $resolver := joinPath .chezmoi.sourceDir ".." "python/ai_content/resolve-interpreter.sh" -}}
+{{- output "sh" $resolver .chezmoi.destDir | trim -}}

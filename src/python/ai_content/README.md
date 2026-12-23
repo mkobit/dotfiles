@@ -15,12 +15,31 @@ PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content build \
 * `--output` receives `<host>/<marketplace>/` trees.
 * `--authored` is optional. It holds `<marketplace>/<plugin>/` folders in their deployed form, without `dot_` or `exact_` names.
 
-The command prints a JSON report with the path, digest, pins, and plugins of each package.
+The command prints a JSON report with the path, digest, pins, and plugins of each package, and with the folders of direct skills and agents, which only `apply` writes.
 A source that fails is in `errors`, and the exit status is 1.
 Its last good trees stay, and the other sources continue.
 
 The command does not delete the tree of a source that you no longer declare, because a host can still have it registered.
-For upstream sources, it accepts only `kind = "plugins"`.
+
+## Upstream sources
+
+Each `ai.plugins.<name>` table is one pinned archive. All kinds have `installation_method`, `enabled`, `policy`, `hosts`, `repo`, `ref`, `sha256`, and the optional `host`, `url`, and `version`.
+The `repo` and a 40-character `ref` are necessary also with a `url`.
+
+| `kind` | Keys | `select.<name>` keys |
+|---|---|---|
+| `plugins` (default) | | `enabled`, `hosts`, `policy`. Without `select`, each plugin is selected |
+| `skills` | `skills_root` (default `skills`), or `skill_file` for one file that is the skill | `enabled`, `hosts`, `plugin` |
+| `agents` | `agents_root` (default: the top of the archive) | `enabled`, `hosts`. The name is a path below `agents_root` without `.md` |
+
+* A skill with `plugin` goes into that plugin of `ai.authored_plugins`, on each of its hosts. The plugin needs a declaration, but no source folder.
+* A skill without `plugin` goes to the skill folder of each host.
+* An agent goes to `~/.claude/agents/<source>/` without changes, and to `~/.codex/agents/<source>/` as a TOML role.
+  For Antigravity and Cursor, it becomes a skill with the file name as its name.
+* The compiler rejects an agent that Codex would ignore: a name of more than 64 characters or a description of more than 1024.
+* When a skill source fails, the authored marketplace that uses it keeps its last good tree.
+* The compiler rejects a skill folder that has a plugin manifest, because a host can load it as a plugin with hooks.
+* A skill source with `policy = "ignore"` can have only skills without `plugin`.
 
 ## Authored marketplaces
 
@@ -34,7 +53,7 @@ One authored marketplace is one source, with the name `ai.marketplaces.<name>` i
 | `ai.marketplaces.<name>` | `authored`, `display_name`, `hosts`, `order`, `owner`, `policy` |
 | `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `enabled`, `environments`, `host_dirs`, `hosts`, `policy`, `skills.<skill>` |
 
-An unknown key, a value with a wrong type, or a declared plugin without a folder is an error.
+An unknown key, a value with a wrong type, or a declared plugin without a folder or an upstream skill is an error.
 A plugin folder does not need a declaration.
 A plugin with `policy = "remove"` is not built.
 A plugin with `policy = "ignore"` stays in the package, because Claude Code reads the package in place. It gets new content there, but the installer does not change its installed copies.
@@ -85,6 +104,7 @@ PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
 * `apply` removes nothing from a host when its lists are not readable or the catalog is empty.
 * A plugin that you disabled stays disabled. Codex gets its update after you enable it.
 * Antigravity and Cursor read a plugin folder by name. A folder without a record stays when its content is different.
+* The folders of direct skills and agents have records too. `apply` takes over a folder without a record only when its content is the same.
 * `--skip-host` keeps a host and its records unchanged. `--refresh` also updates the marketplaces that hosts download.
 
 A marketplace that a host downloads is an `ai.marketplaces.<name>` table with these keys:
@@ -105,7 +125,8 @@ The first run on a machine takes the records of the earlier plugin bridge, and d
 
 A lock holds the archive digest and each item that can run code, grant access, or instruct an agent.
 The build stops for a source when its archive does not match its lock, and keeps the last good tree.
-The inventory covers the complete archive, so a change of hosts or selected plugins does not need a new lock.
+For plugins, the inventory covers the complete archive, so a change of hosts or selected plugins does not need a new lock.
+For skills and agents, it covers each name in `select`, also when it is not enabled. A new agent, or a new skill with scripts, needs a new lock.
 A manifest key that [`inventory.py`](ai_content/inventory.py) does not know is an error.
 
 The inventory finds files that a configuration names as a path. It cannot find each form.
@@ -124,5 +145,6 @@ For an overlay source tree, run `python scripts/ai_locks.py lock --source <direc
 
 ## Constraints
 
+[`resolve-interpreter.sh`](resolve-interpreter.sh) selects the Python that runs this package during apply: a managed one if present, or the system one.
 Use only the standard library, and keep Python 3.8 support.
 Do not call `tarfile` extraction methods: Python 3.8 has no dependable extraction filters.

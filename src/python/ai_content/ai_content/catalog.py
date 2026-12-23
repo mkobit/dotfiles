@@ -22,9 +22,16 @@ _SOURCE_KEYS = {
     "repo",
     "select",
     "sha256",
+    "url",
     "version",
 }
-_SELECTION_KEYS = {"enabled", "hosts", "policy"}
+_KIND_KEYS = {"plugins": set(), "skills": {"skill_file", "skills_root"}, "agents": {"agents_root"}}
+_SELECTION_KEYS = {
+    "plugins": {"enabled", "hosts", "policy"},
+    "skills": {"enabled", "hosts", "plugin"},
+    "agents": {"enabled", "hosts"},
+}
+_PATH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
 
 
 @dataclass(frozen=True)
@@ -33,11 +40,14 @@ class Selection:
     # The package keeps an ignored plugin, because a host can read the package in place.
     ignored: bool
     hosts: tuple[str, ...]
+    # The authored plugin that gets an upstream skill. Without it, the skill goes directly to each host.
+    plugin: str | None = None
 
 
 @dataclass(frozen=True)
 class Source:
     name: str
+    kind: str
     repo: str
     ref: str
     sha256: str
@@ -45,8 +55,14 @@ class Source:
     # False for a source that this machine does not select. Its lock is checked anyway.
     install: bool
     hosts: tuple[str, ...]
-    # An empty map selects each plugin of the marketplace.
+    # For plugins, an empty map selects each plugin of the marketplace.
     select: Mapping[str, Selection]
+    root: str = "."  # folder of the skills or agents in the archive
+    skill_file: str | None = None  # a file that is a complete skill
+
+    @property
+    def pins(self) -> Mapping[str, Any]:
+        return {"repo": self.repo, "ref": self.ref, "sha256": self.sha256, "version": self.version}
 
 
 def check_name(value: object, what: str) -> str:
@@ -95,9 +111,9 @@ def _pin(table: Mapping[str, Any], key: str, pattern: str, what: str) -> str:
     return value
 
 
-def _selection(value: object, source_hosts: tuple[str, ...], what: str) -> Selection:
+def _selection(value: object, source_hosts: tuple[str, ...], kind: str, what: str) -> Selection:
     table = _table(value, what)
-    _check_keys(table, _SELECTION_KEYS, what)
+    _check_keys(table, _SELECTION_KEYS[kind], what)
     if "enabled" not in table:
         raise ContentError(f"{what}.enabled is missing")
     enabled = _flag(table, "enabled", False, what)
@@ -105,30 +121,43 @@ def _selection(value: object, source_hosts: tuple[str, ...], what: str) -> Selec
     extra = sorted(set(hosts) - set(source_hosts))
     if extra:
         raise ContentError(f"{what}.hosts has hosts that the source does not have: {', '.join(extra)}")
-    return Selection(install=_installs(table, what) and enabled, ignored=table.get("policy") == "ignore", hosts=hosts)
+    return Selection(
+        install=_installs(table, what) and enabled,
+        ignored=table.get("policy") == "ignore",
+        hosts=hosts,
+        plugin=check_name(table["plugin"], f"{what}.plugin") if "plugin" in table else None,
+    )
 
 
-def _parse_source(name: str, value: object, default_hosts: object) -> Source | None:
-    """Return one source, or None for a kind that has no lock yet."""
+def _path(value: object, what: str) -> str:
+    """Return a relative path in an archive, or "." for its top."""
+    if value == "." or (isinstance(value, str) and re.fullmatch(rf"{_PATH_PART}(?:/{_PATH_PART})*", value)):
+        return str(value)
+    raise ContentError(f"{what}: invalid path {value!r}")
+
+
+def _selection_name(name: str, kind: str, what: str) -> str:
+    if kind != "agents":
+        return check_name(name, what)
+    check_name(_path(name, what).rpartition("/")[2], what)
+    return name
+
+
+def _parse_source(name: str, value: object, default_hosts: object) -> Source:
     what = f"ai.plugins.{name}"
     table = _table(value, what)
     # Validate first, so a typing error cannot look like a source that is not selected.
     check_name(name, what)
     kind = table.get("kind", "plugins")
-    if kind not in ("plugins", "skills", "agents"):
+    if not isinstance(kind, str) or kind not in _KIND_KEYS:
         raise ContentError(f"{what}: unknown kind {kind!r}")
-    if kind == "plugins":
-        _check_keys(table, _SOURCE_KEYS, what)
+    _check_keys(table, _SOURCE_KEYS | _KIND_KEYS[kind], what)
     method = table.get("installation_method", "none")
     if method not in ("none", "chezmoi_external"):
         raise ContentError(f"{what}: unsupported installation_method {method!r}")
     installs = _installs(table, what)
     enabled = _flag(table, "enabled", True, what)
     install = method != "none" and installs and enabled
-    if kind != "plugins" and not install:
-        return None
-    if kind != "plugins":
-        raise ContentError(f"{what}: kind {kind!r} is not supported yet")
     version = table.get("version")
     if version is not None and not isinstance(version, str):
         raise ContentError(f"{what}.version must be a string")
@@ -139,11 +168,20 @@ def _parse_source(name: str, value: object, default_hosts: object) -> Source | N
         f"{what}.hosts" if "hosts" in table else "ai.default_hosts",
     )
     select = {
-        check_name(plugin, f"{what}.select"): _selection(selection, hosts, f"{what}.select.{plugin}")
-        for plugin, selection in sorted(_table(table.get("select", {}), f"{what}.select").items())
+        _selection_name(item, kind, f"{what}.select"): _selection(selection, hosts, kind, f"{what}.select.{item}")
+        for item, selection in sorted(_table(table.get("select", {}), f"{what}.select").items())
     }
+    if kind != "plugins" and not select:
+        raise ContentError(f"{what}.select must name each {kind[:-1]}")
+    # The package of a plugin has one owner, so only the plugin can have this policy.
+    if table.get("policy") == "ignore" and any(selection.plugin for selection in select.values()):
+        raise ContentError(f"{what}: set policy ignore on the authored plugins that get its skills")
+    skill_file = _path(table["skill_file"], f"{what}.skill_file") if "skill_file" in table else None
+    if skill_file is not None and ("skills_root" in table or len(select) != 1):
+        raise ContentError(f"{what}.skill_file needs exactly one skill, and no skills_root")
     return Source(
         name=name,
+        kind=kind,
         repo=_pin(table, "repo", r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+", what),
         ref=_pin(table, "ref", r"[0-9a-f]{40}", what),
         sha256=_pin(table, "sha256", r"[0-9a-f]{64}", what),
@@ -151,6 +189,8 @@ def _parse_source(name: str, value: object, default_hosts: object) -> Source | N
         install=install,
         hosts=hosts,
         select=select,
+        root=_path(table.get(f"{kind}_root", "skills" if kind == "skills" else "."), f"{what}.{kind}_root"),
+        skill_file=skill_file,
     )
 
 
@@ -162,10 +202,7 @@ def parse_sources(catalog: object) -> tuple[list[Source], dict[str, str]]:
     errors: dict[str, str] = {}
     for name, value in sorted(catalog["plugins"].items()):
         try:
-            source = _parse_source(name, value, catalog.get("default_hosts"))
+            sources.append(_parse_source(name, value, catalog.get("default_hosts")))
         except ContentError as error:  # noqa: PERF203 - report each source
             errors[name] = str(error)
-        else:
-            if source is not None:
-                sources.append(source)
     return sources, errors

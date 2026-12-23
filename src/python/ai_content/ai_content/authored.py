@@ -6,13 +6,14 @@ import contextlib
 import json
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ai_content.archive import check_paths
 from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _installs, _table, check_name
 from ai_content.marketplace import HostPackage, Plugin, read_json, render_index
+from ai_content.pieces import PluginSkill
 from ai_content.tree import (
     ContentError,
     Directory,
@@ -84,6 +85,25 @@ class _Declaration:
 
 
 _UNDECLARED = _Declaration("", None, {}, True, True, False, None, None, frozenset())
+
+
+@dataclass(frozen=True)
+class Upstream:
+    """The skills that authored plugins get from pinned archives."""
+
+    skills: Sequence[PluginSkill] = ()
+    # plugin -> source -> skills, also for a source or skill that is not enabled
+    declared: Mapping[str, Mapping[str, set[str]]] = field(default_factory=dict)
+    failed: set[str] = field(default_factory=set)
+
+    def names(self, plugin: str) -> set[str]:
+        return {name for names in self.declared.get(plugin, {}).values() for name in names}
+
+    def check(self, plugin: str) -> None:
+        """Stop when a source of the plugin failed. The last good package has skills that this one would not have."""
+        failed = sorted(self.failed & set(self.declared.get(plugin, {})))
+        if failed:
+            raise ContentError(f"plugin {plugin!r} needs {', '.join(failed)}, which failed")
 
 
 @dataclass(frozen=True)
@@ -197,7 +217,7 @@ def _without(tree: Mapping[str, Entry], folders: Sequence[str]) -> Tree:
     }
 
 
-def _check_source(tree: Mapping[str, Entry], declaration: _Declaration, what: str) -> None:
+def _check_source(tree: Mapping[str, Entry], declaration: _Declaration, upstream: set[str], what: str) -> None:
     """Reject a layout or a declaration that would lose content without a message."""
     folders = sorted(set(declaration.host_dirs.values()))
     roots = ["", *(f"{folder}/" for folder in folders)]
@@ -214,7 +234,7 @@ def _check_source(tree: Mapping[str, Entry], declaration: _Declaration, what: st
             raise ContentError(f"{what}: {min(outside)} is outside the package folder {folder!r}")
     skill_roots = [f"{root}{host}skills" for root in roots for host in ("", *(f"{host}/" for host in HOSTS))]
     unknown = sorted(
-        skill for skill in declaration.absent if all(f"{root}/{skill}" not in tree for root in skill_roots)
+        skill for skill in declaration.absent - upstream if all(f"{root}/{skill}" not in tree for root in skill_roots)
     )
     if unknown:
         raise ContentError(f"{what}.skills: no skill folder for the absent skills {', '.join(unknown)}")
@@ -294,9 +314,16 @@ def _plugin_package(
     declaration: _Declaration,
     host: str,
     source: Mapping[str, Entry],
+    skills: Sequence[PluginSkill],
 ) -> Tree:
     what = f"ai.authored_plugins.{market.name}.{name}"
     content = _host_content(_package_root(source, declaration, host), host, what)
+    for skill in skills:
+        root = f"skills/{skill.name}"
+        if root in content:
+            raise ContentError(f"{what}: more than one source has the skill {skill.name!r}")
+        add_entry(content, root, Directory())
+        content.update({f"{root}/{path}": entry for path, entry in skill.tree.items()})
     package = _without(content, [f"skills/{skill}" for skill in sorted(declaration.absent)])
     path = _MANIFESTS[host]
     native = read_json(package, path)
@@ -322,6 +349,7 @@ def _marketplace_packages(
     folder: Path,
     default_hosts: object,
     environment: str,
+    upstream: Upstream,
 ) -> Sequence[tuple[str, HostPackage]]:
     def hosts_or_default(hosts: tuple[str, ...] | None, what: str) -> tuple[str, ...]:
         if hosts is not None:
@@ -330,9 +358,11 @@ def _marketplace_packages(
             raise ContentError(f"{what}.hosts is missing and ai.default_hosts is not set")
         return _hosts(default_hosts, "ai.default_hosts")
 
-    names = _folders(folder)
-    if not names:
+    folders = _folders(folder)
+    if not folders:
         raise ContentError(f"{folder} has no plugin folder")
+    # A plugin that gets all its skills from archives has no folder.
+    names = sorted({*folders, *(name for name in declarations if name in upstream.declared)})
     missing = sorted(set(declarations) - set(names))
     if missing:
         raise ContentError(f"{folder} has no folder for the declared plugins {', '.join(missing)}")
@@ -347,11 +377,16 @@ def _marketplace_packages(
         # An ignored plugin stays in the tree, because Claude Code reads the tree in place.
         if not declaration.ignored and (excluded or not (declaration.enabled and declaration.installs)):
             continue
-        source = _read_plugin(folder / name)
-        _check_source(source, declaration, f"ai.authored_plugins.{market.name}.{name}")
+        upstream.check(name)
+        skills = [skill for skill in upstream.skills if skill.plugin == name and name in declarations]
+        source = _read_plugin(folder / name) if name in folders else {}
+        _check_source(source, declaration, upstream.names(name), f"ai.authored_plugins.{market.name}.{name}")
         hosts = hosts_or_default(declaration.hosts, f"ai.authored_plugins.{market.name}.{name}")
         for host in sorted(set(hosts) & set(market_hosts)):
-            packages.setdefault(host, {})[name] = _plugin_package(market, name, declaration, host, source)
+            own = [skill for skill in skills if host in skill.hosts]
+            if own or name in folders:
+                package = _plugin_package(market, name, declaration, host, source, own)
+                packages.setdefault(host, {})[name] = package
 
     def host_package(host: str, plugins: Mapping[str, Tree]) -> HostPackage:
         entries = tuple(Plugin(name, f"plugins/{name}") for name in sorted(plugins))
@@ -411,7 +446,7 @@ def _duplicates(root: Path, marketplaces: Sequence[str]) -> Mapping[str, str]:
 
 
 def prepare_authored(
-    catalog: Mapping[str, Any], root: Path
+    catalog: Mapping[str, Any], root: Path, upstream: Upstream
 ) -> tuple[Mapping[str, Sequence[tuple[str, HostPackage]]], Mapping[str, str]]:
     """Return the host packages and the errors of each authored marketplace.
 
@@ -439,7 +474,7 @@ def prepare_authored(
             continue
         try:
             packages[name] = _marketplace_packages(
-                market, declarations, root / name, catalog.get("default_hosts"), environment
+                market, declarations, root / name, catalog.get("default_hosts"), environment, upstream
             )
         except (ContentError, OSError, UnicodeError, RecursionError) as error:
             errors[name] = str(error)

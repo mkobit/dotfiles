@@ -2,7 +2,7 @@
 # Build the AI marketplaces and make each host hold the declared content.
 # The first argument can be plan or verify. See src/python/ai_content/README.md.
 set -eu
-{{- $keys := list "authored_plugins" "default_hosts" "environment" "marketplaces" "plugin_bridge" "plugin_manifest_paths" "plugins" }}
+{{- $keys := list "agents" "authored_plugins" "default_hosts" "environment" "marketplaces" "plugin_bridge" "plugin_manifest_paths" "plugins" "skills" }}
 {{- $catalog := dict }}
 {{- range $key := $keys }}
 {{-   if hasKey (dig "ai" (dict) $) $key }}
@@ -15,7 +15,7 @@ home={{ .chezmoi.destDir | shellQuote }}
 root=$home/.local/share/dotfiles-ai
 PYTHONPATH={{ joinPath .chezmoi.sourceDir ".." "python/ai_content" | shellQuote }}
 export PYTHONPATH
-set -- {{ includeTemplate "python/filter-interpreter" . | shellQuote }} -S -B -m ai_content "$command" --home "$home" --output "$root/built"
+set -- {{ includeTemplate "python/interpreter" . | shellQuote }} -S -B -m ai_content "$command" --home "$home" --output "$root/built"
 if [ "$command" = verify ]; then
     exec "$@"
 fi

@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 from ai_content.archive import read_archive
 from ai_content.catalog import parse_sources
-from ai_content.inventory import take_inventory
+from ai_content.inventory import agent_items, take_inventory
+from ai_content.pieces import selected_content
 from ai_content.tree import ContentError
 
 if TYPE_CHECKING:
@@ -20,7 +21,11 @@ _SHOWN = 10
 
 
 def _lock(source: Source, tree: Mapping[str, Entry]) -> Mapping[str, Any]:
-    return {"archive_sha256": source.sha256, "items": take_inventory(tree)}
+    if source.kind == "agents":
+        items = agent_items(selected_content(source, tree))
+    else:
+        items = take_inventory(tree if source.kind == "plugins" else selected_content(source, tree))
+    return {"archive_sha256": source.sha256, "items": items}
 
 
 def _path(locks: Path, source: Source) -> Path:

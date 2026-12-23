@@ -84,7 +84,7 @@ def _run_detect(
         ["src/ai/README.md"],
         ["docs/chezmoi-authoring.md"],
         ["docs/designs/example.md", "AGENTS.md", "tests/integration/AGENTS.md"],
-        [".github/workflows/README.md", "src/python/skill_filter/README.md"],
+        [".github/workflows/README.md", "src/python/ai_content/README.md"],
     ],
 )
 def test_skips_integration_for_non_deployed_doc_changes(tmp_path: Path, paths: list[str]) -> None:
@@ -105,7 +105,7 @@ def test_skips_integration_for_non_deployed_doc_changes(tmp_path: Path, paths: l
         ["src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beads-workflows/README.md"],
         ["src/chezmoi/dot_claude/CLAUDE.md"],
         ["src/chezmoi/.chezmoi.toml.tmpl"],
-        ["AGENTS.md", "src/python/skill_filter/main.py"],
+        ["AGENTS.md", "src/python/ai_content/main.py"],
         [".github/workflows/ci.yml"],
         ["tests/integration/test_ci_change_detection.py"],
     ],

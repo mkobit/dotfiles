@@ -1,0 +1,10 @@
+{
+  "archive_sha256": "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3",
+  "items": {
+    "plugins/llm-application-dev/skills/prompt-engineering-patterns/scripts/optimize-prompt.py": {
+      "executable": false,
+      "kind": "script",
+      "sha256": "e2bd63207f0b6ed40944d8bb49311e0c97babb40d0fae974580c2dd3be99a671"
+    }
+  }
+}

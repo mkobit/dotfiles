@@ -10,6 +10,7 @@ import sys
 import tempfile
 import tomllib
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -34,14 +35,20 @@ def read_data(source: Path) -> dict[str, Any]:
     return data
 
 
-def archive_url(data: dict[str, Any], plugin: dict[str, Any]) -> str:
-    host = plugin.get("host", "github")
-    template = data["ai"]["skills"]["hosts"].get(host, {}).get("url_format")
-    if host == "github":
-        template = data.get("github_archives", {}).get("tar_gz_url_format", template)
+def archive_url(data: dict[str, Any], name: str, source: dict[str, Any]) -> str:
+    host = source.get("host", "github")
+    template = source.get("url") or data["ai"].get("archive_hosts", {}).get(host, {}).get("url_format")
     if not template:
-        raise SystemExit(f"ai-locks: no archive URL format for host {host!r}")
-    return template.replace("{repo}", plugin["repo"]).replace("{ref}", plugin["ref"])
+        raise SystemExit(f"ai-locks: ai.plugins.{name}: set ai.archive_hosts.{host}.url_format")
+    url = template.replace("{repo}", source["repo"]).replace("{ref}", source["ref"])
+    if not url.startswith("https://"):
+        raise SystemExit(f"ai-locks: {name} does not use https: {url}")
+    return url
+
+
+def download(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 - archive_url checks the scheme
+        return response.read()
 
 
 def main() -> int:
@@ -50,17 +57,14 @@ def main() -> int:
     parser.add_argument("--source", type=Path, default=ROOT / "src/chezmoi", help="chezmoi source directory")
     args = parser.parse_args()
     data = read_data(args.source)
-    plugins = data["ai"]["plugins"]
+    urls = {name: archive_url(data, name, source) for name, source in data["ai"]["plugins"].items()}
     with tempfile.TemporaryDirectory(prefix="ai-locks.") as scratch:
-        for name, plugin in plugins.items():
-            # Retired sources and other kinds have no lock. The compiler validates the remaining keys.
-            if plugin.get("retired") or plugin.get("kind", "plugins") != "plugins":
-                continue
-            url = archive_url(data, plugin)
-            if not url.startswith("https://"):
-                raise SystemExit(f"ai-locks: {name} does not use https: {url}")
-            with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 - the scheme is checked
-                (Path(scratch) / f"{name}.tar.gz").write_bytes(response.read())
+        # Some sources share one archive.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            unique = sorted(set(urls.values()))
+            archives = dict(zip(unique, pool.map(download, unique), strict=True))
+        for name, url in urls.items():
+            (Path(scratch) / f"{name}.tar.gz").write_bytes(archives[url])
         command = [sys.executable, "-B", "-m", "ai_content", args.command, "--catalog", "-", "--archives", scratch]
         return subprocess.run(
             [*command, "--locks", str(args.source / ".ai-lock")],

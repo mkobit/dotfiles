@@ -27,6 +27,7 @@ from ai_content.tree import ContentError, File, Tree, digest, read_tree
 
 if TYPE_CHECKING:
     from ai_content.desired import Desired, Marketplace, Plugin
+    from ai_content.pieces import FolderCopy
 
 _CURSOR_FOLDER = ".cursor/plugins"
 _MANIFESTS = {"antigravity": "plugin.json", "cursor": ".cursor-plugin/plugin.json"}
@@ -529,6 +530,76 @@ class _CursorConverge(_CopyConverge):
             remove(self.local / name)
 
 
+def _split_folder(path: str) -> tuple[str, str]:
+    """Return the configuration folder of the host, and the path below it."""
+    parts = path.split("/")
+    return "/".join(parts[:-2]), "/".join(parts[-2:])
+
+
+def _deliver_folder(home: Path, copy: FolderCopy, state: State, result: Result, dry_run: bool) -> None:
+    target = checked_path(home, copy.path)
+    root, below = _split_folder(copy.path)
+    if not dry_run and (home / root).is_dir():
+        recover(home / root)
+    record, content = state.folders.get(copy.path), digest(copy.tree)
+    installed = copy_digest(target, copy.tree)
+    if installed != content:
+        if record is None and target.exists():
+            result.notes.append(
+                f"{copy.host}: {target} is not managed and has different content, and stays. "
+                "To get the declared content, delete it and apply again"
+            )
+            return
+        if record is not None and target.exists() and installed != record.get("digest") and not record.get("pending"):
+            result.notes.append(f"{copy.host}: {target} was changed after the installation, and is replaced")
+        result.actions.append(f"copy {copy.source} to {target}")
+        if dry_run:
+            return
+        if record is None:
+            # An interrupted copy without a record would look like a folder that is not managed.
+            state.folders[copy.path] = {"host": copy.host, "source": copy.source, "pending": True}
+            state.save()
+        (home / root).mkdir(parents=True, exist_ok=True)
+        publish(copy.tree, home / root, below)
+    state.folders[copy.path] = {"host": copy.host, "source": copy.source, "pins": copy.pins, "digest": content}
+    state.save()
+
+
+def _converge_folders(
+    home: Path, desired: Desired, state: State, skip_hosts: Sequence[str], result: Result, dry_run: bool
+) -> None:
+    """Deliver the direct skills and the agents, and delete the owned ones that are not declared."""
+    wanted = set()
+    for copy in desired.folders:
+        wanted.add(copy.path)
+        if copy.host in skip_hosts:
+            continue
+        try:
+            _deliver_folder(home, copy, state, result, dry_run)
+        except (ContentError, OSError) as error:
+            result.errors.append(f"{copy.host}: {copy.path}: {error}")
+    if desired.empty:
+        return
+    for path, record in sorted(state.folders.items()):
+        if path in wanted or record.get("host") in skip_hosts or record.get("source") in desired.held_sources:
+            continue
+        if desired.errors:
+            result.notes.append(f"{record.get('host')}: {path} is not declared. It stays until each source builds")
+            continue
+        try:
+            target = checked_path(home, path)
+            if target.exists():
+                if copy_digest(target, {}) != record.get("digest") and not record.get("pending"):
+                    result.notes.append(f"{record.get('host')}: {target} was changed after the installation")
+                result.actions.append(f"delete {target}")
+            if not dry_run:
+                remove(target)
+                del state.folders[path]
+                state.save()
+        except (ContentError, OSError) as error:
+            result.errors.append(f"{record.get('host')}: {path}: {error}")
+
+
 def _delete_trees(
     output: Path,
     desired: Desired,
@@ -564,7 +635,7 @@ def _delete_old_files(
     """TEMPORARY: delete the trees and the state of the earlier bridge, when no host needs them."""
     if any(item.host in ("claude", "codex") and item.host not in finished for item in state.items):
         return
-    for path in old_paths(home, folders):
+    for path in old_paths(home, folders, finished):
         result.actions.append(f"delete {path}")
         if dry_run:
             continue
@@ -578,6 +649,9 @@ def _delete_old_files(
 
 def _mark_ignored(desired: Desired, state: State) -> None:
     """Record which items ``verify`` must not check."""
+    for path, record in state.folders.items():
+        rest = {key: value for key, value in record.items() if key != "ignored"}
+        state.folders[path] = {**rest, "ignored": True} if record.get("source") in desired.ignored_sources else rest
     for item, record in state.items.items():
         source = record.get("source", "")
         ignored = (
@@ -646,6 +720,7 @@ def converge(
         finally:
             if cli is not None:
                 result.actions.extend(cli.actions)
+    _converge_folders(home, desired, state, skip_hosts, result, dry_run)
     if not desired.empty and not result.errors:
         _delete_old_files(home, state, folders, finished, result, dry_run)
     if not desired.empty:
@@ -696,6 +771,18 @@ def _problem(home: Path, output: Path, item: Item, record: Mapping[str, Any]) ->
     return None
 
 
+def _folder_problem(home: Path, path: str, record: Mapping[str, Any]) -> str | None:
+    try:
+        installed = copy_digest(checked_path(home, path), {})
+    except ContentError as error:
+        return str(error)
+    if record.get("pending"):
+        return "the last apply did not finish the copy"
+    if installed is None:
+        return "the folder is missing or not readable"
+    return None if installed == record.get("digest") else "the content changed after the last apply"
+
+
 def verify(home: Path, output: Path) -> Result:
     """Compare the records with the built trees and the installed copies. This only reads files."""
     result = Result()
@@ -714,6 +801,16 @@ def verify(home: Path, output: Path) -> Result:
             result.actions.append(f"{name}: ok{source}")
         else:
             result.errors.append(f"{name}: {problem}")
-    if not state.items:
+    for path, record in sorted(state.folders.items()):
+        if record.get("ignored"):
+            continue
+        problem = _folder_problem(home, path, record)
+        if problem is None:
+            pins = record.get("pins") or {}
+            source = f" {pins['repo']}@{pins['ref']}" if pins else ""
+            result.actions.append(f"{path}: ok{source}")
+        else:
+            result.errors.append(f"{path}: {problem}")
+    if not state.items and not state.folders:
         result.errors.append("no records found. Run chezmoi apply")
     return result

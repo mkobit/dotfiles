@@ -1,4 +1,3 @@
-import asyncio
 import json
 import shutil
 import tomllib
@@ -69,17 +68,6 @@ def assert_entries_are_valid_skills(skills_dir: Path, allowed_marker_files: froz
             assert_is_skill(child)
 
 
-async def _render(relative: str, config: Path) -> str:
-    """Render one source template with the specified configuration."""
-    result = await (
-        ChezmoiCli(config=config, config_format="toml", source=REPOSITORY_ROOT)
-        .execute_template(file=SOURCE_ROOT / relative)
-        .run_async()
-    )
-    assert result.returncode == 0, result.stderr
-    return result.stdout
-
-
 @pytest.mark.integration
 @pytest.mark.parametrize(("relative_dir", "allowed_marker_files"), DIRECT_SKILL_DIRS)
 def test_direct_skill_dir_deployed_and_valid(chezmoi_data, chezmoi_dest, relative_dir, allowed_marker_files):
@@ -148,38 +136,6 @@ def test_built_marketplace_index_is_valid(chezmoi_dest, plugin_host, index):
         assert source == f"./plugins/{name}"
 
 
-@pytest.mark.parametrize(
-    "disable_code_writing",
-    [pytest.param(False, id="default"), pytest.param(True, id="code-writing-disabled")],
-)
-async def test_host_skill_roots_remove_old_managed_paths(tmp_path, disable_code_writing):
-    """Each host lists direct catalog skill copies for removal."""
-    config = Path("/dev/null")
-    if disable_code_writing:
-        config = tmp_path / "chezmoi.toml"
-        config.write_text("[data.ai.authored_plugins.dotfiles.code-writing]\nenabled = false\n")
-
-    templates = {host: f"dot_{host}/.chezmoiremove.tmpl" for host in ("claude", "codex", "cursor")}
-    async with asyncio.TaskGroup() as group:
-        renders = {host: group.create_task(_render(relative, config)) for host, relative in templates.items()}
-    rendered = {host: set(task.result().splitlines()) for host, task in renders.items()}
-    for host, lines in rendered.items():
-        for name in ("webapp-testing", "socratic-tutor"):
-            assert f"skills/{name}" in lines, (templates[host], name)
-        for name in (
-            "beads",
-            "black-box-testing",
-            "java-writing",
-            "pr-reviewer",
-            "test-invariants",
-            "typescript-expert",
-        ):
-            assert f"skills/{name}" not in lines, (templates[host], name)
-        if disable_code_writing:
-            assert "skills/code-writing" not in lines, templates[host]
-    assert "plugins/local/mkobit-dotfiles" not in rendered["cursor"]
-
-
 @pytest.mark.integration
 def test_ai_content_state(chezmoi_dest):
     """The state file records the source of each installed item, and nothing of the earlier bridge stays."""
@@ -188,11 +144,12 @@ def test_ai_content_state(chezmoi_dest):
     assert records["version"] == 1
     assert records["items"]
     assert all(item["source"] for item in records["items"])
+    assert {record["source"] for record in records["folders"].values()} == {"agency-agents", "wshobson-agents"}
     assert not list(state.glob("agent-plugin-*"))
     assert not (chezmoi_dest / ".local/share/agent-plugins").exists()
 
 
-# Tool agent directories actively deployed to by .chezmoiexternals/ai-agents.toml.tmpl.
+# Tool agent directories actively deployed to by the ai_content package.
 ACTIVE_AGENT_DIRS = [
     pytest.param(Path(".claude/agents"), id="claude"),
 ]

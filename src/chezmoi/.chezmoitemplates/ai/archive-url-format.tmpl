@@ -1,5 +1,0 @@
-{{- $format := dig "ai" "skills" "hosts" .host "url_format" "" .root -}}
-{{- if eq .host "github" -}}
-{{-   $format = dig "github_archives" "tar_gz_url_format" $format .root -}}
-{{- end -}}
-{{- $format -}}

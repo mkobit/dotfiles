@@ -6,7 +6,7 @@
 
 A slow `chezmoi apply` can include template processing, external downloads, filters, scripts, and child commands.
 The [AI content script](../src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl) starts a [Python package](../src/python/ai_content/README.md) that builds plugins and calls plugin host commands.
-The [skill externals](../src/chezmoi/.chezmoiexternals/ai-skills.toml.tmpl) use archive downloads and Python filters.
+The [archive externals](../src/chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) download the upstream sources of that package.
 These operations need separate measurements to identify the cause of a delay.
 
 Chezmoi provides [`--debug`, `--verbose`, and `--progress`](https://www.chezmoi.io/reference/command-line-flags/global/).
@@ -36,7 +36,7 @@ Entries ignored inside an `exact_` folder stay deployed.
 For native entries, the source tree supplies the content, its paths determine the target paths, and file names specify which files to render as templates. [Source state attributes](https://www.chezmoi.io/reference/source-state-attributes/)
 Chezmoi has no native declaration to map an ordinary directory in the repository to one or more target directories with separate rules for each target.
 The `include` function reads one file at a time, and `exact_` controls which entries can remain in a managed directory. [`include`](https://www.chezmoi.io/reference/templates/functions/include/), [Target types](https://www.chezmoi.io/reference/target-types/)
-The [skill archive filter](../src/python/skill_filter/skill_filter/main.py) selects upstream skills from external archives. [External sources](https://www.chezmoi.io/reference/special-files/chezmoiexternal-format/)
+The [AI content package](../src/python/ai_content/README.md) selects upstream skills from external archives. [External sources](https://www.chezmoi.io/reference/special-files/chezmoiexternal-format/)
 
 ### Desired behavior
 

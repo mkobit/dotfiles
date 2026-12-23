@@ -1,0 +1,90 @@
+{
+  "archive_sha256": "3fa5cb4472fc79626be4ebc3bf997b1ef57e413b8801a7ccac874860b287317f",
+  "items": {
+    "skills/skill-creator/agents/analyzer.md": {
+      "executable": false,
+      "kind": "agent",
+      "sha256": "bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a"
+    },
+    "skills/skill-creator/agents/comparator.md": {
+      "executable": false,
+      "kind": "agent",
+      "sha256": "fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e"
+    },
+    "skills/skill-creator/agents/grader.md": {
+      "executable": false,
+      "kind": "agent",
+      "sha256": "57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a"
+    },
+    "skills/skill-creator/eval-viewer/generate_review.py": {
+      "executable": false,
+      "kind": "script",
+      "sha256": "fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb"
+    },
+    "skills/skill-creator/scripts/__init__.py": {
+      "executable": false,
+      "kind": "script",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "skills/skill-creator/scripts/aggregate_benchmark.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa"
+    },
+    "skills/skill-creator/scripts/generate_report.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453"
+    },
+    "skills/skill-creator/scripts/improve_description.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "87d864570220b699fac52da309d2d6efdb060647bfebc74f768128e646accf80"
+    },
+    "skills/skill-creator/scripts/package_skill.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f"
+    },
+    "skills/skill-creator/scripts/quick_validate.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "67cf5703402013936c8fb75ad6a1afecd8841d45cc5e606b634eb05825fde365"
+    },
+    "skills/skill-creator/scripts/run_eval.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "43e3b8f80dbf69c343967ba77e268fae991d9fa3ed68b32a0ff02532cd48657f"
+    },
+    "skills/skill-creator/scripts/run_loop.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "7bd6f674203168520517eec94c55f493c0d154339b061b4d7c0f0dad187d0f21"
+    },
+    "skills/skill-creator/scripts/utils.py": {
+      "executable": false,
+      "kind": "script",
+      "sha256": "3af8ae62c40c73ab712207436a0d9a981e845f25c5a7040229eb189cc8e45bb1"
+    },
+    "skills/webapp-testing/examples/console_logging.py": {
+      "executable": false,
+      "kind": "script",
+      "sha256": "ea46877289acb82da7e7ce59d0bc37c8977cd57e2a006d0c88d7a1c625bf95da"
+    },
+    "skills/webapp-testing/examples/element_discovery.py": {
+      "executable": false,
+      "kind": "script",
+      "sha256": "d63c89604a22f8845d724e95dda45db49b1bf57c25ce0a83afbb7b8da3d402f0"
+    },
+    "skills/webapp-testing/examples/static_html_automation.py": {
+      "executable": false,
+      "kind": "script",
+      "sha256": "9d533aafb875ee3ab8b8ebf8f5b9003ac8d999da3d09b285cce252e623140064"
+    },
+    "skills/webapp-testing/scripts/with_server.py": {
+      "executable": true,
+      "kind": "script",
+      "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd"
+    }
+  }
+}

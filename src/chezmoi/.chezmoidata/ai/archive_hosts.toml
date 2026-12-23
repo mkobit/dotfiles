@@ -1,0 +1,3 @@
+# Archive hosts for pinned AI sources. The url_format substitutes {repo} and {ref} of the source.
+[ai.archive_hosts.github]
+url_format = "https://codeload.github.com/{repo}/tar.gz/{ref}"

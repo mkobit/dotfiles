@@ -2,5 +2,3 @@
 [ai.authored_plugins.dotfiles.llm-finetuning]
 description = "Selected LLM fine-tuning skills from wshobson/agents."
 author = "wshobson"
-# Remove the plugin and its upstream skills.
-enabled = false

@@ -11,8 +11,9 @@ from typing import Generator, Mapping
 
 from ai_content.tree import ContentError, Entry, read_tree, write_tree
 
-_STAGING = ".staging"
-_PREVIOUS = ".previous"
+# Specific names, because the output can be a folder of a host.
+_STAGING = ".dotfiles-ai-staging"
+_PREVIOUS = ".dotfiles-ai-previous"
 
 
 def remove(path: Path) -> None:

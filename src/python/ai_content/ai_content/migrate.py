@@ -5,7 +5,7 @@ Delete this module, its call in the installer, and its tests after each machine 
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Container, Iterable, Mapping
 
 from ai_content.state import Item, State, checked_path
 from ai_content.tree import ContentError
@@ -26,7 +26,7 @@ _FILES = (
 )
 _BRIDGE_MARKETPLACES = ("chezmoi-skills", "dotfiles", "egm", "obsidian-skills")
 # Files that name the marketplace folders that a host uses, also when its command is missing
-_HOST_FILES = (".claude/plugins/known_marketplaces.json", ".codex/config.toml")
+_HOST_FILES = {"claude": ".claude/plugins/known_marketplaces.json", "codex": ".codex/config.toml"}
 _OLD_KEYS = {
     "plugin_bridge": "ai.marketplaces, ai.authored_plugins, ai.default_hosts, and ai.environment",
     "plugin_manifest_paths": "nothing. Delete it",
@@ -38,6 +38,12 @@ def reject_old_keys(catalog: Any) -> None:
     if not isinstance(catalog, dict):
         return
     found = [f"ai.{key} is now {new}" for key, new in _OLD_KEYS.items() if key in catalog]
+    for key in ("skills", "agents"):
+        old = catalog.get(key)
+        if isinstance(old, dict) and "external" in old:
+            found.append(f'ai.{key}.external is now ai.plugins with kind = "{key}"')
+        if isinstance(old, dict) and "hosts" in old:
+            found.append(f"ai.{key}.hosts is now ai.archive_hosts")
     plugins = catalog.get("plugins")
     for name, value in sorted(plugins.items()) if isinstance(plugins, dict) else []:
         keys = sorted({"path", "retired"} & set(value)) if isinstance(value, dict) else []
@@ -77,7 +83,7 @@ def seed(state: State, home: Path) -> None:
             state.items[Item("cursor", "dotfiles", folder.name)] = {}
 
 
-def old_paths(home: Path, registered: Iterable[Path]) -> list[Path]:
+def old_paths(home: Path, registered: Iterable[Path], finished: Container[str]) -> list[Path]:
     """Return the old trees and state files. Return nothing while a host has a marketplace in an old tree."""
     trees = [checked_path(home, path) for path in _TREES]
     roots = [tree.resolve() for tree in trees]
@@ -85,7 +91,9 @@ def old_paths(home: Path, registered: Iterable[Path]) -> list[Path]:
         parents: Mapping[Path, None] = dict.fromkeys([path.resolve(), *path.resolve().parents])
         if any(root in parents for root in roots):
             return []
-    for name in _HOST_FILES:
+    for host, name in _HOST_FILES.items():
+        if host in finished:
+            continue  # Its command gave the folders in ``registered``.
         file = home / name
         text = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
         if any(f"{path}/" in f"{text}/".replace('"', "/") for path in _TREES):
