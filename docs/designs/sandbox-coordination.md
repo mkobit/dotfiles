@@ -58,13 +58,33 @@ These observations come from read-only CLI inspection on `2026-12-21` (no daemon
   2. On cleartext HTTP sent through `CONNECT` or without `HTTP_PROXY`, the proxy checks only the first request's `Host` on each connection.
   3. An IP-literal connection is allowed when any hostname resolved to that address is allowed, even if another hostname on that address is denied.
 - `sbx port publish <sandbox> [[HOST_IP:]HOST_PORT:]SANDBOX_PORT[/PROTOCOL]` binds to loopback (`127.0.0.1` / `::1`) when `HOST_IP` is omitted. A local sandbox stops forwarding when it stops unless detached (`sbx run -d`) or held by an attached `sbx exec`.
-- `sbx volume` retains local `volume@1` block volumes on the host disk (512 MiB default limit when undeclared). They survive sandbox removal for the same sandbox name, are not replicated, and are destroyed by host disk loss or `sbx reset`.
+- `sbx volume` retains local `volume@1` block volumes on the host disk (512 MiB default sparse limit when undeclared; host space is not pre-reserved). They survive sandbox removal for the same sandbox name, are not replicated, and are destroyed by host disk loss or `sbx reset`. Creating and inspecting named volumes requires `--cloud`.
 - `sbx policy log <name> --json` persists on the host after `sbx rm --force`, with paths and query strings redacted (verified in [sandbox isolation design](sandbox-isolation.md#empirical-probes-2026-12-21)).
+- `sbx settings ls --json` exposes `tls.allowNegativeSerial` (`false`), `tls.postQuantumKeyExchange` (`true`), `secret.allowPlaintextHTTP` (`none`), `egress.maxPendingConnections` (`1024`), `egress.maxPendingConnectionsPerSandbox` (`256`), and `egress.stalledConnectionTimeoutSeconds` (`30`), with **no TLS-decryption toggle**.
 
-### Beads `bd` HTTP server and CLI (`1.4.0` installed; `1.3.2` pinned in `.sbx/kit/install.sh`)
+### OpenShell `0.1.12` service exposure and policy
+
+- `openshell service expose <sandbox> <target-port> [service]` exposes an HTTP service on a sandbox loopback port through the gateway.
+  - `--authorization-mode` accepts `strip` (default) or `bearer-passthrough`.
+  - `--backend-http-version` accepts `1.1` (default) or `2` (HTTP/2 requires the supervisor application listener).
+- `openshell policy update` supports incremental L4 and L7 endpoint rules:
+  - `--add-endpoint host:port[:access[:protocol[:enforcement[:options]]]]` (options include `allowed-ip=...`, credential rewrite flags, and `allow-uninspected-credentials`).
+  - `--add-allow` / `--add-deny` with `host:port[,port...]:METHOD:path_glob`, scoped by `--rule-name` and `--binary` or `--any-binary`.
+- `openshell status` connects to the local `openshell-microvm` gateway at `https://127.0.0.1:17671` with mTLS transport.
+
+### Beads `bd` HTTP server and CLI (`1.4.2` pinned)
 
 > [!NOTE]
-> `.sbx/kit/install.sh` pins `github:gastownhall/beads = "1.3.2"`. The local host inspected during drafting also had `1.4.0` installed via `mise`. Verify every flag below against `1.3.2` before implementation (`[UNVERIFIED]`).
+> `.mise/config.toml`, `.mise/mise.lock`, and `src/chezmoi/dot_local/share/sbx-kits/beads/Dockerfile` all pin `github:gastownhall/beads = "1.4.2"`.
+> `.sbx/kit/install.sh` no longer pins `bd` directly.
+> Direct `--help` comparison against `1.3.2` (`9b65b9e19`) shows `bd connect` is absent in `1.3.2` and present in `1.4.2` (`581c4b783`).
+> All `bd serve` flags below match across both versions; `1.4.2` adds `--large-apply-ceiling duration` (default `5m0s`), `bd dolt secure-root`, and `bd ready --flat`.
+> `bd reclaim`, `bd provenance`, and `bd backup` have identical `--help` output; `bd heartbeat` flags match (1.4.2 help clarifies that lease refresh writes no Dolt commit, while initial re-arm commits once).
+
+- `bd init` defaults to embedded Dolt (`.beads/embeddeddolt`, `2.4 MiB` baseline after migrations).
+  - A 10-process concurrent claim race on one issue in embedded mode completed atomically (`1 WIN`, `9 LOSE`, `issue already claimed`) in `5.80 s`. Single-sandbox embedded-Dolt workflows are **not blocked**.
+  - However, `bd serve` **refuses** embedded Dolt (`bd serve requires a Dolt SQL server; this workspace uses embedded Dolt`).
+  - Server mode (`bd init --server`) requires an external `dolt` binary on `PATH` (not yet installed on the base host; tracked via the reusable `dolt` SBX kit in `dotfiles-8sv.9`).
 
 - `bd serve` exposes the Beads HTTP API (`/v0`) backed by the Dolt SQL server:
   - `--addr <IP:PORT>` binds a numeric IP literal (default `127.0.0.1:0`). Use a fixed port for mutual exclusion.
@@ -136,17 +156,25 @@ Component placement:
 - Coordinator sandbox egress is deny-by-default. It does not need access to model provider APIs or general internet hosts.
 - Do **not** publish coordinator ports on a LAN IP. If host-side tools (broker, CLI operator, CI bridge) must reach the coordinator, bind `sbx port publish` strictly to `127.0.0.1`.
 
-### Transport and reachability caveat
+### Transport and reachability (verified on `SBX 0.57.0`, `2026-12-23`)
 
-`SBX 0.57.0` does not expose a native sandbox-to-sandbox bridge network CLI (`sbx network`). The exact mechanism for worker-to-coordinator routing without exposing a port to the host LAN is `[UNVERIFIED]`. Candidate transports to test in a future spike:
+`SBX 0.57.0` does not expose a native sandbox-to-sandbox bridge network CLI (`sbx network`).
+Live ephemeral probes verified that host-loopback relay works without exposing a LAN port:
 
-1. Host-loopback relay (`127.0.0.1:<port>`) reached by workers only through an allowlisted proxy rule.
-2. SBX-managed internal DNS/virtual network name if supported by `sandboxd` in `0.57.0` or a later release.
-3. Dedicated host-side mTLS reverse proxy binding only to the loopback interface.
+1. **Publishing the coordinator port on host loopback**: `sbx port publish <sandbox> 127.0.0.1:<port>:<port>/tcp4` binds strictly to host `127.0.0.1` and returned `HTTP 200` from the host.
+2. **Proxy normalization of `host.docker.internal`**: Inside a worker guest, `host.docker.internal` resolves to `fe80::1`, and the SBX proxy normalizes `host.docker.internal:<port>` to **`localhost:<port>`** during policy evaluation (both `forward` and `transparent` proxy paths).
+   - Allowing `host.docker.internal:<port>` **failed** (`HTTP 403` via forward proxy, empty reply / exit `52` with `--noproxy "*"`). Policy logs recorded `"host": "localhost:<port>"`.
+   - Allowing `localhost:<port>` (`sbx policy allow network --sandbox <worker> localhost:<port>`) **succeeded**: `curl http://host.docker.internal:<port>/` returned `HTTP 200` through both the forward proxy and `--noproxy "*"` transparent proxy.
+3. **Isolation checks**:
+   - Guest `http://localhost:<port>/` failed with exit `7` (does not reach host loopback).
+   - Unallowlisted host loopback port `http://host.docker.internal:22/` returned `HTTP 403` and was logged as blocked under `"host": "localhost:22"`.
+   - Because SBX policy normalizes the host-gateway target to `localhost:<port>`, scope each coordinator service to a dedicated fixed port and enforce bearer-token authentication and TLS at the coordinator proxy.
 
-Whichever transport is chosen, test that:
+Single-coordinator-sandbox topology (`dolt` + `bd serve` inside one detached coordinator sandbox) does **not** block single-sandbox embedded-Dolt workflows.
+For OpenShell `0.1.12` guests, expose the coordinator HTTP service via `openshell service expose <coord> <port> [service]` (choosing `--authorization-mode strip|bearer-passthrough`) and allow only that endpoint via `openshell policy update`.
 
-- A worker cannot reach unallowlisted host loopback ports (for example, SSH, local registries, or other services).
+Remaining checks for any chosen transport:
+
 - A device on the host LAN cannot reach the coordinator port.
 - Network failures fail closed (drop traffic, never fall back to direct host access).
 
@@ -229,12 +257,19 @@ Keep `bd provenance` (or equivalent append-only event records) linked to task ID
 
 ## Open questions and `[UNVERIFIED]` items for ~10x parallel scale
 
-- `[UNVERIFIED]` **Sandbox-to-coordinator transport on `SBX 0.57.0`**: Confirm how workers reach one coordinator sandbox without exposing a port to the host LAN or widening host loopback access.
-- `[UNVERIFIED]` **SBX `0.57.0` hostname-matching limits**: Verify whether TLS decryption or an mTLS proxy is needed to prevent the three documented `sbx policy` hostname-matching gaps.
-- `[UNVERIFIED]` **`bd 1.3.2` vs `1.4.0` flag parity**: Verify `bd serve`, `--auth-token-file`, `--allowed-host`, `bd connect`, and `bd reclaim` on the pinned `1.3.2` binary in `.sbx/kit/install.sh` (or upgrade the pin deliberately).
-- `[UNVERIFIED]` **Dolt/`bd serve` concurrency at ~10 workers**: Benchmark concurrent claims, heartbeats, comments, and reads from 10 parallel workers against one Dolt SQL server inside an SBX guest.
+Verified on `2026-12-22`–`2026-12-23`:
+
+- **Verified — `bd 1.3.2` vs `1.4.2` parity**: All project pins are now `1.4.2`. `bd connect` is absent in `1.3.2` and present in `1.4.2`. All `bd serve` flags match (`1.4.2` adds `--large-apply-ceiling`).
+- **Verified — Embedded Dolt atomic arbitration**: 10 concurrent local claims on one issue yielded `1 WIN`, `9 LOSE` in `5.80 s`. Single-sandbox embedded-Dolt workflows are not blocked.
+- **Verified — SBX `0.57.0` loopback transport**: `sbx port publish <coord> 127.0.0.1:<port>:<port>/tcp4` paired with `sbx policy allow network --sandbox <worker> localhost:<port>` allows `http://host.docker.internal:<port>/` (`HTTP 200` via forward and transparent proxies) while blocking unallowlisted host port `22` (`HTTP 403`) and guest `localhost:<port>` (exit `7`).
+- **Verified — SBX `0.57.0` TLS/hostname limits**: All three gaps are confirmed verbatim in `sbx policy --help`, and `sbx settings ls --json` has no TLS-decryption toggle. A TLS-terminating/mTLS coordinator proxy or dedicated port isolation is required.
+
+Still `[UNVERIFIED]` or `[OPEN]`:
+
+- `[UNVERIFIED]` **Dolt/`bd serve` concurrency at ~10 workers**: Blocked until the `dolt` binary is available on the host or via the `dolt` SBX kit (`dotfiles-8sv.9`). Benchmark concurrent HTTP claims, heartbeats, comments, and reads from 10 parallel workers against one `dolt sql-server` + `bd serve`.
 - `[UNVERIFIED]` **Host resource footprint at ~10x parallel**: Measure CPU, RAM, disk I/O, and cold/warm start times for 1 coordinator + 10 concurrent worker sandboxes (single warm SBX create was measured at `4.97 s`).
-- `[UNVERIFIED]` **`volume@1` sizing and growth**: Determine whether the 512 MiB default volume limit holds Dolt history plus message-board logs across repeated 10-worker swarms, or declare a larger explicit size.
+- `[UNVERIFIED]` **`volume@1` sizing and growth**: Determine whether the 512 MiB default sparse volume limit holds Dolt history plus message-board logs across repeated 10-worker swarms, or declare a larger explicit size.
+- `[UNVERIFIED]` **End-to-end LAN unreachability and fail-closed probe**: Confirm from a separate LAN host that the loopback-published coordinator port is unreachable.
 - `[OPEN]` **Message-board retention and compaction**: Decide how long free-form task messages stay on the coordinator volume before archival or pruning.
 - `[OPEN]` **Backup cadence and storage target**: Decide how often `bd backup` / JSONL snapshots run and where the host stores them.
 - `[OPEN]` **Exact rate/size limits**: Confirm default payload size and requests-per-second caps per worker token after the first benchmark run.
