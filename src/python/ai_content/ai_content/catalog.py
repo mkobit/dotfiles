@@ -32,6 +32,8 @@ _SELECTION_KEYS = {"enabled", "hosts", "policy"}
 @dataclass(frozen=True)
 class Selection:
     install: bool
+    # The package keeps an ignored plugin, because a host can read the package in place.
+    ignored: bool
     hosts: tuple[str, ...]
 
 
@@ -105,7 +107,7 @@ def _selection(value: object, source_hosts: tuple[str, ...], what: str) -> Selec
     extra = sorted(set(hosts) - set(source_hosts))
     if extra:
         raise ContentError(f"{what}.hosts has hosts that the source does not have: {', '.join(extra)}")
-    return Selection(install=_installs(table, what) and enabled, hosts=hosts)
+    return Selection(install=_installs(table, what) and enabled, ignored=table.get("policy") == "ignore", hosts=hosts)
 
 
 def _parse_source(name: str, value: object, default_hosts: object) -> Source | None:

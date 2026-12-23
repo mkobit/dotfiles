@@ -82,12 +82,13 @@ class _Declaration:
     host_dirs: Mapping[str, str]
     enabled: bool
     installs: bool
+    ignored: bool
     hosts: tuple[str, ...] | None
     environments: tuple[str, ...] | None
     absent: frozenset[str]
 
 
-_UNDECLARED = _Declaration("", None, {}, True, True, None, None, frozenset())
+_UNDECLARED = _Declaration("", None, {}, True, True, False, None, None, frozenset())
 
 
 @dataclass(frozen=True)
@@ -160,6 +161,7 @@ def _parse_declaration(value: object, what: str) -> _Declaration:
         host_dirs=_parse_host_dirs(table.get("host_dirs", {}), f"{what}.host_dirs"),
         enabled=_flag(table, "enabled", True, what),
         installs=_installs(table, what),
+        ignored=table.get("policy") == "ignore",
         hosts=_hosts(table["hosts"], f"{what}.hosts") if "hosts" in table else None,
         environments=_strings(table["environments"], f"{what}.environments") if "environments" in table else None,
         absent=frozenset(skill for skill, state in skills.items() if state == "absent"),
@@ -334,6 +336,8 @@ def _marketplace_packages(
         return _hosts(default_hosts, "ai.default_hosts")
 
     names = _folders(folder)
+    if not names:
+        raise ContentError(f"{folder} has no plugin folder")
     missing = sorted(set(declarations) - set(names))
     if missing:
         raise ContentError(f"{folder} has no folder for the declared plugins {', '.join(missing)}")
@@ -345,7 +349,8 @@ def _marketplace_packages(
         declaration = declarations.get(name, _UNDECLARED)
         environments = declaration.environments
         excluded = environments is not None and environment not in environments
-        if excluded or not (declaration.enabled and declaration.installs):
+        # An ignored plugin stays in the tree, because Claude Code reads the tree in place.
+        if not declaration.ignored and (excluded or not (declaration.enabled and declaration.installs)):
             continue
         source = _read_plugin(folder / name)
         _check_source(source, declaration, f"ai.authored_plugins.{market.name}.{name}")

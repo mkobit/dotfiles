@@ -2,26 +2,20 @@
 
 from __future__ import annotations
 
-import contextlib
-import fcntl
-import os
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Generator, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ai_content.authored import prepare_authored
 from ai_content.catalog import parse_sources
 from ai_content.lock import read_locked_archive
 from ai_content.marketplace import package_for_host
-from ai_content.tree import ContentError, Entry, digest, read_tree, write_tree
+from ai_content.publish import locked, publish, recover
+from ai_content.tree import ContentError, digest
 
 if TYPE_CHECKING:
     from ai_content.catalog import Source
     from ai_content.marketplace import HostPackage
-
-_STAGING = ".staging"
-_PREVIOUS = ".previous"
 
 
 @dataclass(frozen=True)
@@ -37,91 +31,6 @@ class _Build:
     @property
     def path(self) -> str:
         return f"{self.host}/{self.package.marketplace}"
-
-
-def _remove(path: Path) -> None:
-    """Delete a working folder. A leftover must not fail a build that is complete."""
-    if path.is_symlink() or path.is_file():
-        path.unlink()
-    if not path.is_dir():
-        return
-    # A plugin that runs in place can leave read-only folders.
-    path.chmod(0o700)
-    for current, directories, _ in os.walk(path):
-        for name in directories:
-            directory = Path(current, name)
-            if not directory.is_symlink():
-                directory.chmod(0o700)
-    shutil.rmtree(path, ignore_errors=True)
-
-
-def _remove_previous(output: Path, previous: Path) -> None:
-    """Delete one saved tree. Keep the others, because each can be the only copy."""
-    _remove(previous)
-    with contextlib.suppress(OSError):
-        previous.parent.rmdir()
-        (output / _PREVIOUS).rmdir()
-
-
-def _exists(path: Path) -> bool:
-    return path.exists() or path.is_symlink()
-
-
-def _is_current(tree: Mapping[str, Entry], target: Path) -> bool:
-    """Compare a tree with the disk. Bytecode from plugin scripts that ran in place is not a change."""
-    if target.is_symlink() or not target.is_dir():
-        return False
-    try:
-        existing = read_tree(target)
-    except (ContentError, OSError):
-        return False
-    return {
-        path: entry for path, entry in existing.items() if path in tree or "__pycache__" not in path.split("/")
-    } == tree
-
-
-def _recover(output: Path) -> None:
-    """Finish or undo a replacement that a previous run did not complete."""
-    _remove(output / _STAGING)
-    for previous in sorted((output / _PREVIOUS).glob("*/*")):
-        target = output / previous.relative_to(output / _PREVIOUS)
-        if not _exists(target):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            previous.rename(target)
-        _remove_previous(output, previous)
-
-
-def _publish(tree: Mapping[str, Entry], output: Path, path: str) -> bool:
-    """Replace ``path`` only when its content differs. Return True after a replacement."""
-    target, staged, previous = output / path, output / _STAGING / path, output / _PREVIOUS / path
-    if target.parent.is_symlink():
-        raise ContentError(f"{target.parent} is a symlink")
-    if _is_current(tree, target):
-        return False
-    try:
-        write_tree(tree, staged)
-        target.parent.mkdir(exist_ok=True)
-        if _exists(target):
-            previous.parent.mkdir(parents=True, exist_ok=True)
-            target.rename(previous)
-        try:
-            staged.rename(target)
-        except OSError:
-            if _exists(previous):
-                previous.rename(target)
-            raise
-    finally:
-        _remove(output / _STAGING)
-    _remove_previous(output, previous)
-    return True
-
-
-@contextlib.contextmanager
-def _locked(output: Path) -> Generator[None]:
-    output.mkdir(parents=True, exist_ok=True)
-    with (output / ".lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
 
 
 def _prepare(source: Source, archives: Path, locks: Path) -> list[_Build]:
@@ -147,6 +56,18 @@ def _report(build: _Build, changed: bool) -> Mapping[str, Any]:
     }
 
 
+def _taken(
+    builds: Mapping[str, Sequence[_Build]], owners: Mapping[str, str], errors: Mapping[str, str]
+) -> Mapping[str, str]:
+    """Return an error for each source that would replace the last good tree of a source that failed."""
+    return {
+        name: f"{build.path} holds the last good tree of {owners[build.path]}, which failed"
+        for name, items in builds.items()
+        for build in items
+        if owners.get(build.path, name) != name and owners[build.path] in errors
+    }
+
+
 def _collisions(builds: Mapping[str, Sequence[_Build]]) -> Mapping[str, str]:
     """Return an error for each source that shares an output path with a different source."""
     owners: dict[str, list[str]] = {}
@@ -162,12 +83,20 @@ def _collisions(builds: Mapping[str, Sequence[_Build]]) -> Mapping[str, str]:
 
 
 def compile_catalog(
-    catalog: Any, archives: Path, locks: Path, output: Path, authored: Path | None = None
+    catalog: Any,
+    archives: Path,
+    locks: Path,
+    output: Path,
+    authored: Path | None = None,
+    owners: Mapping[str, str] | None = None,
+    skip_hosts: Sequence[str] = (),
 ) -> Mapping[str, Any]:
     """Build each selected source and return a report.
 
     A source that fails keeps its last good trees, and the other sources continue. The compiler does
     not delete the tree of a source that is not declared, because a host can still have it registered.
+    A host in ``skip_hosts`` keeps its trees, because it can read them in place.
+    ``owners`` maps each ``<host>/<marketplace>`` path to the source that built it before.
     """
     sources, errors = parse_sources(catalog)
     builds: dict[str, list[_Build]] = {}
@@ -185,16 +114,21 @@ def compile_catalog(
         )
         errors.update(authored_errors)
     errors.update(_collisions(builds))
+    errors.update(_taken(builds, owners or {}, errors))
 
     packages = []
-    with _locked(output):
-        _recover(output)
+    with locked(output):
+        recover(output)
         for name, items in builds.items():
             if name in errors:
                 continue
             try:
                 # A generator keeps the packages that are complete when a later one fails.
-                packages.extend(_report(build, _publish(build.package.tree, output, build.path)) for build in items)
+                packages.extend(
+                    _report(build, publish(build.package.tree, output, build.path))
+                    for build in items
+                    if build.host not in skip_hosts
+                )
             except (ContentError, OSError, UnicodeError) as error:
                 errors[name] = str(error)
     return {

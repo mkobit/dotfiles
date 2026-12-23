@@ -77,7 +77,7 @@ run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src
 [tasks."python:test-ai-content-compat"]
 description = "Test ai_content on Python 3.8"
 env = { PYTHONPATH = "src/python/ai_content", UV_PYTHON_DOWNLOADS = "manual" }
-run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src/python/ai_content/pyproject.toml src/python/ai_content/tests/ -q"
+run = "uv run --no-project --python 3.8 --with pytest --with pytest-xdist -- python -m pytest -c src/python/ai_content/pyproject.toml src/python/ai_content/tests/ -q -n 4"
 
 [tasks."ai:lock"]
 description = "Download the pinned AI sources and write their locks for a review"
