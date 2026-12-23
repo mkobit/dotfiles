@@ -1,8 +1,8 @@
 # Onboarded 2026-07-20: skills from wshobson/agents (see agents.toml
 # wshobson-agents source comment for scope/exclusions).
 # Each plugin remains a separate external source because skills_root is per-source.
-# No source is selected. To use a skill, set installation_method for its source, enable the skill,
-# and declare its plugin in ai.authored_plugins.dotfiles.
+# No source is selected. To use one, set its installation_method in the init template and declare its plugin
+# in ai.authored_plugins.dotfiles. This selects each skill below. To leave one out, set hosts = [] on it.
 [ai.plugins.wshobson-llm-application-dev]
 kind = "skills"
 repo = "wshobson/agents"
@@ -11,14 +11,14 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/llm-application-dev/skills"
 
 [ai.plugins.wshobson-llm-application-dev.select]
-embedding-strategies = { enabled = false, plugin = "llm-application-dev" }
-hybrid-search-implementation = { enabled = false, plugin = "llm-application-dev" }
-langchain-architecture = { enabled = false, plugin = "llm-application-dev" }
-llm-evaluation = { enabled = false, plugin = "llm-application-dev" }
-prompt-engineering-patterns = { enabled = false, plugin = "llm-application-dev" }
-rag-implementation = { enabled = false, plugin = "llm-application-dev" }
-similarity-search-patterns = { enabled = false, plugin = "llm-application-dev" }
-vector-index-tuning = { enabled = false, plugin = "llm-application-dev" }
+embedding-strategies = { plugin = "llm-application-dev" }
+hybrid-search-implementation = { plugin = "llm-application-dev" }
+langchain-architecture = { plugin = "llm-application-dev" }
+llm-evaluation = { plugin = "llm-application-dev" }
+prompt-engineering-patterns = { plugin = "llm-application-dev" }
+rag-implementation = { plugin = "llm-application-dev" }
+similarity-search-patterns = { plugin = "llm-application-dev" }
+vector-index-tuning = { plugin = "llm-application-dev" }
 
 [ai.plugins.wshobson-llm-finetuning]
 kind = "skills"
@@ -28,16 +28,16 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/llm-finetuning/skills"
 
 [ai.plugins.wshobson-llm-finetuning.select]
-checkpoint-promotion = { enabled = false, plugin = "llm-finetuning" }
-dataset-curation = { enabled = false, plugin = "llm-finetuning" }
-eval-harness-first = { enabled = false, plugin = "llm-finetuning" }
-finetuning-method-selection = { enabled = false, plugin = "llm-finetuning" }
-grpo-rlvr-training = { enabled = false, plugin = "llm-finetuning" }
-lora-qlora-recipes = { enabled = false, plugin = "llm-finetuning" }
-preference-optimization = { enabled = false, plugin = "llm-finetuning" }
-quantized-export = { enabled = false, plugin = "llm-finetuning" }
-trace-to-training-data = { enabled = false, plugin = "llm-finetuning" }
-vision-sft = { enabled = false, plugin = "llm-finetuning" }
+checkpoint-promotion = { plugin = "llm-finetuning" }
+dataset-curation = { plugin = "llm-finetuning" }
+eval-harness-first = { plugin = "llm-finetuning" }
+finetuning-method-selection = { plugin = "llm-finetuning" }
+grpo-rlvr-training = { plugin = "llm-finetuning" }
+lora-qlora-recipes = { plugin = "llm-finetuning" }
+preference-optimization = { plugin = "llm-finetuning" }
+quantized-export = { plugin = "llm-finetuning" }
+trace-to-training-data = { plugin = "llm-finetuning" }
+vision-sft = { plugin = "llm-finetuning" }
 
 [ai.plugins.wshobson-machine-learning-ops]
 kind = "skills"
@@ -47,9 +47,9 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/machine-learning-ops/skills"
 
 [ai.plugins.wshobson-machine-learning-ops.select]
-ml-pipeline-workflow = { enabled = false, plugin = "machine-learning-ops" }
-# Rejected 2026-07-20: pulls unaudited third-party content via `npx skills add` at agent-invocation time.
-recsys-pipeline-architect = { enabled = false, plugin = "machine-learning-ops" }
+ml-pipeline-workflow = { plugin = "machine-learning-ops" }
+# Do not add recsys-pipeline-architect. Rejected 2026-07-20: pulls unaudited third-party content
+# via `npx skills add` at agent-invocation time.
 
 [ai.plugins.wshobson-dotnet-contribution]
 kind = "skills"
@@ -59,7 +59,7 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/dotnet-contribution/skills"
 
 [ai.plugins.wshobson-dotnet-contribution.select]
-dotnet-backend-patterns = { enabled = false, plugin = "dotnet-contribution" }
+dotnet-backend-patterns = { plugin = "dotnet-contribution" }
 
 [ai.plugins.wshobson-systems-programming]
 kind = "skills"
@@ -69,9 +69,9 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/systems-programming/skills"
 
 [ai.plugins.wshobson-systems-programming.select]
-go-concurrency-patterns = { enabled = false, plugin = "systems-programming" }
-memory-safety-patterns = { enabled = false, plugin = "systems-programming" }
-rust-async-patterns = { enabled = false, plugin = "systems-programming" }
+go-concurrency-patterns = { plugin = "systems-programming" }
+memory-safety-patterns = { plugin = "systems-programming" }
+rust-async-patterns = { plugin = "systems-programming" }
 
 [ai.plugins.wshobson-shell-scripting]
 kind = "skills"
@@ -81,9 +81,9 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/shell-scripting/skills"
 
 [ai.plugins.wshobson-shell-scripting.select]
-bash-defensive-patterns = { enabled = false, plugin = "shell-scripting" }
-bats-testing-patterns = { enabled = false, plugin = "shell-scripting" }
-shellcheck-configuration = { enabled = false, plugin = "shell-scripting" }
+bash-defensive-patterns = { plugin = "shell-scripting" }
+bats-testing-patterns = { plugin = "shell-scripting" }
+shellcheck-configuration = { plugin = "shell-scripting" }
 
 # Onboarded 2026-07-24: bazel-build-optimization audited (security: approve,
 # no caveat — read-only Bazel query/build commands, pinned http_archive
@@ -101,4 +101,4 @@ sha256 = "ada3f8e177be3b522e63b77f14fac4bc95b0b1e6e73e9342028dba55004a2bb3"
 skills_root = "plugins/developer-essentials/skills"
 
 [ai.plugins.wshobson-developer-essentials.select]
-bazel-build-optimization = { enabled = false, plugin = "developer-essentials" }
+bazel-build-optimization = { plugin = "developer-essentials" }

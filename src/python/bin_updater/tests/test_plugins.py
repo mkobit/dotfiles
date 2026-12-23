@@ -23,7 +23,7 @@ repo = "example/demo"
 # https://github.com/example/demo/releases/tag/v1.0.0
 ref = "{OLD_REF}"
 sha256 = "{OLD_SHA}"
-host = "github"
+archive_host = "github"
 
 [ai.authored_plugins.dotfiles.demo]
 description = "Reviewed at v1.0.0 stays in non-comment text."

@@ -1,3 +1,5 @@
-# Archive hosts for pinned AI sources. The url_format substitutes {repo} and {ref} of the source.
+# Download addresses for the pinned AI archives. The url_format substitutes {repo} and {ref} of the source.
+# To use a proxy or an internal store, set url_format in the init template: here for all GitHub sources,
+# or in ai.plugins.<name> for one source. The sha256 of the source does not change for the same bytes.
 [ai.archive_hosts.github]
 url_format = "https://codeload.github.com/{repo}/tar.gz/{ref}"

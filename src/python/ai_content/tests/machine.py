@@ -20,7 +20,7 @@ class Machine(Workspace):
         self.bin.mkdir()
         for name in ("claude", "codex", "agy"):
             self.command(name)
-        self.catalog["marketplaces"]["market"] = {"authored": True}
+        self.catalog["marketplaces"]["market"] = {"installation_method": "authored"}
         self.write({"tool/skills/a/SKILL.md": "one"})
 
     def command(self, name):

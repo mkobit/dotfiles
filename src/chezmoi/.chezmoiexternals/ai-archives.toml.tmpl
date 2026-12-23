@@ -10,20 +10,22 @@
 {{- end -}}
 {{- $entries := dict -}}
 {{- range $name, $plugin := dig "ai" "plugins" (dict) . -}}
+{{-   range $old, $new := dict "host" "archive_host" "url" "url_format" -}}
+{{-     if hasKey $plugin $old -}}
+{{-       fail (printf "ai.plugins.%s.%s is now %s" $name $old $new) -}}
+{{-     end -}}
+{{-   end -}}
 {{-   $method := dig "installation_method" "none" $plugin -}}
 {{-   if eq $method "chezmoi_external" -}}
 {{-     if not (and (regexMatch "^[0-9a-f]{40}$" (dig "ref" "" $plugin)) (regexMatch "^[0-9a-f]{64}$" (dig "sha256" "" $plugin))) -}}
 {{-       fail (printf "ai.plugins.%s requires a full commit ref and archive sha256" $name) -}}
 {{-     end -}}
-{{-     $url := dig "url" "" $plugin -}}
-{{-     if not $url -}}
-{{-       $hostName := dig "host" "github" $plugin -}}
-{{-       $format := dig "ai" "archive_hosts" $hostName "url_format" "" $ -}}
-{{-       if not $format -}}
-{{-         fail (printf "ai.plugins.%s: set ai.archive_hosts.%s.url_format" $name $hostName) -}}
-{{-       end -}}
-{{-       $url = $format | replace "{repo}" $plugin.repo | replace "{ref}" $plugin.ref -}}
+{{-     $archiveHost := dig "archive_host" "github" $plugin -}}
+{{-     $format := dig "url_format" (dig "ai" "archive_hosts" $archiveHost "url_format" "" $) $plugin -}}
+{{-     if not $format -}}
+{{-       fail (printf "ai.plugins.%s: set ai.archive_hosts.%s.url_format" $name $archiveHost) -}}
 {{-     end -}}
+{{-     $url := $format | replace "{repo}" $plugin.repo | replace "{ref}" $plugin.ref -}}
 {{-     $_ := set $entries (printf ".local/share/dotfiles-ai/sources/%s" $name) (dict "type" "archive" "format" "tar.gz" "exact" true "stripComponents" 1 "url" $url "checksum" (dict "sha256" $plugin.sha256)) -}}
 {{-   end -}}
 {{- end -}}

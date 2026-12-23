@@ -21,14 +21,14 @@ def _add(machine, name, kind, files, select, **keys):
 
 
 def _add_agent(machine, content=AGENT, **keys):
-    _add(machine, "people", "agents", {"team/helper.md": content}, {"team/helper": {"enabled": True}}, **keys)
+    _add(machine, "people", "agents", {"team/helper.md": content}, {"team/helper": {}}, **keys)
 
 
 def _add_skill(machine, plugin="tool", **selection):
     machine.catalog["authored_plugins"] = {"market": {"tool": {}}}
     target = {"plugin": plugin} if plugin else {}
     files = {"skills/extra/SKILL.md": SKILL, "skills/extra/run.sh": "#!/bin/sh\n", "other/secret.sh": "x"}
-    _add(machine, "pack", "skills", files, {"extra": {"enabled": True, **target, **selection}})
+    _add(machine, "pack", "skills", files, {"extra": {**target, **selection}})
 
 
 def _files(machine):
@@ -72,13 +72,13 @@ def test_plan_writes_nothing(machine, capsys):
     assert not (machine.home / ".local/state").exists()
 
 
-def test_agent_that_is_not_enabled_is_removed(machine):
+def test_agent_without_hosts_is_removed(machine):
     _add_agent(machine)
     machine.run("apply")
     mine = machine.home / ".cursor/skills/mine/SKILL.md"
     mine.parent.mkdir()
     mine.write_text("mine")
-    machine.catalog["plugins"]["people"]["select"]["team/helper"]["enabled"] = False
+    machine.catalog["plugins"]["people"]["select"]["team/helper"]["hosts"] = []
     assert machine.run("apply") == 0
     assert _files(machine) == [".cursor/skills/mine/SKILL.md"]
     assert not (machine.home / ".claude/agents/people").exists()
@@ -145,14 +145,14 @@ def test_agent_that_a_host_would_ignore_is_an_error(machine, capsys, content, me
 def test_agent_name_has_the_codex_limit(machine, capsys):
     for length, code in ((64, 0), (65, 1)):
         name = "n" * length
-        _add(machine, "people", "agents", {f"{name}.md": AGENT}, {name: {"enabled": True}})
+        _add(machine, "people", "agents", {f"{name}.md": AGENT}, {name: {}})
         assert machine.run("apply") == code
     assert "name has 65 characters. Codex permits 64" in capsys.readouterr().err
 
 
 def test_two_sources_with_one_target_are_errors(machine, capsys):
     _add_agent(machine)
-    _add(machine, "pack", "skills", {"skills/helper/SKILL.md": SKILL}, {"helper": {"enabled": True}}, hosts=["cursor"])
+    _add(machine, "pack", "skills", {"skills/helper/SKILL.md": SKILL}, {"helper": {}}, hosts=["cursor"])
     assert machine.run("apply") == 1
     assert (
         ".cursor/skills/helper has more than one source: ai.plugins.pack, ai.plugins.people" in capsys.readouterr().err
@@ -178,17 +178,18 @@ def test_plugin_of_only_upstream_skills_needs_no_folder(machine):
     machine.catalog["authored_plugins"]["market"]["only"] = {"description": "d"}
     assert machine.run("apply") == 0
     assert sorted(machine.state("claude")["plugins"]) == ["only@market", "tool@market"]
-    machine.catalog["plugins"]["pack"]["select"]["extra"]["enabled"] = False
+    machine.catalog["plugins"]["pack"]["select"]["extra"]["hosts"] = []
     assert machine.run("apply") == 0
     assert sorted(machine.state("claude")["plugins"]) == ["tool@market"]
 
 
-def test_authored_plugin_can_leave_out_an_upstream_skill(machine):
+def test_authored_plugin_can_limit_the_hosts_of_an_upstream_skill(machine):
     _add_skill(machine)
-    machine.catalog["authored_plugins"]["market"]["tool"] = {"skills": {"extra": "absent"}}
+    machine.catalog["authored_plugins"]["market"]["tool"] = {"skills": {"extra": {"hosts": ["codex"]}}}
     assert machine.run("apply") == 0
-    skills = machine.output / "claude/market/plugins/tool/skills"
-    assert [path.name for path in skills.iterdir()] == ["a"]
+    for host, expected in (("claude", ["a"]), ("codex", ["a", "extra"])):
+        skills = machine.output / host / "market/plugins/tool/skills"
+        assert sorted(path.name for path in skills.iterdir()) == expected
 
 
 def test_direct_skill_goes_to_each_host(machine):
@@ -211,7 +212,7 @@ def test_direct_skill_goes_to_each_host(machine):
     ],
 )
 def test_location_of_a_skill(machine, files, keys):
-    _add(machine, "pack", "skills", files, {"extra": {"enabled": True}}, hosts=["claude"], **keys)
+    _add(machine, "pack", "skills", files, {"extra": {}}, hosts=["claude"], **keys)
     assert machine.run("apply") == 0
     assert _files(machine) == [".claude/skills/extra/SKILL.md"]
 
@@ -220,17 +221,17 @@ def test_location_of_a_skill(machine, files, keys):
     ("change", "message"),
     [
         ({"select": {}}, "must name each skill"),
-        ({"select": {"gone": {"enabled": True}}}, "no skill 'skills/gone'"),
-        ({"select": {"extra": {"enabled": True, "plugin": "gone"}}}, "declare 'gone' in one table"),
-        ({"select": {"extra": {"enabled": True, "policy": "ignore"}}}, "unknown keys policy"),
-        ({"select": {"../x": {"enabled": True}}}, "invalid name"),
+        ({"select": {"gone": {}}}, "no skill 'skills/gone'"),
+        ({"select": {"extra": {"plugin": "gone"}}}, "declare 'gone' in one table"),
+        ({"select": {"extra": {"polcy": "ignore"}}}, "unknown keys polcy"),
+        ({"select": {"../x": {}}}, "invalid name"),
         ({"skills_root": "../x"}, "invalid path"),
         ({"skills_root": "/x"}, "invalid path"),
         ({"agents_root": "x"}, "unknown keys agents_root"),
         ({"skill_file": "x.md", "skills_root": "."}, "no skills_root"),
-        ({"policy": "ignore"}, "unknown keys policy"),
+        ({"polcy": "ignore"}, "unknown keys polcy"),
         ({"kind": "agents"}, "unknown keys plugin"),
-        ({"kind": "agents", "select": {"a/../b": {"enabled": True}}}, "invalid path"),
+        ({"kind": "agents", "select": {"a/../b": {}}}, "invalid path"),
     ],
 )
 def test_declaration_that_is_not_valid(machine, capsys, change, message):
@@ -250,9 +251,7 @@ def test_upstream_skill_with_the_name_of_an_authored_skill_is_an_error(machine, 
 @pytest.mark.parametrize("path", [".claude-plugin/plugin.json", ".Claude-Plugin/plugin.json", "plugin.json"])
 def test_skill_that_is_a_plugin_is_an_error(machine, capsys, path):
     files = {"skills/extra/SKILL.md": SKILL, f"skills/extra/{path}": "{}"}
-    _add(machine, "pack", "skills", files, {"extra": {"enabled": False}})
-    assert machine.run("apply") == 0
-    machine.catalog["plugins"]["pack"]["select"]["extra"]["enabled"] = True
+    _add(machine, "pack", "skills", files, {"extra": {}})
     assert machine.run("apply") == 1
     assert "'skills/extra' is a plugin and not only a skill" in capsys.readouterr().err
     assert _files(machine) == []

@@ -132,7 +132,7 @@ class Machine:
                 "repo": "owner/fixture",
                 "ref": "a" * 40,
                 "sha256": archive.name.partition(".")[0],
-                "url": archive.as_uri(),
+                "url_format": archive.as_uri(),
                 **keys,
             }
             # TOML permits JSON strings, and an inline table for each selection.
@@ -278,9 +278,9 @@ def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
     skill, agent = "---\nname: extra\ndescription: d\n---\n", "---\nname: x\ndescription: d\n---\nbody\n"
     files = {"skills/extra/SKILL.md": skill, "skills/direct/SKILL.md": skill, "team/helper.md": agent}
     archive = machine.archive(files)
-    select = {"extra": {"enabled": True, "plugin": "code-writing"}, "direct": {"enabled": True, "hosts": ["claude"]}}
+    select = {"extra": {"plugin": "code-writing"}, "direct": {"hosts": ["claude"]}}
     machine.declare(archive, pack={"kind": "skills", "select": select})
-    machine.declare(archive, people={"kind": "agents", "agents_root": "team", "select": {"helper": {"enabled": True}}})
+    machine.declare(archive, people={"kind": "agents", "agents_root": "team", "select": {"helper": {}}})
     machine.apply()
     built = machine.home / ROOT / "built"
     paths = [
@@ -304,6 +304,8 @@ def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
     [
         ('[data.github_archives]\ntar_gz_url_format = "x"\n', "is now ai.archive_hosts.github.url_format"),
         ('[data.ai.skills.hosts.x]\nurl_format = "x"\n', "ai.skills.hosts is now ai.archive_hosts"),
+        ('[data.ai.plugins.x]\nhost = "x"\n', "ai.plugins.x.host is now archive_host"),
+        ('[data.ai.plugins.x]\nurl = "x"\n', "ai.plugins.x.url is now url_format"),
         ('[data.ai.skills.external.x]\nrepo = "x"\n', "ai.skills.external is now ai.plugins"),
         ('[data.ai.agents.external.x]\nrepo = "x"\n', "ai.agents.external is now ai.plugins"),
     ],

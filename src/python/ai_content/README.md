@@ -25,14 +25,17 @@ The first content error stops the run before a change, with exit status 1.
 
 ## Upstream sources
 
-Each `ai.plugins.<name>` table is one pinned archive. All kinds have `installation_method`, `hosts`, `repo`, `ref`, `sha256`, and the optional `host`, `url`, and `version`.
-The [archive external](../../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) uses `ref`, `sha256`, `host`, and `url`.
+Each `ai.plugins.<name>` table is one pinned archive. All kinds have `installation_method` (`chezmoi_external` or `none`), `hosts`, `repo`, `ref`, `sha256`, and the optional `archive_host`, `url_format`, and `version`.
 
-| `kind` | Keys | `select.<name>` keys |
+The [archive external](../../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) downloads from the `url_format` of the source.
+Without it, the external uses `ai.archive_hosts.<archive_host>.url_format`. The default `archive_host` is `github`.
+Both formats can contain `{repo}` and `{ref}`. The archive must be a `.tar.gz` with one top-level folder.
+
+| `kind` | More keys | `select.<name>` keys |
 |---|---|---|
-| `plugins` (default) | | `enabled`, `hosts`. Without `select`, each plugin is selected |
-| `skills` | `skills_root` (default `skills`), or `skill_file` for one file that is the skill | `enabled`, `hosts`, `plugin` |
-| `agents` | `agents_root` (default: the top of the archive) | `enabled`, `hosts`. The name is a path below `agents_root` without `.md` |
+| `plugins` (default) | | `hosts`. Without `select`, each plugin is selected |
+| `skills` | `skills_root` (default `skills`), or `skill_file` for one file that is the skill | `hosts`, `plugin` |
+| `agents` | `agents_root` (default: the top of the archive) | `hosts`. The name is a path below `agents_root` without `.md` |
 
 * A skill with `plugin` goes into that plugin of `ai.authored_plugins`, on each of its hosts. The plugin needs a declaration, but no source folder.
 * A skill without `plugin` goes to the skill folder of each host.
@@ -41,19 +44,32 @@ The [archive external](../../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) us
 * The compiler rejects an agent that Codex would ignore: a name of more than 64 characters or a description of more than 1024.
 * The compiler rejects a skill folder that has a plugin manifest, because a host can load it as a plugin with hooks.
 
-## Authored marketplaces
+## Hosts
 
-The compiler builds each `ai.marketplaces.<name>` that has `authored = true`.
+A declaration means that the item is on. `hosts` says where it goes, and the default is the list of its parent, then `ai.default_hosts`.
+`hosts = []` turns a plugin, a skill, an agent, or a marketplace off, and apply removes it. There is no other switch.
+The compiler still reads and checks the item, so an unknown name is an error. chezmoi also still downloads the archive; to stop this, set `installation_method = "none"` on the source.
+
+## Marketplaces
+
+Each `ai.marketplaces.<name>` must have an `installation_method`:
+
+| Value | Meaning |
+|---|---|
+| `authored` | The compiler builds it from `<marketplace>/` in `--authored` |
+| `host_download` | Claude Code or Codex downloads it from `source_locator` |
+| `preinstalled` | Another tool or person manages it, and `apply` does not change it. Its other keys have no effect |
+
+## Authored marketplaces
 
 | Table | Keys |
 |---|---|
-| `ai` | `default_hosts` (necessary), `environment` |
-| `ai.marketplaces.<name>` | `authored`, `display_name`, `hosts`, `owner`, `policy` |
-| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `enabled`, `environments`, `hosts`, `skills.<skill>` |
+| `ai` | `default_hosts` (necessary) |
+| `ai.marketplaces.<name>` | `installation_method`, `display_name`, `hosts`, `owner` |
+| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `hosts`, `skills.<skill>.hosts` |
 
 An unknown key, a value with a wrong type, or a declared plugin without a folder or an upstream skill is an error.
-A plugin folder does not need a declaration.
-A plugin with `enabled = false`, or with `environments` that do not contain `ai.environment`, is not built. Apply removes it.
+A plugin folder does not need a declaration. To turn it off, declare it with `hosts = []`.
 A plugin goes to the hosts that are in its own list and in the list of its marketplace.
 A marketplace folder without a plugin folder is an error.
 
@@ -80,11 +96,11 @@ The next `apply` converges.
 
 * Declared means installed and enabled. `apply` enables a plugin that you disabled.
 * `apply` removes a user-scope marketplace or plugin that the catalog does not declare, also one that you added.
-  To keep it, declare `ai.marketplaces.<name>` with `policy = "ignore"`.
+  To keep it, declare `ai.marketplaces.<name>` with `installation_method = "preinstalled"`.
 * `apply` keeps project-scope plugins, marketplaces that a project-scope plugin uses, built-in marketplaces, and plugins that do not come from a marketplace.
 * Declare each plugin that a Claude Code plugin needs as a dependency. `apply` removes an undeclared one.
 * For Antigravity, Cursor plugins, direct skills, and agents, `apply` removes only what it installed.
-  These hosts have no marketplaces, so `policy = "ignore"` also removes those copies.
+  These hosts have no marketplaces, so `preinstalled` also removes those copies.
 * A declared Cursor plugin, skill, or agent folder replaces a folder with the same name, also one that you made.
   `apply` refuses a symlink on the way to the folder.
 * `apply` compares the Cursor plugins, skills, and agents on disk. It does not compare the copies that Codex and Antigravity make.
@@ -94,13 +110,13 @@ The next `apply` converges.
 
 `~/.local/state/dotfiles/ai-content.json` records what `apply` installed. Do not edit this file. A damaged file stops the run.
 
-A marketplace that a host downloads is an `ai.marketplaces.<name>` table with these keys:
+A `host_download` marketplace has these keys:
 
 | Key | Value |
 |---|---|
 | `source_locator` | Repository or URL |
 | `hosts` | `claude`, `codex`. Other hosts cannot register a marketplace, and get nothing |
-| `plugins.<plugin>` | `description`, `enabled`, `environments`, `hosts` |
+| `plugins.<plugin>` | `description`, `hosts` |
 
 Claude Code refuses to move a registered marketplace to a new `source_locator`, and `apply` reports the error.
 Run `claude plugin marketplace remove <name>` and apply again. This deletes the options, secrets, and data of its plugins.

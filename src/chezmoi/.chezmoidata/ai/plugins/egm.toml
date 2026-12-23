@@ -6,5 +6,4 @@ repo = "google/elephant-goldfish-model"
 # https://github.com/google/elephant-goldfish-model/releases/tag/v0.2.0
 ref = "95a088f4348798a1e0053d026d27d9b4b81ec613"
 sha256 = "fcc620d79a68ba8f2bdc49844451d8096621ba3679e9c8cadd3a229fbe2eae02"
-host = "github"
 hosts = ["claude", "codex", "antigravity"]

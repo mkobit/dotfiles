@@ -19,7 +19,11 @@ MANIFESTS = {
 @pytest.fixture
 def workspace(tmp_path, capsys):
     workspace = Base(tmp_path, capsys)
-    workspace.catalog["marketplaces"]["market"] = {"authored": True, "owner": "someone", "display_name": "The market"}
+    workspace.catalog["marketplaces"]["market"] = {
+        "installation_method": "authored",
+        "owner": "someone",
+        "display_name": "The market",
+    }
     return workspace
 
 
@@ -159,19 +163,16 @@ def test_deselected_content_is_left_out(workspace):
         {
             "tool/skills/keep/SKILL.md": "",
             "tool/skills/gone/SKILL.md": "",
+            "tool/skills/codex-only/SKILL.md": "",
             "tool/claude/skills/host-gone/SKILL.md": "",
             "off/skills/a/SKILL.md": "",
-            "elsewhere/skills/a/SKILL.md": "",
-            "here/skills/a/SKILL.md": "",
         }
     )
-    workspace.catalog["environment"] = "work"
     workspace.catalog["marketplaces"]["market"]["hosts"] = ["claude", "codex"]
-    workspace.declare("tool", hosts=["claude", "cursor"], skills={"gone": "absent", "host-gone": "absent"})
-    workspace.declare("off", enabled=False)
-    workspace.declare("elsewhere", environments=["home"])
-    workspace.declare("here", environments=["home", "work"], hosts=["claude"])
-    assert workspace.build() == {"claude/market": {"here": "plugins/here", "tool": "plugins/tool"}}
+    skills = {"gone": {"hosts": []}, "host-gone": {"hosts": []}, "codex-only": {"hosts": ["codex"]}, "keep": {}}
+    workspace.declare("tool", hosts=["claude", "cursor"], skills=skills)
+    workspace.declare("off", hosts=[])
+    assert workspace.build() == {"claude/market": {"tool": "plugins/tool"}}
     assert workspace.files("claude/market/plugins/tool") == [".claude-plugin/plugin.json", "skills/keep/SKILL.md"]
     assert sorted(path.name for path in workspace.output.iterdir()) == ["claude"]
 
@@ -202,8 +203,8 @@ def test_version_and_bytes_depend_only_on_the_package_content(workspace, tmp_pat
     [
         ({"owner": 1}, "owner must be a string"),
         ({"hosts": ["emacs"]}, "hosts"),
-        ({"policy": "purge"}, "policy"),
-        ({"authored": "yes"}, "authored must be true or false"),
+        ({"installation_method": "none"}, "must be authored, host_download, or preinstalled, got 'none'"),
+        ({"installation_method": None}, "must be authored, host_download, or preinstalled"),
     ],
 )
 def test_invalid_marketplace_is_rejected(workspace, keys, message):
@@ -218,13 +219,12 @@ def test_invalid_marketplace_is_rejected(workspace, keys, message):
         ({"descripton": "x"}, "unknown keys descripton"),
         ({"description": 1}, "description must be a string"),
         ({"author": None}, "author must be a string"),
-        ({"enabled": "false"}, "enabled must be true or false"),
+        ({"enabled": False}, "ai.authored_plugins.market.tool.enabled is now hosts = []"),
         ({"hosts": ["emacs"]}, "hosts"),
         ({"hosts": "claude"}, "hosts"),
-        ({"environments": "work"}, "environments must be a list"),
-        ({"skills": {"typo": "absent"}}, "no skill folder for the absent skills typo"),
-        ({"policy": "purge"}, "policy"),
-        ({"skills": {"a": "gone"}}, "must be present or absent"),
+        ({"environments": ["work"]}, "ai.authored_plugins.market.tool.environments is now hosts"),
+        ({"skills": {"typo": {}}}, "no skill folder for the declared skills typo"),
+        ({"skills": {"a": "absent"}}, "ai.authored_plugins.market.tool.skills.a = 'absent' is now hosts = []"),
         ({"skills": ["a"]}, "skills must be a table"),
     ],
 )
@@ -271,7 +271,7 @@ def test_link_that_leaves_the_plugin_is_rejected(workspace, target, message):
 def test_link_without_a_target_in_the_package_is_rejected(workspace, target):
     workspace.write({"tool/codex/only": "", "tool/skills/gone/SKILL.md": "", "tool/d/a": ""})
     (workspace.authored / "market/tool/d/link").symlink_to(target)
-    workspace.declare("tool", hosts=["claude"], skills={"gone": "absent"})
+    workspace.declare("tool", hosts=["claude"], skills={"gone": {"hosts": []}})
     assert "has no target in the claude package" in workspace.error()
 
 
@@ -303,7 +303,7 @@ def test_linked_skills_folder_is_rejected(workspace):
 
 
 def test_missing_folders_are_errors(workspace):
-    workspace.declare("ghost", enabled=False)
+    workspace.declare("ghost", hosts=[])
     assert "no folder" in workspace.error()
     workspace.write({"tool/a": ""})
     assert "no folder for the declared plugins ghost" in workspace.error()
@@ -335,7 +335,7 @@ def test_content_without_an_authored_marketplace_is_an_error(workspace, name):
 
 
 def test_ignored_marketplace_is_not_built(workspace):
-    workspace.catalog["marketplaces"]["market"]["policy"] = "ignore"
+    workspace.catalog["marketplaces"]["market"]["installation_method"] = "preinstalled"
     workspace.write({"tool/a": ""})
     workspace.declare("tool")
     workspace.add("source", {CLAUDE: marketplace("market")})
@@ -355,7 +355,7 @@ def test_unreadable_file_fails_the_build(workspace):
 
 
 def test_plugin_name_in_two_marketplaces_is_an_error(workspace):
-    workspace.catalog["marketplaces"]["second"] = {"authored": True}
+    workspace.catalog["marketplaces"]["second"] = {"installation_method": "authored"}
     workspace.write({"tool/a": ""})
     workspace.write({"tool/a": ""}, marketplace="second")
     message = "antigravity plugin tool has more than one source: ai.marketplaces.market, ai.marketplaces.second"

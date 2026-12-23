@@ -10,4 +10,4 @@ sha256 = "eff8b85a38e5c7a03cf9ce48ec9972217b86def7e6647709fbe86e1a423c0634"
 skills_root = "."
 
 [ai.plugins.diataxis.select]
-diataxis = { enabled = true, plugin = "diataxis" }
+diataxis = { plugin = "diataxis" }

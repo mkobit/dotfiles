@@ -25,13 +25,14 @@ installation_method = "chezmoi_external"
 installation_method = {{ if $obsidianEnabled }}"chezmoi_external"{{ else }}"none"{{ end }}
 
 # Hosts that each plugin targets unless its declaration has hosts.
-# An overlay sets enabled, hosts, environments, and skills.<skill> = "absent" for an authored plugin
-# in ai.authored_plugins.<marketplace>.<plugin>.
+# To turn off a plugin, a skill, or an agent, set hosts = [] on its declaration in this template, for example
+# in [data.ai.authored_plugins.<marketplace>.<plugin>]. A file in .chezmoidata/ can lose to a base file.
 [data.ai]
 default_hosts = ["claude", "codex", "cursor", "antigravity"]
 
 # Upstream skills and agents. chezmoi downloads only these archives.
-# An overlay deselects one skill or agent with select.<name>.enabled = false.
+# To download from a proxy or an internal store, set url_format in [data.ai.archive_hosts.github],
+# or in [data.ai.plugins.<name>] for one source.
 [data.ai.plugins.agency-agents]
 installation_method = "chezmoi_external"
 
