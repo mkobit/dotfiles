@@ -37,6 +37,7 @@ from termstatus.segments.constants import (
     YELLOW,
     effort_style,
     format_effort,
+    stat_value,
     use_icons,
 )
 from termstatus.segments.constants import (
@@ -192,7 +193,7 @@ def git_branch(vcs: VcsState) -> tuple[str, str] | None:
         status_items.append(f"{RED}↓{vcs.behind} behind{RESET}")
     if not status_items:
         clean_icon = get_icon("clean") or "✓"
-        status_items.append(f"{GREEN}{clean_icon} clean{RESET}")
+        status_items.append(f"{GREEN}{clean_icon}{RESET}")
 
     return pair_text, "  ".join(status_items)
 
@@ -310,10 +311,15 @@ def format_reset_duration(reset_in: TimeDelta | None, color: str = DIM) -> str |
 
 def _format_quota_pair(name: str, quota: Quota, *, is_ambiguous: bool) -> tuple[str, str]:
     label = _format_quota_label(name, disambiguate=is_ambiguous) or name
-    icon_text = f"{fullness_icon(quota.remaining)} " if use_icons() else ""
-    value = f"{meter_color(quota.remaining)}{icon_text}{_format_meter(quota.remaining)}{RESET}"
+    icon_text = fullness_icon(quota.remaining) if use_icons() else ""
+    color = meter_color(quota.remaining)
     reset = format_reset_duration(quota.reset_in, meter_color(quota.remaining))
-    return f"{DIM}{label}{RESET}", f"{value} {reset}" if reset is not None else value
+    value = stat_value(
+        f"{color}{_format_meter(quota.remaining)}{RESET}",
+        icon=f"{color}{icon_text}{RESET}" if icon_text else "",
+        extra=reset or "",
+    )
+    return f"{DIM}{label}{RESET}", value
 
 
 def _ordered_quota_pairs(payload: AgyPayload) -> list[tuple[str, str]]:
@@ -438,23 +444,28 @@ def _stat_rows(payload: AgyPayload) -> list[dict[int, str]]:
     """Shows subscription quotas. Cost is the fallback for sessions that have no quotas."""
     quotas = _ordered_quota_pairs(payload)
     if not quotas and payload.cost is not None:
-        quotas = [(f"{DIM}{label_icon('spend')}{RESET}", _format_cost(payload.cost))]
+        quotas = [(f"{DIM}{label_icon('spend')}{RESET}", stat_value(_format_cost(payload.cost)))]
 
     context: list[tuple[str, str]] = []
     if payload.remaining_context is not None:
         color = meter_color(payload.remaining_context)
-        icon_text = f"{fullness_icon(payload.remaining_context)} " if use_icons() else ""
-        value = f"{color}{icon_text}{_format_meter(payload.remaining_context)}{RESET}"
+        icon_text = fullness_icon(payload.remaining_context) if use_icons() else ""
+        value = stat_value(
+            f"{color}{_format_meter(payload.remaining_context)}{RESET}",
+            icon=f"{color}{icon_text}{RESET}" if icon_text else "",
+        )
         context = [(f"{DIM}{label_icon('context')}{RESET}", value)]
 
     activity = [
         (f"{DIM}{label_icon(label)}{RESET}", value)
         for label, value in (
-            ("status", f"{BOLD}{RED}confirm{RESET}" if payload.confirmation_pending else None),
-            ("tasks", f"{CYAN}{payload.task_count}{RESET}" if payload.task_count is not None else None),
+            ("status", stat_value(f"{BOLD}{RED}confirm{RESET}") if payload.confirmation_pending else None),
+            ("tasks", stat_value(f"{CYAN}{payload.task_count}{RESET}") if payload.task_count is not None else None),
             (
                 "input",
-                f"{YELLOW}{payload.pending_input_count}{RESET}" if payload.pending_input_count is not None else None,
+                stat_value(f"{YELLOW}{payload.pending_input_count}{RESET}")
+                if payload.pending_input_count is not None
+                else None,
             ),
         )
         if value is not None

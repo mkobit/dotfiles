@@ -11,7 +11,7 @@ from rich.text import Text
 
 from termstatus.layout import SegmentGenerationResult
 from termstatus.payload import StatusLineStdIn
-from termstatus.segments.constants import BOLD, PINK, RESET
+from termstatus.segments.constants import BOLD, PINK, RESET, STAT_SEPARATOR
 from termstatus.segments.git import GitInfo
 
 
@@ -113,6 +113,9 @@ _STATS_COLUMNS = 4
 _STATS_GAP = 2
 _IDENTITY_GAP = 1
 _METER_GAP = 6
+# Label, icon, number and extra.
+_PAIR_WIDTH = 4
+_NUMBER_PART = 2
 
 
 def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text, Text, Text]:
@@ -162,42 +165,68 @@ def identity_grid(rows: Sequence[tuple[Text, Text, Text]], max_width: int) -> Ta
     return grid
 
 
+def _pair_cells(label: str, value: str) -> tuple[Text, Text, Text, Text]:
+    """The label, icon, number and extra cells of one stat."""
+    parts = value.split(STAT_SEPARATOR)
+    icon, number, extra = parts if len(parts) == 3 else ("", value, "")
+    return (
+        Text.from_ansi(label, no_wrap=True),
+        Text.from_ansi(icon, no_wrap=True),
+        Text.from_ansi(number, no_wrap=True, overflow="ellipsis"),
+        Text.from_ansi(extra, no_wrap=True),
+    )
+
+
+def _pairs_table(rows: Sequence[Sequence[tuple[str, str]]]) -> Table:
+    """Rich sizes each part of each stat, and right-aligns the numbers.
+    A part that no row uses gets no column, so that it takes no space.
+    """
+    pair_count = max((len(row) for row in rows), default=0)
+    cells = [
+        [cell for index in range(pair_count) for cell in _pair_cells(*(row[index] if index < len(row) else ("", "")))]
+        for row in rows
+    ]
+    used = [column for column in range(pair_count * _PAIR_WIDTH) if any(row[column].plain for row in cells)]
+    grid = Table.grid(padding=(0, _IDENTITY_GAP))
+    for column in used:
+        part = column % _PAIR_WIDTH
+        if part == 0 and column:
+            grid.add_column(min_width=_STATS_GAP - 1)
+        grid.add_column(no_wrap=True, justify="right" if part == _NUMBER_PART else "left", overflow="ellipsis")
+    for row in cells:
+        grid.add_row(
+            *(
+                cell
+                for column in used
+                for cell in ((Text(""), row[column]) if column % _PAIR_WIDTH == 0 and column else (row[column],))
+            )
+        )
+    return grid
+
+
+def _pairs(row: dict[int, str]) -> list[tuple[str, str]]:
+    return [(row[start], row.get(start + 1, "")) for start in range(0, _STATS_COLUMNS, 2) if bool(row.get(start))]
+
+
 def _stats_grid(rows: Sequence[dict[int, str]], max_width: int) -> Table:
     """A separate grid, so that a long path does not push the stat columns apart.
     A narrow terminal gets one label and value pair on each row.
     """
-    cells = [[Text.from_ansi(row.get(column, ""), no_wrap=True) for column in range(_STATS_COLUMNS)] for row in rows]
-    widths = [max((row[column].cell_len for row in cells), default=0) for column in range(_STATS_COLUMNS)]
-    column_count = _STATS_COLUMNS
-    if sum(widths) + _STATS_GAP * (_STATS_COLUMNS - 1) > max_width:
-        column_count = 2
-        cells = [row[start : start + 2] for row in cells for start in (0, 2) if row[start].plain]
-
-    grid = Table.grid(padding=(0, _STATS_GAP))
-    for _ in range(column_count):
-        grid.add_column(no_wrap=True, overflow="ellipsis")
-    for row in cells:
-        grid.add_row(*row)
-    return grid
+    grid = _pairs_table([_pairs(row) for row in rows])
+    console = Console(width=max_width)
+    if console.measure(grid, options=console.options.update(max_width=1000)).maximum <= max_width:
+        return grid
+    return _pairs_table([[pair] for row in rows for pair in _pairs(row)])
 
 
 def _beside(identity: Table, rows: Sequence[dict[int, str]], max_width: int) -> Table | None:
     """Puts one label and value pair on each row, to the right of the identity rows.
     Returns None when the terminal is too narrow for both.
     """
-    pairs = [
-        (Text.from_ansi(row[start], no_wrap=True), Text.from_ansi(row.get(start + 1, ""), no_wrap=True))
-        for row in rows
-        for start in range(0, _STATS_COLUMNS, 2)
-        if bool(row.get(start))
-    ]
+    pairs = [[pair] for row in rows for pair in _pairs(row)]
     if not pairs:
         return None
-    meters = Table.grid(padding=(0, _IDENTITY_GAP))
-    meters.add_column(no_wrap=True)
-    meters.add_column(no_wrap=True)
-    for pair in pairs:
-        meters.add_row(*pair)
+    meters = _pairs_table(pairs)
 
     console = Console(width=max_width)
     unbounded = console.options.update(max_width=1000)

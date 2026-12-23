@@ -80,7 +80,7 @@ ICONS: dict[IconKey, IconPair] = {
     "github": IconPair("\ue709", ""),
     "gitlab": IconPair("\uf296", ""),
     "dirty": IconPair("\uf040", "!"),
-    "clean": IconPair("\uf00c", "✓"),
+    "clean": IconPair("\uf058", "✓"),
     "staged": IconPair("\uf067", "+"),
     "untracked": IconPair("\uf128", "?"),
     "stash": IconPair("\uf01c", "$"),
@@ -137,6 +137,14 @@ def format_effort(level: str) -> str:
 
 
 DIVIDER_DOT = " • "
+# Separates the parts of a stat value. Each part gets its own column.
+STAT_SEPARATOR = "\t"
+
+
+def stat_value(number: str, *, icon: str = "", extra: str = "") -> str:
+    return STAT_SEPARATOR.join((icon, number, extra))
+
+
 DIVIDER_BAR = " │ "
 
 # nf-md-battery_* icons (remaining context, 10% increments)

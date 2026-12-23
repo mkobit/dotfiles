@@ -192,7 +192,7 @@ def test_enabled_sandbox_is_rendered() -> None:
 
 @pytest.mark.parametrize(
     ("dirty", "untracked", "flag"),
-    [(True, False, "! modified"), (False, True, "? untracked"), (False, False, "✓ clean")],
+    [(True, False, "! modified"), (False, True, "? untracked"), (False, False, "\uf058")],
 )
 def test_detached_repository_shows_detached_state_with_status_flag(dirty: bool, untracked: bool, flag: str) -> None:
     line = render_statusline(
@@ -399,7 +399,7 @@ def test_parse_porcelain_v2_detached_head_extracts_commit_and_renders_link() -> 
         "113285f",
     )
     assert "(detached@" in line
-    assert unframed(line)[-1] == "✓ clean"
+    assert unframed(line)[-1] == "\uf058"
 
 
 def test_fallback_vcs_preserves_untracked_state() -> None:
@@ -426,7 +426,7 @@ def test_branch_status_icons() -> None:
     branch, chips = _chips(VcsState("main", False, True))
     assert LAVENDER in branch
     assert "\x1b[32m" in chips  # Green clean icon
-    assert strip_ansi(chips) == "✓ clean"
+    assert strip_ansi(chips) == "\uf058"
 
     branch, chips = _chips(VcsState("main", True, True))
     assert LAVENDER in branch

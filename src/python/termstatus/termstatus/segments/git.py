@@ -85,7 +85,7 @@ def format_status_badge(info: GitInfo) -> str:
     ]
     filled = [s for s in status_parts if s is not None]
     if not filled:
-        filled = [f"{GREEN}{get_icon('clean')} clean{RESET}"]
+        filled = [f"{GREEN}{get_icon('clean')}{RESET}"]
     return "  ".join(filled)
 
 
