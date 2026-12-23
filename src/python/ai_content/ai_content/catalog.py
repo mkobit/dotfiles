@@ -79,7 +79,7 @@ class Authored:
 
 @dataclass(frozen=True)
 class Download:
-    """A marketplace that a host downloads."""
+    """A marketplace whose plugins a host installs. A preinstalled marketplace has no locator."""
 
     name: str
     locator: str
@@ -207,6 +207,12 @@ def _parse_download(name: str, table: Mapping[str, Any], default_hosts: tuple[st
     locator = _get(table, "source_locator", str, "", what)
     if not locator or locator.startswith("-"):
         raise ContentError(f"{what}.source_locator is missing or not valid: {locator!r}")
+    return Download(name, locator, _download_plugins(table, default_hosts, what))
+
+
+def _download_plugins(
+    table: Mapping[str, Any], default_hosts: tuple[str, ...], what: str
+) -> dict[str, tuple[str, ...]]:
     hosts = _common(_hosts(table, default_hosts, what), _MARKETPLACE_HOSTS)
     plugins: dict[str, tuple[str, ...]] = dict.fromkeys(hosts, ())
     for plugin, entry in _tables(table, "plugins", what):
@@ -215,7 +221,7 @@ def _parse_download(name: str, table: Mapping[str, Any], default_hosts: tuple[st
         _check_keys(entry, _DOWNLOAD_PLUGIN_KEYS, where)
         for host in _common(_hosts(entry, hosts, where), hosts):
             plugins[host] += (plugin,)
-    return Download(name, locator, plugins)
+    return plugins
 
 
 def parse_catalog(value: object) -> Catalog:
@@ -236,6 +242,8 @@ def parse_catalog(value: object) -> Catalog:
         if method == "preinstalled":  # An overlay can set this on a table that has the keys of another method.
             ignored.add(name)
             declared.pop(name, None)
+            if "plugins" in table:  # Another tool registers the marketplace, and apply installs these plugins.
+                downloads.append(Download(name, "", _download_plugins(table, default_hosts, what)))
         elif method == "host_download":
             downloads.append(_parse_download(name, table, default_hosts, what))
         elif method != "authored":

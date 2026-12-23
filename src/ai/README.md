@@ -71,6 +71,7 @@ hosts = ["claude", "codex"]
 ```
 
 The table name must be the name that the marketplace gives itself. Only Claude Code and Codex can use it.
+If another tool registers the marketplace, use `installation_method = "preinstalled"` and no `source_locator`. Apply then installs the plugins of the table, and does not change the marketplace.
 `chezmoi apply -R` updates it.
 
 ### Turn off a base item

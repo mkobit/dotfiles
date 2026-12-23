@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 _TIMEOUT = 600  # A host can clone a marketplace.
 # Claude Code uses these marketplace names for plugins that do not come from a marketplace.
 _NO_MARKETPLACE = ("builtin", "claude-plugin-test", "inline", "skills-dir", "synced")
+# The state value of a plugin that apply installs from the list of a preinstalled marketplace.
+_LISTED = "listed"
 
 
 class HostUnavailableError(Exception):
@@ -153,13 +155,23 @@ class _MarketplaceHost(Host):
         for name, locator in locators.items():
             self._register(name, locator, downloaded=False)
         for item in downloads:
-            self._register(item.name, item.locator, downloaded=True)
+            if item.locator:
+                self._register(item.name, item.locator, downloaded=True)
         built = {
             f"{plugin.name}@{item.marketplace}": digest(subtree(item.tree, plugin.path))
             for item in packages
             for plugin in item.plugins
         }
-        downloaded = {f"{plugin}@{item.name}": "" for item in downloads for plugin in item.plugins[self.name]}
+        downloaded: dict[str, str] = {}
+        for item in downloads:
+            if not item.locator and item.name not in {*self.marketplaces, *self.built_in}:
+                if item.plugins[self.name]:
+                    # Another tool registers a preinstalled marketplace. The next apply installs its plugins.
+                    print(f"skip the {self.name} plugins of {item.name}, which is not registered", flush=True)
+                continue
+            downloaded.update(
+                (f"{plugin}@{item.name}", "" if item.locator else _LISTED) for plugin in item.plugins[self.name]
+            )
         wanted = {**built, **downloaded}
         for plugin, content in wanted.items():
             key = f"{self.name}:{plugin}"
@@ -180,7 +192,8 @@ class _MarketplaceHost(Host):
             owned = (key.partition(":") for key in self.state)
             installed.update(item for host, _, item in owned if host == self.name and "@" in item)
         for plugin in sorted(installed - set(wanted)):
-            if plugin.rpartition("@")[2] not in kept:
+            # In a kept marketplace, remove only a plugin that apply installed from its list.
+            if plugin.rpartition("@")[2] not in kept or self.state.get(f"{self.name}:{plugin}") == _LISTED:
                 self.uninstall(plugin)
         for name in sorted(set(self.marketplaces) - names - kept - self.in_use):
             self.change("marketplace", "remove", name)

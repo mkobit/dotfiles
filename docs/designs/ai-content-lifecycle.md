@@ -58,7 +58,7 @@ There are no boolean switches. `installation_method` says how content gets to th
 |---|---|
 | Pinned source, `ai.plugins.<name>` | `installation_method`. Without it, the source is off |
 | Plugin, skill, or agent | `hosts`. A declaration means on, and `hosts = []` means off |
-| Marketplace, `ai.marketplaces.<name>` | `installation_method`: `authored`, `host_download`, or `preinstalled`. For `preinstalled`, apply does not install, update, remove, or report it or its plugins |
+| Marketplace, `ai.marketplaces.<name>` | `installation_method`: `authored`, `host_download`, or `preinstalled`. For `preinstalled`, apply does not register, update, remove, or report it. It installs only the plugins in its optional `plugins` table |
 
 To remove an item, set `hosts = []` or delete its declaration.
 Removal is permanent: Claude Code also deletes the options, secrets, and data of the plugins.
@@ -154,7 +154,7 @@ One state file maps each item that a host does not show to a digest, a marketpla
 | Content differs | Update |
 | Installed by apply, not declared or not for this host | Remove |
 | Undeclared marketplace or plugin of Claude Code or Codex | Remove, also one that a person added |
-| `preinstalled` | No change to the marketplace and its plugins |
+| `preinstalled` | No change to the marketplace. Install the plugins in its list, and remove one only when the list drops it |
 | Declared folder with the name of a folder that apply did not make | Replace |
 | Other folder or Antigravity plugin that apply did not install | Keep |
 | Host CLI missing | Keep its records and trees for a later run |

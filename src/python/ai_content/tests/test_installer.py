@@ -104,6 +104,30 @@ def test_ignored_marketplace_and_its_plugins_stay(machine, capsys, host):
     assert "hand" not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("host", ["claude", "codex"])
+def test_preinstalled_marketplace_gets_its_declared_plugins(machine, host):
+    machine.add_by_hand(host)
+    machine.catalog["marketplaces"]["hand"] = {"installation_method": "preinstalled", "plugins": {"wanted": {}}}
+    assert machine.run("apply") == 0
+    assert {"mine@hand", "wanted@hand"} <= set(machine.state(host)["plugins"])
+    assert not [call for call in machine.calls() if "marketplace" in call and "hand" in call]
+    del machine.catalog["marketplaces"]["hand"]["plugins"]["wanted"]
+    assert machine.run("apply") == 0
+    assert "wanted@hand" not in machine.state(host)["plugins"]
+    assert "mine@hand" in machine.state(host)["plugins"]
+    assert "hand" in machine.state(host)["marketplaces"]
+
+
+def test_plugins_of_a_preinstalled_marketplace_wait_until_it_is_registered(machine, capsys):
+    machine.catalog["marketplaces"]["hand"] = {"installation_method": "preinstalled", "plugins": {"wanted": {}}}
+    assert machine.run("apply") == 0
+    assert "skip the claude plugins of hand" in capsys.readouterr().out
+    assert "wanted@hand" not in machine.state("claude")["plugins"]
+    machine.add_by_hand("claude")
+    assert machine.run("apply") == 0
+    assert "wanted@hand" in machine.state("claude")["plugins"]
+
+
 def test_built_marketplace_that_becomes_ignored_stays_registered(machine):
     machine.run("apply")
     machine.catalog["marketplaces"]["market"]["installation_method"] = "preinstalled"
