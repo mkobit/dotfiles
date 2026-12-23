@@ -28,6 +28,7 @@ from termstatus.segments.constants import (
     CYAN,
     DIM,
     GREEN,
+    LAVENDER,
     MAGENTA,
     RED,
     RESET,
@@ -161,10 +162,10 @@ def git_branch(vcs: VcsState) -> str | None:
         if upstream is not None and upstream.partition("/")[2] != branch:
             remote_link = f"\033]8;;{url}\033\\{upstream}\033]8;;\033\\" if url is not None else upstream
             pair_text = (
-                f"{DIM}<{RESET}{MAGENTA}{branch_link}{RESET} {DIM}→{RESET} {CYAN}{remote_link}{RESET}{DIM}>{RESET}"
+                f"{DIM}<{RESET}{LAVENDER}{branch_link}{RESET} {DIM}→{RESET} {CYAN}{remote_link}{RESET}{DIM}>{RESET}"
             )
         else:
-            pair_text = f"{MAGENTA}{branch_link}{RESET}"
+            pair_text = f"{LAVENDER}{branch_link}{RESET}"
     elif (commit := normalized_text(vcs.commit)) is not None:
         short_hash = commit[:7]
         commit_url = f"{url}/commit/{commit}" if url is not None else None
