@@ -4,6 +4,7 @@ MISE_DATA_DIR   = "{{ .chezmoi.destDir }}/.local/share/mise"
 MISE_STATE_DIR  = "{{ .chezmoi.destDir }}/.local/state/mise"
 
 # chezmoi downloads the upstream plugin archives, and an after-apply script builds and installs them.
+# An upstream source that this template does not select is off, so an overlay opts in to each one.
 [data.ai.plugins.chezmoi]
 installation_method = "chezmoi_external"
 
@@ -11,7 +12,7 @@ installation_method = "chezmoi_external"
 installation_method = "chezmoi_external"
 
 {{- $obsidianMethod := dig "ai" "plugins" "obsidian" "installation_method" "" . }}
-{{- $obsidianEnabled := eq $obsidianMethod "chezmoi_external" }}
+{{- $obsidianEnabled := ne $obsidianMethod "none" }}
 {{- $obsidianChoice := env "CHEZMOI_INSTALL_OBSIDIAN_SKILLS" }}
 {{- if $obsidianChoice }}
 {{-   if not (has $obsidianChoice (list "true" "false")) }}
@@ -19,7 +20,7 @@ installation_method = "chezmoi_external"
 {{-   end }}
 {{-   $obsidianEnabled = eq $obsidianChoice "true" }}
 {{- else if and (not $obsidianMethod) (not (env "CI")) stdinIsATTY }}
-{{-   $obsidianEnabled = promptBool "Install the Obsidian Skills plugin for Claude Code, Codex, and Antigravity" false }}
+{{-   $obsidianEnabled = promptBool "Install the Obsidian Skills plugin for Claude Code, Codex, and Antigravity" true }}
 {{- end }}
 [data.ai.plugins.obsidian]
 installation_method = {{ if $obsidianEnabled }}"chezmoi_external"{{ else }}"none"{{ end }}

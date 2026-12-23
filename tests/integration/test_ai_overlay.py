@@ -24,7 +24,7 @@ installation_method = "chezmoi_external"
 
 [data.ai.plugins.people]
 installation_method = "chezmoi_external"
-url_format = "file://@ROOT@/store/{repo}-{ref}.tgz"
+url_format = "file://{{ .chezmoi.sourceDir }}/.ai-archives/{ref}.tar.gz"
 
 [data.ai.plugins.notes.select.off]
 hosts = []
@@ -97,7 +97,10 @@ class Overlay(Machine):
         archive = self.archive(
             {**{f"content/{name}/SKILL.md": SKILL.format(name) for name in names}, "team/helper.md": AGENT}
         )
-        for path in (f"mirror/example/archive/{'a' * 40}.tar.gz", f"store/example/archive-{'a' * 40}.tgz"):
+        for path in (
+            f"mirror/example/archive/{'a' * 40}.tar.gz",
+            f"{self.source.relative_to(root)}/.ai-archives/{'a' * 40}.tar.gz",
+        ):
             (root / path).parent.mkdir(parents=True)
             shutil.copy(archive, root / path)
         # The section tells the overlay to keep pins in its data, and to select the source in its init template.

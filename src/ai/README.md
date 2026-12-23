@@ -10,6 +10,10 @@ A declaration means on, and `hosts` says where. The [package README](../python/a
 Put new content in `.chezmoidata/`. **To change an item that the base declares, use `[data.ai...]` in the overlay's `.chezmoi.toml.tmpl`, and then run `chezmoi init`.**
 chezmoi merges data files in path order, so an overlay data file can lose to a base file without a message.
 
+Authored content is trusted, so it is on in the base and in an overlay.
+Each upstream source is off until the init template of the machine selects it. An overlay replaces that template, so it opts in to each source.
+After that, a skill that a pin update adds to the `select` table of the source also turns on.
+
 ### Handwritten skill
 
 Add `SKILL.md`. In an existing plugin, this is all that is necessary:
@@ -103,6 +107,16 @@ url_format = "https://store.example.com/egm/{ref}.tar.gz"
 The base `sha256` still applies, so a proxy must return the same bytes as GitHub.
 If a store packs the archive again, also set `sha256` for that source, and update it with each pin.
 chezmoi has no credential setting for these downloads, so the address must work without a login.
+
+To use no network, keep the archive in the overlay. chezmoi does not deploy a source folder that starts with a dot:
+
+```toml
+[data.ai.plugins.obsidian]
+installation_method = "chezmoi_external"
+url_format = "file://{{ .chezmoi.sourceDir }}/.ai-archives/obsidian-{ref}.tar.gz"
+```
+
+All these forms install from the extracted copy on disk. The hosts do not contact the upstream marketplace.
 For a hosted marketplace, set `source_locator` in `[data.ai.marketplaces.<name>]`.
 
 ## Authored capabilities

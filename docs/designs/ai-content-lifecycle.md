@@ -193,7 +193,7 @@ Apply converts the first state format, so it can remove an item that is deselect
 It deletes the trees and state files of the earlier plugin bridge after Claude Code and Codex finish without an error.
 It does not read the records of that bridge. An Antigravity or Cursor plugin that the same update deselects stays, and a person must delete it.
 
-The `chezmoi init` template reads the current Obsidian answer as its default, so a non-interactive run does not remove Obsidian.
+The `chezmoi init` template selects Obsidian by default, and keeps an earlier answer.
 
 Apply fails with the old and new key names when it finds an old key.
 It does not ignore old keys, because that would remove installed content.

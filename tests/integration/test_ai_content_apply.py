@@ -327,14 +327,22 @@ def test_interpreter_is_a_real_python(machine):
     assert version.stdout == "True\n"
 
 
-def test_init_selects_the_upstream_sources(tmp_path):
+@pytest.mark.parametrize(
+    ("choice", "obsidian"), [(None, "chezmoi_external"), ("true", "chezmoi_external"), ("false", "none")]
+)
+def test_init_selects_the_upstream_sources(tmp_path, choice, obsidian):
     (tmp_path / "source").mkdir()
     shutil.copy2(SOURCE_ROOT / ".chezmoi.toml.tmpl", tmp_path / "source")
     config = tmp_path / "chezmoi.toml"
     cli = ChezmoiCli(source=tmp_path / "source", destination=tmp_path, config=config, no_tty=True)
-    result = cli.init().run(env={**os.environ, "CI": "true"})
-    assert result.returncode == 0, result.stderr
+    environment = {**os.environ, "CI": "true"}
+    environment.pop("CHEZMOI_INSTALL_OBSIDIAN_SKILLS", None)
+    chosen = {"CHEZMOI_INSTALL_OBSIDIAN_SKILLS": choice} if choice else {}
+    # The second init must keep the choice of the first.
+    for extra in (chosen, {}):
+        result = cli.init().run(env={**environment, **extra})
+        assert result.returncode == 0, result.stderr
     plugins = tomllib.loads(config.read_text())["data"]["ai"]["plugins"]
     for name in ("egm", "agency-agents", "wshobson-agents", "diataxis", "janestreet-agent-skills", "openshell"):
         assert plugins[name]["installation_method"] == "chezmoi_external"
-    assert plugins["obsidian"] == {"installation_method": "none"}
+    assert plugins["obsidian"] == {"installation_method": obsidian}
