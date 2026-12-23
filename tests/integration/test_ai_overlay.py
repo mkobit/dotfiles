@@ -146,15 +146,6 @@ def test_overlay_that_follows_the_section_applies(overlay):
     overlay.script("verify")
 
 
-def test_merge_without_the_lock_folder_stops_only_the_overlay_sources(overlay):
-    shutil.rmtree(overlay.source / ".ai-lock")
-    result = overlay.apply(check=False)
-    assert result.returncode != 0
-    assert "notes: no lock at" in result.stderr
-    assert "people: no lock at" in result.stderr
-    assert "code-writing@dotfiles" in overlay.hosts("claude")["plugins"]
-
-
 @pytest.mark.parametrize(
     ("table", "message"),
     [

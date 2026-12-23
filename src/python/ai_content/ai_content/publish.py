@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import os
 import shutil
 from pathlib import Path
-from typing import Generator, Mapping
+from typing import Mapping
 
 from ai_content.tree import ContentError, Entry, read_tree, write_tree
 
@@ -91,11 +90,3 @@ def publish(tree: Mapping[str, Entry], output: Path, path: str) -> bool:
         remove(output / _STAGING)
     _remove_previous(output, previous)
     return True
-
-
-@contextlib.contextmanager
-def locked(output: Path) -> Generator[None]:
-    output.mkdir(parents=True, exist_ok=True)
-    with (output / ".lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield

@@ -109,7 +109,6 @@ def test_a_build_error_removes_nothing_that_the_bridge_owned(old):
     assert _left(old) == (sorted(names[0]), True)
     # The next good run completes the move.
     del old.catalog["plugins"]["up"]
-    (old.locks / "up.json").unlink()
     assert old.run("apply") == 0
     assert "gone" not in old.state("agy")["plugins"]
     assert _left(old) == (["ai-content.json"], False)

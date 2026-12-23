@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import contextlib
-import fcntl
 import json
 import os
 from pathlib import Path
-from typing import Any, Generator, Mapping, NamedTuple
+from typing import Any, Mapping, NamedTuple
 
 from ai_content.pieces import AGENT_FOLDERS, SKILL_FOLDERS
 from ai_content.tree import ContentError
@@ -106,13 +104,3 @@ class State:
             if temporary.exists():
                 temporary.unlink()
         self._text = text
-
-
-@contextlib.contextmanager
-def state_lock(home: Path) -> Generator[None]:
-    """Let one installer run at a time."""
-    folder = checked_path(home, _FOLDER)
-    folder.mkdir(parents=True, exist_ok=True)
-    with checked_path(home, f"{_FOLDER}/.{_FILE}.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield

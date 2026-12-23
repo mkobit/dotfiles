@@ -23,7 +23,7 @@ if [ "$command" = verify ]; then
     exec "$@"
 fi
 mkdir -p "$root/archives" "$root/authored"
-exec "$@" --catalog - --archives "$root/archives" --authored "$root/authored" --locks {{ joinPath .chezmoi.sourceDir ".ai-lock" | shellQuote }}
+exec "$@" --catalog - --archives "$root/archives" --authored "$root/authored"
 {{- if eq (dig "local" "bin" "agy" "installation_method" "none" .) "none" }} --skip-host antigravity{{ end }} <<'CATALOG'
 {{ toJson $catalog }}
 CATALOG

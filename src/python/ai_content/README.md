@@ -6,12 +6,11 @@ See the [AI content lifecycle design](../../../docs/designs/ai-content-lifecycle
 
 ```sh
 PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content build \
-  --catalog catalog.json --archives archives/ --locks locks/ --output packages/ --authored authored/
+  --catalog catalog.json --archives archives/ --output packages/ --authored authored/
 ```
 
 * `--catalog` is the merged `ai` table as JSON. Use `-` for stdin.
 * `--archives` holds one `<source>.tar.gz` for each selected source.
-* `--locks` holds one committed `<source>.json` for each source.
 * `--output` receives `<host>/<marketplace>/` trees.
 * `--authored` is optional. It holds `<marketplace>/<plugin>/` folders in their deployed form, without `dot_` or `exact_` names.
 
@@ -88,7 +87,7 @@ When a host has no plugins left, its old tree stays.
 
 ```sh
 PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
-  --catalog catalog.json --archives archives/ --locks locks/ --authored authored/ \
+  --catalog catalog.json --archives archives/ --authored authored/ \
   --output ~/.local/share/<folder> --home ~
 ```
 
@@ -121,30 +120,14 @@ A marketplace that a host downloads is an `ai.marketplaces.<name>` table with th
 `apply` and `plan` also read `CHEZMOI_ARGS`, so `chezmoi apply -R` works like `--refresh`.
 The first run on a machine takes the records of the earlier plugin bridge, and deletes its trees when no host uses them. An old catalog key stops the run.
 
-## Locks
+## Pins
 
-A lock holds the archive digest and each item that can run code, grant access, or instruct an agent.
-The build stops for a source when its archive does not match its lock, and keeps the last good tree.
-For plugins, the inventory covers the complete archive, so a change of hosts or selected plugins does not need a new lock.
-For skills and agents, it covers each name in `select`, also when it is not enabled. A new agent, or a new skill with scripts, needs a new lock.
-A manifest key that [`inventory.py`](ai_content/inventory.py) does not know is an error.
-
-The inventory finds files that a configuration names as a path. It cannot find each form.
-For example, it does not record a file without a suffix that `cd lib && sh run` starts.
-The archive digest changes with each change, so read the upstream diff also when the inventory stays the same.
-
-After you change a pin, write the locks and review their diff:
-
-```sh
-mise run ai:lock
-git diff src/chezmoi/.ai-lock/
-```
-
-`mise run check:ai-locks` compares each source with its lock. CI runs it.
-For an overlay source tree, run `python scripts/ai_locks.py lock --source <directory>` with Python 3.11 or later.
+The `sha256` of a source is the trust boundary. The build rejects an archive with a different digest, and keeps the last good tree.
+It does not list the hooks, scripts, or agents of a source, so read the upstream diff before you change a pin.
 
 ## Constraints
 
 [`resolve-interpreter.sh`](resolve-interpreter.sh) selects the Python that runs this package during apply: a managed one if present, or the system one.
 Use only the standard library, and keep Python 3.8 support.
+The package has no process lock. chezmoi stops a second `apply` while one runs, so do not run `ai_content apply` directly at the same time.
 Do not call `tarfile` extraction methods: Python 3.8 has no dependable extraction filters.
