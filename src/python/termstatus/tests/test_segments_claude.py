@@ -93,7 +93,7 @@ class TestFormatModelInfo:
     def test_fast_mode_shares_the_effort_line(self) -> None:
         payload = StatusLineStdIn.from_dict({"fast_mode": True, "effort": {"level": "high"}})
         segments = format_model_info(payload)
-        effort = next(r for r in segments if r.segment.text == "high")
+        effort = next(r for r in segments if "high" in r.segment.text)
         fast = next(r for r in segments if "fast" in r.segment.text)
         assert (fast.line, fast.column) == (effort.line, effort.column)
 

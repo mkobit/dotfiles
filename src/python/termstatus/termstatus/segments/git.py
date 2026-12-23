@@ -79,34 +79,31 @@ async def generate_git_segment(cwd: Path, is_worktree: bool) -> Sequence[Segment
 
 def format_status_badge(info: GitInfo) -> str:
     status_parts = [
-        f"{YELLOW}{get_icon('dirty')}{RESET}" if info.dirty else None,
-        f"{GREEN}{get_icon('staged')}{RESET}" if info.staged else None,
-        f"{CYAN}{get_icon('untracked')}{RESET}" if info.untracked else None,
+        f"{YELLOW}{get_icon('dirty')} modified{RESET}" if info.dirty else None,
+        f"{GREEN}{get_icon('staged')} staged{RESET}" if info.staged else None,
+        f"{CYAN}{get_icon('untracked')} untracked{RESET}" if info.untracked else None,
     ]
     filled = [s for s in status_parts if s is not None]
     if not filled:
         filled = [f"{GREEN}{get_icon('clean')}{RESET}"]
-    return " ".join(filled)
+    return "  ".join(filled)
 
 
 def format_right_parts(info: GitInfo) -> list[str]:
     right_parts = [
-        f"{GREEN}↑{info.ahead}{RESET}" if info.ahead > 0 else None,
-        f"{RED}↓{info.behind}{RESET}" if info.behind > 0 else None,
-        f"{YELLOW}{get_icon('stash')}{info.stash_count}{RESET}" if info.stash_count > 0 else None,
+        f"{GREEN}↑{info.ahead} ahead{RESET}" if info.ahead > 0 else None,
+        f"{RED}↓{info.behind} behind{RESET}" if info.behind > 0 else None,
+        f"{YELLOW}{get_icon('stash')} {info.stash_count} stashed{RESET}" if info.stash_count > 0 else None,
     ]
-    right_filled = [p for p in right_parts if p is not None]
+    return [p for p in right_parts if p is not None]
 
-    if bool(info.remote):
-        platform_icon = (
-            get_icon("github")
-            if "github.com" in info.remote
-            else get_icon("gitlab")
-            if "gitlab.com" in info.remote
-            else get_icon("remote")
-        )
-        right_filled = [*right_filled, f"\033]8;;{info.remote}\033\\{platform_icon}\033]8;;\033\\"]
-    return right_filled
+
+def format_source_icon(remote: str | None) -> str:
+    """The lead icon of the status row. It names the host and links to the repository."""
+    if remote is None or not remote:
+        return get_icon("git")
+    host = "github" if "github.com" in remote else "gitlab" if "gitlab.com" in remote else "remote"
+    return f"\033]8;;{remote}\033\\{get_icon(host) or get_icon('remote')}\033]8;;\033\\"
 
 
 def format_git_full(info: GitInfo | None) -> list[SegmentGenerationResult]:
@@ -160,6 +157,14 @@ def format_repo(
             index=0,
             column=1,
             segment=Segment(text=body_text),
+            generator=generator,
+            cache_duration=TimeDelta(seconds=5),
+        ),
+        SegmentGenerationResult(
+            line=line + 1,
+            index=0,
+            column=0,
+            segment=Segment(text=format_source_icon(info.remote)),
             generator=generator,
             cache_duration=TimeDelta(seconds=5),
         ),

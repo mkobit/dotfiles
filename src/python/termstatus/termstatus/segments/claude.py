@@ -14,10 +14,11 @@ from termstatus.segments.constants import (
     DIM,
     GREEN,
     MAGENTA,
-    ORANGE,
-    RED,
     RESET,
+    effort_style,
+    format_effort,
     get_icon,
+    stat_value,
 )
 
 _EFFORT_LINE = 1
@@ -46,20 +47,17 @@ def _label(text: str) -> str:
 def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]:
     """Formats the percentage of context that remains and the number of tokens in use."""
     remaining_pct = 100.0 - (cw.used_percentage or 0.0)
-    meter = f"{meter_color(remaining_pct)}{fullness_icon(remaining_pct)} {int(remaining_pct)}%{RESET}"
+    color = meter_color(remaining_pct)
+    tokens = ""
     if bool(cw.total_input_tokens):
-        meter = f"{meter} {meter_color(remaining_pct)}{_format_tokens_compact(cw.total_input_tokens)}{RESET}"
+        tokens = f"{color}{_format_tokens_compact(cw.total_input_tokens)}{RESET}"
+    meter = stat_value(
+        f"{color}{int(remaining_pct)}%{RESET}", icon=f"{color}{fullness_icon(remaining_pct)}{RESET}", extra=tokens
+    )
     return [
         _segment(_CONTEXT_LINE, 0, _label(get_icon("context"))),
         _segment(_CONTEXT_LINE, 1, meter),
     ]
-
-
-_EFFORT_COLORS = {"low": DIM, "medium": GREEN, "high": MAGENTA, "xhigh": ORANGE, "max": RED}
-
-
-def _effort_color(level: str) -> str:
-    return _EFFORT_COLORS.get(level, DIM)
 
 
 def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
@@ -79,11 +77,10 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
             ),
         ]
     if bool(payload.effort.level):
-        color = _effort_color(payload.effort.level)
         results = [
             *results,
-            _segment(_EFFORT_LINE, 0, f"{color}{get_icon('effort')}{RESET}"),
-            _segment(_EFFORT_LINE, 1, payload.effort.level),
+            _segment(_EFFORT_LINE, 0, f"{effort_style(payload.effort.level)}{get_icon('effort')}{RESET}"),
+            _segment(_EFFORT_LINE, 1, format_effort(payload.effort.level)),
         ]
     if bool(payload.fast_mode):
         results = [*results, _segment(_EFFORT_LINE, 1, f"{AMBER}{get_icon('fast')} fast{RESET}")]
@@ -102,8 +99,11 @@ def _format_limits(payload: StatusLineStdIn) -> list[tuple[str, str]]:
             TimeDelta(seconds=window.resets_at - Instant.now().timestamp()) if window.resets_at is not None else None
         )
         reset = format_reset_duration(reset_in, meter_color(remaining))
-        value = f"{meter_color(remaining)}{fullness_icon(remaining)} {remaining}%{RESET}"
-        limits.append((label, f"{value} {reset}" if reset is not None else value))
+        color = meter_color(remaining)
+        value = stat_value(
+            f"{color}{remaining}%{RESET}", icon=f"{color}{fullness_icon(remaining)}{RESET}", extra=reset or ""
+        )
+        limits.append((label, value))
     return limits
 
 
@@ -111,7 +111,7 @@ def format_usage(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
     """Shows subscription limits. Cost is the fallback for sessions that have no limits."""
     pairs = _format_limits(payload)
     if not pairs and bool(payload.cost.total_cost_usd):
-        pairs = [(get_icon("spend"), f"{GREEN}${payload.cost.total_cost_usd:.2f}{RESET}")]
+        pairs = [(get_icon("spend"), stat_value(f"{GREEN}${payload.cost.total_cost_usd:.2f}{RESET}"))]
     return [
         segment
         for position, (label, value) in enumerate(pairs)

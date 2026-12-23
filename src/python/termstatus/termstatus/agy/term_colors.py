@@ -62,7 +62,7 @@ _ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
         "remote": ("\uf0c1", "🔗"),
         "github": ("\ue709", "🔗"),
         "dirty": ("!", "!"),
-        "clean": ("✓", "✓"),
+        "clean": ("\uf058", "✓"),
         "tokens": ("\uf4a5", "⚡"),
         "limits": ("\U000f029a", "⏲"),
         "cost": ("\uf09d", "💳"),
