@@ -28,26 +28,42 @@ _BRIDGE_MARKETPLACES = ("chezmoi-skills", "dotfiles", "egm", "obsidian-skills")
 # Files that name the marketplace folders that a host uses, also when its command is missing
 _HOST_FILES = {"claude": ".claude/plugins/known_marketplaces.json", "codex": ".codex/config.toml"}
 _OLD_KEYS = {
-    "plugin_bridge": "ai.marketplaces, ai.authored_plugins, ai.default_hosts, and ai.environment",
-    "plugin_manifest_paths": "nothing. Delete it",
+    "plugin_bridge.capabilities": "ai.marketplaces.<name>.plugins, or ai.authored_plugins.<marketplace>.<plugin>",
+    "plugin_bridge.default_hosts": "ai.default_hosts",
+    "plugin_bridge.environment": "ai.environment",
+    "plugin_bridge.marketplace": "ai.marketplaces.<name>",
+    "plugin_bridge.marketplaces": "ai.marketplaces",
+    "plugin_bridge.plugins": "ai.marketplaces.<name>.plugins",
+    "skills.external": 'ai.plugins with kind = "skills"',
+    "skills.hosts": "ai.archive_hosts",
+    "agents.external": 'ai.plugins with kind = "agents"',
 }
+_AUTHORED_KEYS = {"author", "description", "environments", "host_dirs"}
 
 
 def reject_old_keys(catalog: Any) -> None:
     """Stop when the catalog has an old key. To ignore one would remove installed content."""
     if not isinstance(catalog, dict):
         return
-    found = [f"ai.{key} is now {new}" for key, new in _OLD_KEYS.items() if key in catalog]
-    for key in ("skills", "agents"):
-        old = catalog.get(key)
-        if isinstance(old, dict) and "external" in old:
-            found.append(f'ai.{key}.external is now ai.plugins with kind = "{key}"')
-        if isinstance(old, dict) and "hosts" in old:
-            found.append(f"ai.{key}.hosts is now ai.archive_hosts")
+    found = []
+    for path, new in _OLD_KEYS.items():
+        table, _, key = path.partition(".")
+        old = catalog.get(table)
+        if isinstance(old, dict) and key in old:
+            found.append(f"ai.{path} is now {new}")
+    if "plugin_bridge" in catalog and not any("plugin_bridge" in text for text in found):
+        found.append("ai.plugin_bridge is not used. Delete it")
+    if "plugin_manifest_paths" in catalog:
+        found.append("ai.plugin_manifest_paths is not used. Delete it")
     plugins = catalog.get("plugins")
     for name, value in sorted(plugins.items()) if isinstance(plugins, dict) else []:
-        keys = sorted({"path", "retired"} & set(value)) if isinstance(value, dict) else []
-        found.extend(f"ai.plugins.{name}.{key} is not used. Delete it" for key in keys)
+        keys = set(value) if isinstance(value, dict) else set()
+        if keys & _AUTHORED_KEYS:
+            found.append(
+                f"ai.plugins.{name} ({', '.join(sorted(keys & _AUTHORED_KEYS))}) is now "
+                f"ai.authored_plugins.<marketplace>.{name}"
+            )
+        found.extend(f"ai.plugins.{name}.{key} is not used. Delete it" for key in sorted(keys & {"path", "retired"}))
     if found:
         raise ContentError(
             "the catalog has old keys. Run chezmoi init, or change the overlay: "
