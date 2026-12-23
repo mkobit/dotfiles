@@ -380,8 +380,11 @@ stitch_api_key = {{ $stitchApiKey | quote }}
 restart_on_update = {{ $sbxRestartOnUpdate }}
 
 {{- $sbxOAuthConfigure := false -}}
-{{- if and (ne $sbxMethod "none") (not (env "CI")) stdinIsATTY -}}
-{{-   $sbxOAuthConfigure = promptBoolOnce . "sbx.oauth.configure" "Configure global SBX OAuth secrets for Codex and Claude (interactive browser login)" false -}}
+{{- if and (ne $sbxMethod "none") (not (env "CI")) -}}
+{{-   $sbxOAuthConfigure = true -}}
+{{-   if stdinIsATTY -}}
+{{-     $sbxOAuthConfigure = promptBoolOnce . "sbx.oauth.configure" "Configure global SBX OAuth secrets for Codex and Claude (interactive browser login)" true -}}
+{{-   end -}}
 {{- end }}
 [data.sbx.oauth]
 configure = {{ $sbxOAuthConfigure }}

@@ -6,6 +6,6 @@ args:
 agent: ${{ env.args.agent }}
 workspace:
   path: ..
-  clone: false
+  clone: true
 kits:
   - ./kit
