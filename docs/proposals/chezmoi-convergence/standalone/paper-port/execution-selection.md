@@ -59,6 +59,8 @@ The [catalog schema change](https://github.com/mkobit/dotfiles/pull/1494) uses i
 
 An item that is off still downloads its archive there. Only the switch on the archive stops the fetch.
 
+[D10](../decisions/d10.md) accepts this for content. Only the profile of a machine selects an upstream source.
+
 Compare explicit selection for installs and actions with inherited defaults plus exclusions.
 The test is whether a new base operation can ship without adding overlay checks to the base code or silently changing what existing overlay hosts run.
-Decide separately which ordinary file placements can inherit by default. The profile should not need to list every config file to control installs and scripts.
+Decide separately which other file placements can inherit by default. The profile should not need to list every config file to control installs and scripts.
