@@ -204,60 +204,11 @@ Tests run the compiler with fixture folders and no chezmoi or host CLI. Integrat
 Installer tests use fake host commands and a temporary HOME.
 A test fixture fails the run if HOME or a host configuration folder is the real one.
 
-## Overlay changes
+## Overlays
 
-This section is for an overlay that has the keys from before `ai_content`. The [recipes](../../src/ai/README.md#add-or-change-content) show the final form.
-
-An overlay replaces `.chezmoi.toml.tmpl` and can add files to the source tree.
-Declare new items in `.chezmoidata/`, and change base items in the init template, because a data file can lose to a base file with a later path.
-
-The overlay build merges this repository and private repositories into one chezmoi source root, with a method like `rsync`.
-That merge must:
-
-* Copy the new compiler package in `src/python/`.
-* Delete files that the base repository removed. A stale data file or template keeps old keys in the merged tree.
-
-The overlay generates its own internal marketplaces.
-Each becomes an authored marketplace with the same per-host output.
-It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
-
-### Catalog and configuration keys
-
-| Today | Overlay action |
-|---|---|
-| `ai.plugins.<name>` with `repo`, `ref`, `sha256`, `installation_method` | No change. Delete `path`. Rename `url` to `url_format` |
-| `ai.skills.external.<name>` | Move to `ai.plugins.<name>` with `kind = "skills"`. Change `"present"` to `select.<skill> = {}`, `"absent"` to no entry or `hosts = []`, and a host name to `hosts`. Move `plugin` into each selection. Add `installation_method` to the init template. `repo` and a 40-character `ref` are necessary. Declare each `plugin` in `ai.authored_plugins` |
-| `skill_file`, `skills_root` | Keep on the moved source |
-| Per-source `url` | Rename to `url_format`, which can use `{repo}` and `{ref}` |
-| `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template. Agents now follow `ai.default_hosts`. To deliver them to a host that is not in it, set `hosts` on the source |
-| `ai.skills.hosts.<host>.url_format`, `github_archives.tar_gz_url_format` | Move to `ai.archive_hosts.<host>.url_format` |
-| `ai.plugin_bridge.marketplaces` and `capabilities` for upstream plugins | Delete |
-| `ai.plugin_bridge.marketplaces`, `plugins`, `capabilities` for public, internal, or host-provided marketplaces | Move to `ai.marketplaces`, with each plugin in `ai.marketplaces.<name>.plugins.<plugin>`. Add `installation_method = "host_download"`. Delete `source`, `marketplace`, `source_type`, and `order`. Replace the keys of a host-provided marketplace with `installation_method = "preinstalled"` |
-| `ai.plugin_bridge.marketplaces.<name>` with `authored = true` | Move to `ai.marketplaces.<name>` with `installation_method = "authored"`. Delete `authored`, `source_type`, `source_locator`, `source`, and `trust_class` |
-| `capabilities.<authored plugin>`: `hosts`, `skills.<name>` | Move to `ai.authored_plugins.<marketplace>.<plugin>`. Change `skills.<name> = "absent"` to `skills.<name>.hosts = []` |
-| `enabled` | Delete `true`. Change `false` to `hosts = []` |
-| `environments` | Delete. In the init template, put the declaration in an `if`. For an authored plugin, put `hosts = []` in the `if`, because its folder turns it on |
-| `host_paths`, `package_path` | Delete. The compiler sets paths |
-| `ai.plugin_bridge.default_hosts` | Move to `ai.default_hosts` |
-| `ai.plugin_bridge.environment` | Delete. An own template can read its own key instead |
-| `ai.plugin_bridge.marketplace` (old single form) | Delete |
-| `ai.plugins.<plugin>` identity for authored plugins | Move to `ai.authored_plugins.<marketplace>.<plugin>`. Replace `host_dirs` with a `<host>/skills/` folder or native manifests |
-| `ai.plugin_manifest_paths` | Delete |
-| `retired` flags | Delete. Apply removes an owned item that has no declaration |
-
-### Source tree
-
-| Today | Overlay action |
-|---|---|
-| `dot_local/share/agent-plugins/<root>/exact_plugins/` | Move to `dot_local/share/dotfiles-ai/exact_authored/exact_<marketplace>/`. Delete the marketplace index files and the remaining files of the old folder |
-| Native `plugin.json` or `plugin.json.tmpl` overrides | Keep them with the moved plugin |
-| Own `.chezmoiignore.tmpl` that includes `ai/plugin-ignore` | Remove the include. An empty template stays for one release. Keep `!.local/share/dotfiles-ai/sources/**` and the other base patterns, because the patterns also apply to the extracted sources |
-| Folder with only `.gitkeep`, for a plugin of upstream skills | Delete. The declaration is sufficient |
-| Own externals or scripts that call `src/python/skill_filter` or `python/filter-interpreter` | Remove them. Both are deleted. The interpreter template is now `python/interpreter` |
-| Own `.chezmoiremove` entries for AI content | Delete after each machine applies once |
-| Merge of `src/python/` | Must include the compiler package |
-
-The OpenShell configuration in this repository, `src/openshell/images/shared/sandbox-chezmoi.toml`, needs the same changes.
+An overlay replaces `.chezmoi.toml.tmpl` and can add files to the source tree. The [recipes](../../src/ai/README.md#add-or-change-content) show how it declares and changes content.
+A merge of this repository into the source root of an overlay must delete the files that this repository removes, because a stale data file or template keeps old keys.
+A data file of the overlay must not have the path of a base data file.
 
 ## Delivery
 

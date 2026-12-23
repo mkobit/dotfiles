@@ -1,1 +1,0 @@
-{{- /* Empty for one release, because an overlay can still include it. The compiler filters plugin files. */ -}}

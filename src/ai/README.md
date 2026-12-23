@@ -162,7 +162,7 @@ Selected upstream agents are delivered as native agents for Claude Code, native 
 mise run ai:plan
 ```
 
-`ai:plan` shows what the next apply changes, and writes nothing. `chezmoi diff` does not show the generated content.
+Run it in this repository. `ai:plan` shows what the next apply changes, and writes nothing. `chezmoi diff` does not show the generated content.
 It uses the sources that chezmoi already deployed, so run `chezmoi apply --exclude scripts` first when they changed.
 
 See [AI checks](TEST.md) for validation and tests.
