@@ -55,6 +55,11 @@ If another manager owns the client configuration, report that ownership and leav
 Test both metadata and artifact retrieval when the client makes separate requests.
 The registry can return a tarball URL with a different host from the one that served the metadata.
 
+A complete mirror URL goes stale when the pin changes.
+The [AI archive external](https://github.com/mkobit/dotfiles/pull/1494) uses a format with `{repo}` and `{ref}` instead, so the address follows the pin.
+One format for each archive host, plus an override for one source, covered the synthetic overlay. The pinned digest stayed the same.
+A Git marketplace that a host CLI downloads is outside this: it has its own address, its own credentials, and no pin.
+
 ## Prune the external download cache
 
 In chezmoi 2.73.2, changing an external's URL kept both downloads in the cache.

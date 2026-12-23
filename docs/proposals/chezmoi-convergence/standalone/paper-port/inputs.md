@@ -27,6 +27,7 @@ release_source = "example-mirror"
 4. Validate required values, types, and unknown keys before planning.
 
 Replace a scalar or list as a unit. Merge a map only if its schema declares keyed merge behavior. Keep overlay rule changes separate from input precedence.
+Precedence comes from the layer, never from a file name. Report each value that lost, because chezmoi [drops it without a message](../../topics/overlay-data-and-plugins.md#evidence-and-cases).
 Keep detected facts, user inputs, and secrets distinct. A fixture supplies declared test facts through its own input file.
 Use secret references in the stack. Resolve secret values where required and keep them out of the plan.
 A missing input remains unresolved. It must not turn into an implicit prompt or a different host profile.
