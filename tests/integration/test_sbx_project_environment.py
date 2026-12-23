@@ -10,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 KIT_SOURCE = REPO_ROOT / ".sbx" / "kit"
 SHARED_KITS_ROOT = REPO_ROOT / "src" / "chezmoi" / "dot_local" / "share" / "sbx-kits"
 USER_SBXENV = REPO_ROOT / "src" / "chezmoi" / "dot_sbxenv.yaml"
-SHARED_KIT_NAMES = ("personal-base", "beads", "xvfb-electron", "chromium-headless")
+SHARED_KIT_NAMES = ("personal-base", "beads", "dolt", "xvfb-electron", "chromium-headless")
 
 
 def _packaged_source(tmp_path):
@@ -110,6 +110,15 @@ def test_beads_mixin_prestages_pinned_bd_binary():
     assert "gastownhall/beads" in recipe
     assert "sha256sum -c -" in recipe
     assert "COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/bd /home/agent/.local/bin/bd" in recipe
+
+
+def test_dolt_mixin_prestages_pinned_dolt_binary():
+    kit_dir = SHARED_KITS_ROOT / "dolt"
+    recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "DOLT_VERSION=2.8.3" in recipe
+    assert "dolthub/dolt" in recipe
+    assert "sha256sum -c -" in recipe
+    assert "COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/dolt /home/agent/.local/bin/dolt" in recipe
 
 
 def test_xvfb_electron_mixin_configures_display_startup_and_obsidian_egress():
