@@ -47,7 +47,7 @@ The goal was a long-running orchestrator that starts child guests for one group 
 The orchestrator guest passed policy admission and opened a shell.
 The first mailbox poll failed with a Gateway transport error, so the request stayed in the queue.
 The host started no child and asked no delivery question.
-The same day, a direct dispatch from the host completed without the mailbox.
+A separate direct dispatch from the host completed without the mailbox.
 Thus, the group design is not proven from end to end.
 
 ## Learnings
@@ -74,7 +74,7 @@ These ideas need a new decision and a new change. Do not copy them from the old 
 ## Alternative considered
 
 The branches could stay as references.
-They are hundreds of commits behind `main`, and their documents describe removed tools.
+They are more than 150 commits behind `main`, and their documents describe removed tools.
 A later reader could treat them as current instructions.
 
 ## Consequences
