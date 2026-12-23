@@ -1,0 +1,172 @@
+# Launch sandboxes from any repository with a user-level sbxenv file
+
+This document records what a user-level `~/.sbxenv.yaml` can do on **SBX `0.57.0`**, and proposes a configuration.
+`sbx env` is experimental, so examine these results again after an SBX upgrade.
+
+Each statement has one of these sources:
+
+- **Observed**: a probe on the installed CLI showed it.
+- **Documented**: CLI help or the [environment file documentation](https://docs.docker.com/ai/sandboxes/configuration/environment-files/) says it, and no probe checked it.
+- **Unverified**: no probe checked it, and no source confirms it.
+
+## Answer
+
+- SBX can give a one-command launch without a wrapper script: run `sbx env run` at the root of the main checkout.
+- The user-level file can declare the workspace, the private clone, the default agent, the default kit, and a GitHub token command for one repository.
+- The token command can find the repository from `origin`. This works only when you give `sbx env` no file path.
+- A private clone does not work from a git worktree. Launch from the main checkout.
+- A repository file in `.sbx/` is not discovered. Do not merge it with the user-level file unless it sets `workspace`.
+
+## Proposed user-level configuration
+
+This replaces [`dot_sbxenv.yaml`](../../src/chezmoi/dot_sbxenv.yaml).
+It is not deployed.
+
+```yaml
+schemaVersion: "1"
+args:
+  agent:
+    default: codex
+    description: Coding agent to run in the sandbox
+agent: ${{ env.args.agent }}
+workspace:
+  path: ${{ env.projectDir }}
+  clone: true
+kits:
+  - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base
+secrets:
+  github:
+    command: ${{ env.fileDir }}/.local/bin/github-app-mint-token --profile author --repo "$(git -C "${{ env.projectDir }}" config --get remote.origin.url | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
+```
+
+The probes checked the parts of this file, not this exact file:
+
+| Part | Probe status |
+| --- | --- |
+| `workspace`, `clone`, `agent` argument, kit | Observed in a probe file with an absolute kit path. |
+| Repository name from `origin` with `git` and `sed` | Observed with a dummy command in place of the token helper. |
+| Token helper as a secret command | Observed with `--profile read` and an explicit repository argument. |
+| `${{ env.fileDir }}` in a secret command | Unverified. |
+| `--profile author` | Unverified. |
+| Quotes around `projectDir` | Unverified. The probe command did not quote it. |
+
+Daily commands:
+
+| Step | Command |
+| --- | --- |
+| Review the changes | `sbx env plan` |
+| Create and attach | `sbx env run` |
+| Select another agent | `sbx env run --env-arg agent=claude` |
+| Run one command | `sbx env exec -- <command>` |
+| Get the commits | `git fetch sandbox-<name>` |
+| Remove the sandbox and its token | `sbx env rm` |
+
+The default sandbox name is `<agent>-<directory>`.
+Use the same `--env-arg` and `--name` values for `run`, `exec`, and `rm`.
+
+## Wrapper
+
+No wrapper is necessary for a main checkout with a GitHub `origin`.
+
+The secret command is long, and the approval prompt shows all of it.
+To make it shorter, add an option such as `--repo-from <directory>` to `github-app-mint-token`.
+That is a small change to the host helper, not a new launch script.
+The option does not exist now.
+
+## Tested matrix
+
+All probes used throwaway repositories, sandboxes with the `probe-env-` prefix, and the `shell` agent.
+Probes with a changed user-level file used a second `HOME` and left `XDG_STATE_HOME` on the real state directory.
+
+### Discovery and merge
+
+| Command | Observed result |
+| --- | --- |
+| `sbx env plan` in a repository with no environment file | Uses `~/.sbxenv.yaml` only. |
+| The same, with the current shipped file | The plan has no workspace mount. |
+| `sbx env plan .` in that repository | Fails: `no sbxenv.yaml found`. An explicit path skips the user-level file. |
+| `sbx env plan` with `./sbxenv.yaml` present | Merges the user-level file, then the repository file. The repository `agent` wins. |
+| `sbx env plan` with only `.sbx/sbxenv.yaml` present | Ignores the repository file. |
+| `sbx env plan <user file> .sbx/sbxenv.yaml` | Merges both. `projectDir` is the directory of the user file, so the workspace is wrong. |
+| `sbx env plan .sbx/sbxenv.yaml <user file>` | `projectDir` is `.sbx/`, so the workspace is wrong. |
+| The first merge, with `workspace.path: ..` in the repository file | The workspace is correct. `projectDir` in the user-level secret command still points at the user file directory. |
+| `--env-arg repo='a/b; true'` with a `pattern` | Rejected. The pattern must match the full value. |
+| A `required: true` argument without `--env-arg` | Fails and names the argument. `sbx env rm` fails the same way. |
+
+### Creation and private clone
+
+| Command | Observed result |
+| --- | --- |
+| `sbx env create --force` in the main checkout | Creates the sandbox and the host remote `sandbox-<name>`. The host repository is mounted read-only as the clone source. |
+| `git branch -a` in the guest | Shows the current branch, and other local host branches as `origin/<branch>`. This includes a branch that a worktree uses. |
+| Untracked host file | Not in the clone. |
+| `git remote -v` in the guest | `origin` has the host repository `origin` URL. |
+| `sbx env create` in a worktree with `clone: true` | Fails: `--clone is not supported when run from a Git worktree`. The `initialize` hook ran first. No sandbox or secret stays. |
+| `sbx env create --clone=false` in a worktree | Creates the sandbox, but `git status` fails in the guest. The git directory is outside the mount. |
+| `sbx env create --no-input` without `--force` | Fails because the plan is not approved. |
+| `command -v mise chezmoi bd gh` in the guest | Finds only `mise`. |
+
+### Token binding
+
+| Command | Observed result |
+| --- | --- |
+| `secrets.github.command` in the environment file | Creates a secret with the sandbox scope. `sbx secret ls` shows `(stored)`. |
+| `GH_TOKEN` in the guest | The value is the placeholder `proxy-managed`. |
+| `GET /installation/repositories` from the guest, with a `read` token from the helper | Returns one repository, the one in `--repo`. |
+| `refresh: on-demand` with a command that records each run | The command runs at creation and again when the guest sends requests. |
+| A secret command that exits with an error | Creation stops. No sandbox or secret stays. |
+| `env.args` and `env.projectDir` in the command | SBX puts the values into the command text. The plan shows the result. |
+
+The default `refresh` value is 55 minutes (documented).
+The probes did not wait for a real token to expire.
+
+### Lifecycle hooks and removal
+
+| Command | Observed result |
+| --- | --- |
+| `initialize` | Runs at each creation attempt, before SBX checks the workspace. It did not run for `sbx env exec`. Documented: it also runs for each `env run`. |
+| `postCreate` | Runs one time after a successful creation. |
+| `preRemove` | Runs during `sbx env rm`. |
+| `sbx env rm --force` | Removes the sandbox, the sandbox secret, and the `sandbox-<name>` remote. |
+| Host repository after removal | Keeps `refs/sandboxes/<name>/*`. |
+| `sbx env exec` with a different user-level file | Refuses to use the sandbox. |
+
+Documented: `sbx env rm` keeps credential bindings unless you give `--prune-bindings`.
+
+## What SBX cannot do
+
+- Make a private clone from a git worktree.
+- Discover `.sbx/sbxenv.yaml` without a path.
+- Merge the user-level file when you give a path, unless you give the user-level file as a path too.
+- Set `projectDir` to the current directory when the first explicit file is in a different directory.
+- Expand environment variables or a repository name. Only `args`, `projectDir`, and `fileDir` are available.
+- Give a user-level default that a repository file cannot override.
+
+## Safety limits
+
+- A repository `sbxenv.yaml` can add host commands, mounts, and secrets, or replace the token command.
+  Read the plan, and do not use `--force` in a repository that you do not trust.
+- SBX puts `projectDir` into the shell command as text.
+  A directory name with shell characters can change the command (unverified).
+- The token command reads `origin` again at each refresh.
+  With `clone: true`, the guest cannot change the host repository.
+  With a direct mount, the guest can change `origin` and get a token for another repository of the App installation (unverified).
+- The `author` profile permits writes to the repository.
+  It does not prevent a merge to the default branch.
+  Use repository rules for that, as in [the GitHub App design](sandbox-github-app.md).
+- On the probe host, SBX reported that it has no keychain and keeps secrets on disk with file permissions.
+
+## Repositories that have their own environment file
+
+Use the repository file alone, for example `sbx env run .sbx/sbxenv.yaml`.
+Such a file must declare its own `workspace`, kits, and token command, because it gets no user-level defaults.
+The [dotfiles repository file](../../.sbx/sbxenv.yaml) declares a workspace and a kit, but no token command.
+
+## Unverified
+
+- A repository with no GitHub `origin`, or with a repository that the App cannot access, under the proposed file. The failed-command probe suggests that creation stops.
+- A directory that is not a git repository.
+- A launch from a subdirectory of a repository.
+- A push or pull request from the guest with the injected token.
+- Agents other than `shell`, and agent argument forwarding after `--`.
+- A merged creation with both the personal kit and a repository kit.
