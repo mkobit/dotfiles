@@ -86,6 +86,17 @@ class TestFormatModelInfo:
         payload = StatusLineStdIn.from_dict({"fast_mode": enabled})
         assert ("fast" in " ".join(r.segment.text for r in format_model_info(payload))) is enabled
 
+    def test_fast_mode_absent(self) -> None:
+        payload = StatusLineStdIn.from_dict({})
+        assert "fast" not in " ".join(r.segment.text for r in format_model_info(payload))
+
+    def test_fast_mode_shares_the_effort_line(self) -> None:
+        payload = StatusLineStdIn.from_dict({"fast_mode": True, "effort": {"level": "high"}})
+        segments = format_model_info(payload)
+        effort = next(r for r in segments if r.segment.text == "high")
+        fast = next(r for r in segments if "fast" in r.segment.text)
+        assert (fast.line, fast.column) == (effort.line, effort.column)
+
     def test_agent_name_present(self) -> None:
         payload = StatusLineStdIn(
             model=ModelInfo(display_name="X"),
