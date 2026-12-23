@@ -3,7 +3,7 @@ from pathlib import Path
 from rich.text import Text
 
 from termstatus.layout import Segment, SegmentGenerationResult
-from termstatus.segments.constants import BLUE, RESET, get_icon
+from termstatus.segments.constants import LIGHT_BLUE, RESET, get_icon
 
 # The number of terminal cells that the directory can use.
 DIRECTORY_MAX_WIDTH = 32
@@ -36,7 +36,7 @@ def format_directory(cwd: Path) -> list[SegmentGenerationResult]:
             index=5,
             column=1,
             generator="internal.workspace",
-            segment=Segment(text=f"{BLUE}{cwd_link}{RESET}"),
+            segment=Segment(text=f"{LIGHT_BLUE}{cwd_link}{RESET}"),
         ),
     ]
 
@@ -52,7 +52,7 @@ def format_obsidian_vault(cwd: Path) -> list[SegmentGenerationResult]:
                     index=40,
                     column=4,
                     generator="internal.workspace",
-                    segment=Segment(text=f"{BLUE}{get_icon('obsidian')} {vault_name}{RESET}"),
+                    segment=Segment(text=f"{LIGHT_BLUE}{get_icon('obsidian')} {vault_name}{RESET}"),
                 )
             ]
         current = current.parent
