@@ -54,11 +54,11 @@ Generate a private key for the App. [GitHub App settings](https://github.com/set
 
 On the WSL MicroVM host, run `chezmoi init` in a terminal and opt in to GitHub App setup.
 Enter the client ID, installation ID, and the absolute path to the key file.
-The default key path is `~/.config/openshell/github-app.pem`.
+The default key path is `~/.config/github-apps/mkobit-agent-dev.pem`.
 Keep the key file readable only by your user.
 Chezmoi remembers the opt-in answer and the identifiers on later init runs.
 Keep the PEM in a private local file or export it from your password manager for enrollment.
-The managed `~/.config/openshell/github-app.json` contains only setup metadata.
+The managed `~/.config/github-apps/mkobit-agent-dev.json` contains only setup metadata.
 
 ```bash
 chezmoi diff ~/.config/openshell/microvm-gateway.toml ~/.config/github-apps/mkobit-agent-dev.json
@@ -228,6 +228,7 @@ Add a separate model provider when the task needs inference.
 > The legacy guest delivery wrapper (`delivery.py`), askpass shim (`github-askpass`), profile renderer (`github-delivery-profile.py`), `github-delivery` image stage, and task checkpoint CLI (`task-checkpoint.py`) were retired and removed in favor of GitHub App API workflows (`mkobit-agent-dev`). See the [GitHub App identity design](designs/sandbox-github-app.md).
 
 Use the [GitHub App setup](#enroll-a-github-app-key) to enroll credentials outside worker guests.
+The repository does not track a writer provider profile after that removal. The [push policy](../src/openshell/policies/dotfiles/github-push.yaml) permits only Git transport for `mkobit/dotfiles`, not GitHub API calls.
 Exact-ID resume returned `list_turns is not supported yet` with Codex 0.171.0 and 0.174.0.
 Use NVIDIA [OpenShell sandbox lifecycle documentation](https://docs.nvidia.com/openshell/latest/how-it-works/sandboxes/overview) and the [OpenAI developer commands documentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli) when wiring a scoped launch.
 

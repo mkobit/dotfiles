@@ -7,17 +7,20 @@ This document keeps the OpenShell-specific rollout history and remaining runtime
 
 Start one disposable guest per task from a reviewed commit in one repository.
 Give the guest its project tools, writable workspace, and approved providers.
-Attach a short-lived, fine-grained GitHub PAT configured for that repository.
+For GitHub write access, attach a Gateway provider that uses the [GitHub App](sandbox-github-app.md) to issue a short-lived installation token for that one repository.
+The guest receives only a placeholder. Do not put a personal access token or the App private key in the guest.
+The repository does not track a writer provider profile now (see the [OpenShell runbook](../openshell-bootstrap.md#deliver-a-public-repository-task-from-a-guest)).
 Use OpenShell policies to allow the Git and GitHub API requests that the task needs.
 The guest checks out the code, changes it, runs project checks, and creates a commit.
 
-Sign commits directly inside the guest with a dedicated signing-only subkey (see [Guest signing key boundary](sandbox-isolation.md#guest-signing-key-boundary)). Do not use a host-side signing relay.
-When the policy and repository rules permit publication, the guest pushes the signed commit and opens a pull request directly on GitHub.
+For `Verified` signatures, the preferred direction is to create the published commits through the GitHub API as the App (see [Guest signing key boundary](sandbox-isolation.md#guest-signing-key-boundary)). Do not use a host-side signing relay.
+`[⚠️ UNVERIFIED]` This repository has no record of an App API commit from an OpenShell guest.
+When the policy and repository rules permit publication, the guest publishes the commit and opens a pull request directly on GitHub.
 Return the pull request URL and check results as the task handoff.
 
 Enable guest merge requests for work that the repository permits the guest to merge.
 Use GitHub branch rules to require signed commits, checks, and reviews as applicable.
-Use a PAT whose account is subject to those rules.
+Do not add the App to a ruleset bypass list.
 Authorize a merge of the verified PR head and check the scope again if the head changes.
 Return the merge commit with the pull request URL and check results when the guest merges.
 Use direct guest publication only where GitHub can enforce the required branch and merge rules.
@@ -100,9 +103,9 @@ The host fetched each result bundle into a separate review repository and verifi
 ## 5. Complete the remaining trials
 
 - **Antigravity CLI.** Routine AGY tasks require guest shell access (see [AGY shell boundary](sandbox-isolation.md#agy-shell-boundary)). OpenShell's `/dev/ptmx` failure blocks shell use there. Keep OAuth renewal on the host.
-- **Private repository credentials.** Test read-only checkout when a fine-grained PAT is available for one repo.
+- **Private repository credentials.** Test read-only checkout of one private repository with a GitHub App installation token.
   Test guest publication only in a repository where GitHub can enforce branch rules.
-  Verify that a guest can sign commits directly with its dedicated signing-only key, publish to its assigned branch, and create a draft pull request.
+  Verify that a guest can publish a `Verified` App commit to its assigned branch and create a draft pull request.
   Confirm that the publication path refuses a different branch.
   For a task with merge permission, verify that it can merge the authorized pull request and that a changed head requires new verification. [Sidekick pilot](https://github.com/mkobit/dotfiles/pull/1240)
 - **Cursor.** Verify on-demand inspection of a retained guest on WSL.

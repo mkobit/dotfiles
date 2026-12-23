@@ -4,7 +4,7 @@ This document defines the multi-agent SBX v3 kit layout for this repository on S
 It replaces the retired `docker.io/docker/sbx-kit-codex` reference in [`.sbx/sbxenv.yaml`](../../.sbx/sbxenv.yaml) with a local directory v3 source mixin and built-in agent selector.
 
 This document does not delete any OpenShell scripts or `agent-workflows` skills.
-Do not copy human signing keys or `github-app.pem` into any worker guest.
+Do not copy human signing keys or `~/.config/github-apps/*.pem` into any worker guest.
 
 Status markers used in this document:
 
@@ -42,7 +42,7 @@ Do not add `agy` to [`.sbx/sbxenv.yaml`](../../.sbx/sbxenv.yaml) or `.sbx/kit/in
 1. Upstream login flow works inside a disposable guest without host credential mounts.
 2. Upstream file-binding and file-copying issues are resolved and verified.
 3. Host-side `sbx policy log <name> --json` shows fail-closed egress denial for unallowlisted domains during an AGY run.
-4. No human signing key or `github-app.pem` enters the guest.
+4. No human signing key or `~/.config/github-apps/*.pem` enters the guest.
 
 ## Why a local directory mixin is used
 
@@ -76,7 +76,7 @@ CLI introspection (`sbx --help`, `sbx settings --help`, `sbx settings ls --forma
 ## Security boundary
 
 - No human signing keys (`~/.ssh/id_*`, KeePass GPG backups) are copied into guests by `.sbx/kit/`.
-- No `github-app.pem` is referenced or copied anywhere in `.sbx/kit/` or `.sbx/sbxenv.yaml`.
+- No `~/.config/github-apps/*.pem` is referenced or copied anywhere in `.sbx/kit/` or `.sbx/sbxenv.yaml`.
 - Network policy in [`.sbx/kit/spec.yaml`](../../.sbx/kit/spec.yaml) allows only toolchain domains (`github.com`, `api.github.com`, `*.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `mise.jdx.dev`, plus OS package mirrors during install). Agent API domains stay scoped to each built-in agent workload kit.
 - Legacy OpenShell Group A (`sign-commit.py`, `task-checkpoint.py`), Group B (`delivery.py`, `github-askpass`, `github-delivery-profile.py`), Group C (`sidekick.py`, `github-check.py`), and unused pilot/helper scripts (`pilots/chezmoi-skills/run.py`, `pilots/chezmoi-skills/setup.sh`, `agy-openshell-auth-init`, `openshell-doctor`, `openshell-enroll-github-app`) were removed with explicit approval. No `agent-workflows` skills were deleted.
 - Repository rulesets `28133808` and `7471743` on `mkobit/dotfiles` stay at `required_approving_review_count: 0` to avoid admin bypass friction; `mkobit-agent-dev` self-merge already returns `HTTP 405`.

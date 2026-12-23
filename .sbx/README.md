@@ -104,15 +104,16 @@ Before unattended guest work, supply:
 - Tracker identity, native sync remote (without credentials), procedure, and allowed issue scope.
   Keep tracker state separate from the private Git clone.
 - Repository-scoped GitHub access via native SBX service-secret bindings.
+  Use the host `github-app-mint-token` helper to supply a short-lived, single-repository GitHub App installation token (see [GitHub App token brokerage](../docs/designs/sandbox-github-app.md)).
   The token itself must restrict repository access; the sandbox binding does not do that.
   Do not mount a host credential resolver in a guest-writable path.
-- Do not copy human signing keys or `github-app.pem` into worker guests.
+- Do not copy human signing keys or `~/.config/github-apps/*.pem` into worker guests.
   The preferred signing direction is a GitHub App with GitHub-managed `Verified` signatures (see [sandbox-isolation.md](../docs/designs/sandbox-isolation.md#guest-signing-key-boundary)).
   Keep primary secret keys, exports, and passphrases out of Git, images, command arguments, logs, and task records.
 
 ## Prepare a dedicated GPG signing subkey from KeePass (historical reference)
 
-This procedure is kept as historical reference only. Do not copy human signing keys or `github-app.pem` into worker guests.
+This procedure is kept as historical reference only. Do not copy human signing keys or `~/.config/github-apps/*.pem` into worker guests.
 
 Run these steps in one trusted host terminal outside every sandbox and repository mount.
 Keep the original KeePass backup unchanged.
