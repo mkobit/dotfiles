@@ -79,7 +79,7 @@ A package has only the content of its host:
 
 * A top-level folder with a host name goes only to that host.
 * `<host>/skills/<skill>` in the source goes to `skills/<skill>`, only for that host.
-* A native manifest of the host replaces the generated one, without changes. The compiler leaves out the manifests of other hosts.
+* A native manifest of the host replaces the generated one, without a merge, so it must have each field that the host needs. The compiler leaves out the manifests of other hosts.
   It must be a JSON object with the plugin name, and its `skills` paths must be folders in the package.
 * The compiler leaves out Python bytecode and `.DS_Store` files.
 
@@ -114,7 +114,7 @@ A `host_download` marketplace has these keys:
 
 | Key | Value |
 |---|---|
-| `source_locator` | Repository or URL |
+| `source_locator` | Repository or URL, the same for each host. If the hosts register the marketplace from different addresses, use `preinstalled` |
 | `hosts` | `claude`, `codex`. Other hosts cannot register a marketplace, and get nothing |
 | `plugins.<plugin>` | `description`, `hosts` |
 

@@ -1,4 +1,4 @@
-"""Check the "Overlay changes" section of docs/designs/ai-content-lifecycle.md with a synthetic overlay.
+"""Check the overlay recipes of src/ai/README.md with a synthetic overlay.
 
 The names are examples. Do not add details of a real overlay, because this repository is public.
 """
