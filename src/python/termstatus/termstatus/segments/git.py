@@ -11,7 +11,7 @@ from termstatus.segments.constants import (
     CYAN,
     DIM,
     GREEN,
-    MAGENTA,
+    LAVENDER,
     RED,
     RESET,
     YELLOW,
@@ -141,7 +141,7 @@ def format_repo(
     branch_display = f"\033]8;;{branch_url}\033\\{branch_label}\033]8;;\033\\" if bool(branch_url) else branch_label
 
     label_prefix = f"{DIM}{label.ljust(label_width)}{RESET}  " if label else ""
-    body_text = f"{label_prefix}{MAGENTA}{branch_display}{RESET}"
+    body_text = f"{label_prefix}{LAVENDER}{branch_display}{RESET}"
     badge_text = format_status_badge(info)
 
     right_filled = format_right_parts(info)

@@ -25,7 +25,7 @@ from termstatus.agy.statusline import (
 from termstatus.agy.term_colors import fullness_icon, meter_color
 from termstatus.git_status import VcsState, parse_git_status
 from termstatus.main import main
-from termstatus.segments.constants import AMBER, BLUE, CYAN, DIM, GREEN, MAGENTA, ORANGE, RED, RESET, YELLOW
+from termstatus.segments.constants import AMBER, BLUE, CYAN, DIM, GREEN, LAVENDER, MAGENTA, ORANGE, RED, RESET, YELLOW
 
 FULL_PAYLOAD = {
     "agent_state": "working",
@@ -441,14 +441,14 @@ def test_osc8_git_branch_uses_only_visible_width_when_fitting_slots() -> None:
 def test_branch_status_icons() -> None:
     clean = git_branch(VcsState("main", False, True))
     assert clean is not None
-    assert "\x1b[35m" in clean  # Magenta branch
+    assert LAVENDER in clean
     assert "\x1b[32m" in clean  # Green clean icon
     assert "✓" in clean
     assert "[" in clean and "]" in clean
 
     dirty = git_branch(VcsState("main", True, True))
     assert dirty is not None
-    assert "\x1b[35m" in dirty  # Magenta branch
+    assert LAVENDER in dirty
     assert "\x1b[33m" in dirty  # Yellow dirty icon
     assert "!" in dirty
     assert "[" in dirty and "]" in dirty
@@ -467,7 +467,7 @@ def test_branch_pairing_format() -> None:
     paired = git_branch(VcsState("main", False, True, upstream="origin/trunk"))
     assert paired is not None
     assert "<main → origin/trunk>" in strip_ansi(paired)
-    assert "\x1b[35m" in paired  # Magenta local branch
+    assert LAVENDER in paired
     assert "\x1b[36m" in paired  # Cyan remote branch
     assert "[✓]" in strip_ansi(paired)
 
