@@ -65,7 +65,7 @@ Each `ai.marketplaces.<name>` must have an `installation_method`:
 |---|---|
 | `ai` | `default_hosts` (necessary) |
 | `ai.marketplaces.<name>` | `installation_method`, `display_name`, `hosts`, `owner` |
-| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `hosts`, `skills.<skill>.hosts` |
+| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `hosts`, `skills.<skill>.hosts`, and `codex`, whose optional `display_name`, `long_description`, and `default_prompt` (a list) go to the Codex `interface` |
 
 An unknown key, a value with a wrong type, or a declared plugin without a folder or an upstream skill is an error.
 A plugin folder does not need a declaration. To turn it off, declare it with `hosts = []`.
@@ -76,9 +76,8 @@ Each host tree has `plugins/<plugin>/` for each selected plugin.
 Claude Code and Codex trees also have a marketplace index.
 A package has only the content of its host:
 
-* A top-level folder with a host name goes only to that host.
-* `<host>/skills/<skill>` in the source goes to `skills/<skill>`, only for that host.
-* A native manifest of the host replaces the generated one, without a merge, so it must have each field that the host needs. The compiler leaves out the manifests of other hosts.
+* The content of a top-level folder with a host name goes to the top of the package of that host only. For example, `claude/.mcp.json` becomes `.mcp.json`, which Claude Code reads without a manifest field.
+* A native manifest of the host replaces the generated one, without a merge, so it must have each field that the host needs. Use it only for a field that the keys and folders above do not give. The compiler leaves out the manifests of other hosts.
   It must be a JSON object with the plugin name, and its `skills` paths must be folders in the package.
 * The compiler leaves out Python bytecode and `.DS_Store` files.
 
