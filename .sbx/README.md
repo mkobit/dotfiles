@@ -17,7 +17,7 @@ Chezmoi installs the release archive on Linux and macOS.
 
 The mixin keeps the selected workload's native launch command.
 [sbxenv.yaml](sbxenv.yaml) defaults to `clone: true` (creating a private guest Git clone from `..`).
-Use `clone: true` in a separate local environment file (run from a standalone clone or the main repository, not a Git worktree) when you want a private Git clone.
+Run from a standalone clone or the main repository, not a Git worktree. Use `clone: false` in a separate local environment file when you want a direct host mount.
 The same `./kit` mixin supports multiple agents:
 
 - `codex`: default active runner in [sbxenv.yaml](sbxenv.yaml).
