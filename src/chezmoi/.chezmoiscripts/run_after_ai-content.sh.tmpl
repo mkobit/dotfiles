@@ -1,11 +1,8 @@
 #!/bin/sh
 # Build the AI marketplaces and make each host hold the declared content.
-# The first argument can be plan. See src/python/ai_content/README.md.
+# See src/python/ai_content/README.md.
 set -eu
-{{- $keys := list "agents" "authored_plugins" "default_hosts" "marketplaces" "plugin_bridge" "plugin_manifest_paths" "plugins" "skills" }}
-{{- if glob (joinPath .chezmoi.sourceDir "dot_local/share/agent-plugins/**/*.{md,json,tmpl}") }}
-{{-   fail "move dot_local/share/agent-plugins/<root>/exact_plugins to dot_local/share/dotfiles-ai/exact_authored/exact_<marketplace>, and delete the remaining files" }}
-{{- end }}
+{{- $keys := list "authored_plugins" "default_hosts" "marketplaces" "plugins" }}
 {{- $catalog := dict }}
 {{- range $key := $keys }}
 {{-   if hasKey (dig "ai" (dict) $) $key }}
@@ -13,12 +10,11 @@ set -eu
 {{-   end }}
 {{- end }}
 
-command=${1:-apply}
 home={{ .chezmoi.destDir | shellQuote }}
 root=$home/.local/share/dotfiles-ai
 PYTHONPATH={{ joinPath .chezmoi.sourceDir ".." "python/ai_content" | shellQuote }}
 export PYTHONPATH
-exec {{ includeTemplate "python/interpreter" . | shellQuote }} -S -B -m ai_content "$command" --home "$home" \
+exec {{ includeTemplate "python/interpreter" . | shellQuote }} -S -B -m ai_content apply --home "$home" \
     --catalog - --sources "$root/sources" --authored "$root/authored" --output "$root/built"
 {{- if eq (dig "local" "bin" "agy" "installation_method" "none" .) "none" }} --skip-host antigravity{{ end }} <<'CATALOG'
 {{ toJson $catalog }}

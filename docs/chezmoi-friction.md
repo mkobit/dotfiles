@@ -31,7 +31,7 @@ The measurements should work without a terminal and should not require full debu
 Each authored plugin is one native source folder under [`exact_authored/`](../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/), which the AI content script uses to build a package for each host.
 Chezmoi renders templates, removes deleted files through `exact_` folders, and shows changes in `chezmoi diff`.
 Entries ignored inside an `exact_` folder stay deployed.
-`chezmoi diff` does not show the built packages, so `mise run ai:plan` shows their changes.
+`chezmoi diff` does not show the built packages. Apply prints each change to them.
 
 For native entries, the source tree supplies the content, its paths determine the target paths, and file names specify which files to render as templates. [Source state attributes](https://www.chezmoi.io/reference/source-state-attributes/)
 Chezmoi has no native declaration to map an ordinary directory in the repository to one or more target directories with separate rules for each target.

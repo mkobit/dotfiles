@@ -6,7 +6,6 @@ import sys
 from typing import TYPE_CHECKING, Sequence
 
 from ai_content.hosts import Antigravity, Claude, Codex, Host, HostUnavailableError
-from ai_content.migrate import OLD_PATHS
 from ai_content.publish import publish, remove
 from ai_content.state import checked_path, is_folder, load, save
 from ai_content.tree import ContentError
@@ -20,10 +19,10 @@ if TYPE_CHECKING:
 
 
 class _Installer:
-    def __init__(self, build: Build, home: Path, output: Path, skip_hosts: Sequence[str], dry_run: bool) -> None:
+    def __init__(self, build: Build, home: Path, output: Path, skip_hosts: Sequence[str]) -> None:
         self.packages = [package for package in build.packages if package.host not in skip_hosts]
         self.folders = [folder for folder in build.folders if folder.host not in skip_hosts]
-        self.home, self.output, self.skip_hosts, self.dry_run = home, output, skip_hosts, dry_run
+        self.home, self.output, self.skip_hosts = home, output, skip_hosts
         self.state: State = load(home)
         self.failed = False
 
@@ -36,21 +35,18 @@ class _Installer:
 
     def delete(self, path: Path) -> None:
         self.say(f"delete {path}")
-        if not self.dry_run:
-            remove(path)
+        remove(path)
 
     def write_trees(self) -> None:
         for package in self.packages:
             path = f"{package.host}/{package.marketplace}"
-            if publish(package.tree, self.output, path, dry_run=self.dry_run):
+            if publish(package.tree, self.output, path):
                 self.say(f"write {self.output / path}")
 
     def converge_hosts(self, catalog: Catalog, refresh: bool) -> dict[str, set[str]]:
         """Return the undeclared marketplaces that stay, for each host that had no failure."""
         arguments = (self.home, self.output, self.state, catalog)
-        hosts: list[Host] = [
-            host(*arguments, dry_run=self.dry_run, refresh=refresh) for host in (Antigravity, Claude, Codex)
-        ]
+        hosts: list[Host] = [host(*arguments, refresh=refresh) for host in (Antigravity, Claude, Codex)]
         finished: dict[str, set[str]] = {"cursor": set()}
         for host in hosts:
             if host.name in self.skip_hosts:
@@ -72,7 +68,7 @@ class _Installer:
                 parts = folder.path.split("/")
                 # The staging folder must not be in a folder that the host scans.
                 root, below = self.home.joinpath(*parts[:-2]), "/".join(parts[-2:])
-                if publish(folder.tree, root, below, dry_run=self.dry_run):
+                if publish(folder.tree, root, below):
                     self.say(f"write {self.home / folder.path}")
                 self.state[folder.path] = folder.host
             except (ContentError, OSError) as error:  # noqa: PERF203 - one failure must not stop the others
@@ -96,11 +92,6 @@ class _Installer:
             host, name = tree.parts[-2:]
             if host in finished and name not in finished[host] and (host, name) not in declared:
                 self.delete(tree)
-        # TEMPORARY: a host that did not finish can still use the trees of the earlier plugin bridge.
-        if not self.failed and {"claude", "codex"} <= set(finished):
-            for path in OLD_PATHS:
-                if checked_path(self.home, path).exists():
-                    self.delete(self.home / path)
 
 
 def install(
@@ -109,18 +100,16 @@ def install(
     *,
     home: Path,
     output: Path,
-    dry_run: bool = False,
     refresh: bool = False,
     skip_hosts: Sequence[str] = (),
 ) -> bool:
     """Converge each host and return True when there was no failure. The next run repairs a failure."""
-    work = _Installer(build, home, output, skip_hosts, dry_run)
+    work = _Installer(build, home, output, skip_hosts)
     try:
         work.write_trees()
         finished = work.converge_hosts(catalog, refresh)
         work.converge_folders()
         work.delete_trees(finished)
     finally:
-        if not dry_run:
-            save(home, work.state)
+        save(home, work.state)
     return not work.failed

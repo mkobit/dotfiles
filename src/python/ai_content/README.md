@@ -5,7 +5,7 @@ See the [AI content lifecycle design](../../../docs/designs/ai-content-lifecycle
 `chezmoi apply` runs it in [`run_after_ai-content.sh.tmpl`](../../chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl).
 
 ```sh
-PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
+PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content apply \
   --catalog catalog.json --sources sources/ --authored authored/ \
   --output ~/.local/share/<folder> --home ~
 ```
@@ -14,7 +14,6 @@ PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
 |---|---|
 | `build` | Write the `<host>/<marketplace>/` trees to `--output`. It has no `--home` |
 | `apply` | Build, then install and remove until each host matches the catalog |
-| `plan` | Print the changes of `apply`, and write nothing |
 
 * `--catalog` is the merged `ai` table as JSON. Use `-` for stdin.
 * `--sources` holds one `<source>/` folder for each selected source. chezmoi downloads, checks, and extracts them.
@@ -123,8 +122,6 @@ Run `claude plugin marketplace remove <name>` and apply again. This deletes the 
 
 For a `preinstalled` marketplace, `apply` skips its plugins on a host that has not registered it, and installs them in a later run.
 When you remove a plugin from its list, `apply` removes that plugin. It keeps the other plugins of the marketplace.
-
-[`migrate.py`](ai_content/migrate.py) is temporary. It rejects old catalog keys, converts the first state format, and names the files of the earlier plugin bridge to delete.
 
 ## Pins
 

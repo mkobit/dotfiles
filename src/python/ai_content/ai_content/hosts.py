@@ -43,16 +43,14 @@ def _path(value: object) -> Path | None:
 
 
 class Host:
-    """The command of one host. A dry run prints each change and does not make it."""
+    """The command of one host."""
 
     name = ""
     command = ""
 
-    def __init__(
-        self, home: Path, output: Path, state: State, catalog: Catalog, *, dry_run: bool = False, refresh: bool = False
-    ) -> None:
+    def __init__(self, home: Path, output: Path, state: State, catalog: Catalog, *, refresh: bool = False) -> None:
         self.home, self.output, self.state, self.catalog = home, output, state, catalog
-        self.dry_run, self.refresh = dry_run, refresh
+        self.refresh = refresh
         self.plugins: dict[str, bool] = {}  # installed plugin -> enabled
         self.in_use: set[str] = set()  # marketplaces that a project uses
 
@@ -82,8 +80,7 @@ class Host:
 
     def change(self, *arguments: str) -> None:
         print(f"{self.command} plugin {' '.join(arguments)}", flush=True)
-        if not self.dry_run:
-            self.call(*arguments)
+        self.call(*arguments)
 
     def list(self, *arguments: str) -> Any:
         return json.loads(self.call(*arguments, "list", "--json"))

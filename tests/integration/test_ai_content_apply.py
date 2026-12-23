@@ -93,11 +93,6 @@ class Machine:
     def apply(self, *, check=True):
         return self.run(self.cli.apply(), check=check)
 
-    def script(self, *arguments: str, check=True):
-        script = self.root / "ai-content.sh"
-        script.write_text(self.run(self.cli.execute_template(file=self.source / SCRIPT)).stdout)
-        return self.command("sh", str(script), *arguments, check=check)
-
     def command(self, *arguments: str, check=True, **environment: str):
         environment = {**self.environment, **environment}
         result = subprocess.run(
@@ -243,37 +238,6 @@ def test_archive_with_a_wrong_digest_stops_apply(machine):
     assert not (machine.home / "claude.json").exists()
 
 
-def test_apply_moves_a_machine_from_the_earlier_bridge(machine):
-    old = machine.home / ".local/share/agent-plugins/marketplace"
-    (old / "plugins/gone").mkdir(parents=True)
-    state = machine.home / ".local/state/dotfiles"
-    state.mkdir(parents=True)
-    (state / "agent-plugin-ownership").write_text("marketplace\tclaude\tdotfiles\t\towned\n")
-    machine.apply()
-    assert not (machine.home / ".local/share/agent-plugins").exists()
-    assert not (state / "agent-plugin-ownership").exists()
-
-
-def test_plan_changes_nothing(machine):
-    machine.run(machine.cli.apply(exclude=("scripts",)))
-    output = machine.script("plan").stdout
-    assert "claude plugin install code-writing@dotfiles --scope user" in output
-    assert not (machine.home / ROOT / "built").exists()
-    assert not (machine.home / "claude.json").exists()
-    assert not (machine.home / ".local/state").exists()
-
-
-@pytest.mark.parametrize(
-    "table", ["[data.ai.plugin_bridge]\ndefault_hosts = []\n", '[data.ai.plugins.x]\npath = "x"\n']
-)
-def test_old_configuration_stops_apply(machine, table):
-    machine.config.write_text(f"{machine.config.read_text()}\n{table}")
-    result = machine.apply(check=False)
-    assert result.returncode != 0
-    assert "chezmoi init" in result.stderr
-    assert not (machine.home / "claude.json").exists()
-
-
 def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
     skill, agent = "---\nname: extra\ndescription: d\n---\n", "---\nname: x\ndescription: d\n---\nbody\n"
     files = {"skills/extra/SKILL.md": skill, "skills/direct/SKILL.md": skill, "team/helper.md": agent}
@@ -297,24 +261,6 @@ def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
         (machine.source / f".chezmoidata/ai/{name}.toml").unlink()
     machine.apply()
     assert [path for path in paths if path.exists()] == []
-
-
-@pytest.mark.parametrize(
-    ("table", "message"),
-    [
-        ('[data.github_archives]\ntar_gz_url_format = "x"\n', "is now ai.archive_hosts.github.url_format"),
-        ('[data.ai.skills.hosts.x]\nurl_format = "x"\n', "ai.skills.hosts is now ai.archive_hosts"),
-        ('[data.ai.plugins.x]\nurl = "x"\n', "ai.plugins.x.url is now url_format"),
-        ('[data.ai.skills.external.x]\nrepo = "x"\n', "ai.skills.external is now ai.plugins"),
-        ('[data.ai.agents.external.x]\nrepo = "x"\n', "ai.agents.external is now ai.plugins"),
-    ],
-)
-def test_old_skill_and_agent_configuration_stops_apply(machine, table, message):
-    machine.config.write_text(f"{machine.config.read_text()}\n{table}")
-    result = machine.apply(check=False)
-    assert result.returncode != 0
-    assert message in result.stderr
-    assert not (machine.home / "claude.json").exists()
 
 
 def test_interpreter_is_a_real_python(machine):

@@ -281,11 +281,11 @@ def test_selected_source_without_a_folder_is_an_error(workspace):
         ({"hosts": ["emacs"]}, "hosts"),
         ({"polcy": "remove"}, "unknown keys polcy"),
         ({"kind": "skills"}, "must name each skill"),
-        ({"enabled": False}, "ai.plugins.source.enabled is now"),
+        ({"enabled": False}, "ai.plugins.source: unknown keys enabled"),
         ({"installation_method": "none", "instalation_method": "x"}, "instalation_method"),
         ({"kind": "other"}, "unknown kind"),
         ({"select": {"tool": True}}, "tool must be a table"),
-        ({"select": {"tool": {"enabled": True}}}, "ai.plugins.source.select.tool.enabled is now"),
+        ({"select": {"tool": {"enabled": True}}}, "ai.plugins.source.select.tool: unknown keys enabled"),
         ({"installation_method": "other"}, "installation_method"),
     ],
 )

@@ -71,11 +71,6 @@ description = "Test ai_content on Python 3.8"
 env = { PYTHONPATH = "src/python/ai_content", UV_PYTHON_DOWNLOADS = "manual" }
 run = "uv run --no-project --python 3.8 --with pytest --with pytest-xdist -- python -m pytest -c src/python/ai_content/pyproject.toml src/python/ai_content/tests/ -q -n 4"
 
-[tasks."ai:plan"]
-description = "Show what the next chezmoi apply changes in the AI hosts"
-shell = "bash -euo pipefail -c"
-run = "chezmoi execute-template --file src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl | sh -s plan"
-
 [tasks."test:integration"]
 description = "Run system integration tests"
 depends = ["python:sync"]

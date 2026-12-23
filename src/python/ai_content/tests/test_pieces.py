@@ -63,15 +63,6 @@ def test_second_apply_changes_nothing(machine, capsys):
     assert machine.calls() == []
 
 
-def test_plan_writes_nothing(machine, capsys):
-    _add_agent(machine)
-    capsys.readouterr()
-    assert machine.run("plan") == 0
-    assert f"write {machine.home}/.claude/agents/people" in capsys.readouterr().out.splitlines()
-    assert _files(machine) == []
-    assert not (machine.home / ".local/state").exists()
-
-
 def test_agent_without_hosts_is_removed(machine):
     _add_agent(machine)
     machine.run("apply")
