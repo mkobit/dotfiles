@@ -42,6 +42,8 @@ def test_user_default_sbxenv_uses_parameterized_agent_and_personal_base():
     assert environment["args"]["agent"]["default"] == "codex"
     assert environment["agent"] == "${{ env.args.agent }}"
     assert environment["kits"] == ["${{ env.fileDir }}/.local/share/sbx-kits/personal-base"]
+    assert environment["workspace"] == {"path": "${{ env.projectDir }}", "clone": True}
+    assert "secrets" not in environment
 
 
 @pytest.mark.parametrize("kit_name", SHARED_KIT_NAMES)

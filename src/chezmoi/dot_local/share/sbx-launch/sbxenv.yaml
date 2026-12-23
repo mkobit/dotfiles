@@ -1,0 +1,30 @@
+# Environment for `sbx-here`. The wrapper supplies the arguments.
+# Never add a workspace or project path to a command string: SBX inserts it
+# into the host shell as raw text.
+schemaVersion: "1"
+args:
+  workspace:
+    description: Absolute path of the repository root
+    required: true
+    pattern: "(/[A-Za-z0-9 ._+@/-]+)"
+  repo:
+    description: GitHub repository that the token can access
+    required: true
+    pattern: "([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+)"
+  profile:
+    description: Token permission profile
+    default: read
+    pattern: "(read|author)"
+  agent:
+    description: Coding agent to run in the sandbox
+    default: codex
+    pattern: "([a-z][a-z0-9-]*)"
+agent: ${{ env.args.agent }}
+workspace:
+  path: ${{ env.args.workspace }}
+  clone: true
+kits:
+  - ${{ env.fileDir }}/../sbx-kits/personal-base
+secrets:
+  github:
+    command: '"${{ env.fileDir }}/../../bin/github-app-mint-token" --profile ${{ env.args.profile }} --repo ${{ env.args.repo }}'

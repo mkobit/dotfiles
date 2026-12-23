@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Launch or remove a private-clone sandbox for the current GitHub repository.
+
+SBX inserts `env.projectDir` into command strings as raw shell text. This helper
+reads the repository without a shell and gives SBX validated arguments instead.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+# Keep these equal to the patterns in sbx-launch/sbxenv.yaml.
+WORKSPACE_RE = re.compile(r"/[A-Za-z0-9 ._+@/-]+")
+AGENT_RE = re.compile(r"[a-z][a-z0-9-]*")
+ORIGIN_RE = re.compile(
+    r"(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)"
+    r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?P<name>[A-Za-z0-9._-]+?)(?:\.git)?/?"
+)
+
+
+class LaunchError(Exception):
+    """A condition that stops the launch before SBX changes anything."""
+
+
+def _git(*args: str) -> str | None:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    result = subprocess.run(["git", *args], capture_output=True, text=True, env=env, check=False)
+    return result.stdout.removesuffix("\n") if result.returncode == 0 else None
+
+
+def _repository_root() -> Path:
+    top = _git("rev-parse", "--show-toplevel")
+    if not top:
+        raise LaunchError("this directory is not in a git repository.")
+    root = Path(top)
+    if not (root / ".git").is_dir():
+        raise LaunchError("this is a git worktree or submodule. SBX cannot clone it. Use the main checkout.")
+    if root.resolve() == Path.home().resolve():
+        raise LaunchError("the repository root is your home directory. SBX would mount it in the sandbox.")
+    if not WORKSPACE_RE.fullmatch(str(root)):
+        raise LaunchError(f"the repository path {str(root)!r} has characters that are not permitted.")
+    return root
+
+
+def _github_repository(root: Path) -> str:
+    url = _git("-C", str(root), "config", "--get", "remote.origin.url")
+    if not url:
+        raise LaunchError("this repository has no origin remote.")
+    match = ORIGIN_RE.fullmatch(url)
+    if not match or match["name"] in {".", ".."}:
+        # Do not print the URL: it can contain a credential.
+        raise LaunchError("origin is not a github.com owner/name URL.")
+    return f"{match['owner']}/{match['name']}"
+
+
+def _sandbox_name(agent: str, root: Path) -> str:
+    stem = re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")[:30] or "repo"
+    digest = hashlib.sha256(str(root).encode()).hexdigest()[:6]
+    return f"{agent}-{stem}-{digest}"
+
+
+def _require_app_metadata() -> None:
+    path = Path.home() / ".config" / "github-apps" / "mkobit-agent-dev.json"
+    complete = False
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+        complete = all(metadata.get(key) for key in ("client_id", "installation_id", "key_file"))
+    if not complete:
+        raise LaunchError(f"GitHub App metadata is missing or incomplete: {path}")
+
+
+def _sandbox_exists(name: str) -> bool:
+    result = subprocess.run(["sbx", "ls", "--quiet"], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise LaunchError(f"`sbx ls` failed: {result.stderr.strip()}")
+    return name in result.stdout.split()
+
+
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="sbx-here",
+        description="Run a private-clone sandbox for the GitHub repository in the current directory.",
+    )
+    parser.add_argument("action", nargs="?", choices=("run", "rm"), default="run", help="default: run")
+    parser.add_argument("--agent", default="codex", help="coding agent (default: codex)")
+    parser.add_argument("--author", action="store_true", help="give the token write access (default: read only)")
+    parser.add_argument("--detach", action="store_true", help="create or start the sandbox without attaching")
+    args = parser.parse_args(argv)
+    if not AGENT_RE.fullmatch(args.agent):
+        parser.error("--agent must use lowercase letters, digits, and hyphens")
+    if args.action == "rm" and (args.author or args.detach):
+        parser.error("rm does not accept --author or --detach")
+    return args
+
+
+def _launch(args: argparse.Namespace) -> list[str]:
+    environment = Path.home() / ".local" / "share" / "sbx-launch" / "sbxenv.yaml"
+    if not environment.is_file():
+        raise LaunchError(f"missing {environment}. Run `chezmoi apply`.")
+    root = _repository_root()
+    repo = _github_repository(root)
+    name = _sandbox_name(args.agent, root)
+    profile = "author" if args.author else "read"
+    command = ["sbx", "env", args.action, str(environment), "--name", name]
+    for key, value in (("workspace", str(root)), ("repo", repo), ("profile", profile), ("agent", args.agent)):
+        command += ["--env-arg", f"{key}={value}"]
+
+    lines = [f"sandbox: {name}", f"checkout: {root}"]
+    if args.action == "run":
+        if args.detach:
+            command.append("--detach")
+        if _sandbox_exists(name):
+            lines.append("The sandbox exists. Its token does not change. To change it, run `sbx-here rm` first.")
+        else:
+            _require_app_metadata()
+            lines.append(f"token: {repo}, profile {profile}")
+        lines += [
+            f"warning: sbx-here does not use the repository file {ignored}."
+            for ignored in ("sbxenv.yaml", ".sbx/sbxenv.yaml")
+            if (root / ignored).exists()
+        ]
+    print(*(f"sbx-here: {line}" for line in lines), sep="\n", file=sys.stderr, flush=True)
+    # `sbx env rm` refuses a running sandbox without --force.
+    if args.action == "rm" and _sandbox_exists(name) and subprocess.run(["sbx", "stop", name], check=False).returncode:
+        raise LaunchError(f"`sbx stop {name}` failed.")
+    return command
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    try:
+        command = _launch(args)
+        os.execvp(command[0], command)  # noqa: S606 -- no shell, by design
+    except LaunchError as error:
+        print(f"sbx-here: {error}", file=sys.stderr)
+    except FileNotFoundError as error:
+        print(f"sbx-here: command not found: {error.filename or 'sbx'}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

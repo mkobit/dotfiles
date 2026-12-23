@@ -1,6 +1,6 @@
 # Launch sandboxes from any repository with a user-level sbxenv file
 
-This document records what a user-level `~/.sbxenv.yaml` can do on **SBX `0.57.0`**, and proposes a configuration.
+This document records what a user-level `~/.sbxenv.yaml` can do on **SBX `0.57.0`**, and describes the configuration that chezmoi deploys.
 `sbx env` is experimental, so examine these results again after an SBX upgrade.
 
 Each statement has one of these sources:
@@ -17,27 +17,15 @@ Each statement has one of these sources:
 - A private clone does not work from a git worktree. Launch from the main checkout.
 - A repository file in `.sbx/` is not discovered. Do not merge it with the user-level file unless it sets `workspace`.
 
-## Proposed user-level configuration
+## Deployed configuration
 
-This replaces [`dot_sbxenv.yaml`](../../src/chezmoi/dot_sbxenv.yaml).
-It is not deployed.
-It has no token command.
+chezmoi deploys these files:
 
-```yaml
-schemaVersion: "1"
-args:
-  agent:
-    default: codex
-    description: Coding agent to run in the sandbox
-agent: ${{ env.args.agent }}
-workspace:
-  path: ${{ env.projectDir }}
-  clone: true
-kits:
-  - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base
-```
-
-The probes checked the parts of this file with an absolute kit path, not this exact file.
+| File | Purpose |
+| --- | --- |
+| [`~/.sbxenv.yaml`](../../src/chezmoi/dot_sbxenv.yaml) | Defaults for `sbx env` with no path: private clone, `codex`, the personal kit. No token. |
+| [`sbx-here`](../../src/chezmoi/dot_local/bin/executable_sbx-here) | Launch and removal with a token for one repository. |
+| [`sbx-launch/sbxenv.yaml`](../../src/chezmoi/dot_local/share/sbx-launch/sbxenv.yaml) | The environment that `sbx-here` passes to SBX. |
 
 ## Command injection through projectDir
 
@@ -68,25 +56,53 @@ The secret command runs in a new temporary directory on the host (**Observed**).
 The probe found no SBX environment variable for the project directory.
 A helper therefore cannot find the repository from its own working directory.
 
-Daily commands:
+## Daily commands
 
 | Step | Command |
 | --- | --- |
-| Review the changes | `sbx env plan` |
-| Create and attach | `sbx env run` |
-| Select another agent | `sbx env run --env-arg agent=claude` |
-| Run one command | `sbx env exec -- <command>` |
-| Get the commits | `git fetch sandbox-<name>` |
-| Remove the sandbox and its token | `sbx env rm` |
+| Create or join, with a `read` token | `sbx-here` |
+| Give write access at creation | `sbx-here --author` |
+| Select another agent | `sbx-here --agent claude` |
+| Remove the sandbox and its token | `sbx-here rm` |
 
-The default sandbox name is `<agent>-<directory>`.
-Use the same `--env-arg` and `--name` values for `run`, `exec`, and `rm`.
+Run them in any directory of a main checkout with a `github.com` `origin`.
+`sbx-here` prints the sandbox name, the repository, and the token profile before SBX shows its plan.
+It does not pass `--force`.
+Use the same `--agent` value for `rm`.
+To change the token profile, remove the sandbox first.
 
 ## Wrapper
 
-A short launch with a token for one repository needs a small host wrapper.
-The wrapper reads `origin` without shell interpolation, validates `owner/name`, and passes it as an `--env-arg` with a strict `pattern`.
-The wrapper does not exist yet.
+A token for one repository needs `sbx-here`, because SBX cannot read `origin` safely.
+The wrapper runs `git` without a shell, permits only a limited set of characters in the path and the `owner/name` value, and passes them as `--env-arg` values with a `pattern`.
+SBX also accepts no argument list for `command`: it fails with `expected a string, found a sequence` (**Observed**).
+
+The wrapper gives SBX one explicit environment file.
+SBX then merges no `~/.sbxenv.yaml` and no repository file.
+
+It refuses:
+
+- A directory that is not in a git repository.
+- A git worktree or a submodule.
+- Your home directory as the repository root.
+- A path or an `origin` URL with characters that are not permitted.
+
+## Wrapper probes
+
+These probes used a second `HOME` on SBX `0.57.0`, with a scratch repository and the `shell` agent.
+
+| Probe | Observed result |
+| --- | --- |
+| `--env-arg` values with shell characters, a newline, or `xauthor` | SBX rejects them. The pattern matches the full value. |
+| `sbx-here --agent shell --detach` from a subdirectory | SBX shows the plan and asks for approval. It creates a private clone and provisions the `read` token secret. |
+| The answer `n` to the approval prompt | No sandbox stays. |
+| `sbx env rm` on a running sandbox | Fails without `--force`. `sbx-here rm` therefore runs `sbx stop` first. |
+| `sbx-here rm` | SBX asks for approval, then removes the sandbox, the secret, and the remote. |
+| `sbx env plan` with the new `~/.sbxenv.yaml` | Shows the private clone, `codex`, and the personal kit, with no secret. |
+
+With a second `HOME`, SBX stores secrets under that directory, and the daemon does not use them.
+The guest request to GitHub returned `401` for this reason.
+A probe of the token in the guest needs the real `HOME`.
 
 ## Tested matrix
 
@@ -98,7 +114,7 @@ Probes with a changed user-level file used a second `HOME` and left `XDG_STATE_H
 | Command | Observed result |
 | --- | --- |
 | `sbx env plan` in a repository with no environment file | Uses `~/.sbxenv.yaml` only. |
-| The same, with the current shipped file | The plan has no workspace mount. |
+| The same, with a user file that has only the agent and the kit | The plan has no workspace mount. |
 | `sbx env plan .` in that repository | Fails: `no sbxenv.yaml found`. An explicit path skips the user-level file. |
 | `sbx env plan` with `./sbxenv.yaml` present | Merges the user-level file, then the repository file. The repository `agent` wins. |
 | `sbx env plan` with only `.sbx/sbxenv.yaml` present | Ignores the repository file. |
@@ -160,13 +176,14 @@ Documented: `sbx env rm` keeps credential bindings unless you give `--prune-bind
 
 ## Safety limits
 
-- A repository `sbxenv.yaml` can add host commands, mounts, and secrets, or replace the token command.
+- A repository `sbxenv.yaml` can add host commands, mounts, and secrets, or replace values in the user file.
+  `sbx-here` does not use it. `sbx env` with no path does.
   Read the plan, and do not use `--force` in a repository that you do not trust.
 - Never put `${{ env.projectDir }}` in a command string.
   Only put an argument there if a `pattern` limits it to safe characters.
-- A token command that reads `origin` at each refresh trusts the repository configuration.
-  With a direct mount, the guest can change `origin` and get a token for another repository of the App installation (unverified).
-  Pass the repository name as a fixed argument instead.
+- `sbx-here` passes the repository name as a fixed argument, so a refresh does not read `origin` again.
+- The host repository is mounted read-only as the clone source.
+  Assume that the guest can read files that git does not track, such as `.env` (unverified).
 - The `author` profile permits writes to the repository.
   It does not prevent a merge to the default branch.
   Use repository rules for that, as in [the GitHub App design](sandbox-github-app.md).
@@ -180,8 +197,11 @@ The [dotfiles repository file](../../.sbx/sbxenv.yaml) declares a workspace and 
 
 ## Unverified
 
+- The token from `sbx-here` in the guest: the repository list and the permissions.
+- `--profile author` minting.
+- `sbx-here rm` for a sandbox that was created with `--author`.
 - A repository that the App cannot access. The failed-command probe suggests that creation stops.
-- A directory that is not a git repository.
+- Whether the guest can read untracked host files through the read-only source mount.
 - A push or pull request from the guest with the injected token.
 - Agents other than `shell`, and agent argument forwarding after `--`.
 - A merged creation with both the personal kit and a repository kit.

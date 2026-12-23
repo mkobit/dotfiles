@@ -16,6 +16,8 @@ Explicit `PATH` arguments skip `~/.sbxenv.yaml` and deep-merge in order: later f
 
 Declare `args:` in `sbxenv.yaml` and reference `${{ env.args.<name> }}`, `${{ env.projectDir }}`, or `${{ env.fileDir }}`.
 Supply values with `--env-arg name=value` or `--env-args-file`.
+Never put `${{ env.projectDir }}` or a repository path in a command string. SBX inserts it into the host shell as raw text, so a directory name can run host commands.
+An argument in a command string needs a strict `pattern`.
 See the [starter template](../templates/sbxenv.yaml) for a parameterized single-file manifest.
 Pass the same `--name <name>` to every `sbx env` command addressing a parallel sandbox.
 
