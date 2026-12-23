@@ -1,7 +1,7 @@
 # betterleaks secret-scanner config data (catalog only).
 # Rendered into <destDir>/.config/betterleaks/betterleaks.toml by
 # dot_config/betterleaks/betterleaks.toml.tmpl and consumed by the pre-commit
-# hook via `betterleaks git -c`. Deployment is gated on the betterleaks BOM
+# hook via `betterleaks stdin -c`. Deployment is gated on the betterleaks BOM
 # (.local.bin.betterleaks.installation_method) in .chezmoi.toml.tmpl — this
 # file is inert until that opts in. Extend the allowlist here rather than
 # scattering per-repo .betterleaks.toml files.
@@ -16,6 +16,7 @@ paths       = []
 regexes     = []
 stopwords   = []
 
-# Overlays add independent [[allowlists]] blocks under
-# [betterleaks.config.allowlists.<name>] without overwriting the base allowlist.
+# Overlays add allowlists under [betterleaks.config.allowlists.<name>] without
+# overwriting the base allowlist. The template merges all of them into the global
+# prefilter (paths) and filter (regexes, stopwords). It does not render descriptions.
 [betterleaks.config.allowlists]

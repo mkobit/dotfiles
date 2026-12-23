@@ -4,47 +4,38 @@
        .chezmoidata/betterleaks.toml. */ -}}
 {{- if ne (dig "betterleaks" "installation_method" "none" (dig "local" "bin" (dict) .)) "none" -}}
 {{- $c := .betterleaks.config -}}
+{{- /* An item is skipped when any allowlist entry matches: paths skip the file,
+       regexes and stopwords skip the finding. toJson output is valid both as an
+       Expr list and as a TOML string. */ -}}
+{{- $paths := $c.allowlist.paths -}}
+{{- $regexes := $c.allowlist.regexes -}}
+{{- $stopwords := $c.allowlist.stopwords -}}
+{{- $allowlists := dig "allowlists" (dict) $c -}}
+{{- range $name := (keys $allowlists | sortAlpha) -}}
+{{-   $entry := index $allowlists $name -}}
+{{-   $paths = concat $paths (dig "paths" (list) $entry) -}}
+{{-   $regexes = concat $regexes (dig "regexes" (list) $entry) -}}
+{{-   $stopwords = concat $stopwords (dig "stopwords" (list) $entry) -}}
+{{- end -}}
+{{- $filters := list -}}
+{{- with $regexes -}}
+{{-   $filters = append $filters (printf "matchesAny(finding.secret, %s)" (toJson .)) -}}
+{{- end -}}
+{{- with $stopwords -}}
+{{-   $filters = append $filters (printf "containsAny(finding.secret, %s)" (toJson .)) -}}
+{{- end -}}
 # Managed by chezmoi — edit .chezmoidata/betterleaks.toml, not this file.
 title = {{ $c.title | quote }}
+{{- with $paths }}
+prefilter = {{ printf "matchesAny(attributes.path, %s)" (toJson .) | toJson }}
+{{- end }}
+{{- with $filters }}
+filter = {{ join " || " . | toJson }}
+{{- end }}
 
 [extend]
 useDefault = {{ $c.use_default_rules }}
 {{- with (dig "disabled_rules" (list) $c) }}
 disabledRules = [{{ range $i, $r := . }}{{ if $i }}, {{ end }}{{ $r | quote }}{{ end }}]
 {{- end }}
-{{- if or $c.allowlist.paths $c.allowlist.regexes $c.allowlist.stopwords }}
-
-[[allowlists]]
-description = {{ $c.allowlist.description | quote }}
-{{- with $c.allowlist.paths }}
-paths = [{{ range $i, $p := . }}{{ if $i }}, {{ end }}{{ $p | quote }}{{ end }}]
-{{- end }}
-{{- with $c.allowlist.regexes }}
-regexes = [{{ range $i, $r := . }}{{ if $i }}, {{ end }}{{ $r | quote }}{{ end }}]
-{{- end }}
-{{- with $c.allowlist.stopwords }}
-stopwords = [{{ range $i, $s := . }}{{ if $i }}, {{ end }}{{ $s | quote }}{{ end }}]
-{{- end }}
-{{- end }}
-{{- $allowlists := dig "allowlists" (dict) $c }}
-{{- range $name := (keys $allowlists | sortAlpha) }}
-{{-   $entry := index $allowlists $name }}
-{{-   $paths := dig "paths" (list) $entry }}
-{{-   $regexes := dig "regexes" (list) $entry }}
-{{-   $stopwords := dig "stopwords" (list) $entry }}
-{{-   if or $paths $regexes $stopwords }}
-
-[[allowlists]]
-description = {{ (dig "description" $name $entry) | quote }}
-{{-     with $paths }}
-paths = [{{ range $i, $p := . }}{{ if $i }}, {{ end }}{{ $p | quote }}{{ end }}]
-{{-     end }}
-{{-     with $regexes }}
-regexes = [{{ range $i, $r := . }}{{ if $i }}, {{ end }}{{ $r | quote }}{{ end }}]
-{{-     end }}
-{{-     with $stopwords }}
-stopwords = [{{ range $i, $s := . }}{{ if $i }}, {{ end }}{{ $s | quote }}{{ end }}]
-{{-     end }}
-{{-   end }}
-{{- end }}
-{{- end -}}
+{{ end -}}

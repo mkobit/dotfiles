@@ -24,26 +24,24 @@ FAKE_SECRET = "ghp_0123456789abcdefghijABCDEFGHIJ012345"  # gitleaks:allow bette
 
 @pytest.fixture()
 def scan_staged(tmp_path, chezmoi_dest):
-    """Stage content in a throwaway git repo and scan it with the managed config.
+    """Stage content in a throwaway git repo and run the deployed pre-commit hook.
 
-    Yields a callable: scan_staged(content) -> betterleaks exit code
-    (0 = clean, non-zero = leak found).
+    Yields a callable: scan_staged(content, unstaged=None) -> completed hook process
+    (0 = clean, non-zero = leak found). `unstaged` replaces the content after staging.
     """
-    binary = str(chezmoi_dest / BETTERLEAKS_BIN)
-    config = str(chezmoi_dest / CONFIG_REL)
+    hook = str(chezmoi_dest / HOOK_REL)
     git = ("git", "-C", str(tmp_path))
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "config", "user.email", "test@example.com"], check=True)
     subprocess.run([*git, "config", "user.name", "test"], check=True)
 
-    def _scan(content):
-        (tmp_path / "sample.txt").write_text(content)
+    def _scan(content, unstaged=None):
+        sample = tmp_path / "sample.txt"
+        sample.write_text(content)
         subprocess.run([*git, "add", "sample.txt"], check=True)
-        return subprocess.run(
-            [binary, "git", "--staged", "--no-banner", "--redact", "-c", config],
-            cwd=tmp_path,
-            check=False,
-        ).returncode
+        if unstaged is not None:
+            sample.write_text(unstaged)
+        return subprocess.run([hook], cwd=tmp_path, check=False, capture_output=True, text=True)
 
     return _scan
 
@@ -76,14 +74,34 @@ def test_pre_commit_hook_deployed_and_executable(host, chezmoi_dest):
 
 @pytest.mark.integration
 def test_scan_blocks_staged_secret(scan_staged):
-    """A staged secret is flagged by betterleaks (non-zero exit)."""
-    assert scan_staged(f'token = "{FAKE_SECRET}"\n') != 0
+    """The hook blocks a staged secret, names the rule, and does not print the secret."""
+    result = scan_staged(f'token = "{FAKE_SECRET}"\n')
+    output = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "github-pat" in output
+    assert FAKE_SECRET not in output
 
 
 @pytest.mark.integration
 def test_scan_passes_clean_content(scan_staged):
     """Clean staged content passes the scan (zero exit)."""
-    assert scan_staged("just a normal line of config\n") == 0
+    result = scan_staged("just a normal line of config\n")
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.integration
+def test_scan_ignores_unstaged_secret(scan_staged):
+    """The hook scans staged content only."""
+    result = scan_staged("clean\n", unstaged=f'token = "{FAKE_SECRET}"\n')
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("marker", ["gitleaks:allow", "betterleaks:allow"])
+def test_scan_honors_allow_comments(scan_staged, marker):
+    """An allow comment on the line of a secret suppresses the finding."""
+    result = scan_staged(f'token = "{FAKE_SECRET}"  # {marker}\n')
+    assert result.returncode == 0, result.stderr
 
 
 def _render_template(destination: Path, template: Path, override_data: dict[str, object] | None = None) -> str:
@@ -139,7 +157,7 @@ def test_betterleaks_config_overlay_allowlists_and_disabled_rules(tmp_path):
                 "config": {
                     "disabled_rules": ["generic-api-key"],
                     "allowlists": {
-                        "beta": {"description": "beta rules", "paths": ["^vendor/"]},
+                        "beta": {"description": "beta rules", "paths": ["^vendor/", r"\.fixture$"]},
                         "alpha": {"regexes": ["FOO_[0-9]+"], "stopwords": ["example"]},
                     },
                 }
@@ -148,10 +166,10 @@ def test_betterleaks_config_overlay_allowlists_and_disabled_rules(tmp_path):
     )
     parsed = tomllib.loads(rendered)
     assert parsed["extend"]["disabledRules"] == ["generic-api-key"]
-    assert parsed["allowlists"] == [
-        {"description": "alpha", "regexes": ["FOO_[0-9]+"], "stopwords": ["example"]},
-        {"description": "beta rules", "paths": ["^vendor/"]},
-    ]
+    assert parsed["prefilter"] == 'matchesAny(attributes.path, ["^vendor/","\\\\.fixture$"])'
+    assert parsed["filter"] == (
+        'matchesAny(finding.secret, ["FOO_[0-9]+"]) || containsAny(finding.secret, ["example"])'
+    )
 
     binary = shutil.which("betterleaks")
     if binary is not None:
@@ -171,9 +189,10 @@ def test_pre_commit_hook_extra_args(tmp_path):
             "git_hooks": {
                 "pre_commit": {
                     "installation_method": "chezmoi",
-                    "extra_args": ["--verbose", "--max-target-megabytes=5"],
+                    "extra_args": ["--no-color", "--max-decode-depth=3"],
                 }
             },
         },
     )
-    assert 'args=(git --staged --redact --no-banner "--verbose" "--max-target-megabytes=5")' in rendered
+    args = 'stdin --git-diff --redact --no-banner --validate=false --analyze=false "--no-color" "--max-decode-depth=3"'
+    assert f"args=({args})" in rendered
