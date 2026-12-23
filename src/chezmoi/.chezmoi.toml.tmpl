@@ -31,12 +31,9 @@ installation_method = {{ if $obsidianEnabled }}"chezmoi_external"{{ else }}"none
 [data.ai]
 default_hosts = ["claude", "codex", "cursor", "antigravity"]
 
-# Upstream skills and agents. chezmoi downloads only these archives.
+# Upstream skills. chezmoi downloads only these archives.
 # To download from a proxy or an internal store, set url_format in [data.ai.archive_hosts.github],
 # or in [data.ai.plugins.<name>] for one source.
-[data.ai.plugins.agency-agents]
-installation_method = "chezmoi_external"
-
 [data.ai.plugins.diataxis]
 installation_method = "chezmoi_external"
 
@@ -44,9 +41,6 @@ installation_method = "chezmoi_external"
 installation_method = "chezmoi_external"
 
 [data.ai.plugins.openshell]
-installation_method = "chezmoi_external"
-
-[data.ai.plugins.wshobson-agents]
 installation_method = "chezmoi_external"
 
 # BOM — static binaries strongly preferred over package managers.
@@ -332,9 +326,6 @@ installation_method = "dotfiles.uv"
 
 [data.local_bin_tools.dotfiles_eval]
 installation_method = "dotfiles.uv"
-
-[data.local_bin_tools.sandboxr]
-installation_method = "uninstall"
 
 # Fonts Installation Methods
 [data.fonts.fira_mono]

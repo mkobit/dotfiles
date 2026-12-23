@@ -22,6 +22,3 @@ package_name = "browser-sync"
 [local_bin_tools.dotfiles_eval]
 source_dir = "src/python/dotfiles_eval"
 package_name = "dotfiles-eval"
-
-[local_bin_tools.sandboxr]
-package_name = "sandboxr"

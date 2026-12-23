@@ -1,17 +1,9 @@
 import json
-import shutil
-import tomllib
 from pathlib import Path
 
 import pytest
-from chezmoi_test_data import installation_method
 
 from chezmoi_cli import ChezmoiCli
-
-# Antigravity remains a direct skill consumer.
-DIRECT_SKILL_DIRS = [
-    pytest.param(Path(".gemini/antigravity-cli/skills"), frozenset(), id="antigravity"),
-]
 
 # The compiler builds one tree for each host.
 BUILT = Path(".local/share/dotfiles-ai/built")
@@ -40,7 +32,7 @@ def assert_is_skill(entry: Path) -> None:
     assert skill_md.stat().st_size > 0, f"{skill_md} is empty"
 
 
-def assert_entries_are_valid_skills(skills_dir: Path, allowed_marker_files: frozenset[Path] = frozenset()) -> None:
+def assert_entries_are_valid_skills(skills_dir: Path) -> None:
     """Assert every entry is a skill, or a namespace whose children are skills.
 
     Claude Code discovers one level of nesting, so slack/format-message/SKILL.md is
@@ -58,27 +50,10 @@ def assert_entries_are_valid_skills(skills_dir: Path, allowed_marker_files: froz
         nested = _entries(entry)
         assert nested, f"{entry} has neither a SKILL.md nor any nested skills"
         for child in nested:
-            relative_child = child.relative_to(skills_dir)
-            if relative_child in allowed_marker_files:
-                assert child.is_file(), f"allowed marker {child} is not a file"
-                continue
             assert child.is_dir(), (
                 f"{child} is not a directory, but {entry} has no SKILL.md so it must be a namespace of skills"
             )
             assert_is_skill(child)
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize(("relative_dir", "allowed_marker_files"), DIRECT_SKILL_DIRS)
-def test_direct_skill_dir_deployed_and_valid(chezmoi_data, chezmoi_dest, relative_dir, allowed_marker_files):
-    """Verify each direct skill consumer receives a non-empty valid skill tree."""
-    if installation_method(chezmoi_data, "local.bin.agy") in {"none", "uninstall"}:
-        pytest.skip("Antigravity CLI is disabled")
-
-    skills_dir = chezmoi_dest / relative_dir
-    assert skills_dir.is_dir(), f"{skills_dir} does not exist after chezmoi apply"
-    assert any(skills_dir.iterdir()), f"{skills_dir} contains no skills"
-    assert_entries_are_valid_skills(skills_dir, allowed_marker_files)
 
 
 @pytest.mark.integration
@@ -142,73 +117,7 @@ def test_ai_content_state(chezmoi_dest):
     state = chezmoi_dest / ".local/state/dotfiles"
     records = json.loads((state / "ai-content.json").read_text(encoding="utf-8"))
     assert records["version"] == 2
-    assert {".claude/agents/agency-agents", ".claude/agents/wshobson-agents"} <= set(records["items"])
-
-
-# Tool agent directories actively deployed to by the ai_content package.
-ACTIVE_AGENT_DIRS = [
-    pytest.param(Path(".claude/agents"), id="claude"),
-]
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize("relative_dir", ACTIVE_AGENT_DIRS)
-def test_agents_dir_deployed_and_valid(chezmoi_dest, relative_dir):
-    """Verify each deployed agent source directory contains only non-empty .md agent files."""
-    agents_dir = chezmoi_dest / relative_dir
-    assert agents_dir.is_dir(), f"{agents_dir} does not exist after chezmoi apply"
-    source_dirs = [entry for entry in sorted(agents_dir.iterdir()) if entry.name != ".DS_Store"]
-    assert source_dirs, f"{agents_dir} contains no agent sources"
-    for source_dir in source_dirs:
-        assert source_dir.is_dir(), f"{source_dir} is not a directory; agent sources must be directories"
-        agent_files = [entry for entry in sorted(source_dir.iterdir()) if entry.name != ".DS_Store"]
-        assert agent_files, f"{source_dir} contains no agents"
-        for agent_file in agent_files:
-            assert agent_file.suffix == ".md", f"{agent_file} is not an .md agent file"
-            assert agent_file.stat().st_size > 0, f"{agent_file} is empty"
-
-
-@pytest.mark.integration
-def test_codex_agent_roles_deployed_and_loadable(chezmoi_dest):
-    """Codex agents are TOML roles, not markdown, and every required key must be present.
-
-    Codex silently skips a role file it cannot parse — it only says so as a startup
-    warning — so a malformed one would otherwise look like a working deployment
-    with a missing agent. See test_codex_reports_no_agent_role_warnings.
-    """
-    agents_dir = chezmoi_dest / ".codex/agents"
-    assert agents_dir.is_dir(), f"{agents_dir} does not exist after chezmoi apply"
-
-    role_files = sorted(agents_dir.rglob("*.toml"))
-    assert role_files, f"{agents_dir} contains no .toml agent roles"
-
-    for role_file in role_files:
-        assert role_file.stat().st_size > 0, f"{role_file} is empty"
-        parsed = tomllib.loads(role_file.read_text())
-        for key in ("name", "description", "developer_instructions"):
-            assert parsed.get(key), f"{role_file} is missing required key {key!r}"
-
-    stray = [entry for entry in agents_dir.rglob("*") if entry.is_file() and entry.suffix != ".toml"]
-    assert not stray, f"non-TOML files under {agents_dir}: {stray}"
-
-
-@pytest.mark.integration
-def test_codex_reports_no_agent_role_warnings(host):
-    """Ask Codex itself whether it loaded the roles, rather than trusting the file layout.
-
-    `codex doctor` emits "Ignoring malformed agent role definition" per bad file and
-    counts it under startup warnings. Verified to fire for a role missing
-    developer_instructions, including one nested in a subdirectory, so silence here
-    is meaningful rather than vacuous.
-    """
-    if not shutil.which("codex"):
-        pytest.skip("codex is not installed")
-
-    result = host.run("codex doctor")
-    offenders = [
-        line.strip() for line in f"{result.stdout}\n{result.stderr}".splitlines() if "malformed agent role" in line
-    ]
-    assert not offenders, "codex rejected deployed agent roles:\n" + "\n".join(offenders)
+    assert ".cursor/plugins/local/code-writing" in records["items"]
 
 
 def test_technical_writing_template_accepts_missing_ai_root(tmp_path):

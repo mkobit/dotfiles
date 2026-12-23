@@ -289,6 +289,6 @@ def test_init_selects_the_upstream_sources(tmp_path, choice, obsidian):
         result = cli.init().run(env={**environment, **extra})
         assert result.returncode == 0, result.stderr
     plugins = tomllib.loads(config.read_text())["data"]["ai"]["plugins"]
-    for name in ("egm", "agency-agents", "wshobson-agents", "diataxis", "janestreet-agent-skills", "openshell"):
+    for name in ("egm", "diataxis", "janestreet-agent-skills", "openshell"):
         assert plugins[name]["installation_method"] == "chezmoi_external"
     assert plugins["obsidian"] == {"installation_method": obsidian}

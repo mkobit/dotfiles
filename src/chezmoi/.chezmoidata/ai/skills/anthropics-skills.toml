@@ -1,9 +1,0 @@
-[ai.plugins.anthropics-skills]
-kind = "skills"
-repo = "anthropics/skills"
-ref = "fa0fa64bdc967915dc8399e803be67759e1e62b8" # 2026-07-20
-sha256 = "3fa5cb4472fc79626be4ebc3bf997b1ef57e413b8801a7ccac874860b287317f"
-
-[ai.plugins.anthropics-skills.select]
-skill-creator = { plugin = "anthropics-skills" }
-webapp-testing = { plugin = "anthropics-skills" }

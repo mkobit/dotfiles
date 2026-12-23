@@ -30,8 +30,6 @@ The repository already has an SBX environment and a documented signing design, s
 
 Workflows that call `sandboxr` must move to SBX or use a separately maintained runner.
 This source change stops future managed installs of the package.
-The base chezmoi init template selects uninstall for the old uv tool.
-Run `chezmoi init` to refresh an existing base configuration, then run `chezmoi apply` to remove the tool.
-Overlays that replace the init template must select uninstall in their own configuration.
+The base configuration uninstalled the old uv tool until 2026-12-23. On a machine that did not apply before then, run `uv tool uninstall sandboxr`.
 
 Revisit the decision if a required workflow cannot use SBX and needs a maintained Linux runner with host signing-agent forwarding.
