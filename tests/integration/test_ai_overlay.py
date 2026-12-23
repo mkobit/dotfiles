@@ -183,7 +183,6 @@ def test_overlay_that_follows_the_section_applies(overlay):
         ('[ai.authored_plugins.x.y]\nenvironments = ["e"]', "x.y.environments is now hosts"),
         ('[ai.authored_plugins.x.y.skills]\nz = "absent"', "skills.z = 'absent' is now hosts = []"),
         ("[ai.plugins.x.select.y]\nenabled = true", "x.select.y.enabled is now hosts = []"),
-        ('[ai.plugins.x]\nhost = "h"', "ai.plugins.x.host is now archive_host"),
         ('[ai.plugins.x]\nurl = "u"', "ai.plugins.x.url is now url_format"),
         ("[ai.plugin_manifest_paths]", "ai.plugin_manifest_paths is not used"),
     ],

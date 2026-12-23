@@ -12,9 +12,9 @@ HOSTS = ("antigravity", "claude", "codex", "cursor")
 _MARKETPLACE_HOSTS = ("claude", "codex")
 _NAME = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _PATH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
-# chezmoi uses ref, sha256, archive_host, and url_format to download the source.
+# chezmoi uses ref, sha256, host, and url_format to download the source.
 _SOURCE_KEYS = {
-    "archive_host",
+    "host",
     "hosts",
     "installation_method",
     "kind",

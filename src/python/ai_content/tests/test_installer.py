@@ -540,7 +540,6 @@ def test_files_of_the_earlier_bridge_are_deleted_after_the_move(machine, failure
         ),
         ("marketplaces", {"live": {"authored": True}}, 'live.authored is now installation_method = "authored"'),
         ("marketplaces", {"live": {"policy": "ignore"}}, 'live.policy is now installation_method = "preinstalled"'),
-        ("plugins", {"pack": {"host": "x"}}, "ai.plugins.pack.host is now archive_host"),
         ("plugins", {"pack": {"url": "x"}}, "ai.plugins.pack.url is now url_format"),
         ("plugin_bridge", {}, "ai.plugin_bridge is not used"),
     ],

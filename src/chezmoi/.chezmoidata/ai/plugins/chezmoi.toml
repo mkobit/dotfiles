@@ -5,4 +5,5 @@ repo = "mkobit/chezmoi-skills"
 # Pin a commit until the upstream repository publishes its first release.
 ref = "93029bee6ac1b912019fced0a30598a51f2f8ecd"
 sha256 = "fbc052688fbbf10567bb8a9222406f779596e7fb07e091db58114e5c40da8b52"
+host = "github"
 hosts = ["claude", "codex", "antigravity"]

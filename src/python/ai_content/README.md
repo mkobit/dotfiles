@@ -25,10 +25,10 @@ The first content error stops the run before a change, with exit status 1.
 
 ## Upstream sources
 
-Each `ai.plugins.<name>` table is one pinned archive. All kinds have `installation_method` (`chezmoi_external` or `none`), `hosts`, `repo`, `ref`, `sha256`, and the optional `archive_host`, `url_format`, and `version`.
+Each `ai.plugins.<name>` table is one pinned archive. All kinds have `installation_method` (`chezmoi_external` or `none`), `hosts`, `repo`, `ref`, `sha256`, and the optional `host`, `url_format`, and `version`.
 
 The [archive external](../../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) downloads from the `url_format` of the source.
-Without it, the external uses `ai.archive_hosts.<archive_host>.url_format`. The default `archive_host` is `github`.
+Without it, the external uses `ai.archive_hosts.<host>.url_format`. The default `host` is `github`.
 Both formats can contain `{repo}` and `{ref}`. The archive must be a `.tar.gz` with one top-level folder.
 
 | `kind` | More keys | `select.<name>` keys |

@@ -304,7 +304,6 @@ def test_upstream_skills_and_agents_are_delivered_and_removed(machine):
     [
         ('[data.github_archives]\ntar_gz_url_format = "x"\n', "is now ai.archive_hosts.github.url_format"),
         ('[data.ai.skills.hosts.x]\nurl_format = "x"\n', "ai.skills.hosts is now ai.archive_hosts"),
-        ('[data.ai.plugins.x]\nhost = "x"\n', "ai.plugins.x.host is now archive_host"),
         ('[data.ai.plugins.x]\nurl = "x"\n', "ai.plugins.x.url is now url_format"),
         ('[data.ai.skills.external.x]\nrepo = "x"\n', "ai.skills.external is now ai.plugins"),
         ('[data.ai.agents.external.x]\nrepo = "x"\n', "ai.agents.external is now ai.plugins"),

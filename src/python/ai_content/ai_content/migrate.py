@@ -42,7 +42,6 @@ def _old_switches(what: str, table: Any) -> list[str]:
         "environments": "hosts, which the init template can set for one machine",
         "authored": 'installation_method = "authored"',
         "policy": 'installation_method = "preinstalled"',
-        "host": "archive_host",
         "url": "url_format",
     }
     found = [

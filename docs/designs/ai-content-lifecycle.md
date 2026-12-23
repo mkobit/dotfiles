@@ -39,7 +39,7 @@ kind = "skills"                # plugins (default), skills, or agents
 repo = "owner/repo"
 ref = "<40-character commit>"
 sha256 = "<archive digest>"
-archive_host = "github"        # optional, selects ai.archive_hosts.<name>.url_format
+host = "github"                # optional, selects ai.archive_hosts.<name>.url_format
 skills_root = "skills"         # skills and agents only
 
 [ai.plugins.example.select.some-skill]
@@ -225,10 +225,10 @@ It also uses two hosted internal marketplaces, which move to `ai.marketplaces`.
 
 | Today | Overlay action |
 |---|---|
-| `ai.plugins.<name>` with `repo`, `ref`, `sha256`, `installation_method` | No change. Delete `path`. Rename `host` to `archive_host`, and `url` to `url_format` |
+| `ai.plugins.<name>` with `repo`, `ref`, `sha256`, `installation_method` | No change. Delete `path`. Rename `url` to `url_format` |
 | `ai.skills.external.<name>` | Move to `ai.plugins.<name>` with `kind = "skills"`. Change `"present"` to `select.<skill> = {}`, `"absent"` to no entry or `hosts = []`, and a host name to `hosts`. Move `plugin` into each selection. Add `installation_method` to the init template. `repo` and a 40-character `ref` are necessary. Declare each `plugin` in `ai.authored_plugins` |
 | `skill_file`, `skills_root` | Keep on the moved source |
-| Per-source `url` and `host` | Rename to `url_format`, which can use `{repo}` and `{ref}`, and to `archive_host` |
+| Per-source `url` | Rename to `url_format`, which can use `{repo}` and `{ref}` |
 | `ai.agents.external.<name>` with `agents_root` | Move to `ai.plugins.<name>` with `kind = "agents"`, and `agents.<path>` to `select.<path>`. Add `installation_method` to the init template. Agents now follow `ai.default_hosts`. To deliver them to a host that is not in it, set `hosts` on the source |
 | `ai.skills.hosts.<host>.url_format`, `github_archives.tar_gz_url_format` | Move to `ai.archive_hosts.<host>.url_format` |
 | `ai.plugin_bridge.marketplaces` and `capabilities` for upstream plugins | Delete |
