@@ -1,6 +1,6 @@
 [bin.betterleaks]
 # renovate: datasource=github-releases depName=betterleaks/betterleaks extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
-version = "1.10.1"
+version = "2.0.2"
 
 [bin.betterleaks.github_releases]
 repo            = "betterleaks/betterleaks"
@@ -19,7 +19,7 @@ linux_amd64  = "linux_x64"
 linux_arm64  = "linux_arm64"
 
 [bin.betterleaks.github_releases.checksums]
-darwin_arm64 = "ca91eb3b006f15478411f235b5e2712fb15cea74f6701ebadc2364efe0af1403"
-darwin_amd64 = "1ae2e3885d161918d8ad2e911e205e73f0d9ffba52c85b38126586c52d355ef4"
-linux_amd64  = "c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e"
-linux_arm64  = "62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf"
+darwin_arm64 = "cc5d5729f1e36ea7646854a19cf48257f56b4905af91410991144cf71d8ffb89"
+darwin_amd64 = "4d011b4e30f569199e475104b4b0020826bd37e17abd9937b62fcde5324cdfc2"
+linux_amd64  = "881659245b702fb12b56ebc7feaac00be47db328e532804f7cc4ebd59c1ca68a"
+linux_arm64  = "7176fc928c202e9073caebe390f36f69e868405752d9fa97fc09271f7f5149f3"

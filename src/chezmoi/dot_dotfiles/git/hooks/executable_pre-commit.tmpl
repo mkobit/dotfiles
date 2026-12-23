@@ -16,8 +16,11 @@ if [[ -z "$scanner" ]]; then
   exit 1
 fi
 
-args=(git --staged --redact --no-banner{{- range $arg := (dig "pre_commit" "extra_args" (list) (dig "git_hooks" (dict) .)) }} {{ $arg | quote }}{{- end }})
+# Validation and analysis send credentials to providers. These flags override
+# BETTERLEAKS_VALIDATE and BETTERLEAKS_ANALYZE.
+args=(stdin --git-diff --redact --no-banner --validate=false --analyze=false{{- range $arg := (dig "pre_commit" "extra_args" (list) (dig "git_hooks" (dict) .)) }} {{ $arg | quote }}{{- end }})
 config="{{ .chezmoi.destDir }}/.config/betterleaks/betterleaks.toml"
 [[ -f "$config" ]] && args+=(-c "$config")
-exec "$scanner" "${args[@]}"
+git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
+  "$scanner" "${args[@]}"
 {{- end -}}
