@@ -75,14 +75,14 @@ async def generate_git_segment(cwd: Path, is_worktree: bool) -> Sequence[Segment
 
 def format_status_badge(info: GitInfo) -> str:
     status_parts = [
-        f"{RED}{get_icon('dirty')}{RESET}" if info.dirty else None,
-        f"{YELLOW}{get_icon('staged')}{RESET}" if info.staged else None,
+        f"{YELLOW}{get_icon('dirty')}{RESET}" if info.dirty else None,
+        f"{GREEN}{get_icon('staged')}{RESET}" if info.staged else None,
         f"{CYAN}{get_icon('untracked')}{RESET}" if info.untracked else None,
     ]
     filled = [s for s in status_parts if s is not None]
     if not filled:
         filled = [f"{GREEN}{get_icon('clean')}{RESET}"]
-    return f"[{''.join(filled)}]"
+    return " ".join(filled)
 
 
 def format_right_parts(info: GitInfo) -> list[str]:

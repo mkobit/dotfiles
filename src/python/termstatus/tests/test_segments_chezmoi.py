@@ -9,6 +9,7 @@ from termstatus.segments.chezmoi import (
     detect_chezmoi_root,
     generate_chezmoi_segment,
 )
+from termstatus.segments.constants import get_icon
 from termstatus.segments.git import GitInfo
 
 
@@ -67,9 +68,9 @@ class TestFormatRepo:
         assert results[1].column == 1
         assert "ovl" in results[1].segment.text
         assert "main" in results[1].segment.text
-        assert results[2].column == 2
-        assert results[2].segment.text.startswith("[") and results[2].segment.text.endswith("]")
-        assert results[3].column == 4
+        assert results[2].column == 1
+        assert get_icon("clean") in results[2].segment.text
+        assert results[3].column == 1
 
     def test_dirty_repo_with_ahead_behind(self):
         info = GitInfo(
@@ -90,8 +91,8 @@ class TestFormatRepo:
         assert results[1].column == 1
         assert "base" in results[1].segment.text
         assert "feature" in results[1].segment.text
-        assert results[2].column == 2
-        assert results[3].column == 4
+        assert results[2].column == 1
+        assert results[3].column == 1
         assert "↑2" in results[3].segment.text
         assert "↓1" in results[3].segment.text
 
@@ -111,7 +112,7 @@ class TestFormatRepo:
         assert len(results) == 3
         assert results[0].column == 0
         assert results[1].column == 1
-        assert results[2].column == 2
+        assert results[2].column == 1
 
     def test_lead_is_branch_icon_not_label(self):
         info = GitInfo(

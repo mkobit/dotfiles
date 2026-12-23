@@ -25,7 +25,7 @@ def detect_chezmoi_root(cwd: Path) -> Path | None:
     return None
 
 
-_MAX_BRANCH_LEN = 24
+_MAX_BRANCH_LEN = 32
 
 
 def _truncate(text: str, max_len: int) -> str:
@@ -75,7 +75,7 @@ def _format_repo(
         SegmentGenerationResult(
             line=line,
             index=0,
-            column=2,
+            column=1,
             segment=Segment(text=badge_text),
             generator="internal.chezmoi",
             cache_duration=TimeDelta(seconds=5),
@@ -88,7 +88,7 @@ def _format_repo(
             SegmentGenerationResult(
                 line=line,
                 index=10,
-                column=4,
+                column=1,
                 segment=Segment(text=" ".join(right_filled)),
                 generator="internal.chezmoi",
                 cache_duration=TimeDelta(seconds=5),

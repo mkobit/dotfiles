@@ -56,3 +56,17 @@ def test_stat_pairs_fold_on_a_narrow_terminal(width: int, rows: int) -> None:
     lines = render_lines(None, None, segments, terminal_width=width)
     assert len(lines) == rows + 2
     assert any("~400k" in line for line in lines)
+
+
+@pytest.mark.parametrize(("width", "beside"), [(120, True), (50, False)])
+def test_meters_go_beside_identity_rows_when_they_fit(width: int, beside: bool) -> None:
+    segments = [
+        SegmentGenerationResult(line=0, index=0, column=1, generator="test", segment=Segment(text="model " * 5)),
+        SegmentGenerationResult(line=STATS_LINE, index=0, column=0, generator="test", segment=Segment(text="5h")),
+        SegmentGenerationResult(
+            line=STATS_LINE, index=1, column=1, generator="test", segment=Segment(text="63% left now")
+        ),
+    ]
+    lines = render_lines(None, None, segments, terminal_width=width)
+    assert any("model" in line and "63%" in line for line in lines) is beside
+    assert any("63% left now" in line for line in lines)

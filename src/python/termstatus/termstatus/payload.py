@@ -101,6 +101,7 @@ class StatusLineStdIn:
     cost: CostInfo = field(default_factory=CostInfo)
     context_window: ContextWindowInfo = field(default_factory=ContextWindowInfo)
     exceeds_200k_tokens: bool | None = False
+    fast_mode: bool | None = False
     rate_limits: RateLimits | None = field(default_factory=RateLimits)
     session_id: str | None = None
     session_name: str | None = None
@@ -149,6 +150,7 @@ class StatusLineStdIn:
             cost=cost,
             context_window=cw,
             exceeds_200k_tokens=data.get("exceeds_200k_tokens", False),
+            fast_mode=data.get("fast_mode", False),
             rate_limits=rl,
             session_id=data.get("session_id"),
             session_name=data.get("session_name"),

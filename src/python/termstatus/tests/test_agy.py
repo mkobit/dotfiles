@@ -536,13 +536,9 @@ def test_format_reset_duration(monkeypatch: pytest.MonkeyPatch) -> None:
     assert strip_ansi(format_reset_duration(TimeDelta(hours=2, minutes=15)) or "") == "↻ 2h15m"
     monkeypatch.delenv("TERMSTATUS_NO_ICONS", raising=False)
 
-    short_reset = format_reset_duration(TimeDelta(seconds=1800))
-    assert short_reset is not None
-    assert CYAN in short_reset
-
-    long_reset = format_reset_duration(TimeDelta(seconds=1801))
-    assert long_reset is not None
-    assert DIM in long_reset
+    colored = format_reset_duration(TimeDelta(seconds=1800), meter_color(10))
+    assert colored is not None
+    assert colored.startswith(meter_color(10))
 
 
 def test_quota_labels_disambiguate_multiple_buckets_sharing_interval() -> None:

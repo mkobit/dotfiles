@@ -286,7 +286,7 @@ def _quota_interval(name: str) -> str | None:
     return None
 
 
-def format_reset_duration(reset_in: TimeDelta | None) -> str | None:
+def format_reset_duration(reset_in: TimeDelta | None, color: str = DIM) -> str | None:
     if reset_in is None or reset_in.total("seconds") <= 0:
         return None
     total_seconds = int(reset_in.total("seconds"))
@@ -300,17 +300,14 @@ def format_reset_duration(reset_in: TimeDelta | None) -> str | None:
         duration = f"{hours}h{minutes}m" if minutes > 0 else f"{hours}h"
     else:
         duration = f"{max(1, minutes)}m"
-    formatted = f"↻ {duration}"
-    if total_seconds <= 1800:
-        return f"{CYAN}{formatted}{RESET}"
-    return f"{DIM}{formatted}{RESET}"
+    return f"{color}↻ {duration}{RESET}"
 
 
 def _format_quota_pair(name: str, quota: Quota, *, is_ambiguous: bool) -> tuple[str, str]:
     label = _format_quota_label(name, disambiguate=is_ambiguous) or name
     icon_text = f"{fullness_icon(quota.remaining)} " if use_icons() else ""
     value = f"{meter_color(quota.remaining)}{icon_text}{_format_meter(quota.remaining)}{RESET}"
-    reset = format_reset_duration(quota.reset_in)
+    reset = format_reset_duration(quota.reset_in, meter_color(quota.remaining))
     return f"{DIM}{label}{RESET}", f"{value} {reset}" if reset is not None else value
 
 

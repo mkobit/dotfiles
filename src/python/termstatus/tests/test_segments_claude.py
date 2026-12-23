@@ -82,6 +82,11 @@ class TestFormatModelInfo:
         payload = StatusLineStdIn(model=ModelInfo(display_name="X"), effort=EffortInfo(level="high"))
         assert "high" in " ".join([r.segment.text for r in format_model_info(payload)])
 
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_fast_mode_shown_only_when_on(self, enabled: bool) -> None:
+        payload = StatusLineStdIn.from_dict({"fast_mode": enabled})
+        assert ("fast" in " ".join(r.segment.text for r in format_model_info(payload))) is enabled
+
     def test_agent_name_present(self) -> None:
         payload = StatusLineStdIn(
             model=ModelInfo(display_name="X"),
