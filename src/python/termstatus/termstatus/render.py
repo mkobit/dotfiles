@@ -11,7 +11,7 @@ from rich.text import Text
 
 from termstatus.layout import SegmentGenerationResult
 from termstatus.payload import StatusLineStdIn
-from termstatus.segments.constants import BOLD, RESET
+from termstatus.segments.constants import BOLD, PINK, RESET
 from termstatus.segments.git import GitInfo
 
 
@@ -259,7 +259,7 @@ def render_lines(
 
     title: Text | None = None
     if payload is not None and bool(payload.session_name):
-        session_text = Text.from_ansi(f"{BOLD}#{payload.session_name}{RESET}", no_wrap=True)
+        session_text = Text.from_ansi(f"{BOLD}{PINK}#{payload.session_name}{RESET}", no_wrap=True)
         session_text.overflow = "ellipsis"
         # The title must not take the dim style of the border.
         session_text.stylize("not dim")
