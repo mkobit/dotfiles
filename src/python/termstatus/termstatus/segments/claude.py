@@ -20,6 +20,7 @@ from termstatus.segments.constants import (
     get_icon,
 )
 
+_EFFORT_LINE = 1
 _USAGE_LINE = 9
 _CONTEXT_LINE = 10
 
@@ -78,32 +79,15 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
             ),
         ]
     if bool(payload.effort.level):
+        color = _effort_color(payload.effort.level)
         results = [
             *results,
-            _segment(0, 1, f"{_effort_color(payload.effort.level)}{get_icon('effort')}{RESET} {payload.effort.level}"),
+            _segment(_EFFORT_LINE, 0, f"{color}{get_icon('effort')}{RESET}"),
+            _segment(_EFFORT_LINE, 1, payload.effort.level),
         ]
     if bool(payload.fast_mode):
-        results = [*results, _segment(0, 1, f"{AMBER}{get_icon('fast')} fast{RESET}")]
+        results = [*results, _segment(_EFFORT_LINE, 1, f"{AMBER}{get_icon('fast')} fast{RESET}")]
     return results
-
-
-def format_session_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
-    if not bool(payload.cost.total_duration_ms):
-        return []
-
-    elapsed_seconds = payload.cost.total_duration_ms // 1000
-    hours, remainder = divmod(elapsed_seconds, 3600)
-    minutes, seconds = divmod(remainder, 60)
-    timer = f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours > 0 else f"{minutes:02d}:{seconds:02d}"
-    return [
-        SegmentGenerationResult(
-            line=0,
-            index=20,
-            column=1,
-            generator="internal.claude",
-            segment=Segment(text=f"{_label(get_icon('time'))} {timer}"),
-        )
-    ]
 
 
 def _format_limits(payload: StatusLineStdIn) -> list[tuple[str, str]]:

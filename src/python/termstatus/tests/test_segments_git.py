@@ -101,10 +101,10 @@ class TestFormatGitFull:
         assert get_icon("worktree") in " ".join([r.segment.text for r in res])
         assert get_icon("branch") not in " ".join([r.segment.text for r in res])
 
-    def test_placed_on_line_1(self) -> None:
+    def test_chips_go_on_the_row_below_the_branch(self) -> None:
         res = format_git_full(_git_info())
         assert res is not None
-        assert (res[0].line if res else None) == 1
+        assert [r.line for r in res] == [3, 3, 4, 4]
 
     def test_returns_none_for_none_input(self) -> None:
         assert format_git_full(None) == []

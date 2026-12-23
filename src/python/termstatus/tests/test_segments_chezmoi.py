@@ -165,8 +165,7 @@ class TestGenerateChezmoiSegment:
         generators = {r.generator for r in results}
         assert "internal.chezmoi" in generators
         lines = {r.line for r in results}
-        assert 2 in lines
-        assert 3 in lines
+        assert lines == {3, 4, 5, 6}
 
     @patch("termstatus.segments.chezmoi.fetch_git_info", new_callable=AsyncMock)
     async def test_no_repos_returns_empty(self, mock_fetch: AsyncMock, tmp_path: Path):
@@ -185,7 +184,7 @@ class TestGenerateChezmoiSegment:
         results = await generate_chezmoi_segment(tmp_path, tmp_path)
 
         assert len(results) >= 1
-        assert all(r.line == 2 for r in results)
+        assert {r.line for r in results} == {3, 4}
         assert {r.generator for r in results} == {"internal.chezmoi"}
 
     @patch("termstatus.segments.chezmoi.fetch_git_info", new_callable=AsyncMock)

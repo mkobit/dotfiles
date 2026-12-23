@@ -29,10 +29,10 @@ def format_directory(cwd: Path) -> list[SegmentGenerationResult]:
     cwd_link = f"\033]8;;file://{cwd}\033\\{display_path(cwd)}\033]8;;\033\\"
     return [
         SegmentGenerationResult(
-            line=1, index=5, column=0, generator="internal.workspace", segment=Segment(text=get_icon("dir"))
+            line=2, index=5, column=0, generator="internal.workspace", segment=Segment(text=get_icon("dir"))
         ),
         SegmentGenerationResult(
-            line=1,
+            line=2,
             index=5,
             column=1,
             generator="internal.workspace",
@@ -48,7 +48,7 @@ def format_obsidian_vault(cwd: Path) -> list[SegmentGenerationResult]:
             vault_name = current.name
             return [
                 SegmentGenerationResult(
-                    line=1,
+                    line=2,
                     index=40,
                     column=4,
                     generator="internal.workspace",

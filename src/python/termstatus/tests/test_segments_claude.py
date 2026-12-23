@@ -12,7 +12,6 @@ from termstatus.segments.claude import (
     _format_tokens_compact,
     format_context_usage,
     format_model_info,
-    format_session_info,
     format_usage,
 )
 from termstatus.segments.constants import (
@@ -95,23 +94,6 @@ class TestFormatModelInfo:
         res = format_model_info(payload)
         assert res is not None
         assert "my-agent" in " ".join([r.segment.text for r in res])
-
-
-class TestFormatSessionInfo:
-    def test_session_id_hash_not_shown(self) -> None:
-        payload = StatusLineStdIn(session_id="abc123def456")
-        res = format_session_info(payload)
-        assert res == []
-
-    def test_timer_formatted(self) -> None:
-        payload = StatusLineStdIn(cost=CostInfo(total_duration_ms=3_661_000))
-        res = format_session_info(payload)
-        assert res is not None
-        assert "01:01:01" in " ".join([r.segment.text for r in res])
-
-    def test_returns_none_with_no_data(self) -> None:
-        res = format_session_info(StatusLineStdIn())
-        assert res == []
 
 
 class TestFormatUsage:
