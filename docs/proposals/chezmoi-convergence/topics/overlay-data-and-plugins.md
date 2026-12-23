@@ -5,8 +5,12 @@ A useful explanation links the result to the input that set it and to each rule 
 
 ## Evidence and cases
 
-The [base init template](../../../../src/chezmoi/.chezmoi.toml.tmpl) supplies host choices. The [authored plugin resolver](../../../../src/chezmoi/.chezmoitemplates/ai/authored-plugins) uses defaults, per-plugin choices, and host support.
-The [ignore rules](../../../../src/chezmoi/.chezmoitemplates/ai/plugin-ignore) and [bridge](../../../../src/chezmoi/.chezmoitemplates/ai/plugin-bridge) turn those choices into file and registration decisions.
+The [base init template](../../../../src/chezmoi/.chezmoi.toml.tmpl) supplies host choices. The [catalog parser](../../../../src/python/ai_content/ai_content/catalog.py) combines defaults, per-plugin choices, and host support, and rejects unknown keys.
+The [`ai_content` package](../../../../src/python/ai_content/README.md) then builds the files and registers the plugins. Before [#1479](https://github.com/mkobit/dotfiles/pull/1479), templates and a bridge script did this.
+
+File names decided one conflict without a message.
+In a test with chezmoi 2.72.0, an overlay value in `.chezmoidata/ai/overlay.toml` lost to a base value in `.chezmoidata/ai/plugins/`, because data files merge in path order.
+A value in the config `[data]` table always won. [#1494](https://github.com/mkobit/dotfiles/pull/1494) tells overlays to change base items there, but nothing reports a value that lost.
 
 Compare the base alone with one synthetic overlay that changes a plugin's host list and excludes one skill.
 Show which input wins, which hosts receive the plugin files, and which registration actions follow.

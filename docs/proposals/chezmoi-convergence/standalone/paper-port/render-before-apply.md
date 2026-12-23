@@ -32,4 +32,13 @@ An eval wrapper could call the output step. It should use the deployment rendere
 - If an external or a secret is required, show the missing input or require an explicit way to supply it. Do not silently substitute a redacted value and call the result equivalent.
 - When staging inputs are synthetic, identify them as such. Compare the result only with plans that use equivalent inputs.
 
+## Evidence from a schema change
+
+Two checks found or excluded problems in the AI catalog work ([#1490](https://github.com/mkobit/dotfiles/pull/1490), [#1494](https://github.com/mkobit/dotfiles/pull/1494)) that fixture tests did not cover:
+
+- **Compare two renders.** The old and the new schema, with the same pinned archives, had to build identical trees. This separated the schema change from an unrelated skill edit in the same plan.
+- **Plan against the real home without writes.** This stopped on a rendered config that was older than its template. A fixture home always has a new config.
+
+Try a command that compares the packages of two source revisions for one profile.
+
 The exact command names and the manifest format remain open.

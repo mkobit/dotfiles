@@ -49,6 +49,18 @@ If the tool has a record of an earlier managed placement, show it separately.
 Disabling the install does not request removal.
 See [artifact selection](artifact-selection.md) for the source cases.
 
+## Evidence from the AI catalog
+
+The [catalog schema change](https://github.com/mkobit/dotfiles/pull/1494) uses inherited defaults plus exclusions for plugins, skills, and agents. It gives three points for this comparison:
+
+- **Off must be a value.** Maps merge and lists replace, so an overlay cannot delete an inherited entry. An `activate` list has the opposite problem: an overlay that replaces it must repeat each base name.
+- **Use one switch for each question.** `installation_method` says how content arrives, and `hosts` says where it goes. With a separate `enabled` flag, an item could be enabled and have no hosts.
+- **Opt in at the download.** A declared item is on, but its archive is off until a profile selects it. A new base archive then does not download on an overlay host. A skill that the base adds from a selected archive does turn on, without a choice by the overlay.
+
+An item that is off still downloads its archive there. Only the switch on the archive stops the fetch.
+
+[D10](../decisions/d10.md) accepts this for content. Only the profile of a machine selects an upstream source.
+
 Compare explicit selection for installs and actions with inherited defaults plus exclusions.
 The test is whether a new base operation can ship without adding overlay checks to the base code or silently changing what existing overlay hosts run.
-Decide separately which ordinary file placements can inherit by default. The profile should not need to list every config file to control installs and scripts.
+Decide separately which other file placements can inherit by default. The profile should not need to list every config file to control installs and scripts.

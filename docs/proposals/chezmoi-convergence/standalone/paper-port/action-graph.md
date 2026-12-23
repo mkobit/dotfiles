@@ -53,5 +53,10 @@ Compare these separate rerun policies using the same graph: a check of current h
 
 A second case stops a running service, replaces a file, and restores the service. A dependency that requires a successful write would block the restore after a failure. Decide whether to support an explicit completion edge or put stop, write, and restore behind one provider contract. An ordinary success dependency does not solve that case.
 
+A third case moves a registration to a new address. A provider cannot always express this as remove and then add.
+Removing a Claude Code marketplace also deletes the options, secrets, and data of its plugins, so the [installer](../../../../../src/python/ai_content/README.md#install) reports the refused move and leaves the removal to a person.
+For Codex, the [host rules](../../../../designs/ai-content-lifecycle.md#host-rules) do use remove and then add.
+A provider contract needs separate operations for move, disable, and remove, and must say what each one deletes.
+
 See [dynamic dependencies](dynamic-dependencies.md) for cases where artifact contents are needed to finish the plan.
 See [run diagnostics](run-diagnostics.md#paper-journey) for a timed run where independent work overlaps a fetch.

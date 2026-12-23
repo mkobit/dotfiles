@@ -10,7 +10,7 @@ A host choice answers where an action is eligible to run. A trigger answers when
 | Read | Does source inspection rebuild assembly state or fetch an external? |
 | Init | Which settings does the [init template](../../../../src/chezmoi/.chezmoi.toml.tmpl) select for this host? |
 | Update | Does the [binary update workflow](../../../../.github/workflows/binary-tool-updates.yml) change a source pin without applying to a host? |
-| Apply | What starts the [Python CLI installer](../../../../src/chezmoi/.chezmoiscripts/run_onchange_after_08_install-local-bin-tools.sh.tmpl) or the [plugin bridge](../../../../src/chezmoi/.chezmoiscripts/run_after_agent-plugin-bridge.sh.tmpl)? |
+| Apply | What starts the [Python CLI installer](../../../../src/chezmoi/.chezmoiscripts/run_onchange_after_08_install-local-bin-tools.sh.tmpl) or the [AI content script](../../../../src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl)? |
 | Use | Does a caller such as the [Zellij layout](../../../../src/chezmoi/dot_config/zellij/layouts/project.kdl.tmpl) start the command only when the user opens it? |
 
 Compare a laptop and two synthetic remote profiles that share a platform but differ in package source and permitted actions.
