@@ -27,7 +27,7 @@ def test_private_clone_uses_local_mixin_without_docker_io_refs():
     assert "name" not in environment
     assert environment["args"]["agent"]["default"] == "codex"
     assert environment["agent"] == "${{ env.args.agent }}"
-    assert environment["workspace"]["clone"] is False
+    assert environment["workspace"]["clone"] is True
     assert environment["workspace"]["path"] == ".."
     assert environment["kits"] == ["./kit"]
     assert "sandboxOptions" not in environment

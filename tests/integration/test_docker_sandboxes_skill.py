@@ -226,8 +226,8 @@ def test_codex_launcher_preserves_guest_arguments_logs_and_exit_code(tmp_path: P
     assert set(log.read_text().splitlines()) == {"guest stderr", "guest stdout"}
 
 
-def test_skill_ships_parameterized_direct_mounted_environment_template() -> None:
-    """Keep a single parameterized, project-owned, direct-mounted starter template."""
+def test_skill_ships_parameterized_private_clone_environment_template() -> None:
+    """Keep a single parameterized, project-owned, private-clone starter template."""
     templates = sorted(path.name for path in TEMPLATES_DIR.iterdir() if path.is_file())
     assert templates == ["sbxenv.yaml"]
 
@@ -235,7 +235,7 @@ def test_skill_ships_parameterized_direct_mounted_environment_template() -> None
     assert template["schemaVersion"] == "1"
     assert template["args"]["agent"]["default"] == "codex"
     assert template["agent"] == "${{ env.args.agent }}"
-    assert template["workspace"] == {"path": "..", "clone": False}
+    assert template["workspace"] == {"path": "..", "clone": True}
     assert template["kits"] == ["./kit"]
     assert not {"secrets", "bindings", "registries", "mcp", "additionalWorkspaces"} & set(template)
 

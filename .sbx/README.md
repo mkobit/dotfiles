@@ -2,7 +2,7 @@
 
 This directory defines the repository-owned Docker Sandbox (SBX) environment for unattended coding work:
 
-- [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: false` (mounts parent workspace `..`), and the local multi-agent v3 mixin (`./kit`). It contains no `docker.io` image references.
+- [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: true` (creates a private guest Git clone from `..`), and the local multi-agent v3 mixin (`./kit`). It contains no `docker.io` image references.
 - [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, `shell`, and future `agy` guests.
 - [kit/Dockerfile](kit/Dockerfile): pre-stages `mise`, `uv`, `chezmoi`, and `python` and packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
 - [kit/install.sh](kit/install.sh): installs missing system packages, trusts `.mise/config.toml`, and runs `uv sync --all-packages --frozen`.
@@ -16,7 +16,7 @@ Chezmoi installs the release archive on Linux and macOS.
 ## Workload and tools
 
 The mixin keeps the selected workload's native launch command.
-[sbxenv.yaml](sbxenv.yaml) defaults to `clone: false` (mounting `..`).
+[sbxenv.yaml](sbxenv.yaml) defaults to `clone: true` (creating a private guest Git clone from `..`).
 Use `clone: true` in a separate local environment file (run from a standalone clone or the main repository, not a Git worktree) when you want a private Git clone.
 The same `./kit` mixin supports multiple agents:
 

@@ -602,27 +602,37 @@ def _render_sbx_oauth_script(
     )
 
 
-def test_sbx_oauth_init_defaults_to_false_in_ci(tmp_path):
-    """Keep SBX OAuth opt-in disabled by default in non-interactive/CI init."""
+def test_sbx_oauth_init_defaults(tmp_path):
+    """Default SBX OAuth to false in CI and true in personal non-CI init."""
     chezmoi = shutil.which("chezmoi")
     assert chezmoi is not None
-    initialized = (
-        ChezmoiCli(
-            executable=chezmoi,
-            config="/dev/null",
-            config_format="toml",
-            source=REPO_ROOT,
-            destination=tmp_path,
+
+    def init_with_env(env_updates: dict[str, str | None]) -> bool:
+        env = os.environ.copy()
+        for key, value in env_updates.items():
+            if value is None:
+                env.pop(key, None)
+            else:
+                env[key] = value
+        initialized = (
+            ChezmoiCli(
+                executable=chezmoi,
+                config="/dev/null",
+                config_format="toml",
+                source=REPO_ROOT,
+                destination=tmp_path,
+            )
+            .execute_template(
+                file=CHEZMOI_SOURCE / ".chezmoi.toml.tmpl",
+                init=True,
+                override_data={"chezmoi": {"os": "linux", "arch": "amd64"}},
+            )
+            .run(env=env, check=True)
         )
-        .execute_template(
-            file=CHEZMOI_SOURCE / ".chezmoi.toml.tmpl",
-            init=True,
-            override_data={"chezmoi": {"os": "linux", "arch": "amd64"}},
-        )
-        .run(env={**os.environ, "CI": "1"}, check=True)
-    )
-    data = tomllib.loads(initialized.stdout)["data"]
-    assert data["sbx"]["oauth"]["configure"] is False
+        return tomllib.loads(initialized.stdout)["data"]["sbx"]["oauth"]["configure"]
+
+    assert init_with_env({"CI": "1"}) is False
+    assert init_with_env({"CI": None}) is True
 
 
 @pytest.mark.parametrize(
@@ -631,15 +641,14 @@ def test_sbx_oauth_init_defaults_to_false_in_ci(tmp_path):
         ("none", False),
         ("none", True),
         ("github_releases", False),
+        ("github_releases", None),
     ],
 )
 def test_sbx_oauth_script_renders_only_when_opted_in(method, configure):
-    rendered = _render_sbx_oauth_script(
-        {
-            "local": {"bin": {"sbx": {"installation_method": method}}},
-            "sbx": {"oauth": {"configure": configure}},
-        }
-    )
+    override: dict[str, object] = {"local": {"bin": {"sbx": {"installation_method": method}}}}
+    if configure is not None:
+        override["sbx"] = {"oauth": {"configure": configure}}
+    rendered = _render_sbx_oauth_script(override)
     assert rendered.returncode == 0, rendered.stderr
     assert rendered.stdout == ""
 
