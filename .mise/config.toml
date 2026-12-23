@@ -76,11 +76,6 @@ description = "Show what the next chezmoi apply changes in the AI hosts"
 shell = "bash -euo pipefail -c"
 run = "chezmoi execute-template --file src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl | sh -s plan"
 
-[tasks."ai:verify"]
-description = "Compare the installed AI content with the records of the last apply"
-shell = "bash -euo pipefail -c"
-run = "chezmoi execute-template --file src/chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl | sh -s verify"
-
 [tasks."test:integration"]
 description = "Run system integration tests"
 depends = ["python:sync"]

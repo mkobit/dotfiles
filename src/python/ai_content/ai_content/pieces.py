@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import posixpath
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
-from ai_content.tree import ContentError, Directory, Entry, File, Tree, check_links
+from ai_content.tree import ContentError, Directory, Entry, File, Tree, check_links, subtree
 
 if TYPE_CHECKING:
     from ai_content.catalog import Source
@@ -19,6 +19,7 @@ SKILL_FOLDERS = {
     "cursor": ".cursor/skills",
 }
 AGENT_FOLDERS = {"claude": ".claude/agents", "codex": ".codex/agents"}
+CURSOR_PLUGINS = ".cursor/plugins/local"
 
 # A host can load a folder with one of these as a complete plugin, with hooks and MCP servers.
 _PLUGIN_NAMES = {".antigravity-plugin", ".claude-plugin", ".codex-plugin", ".cursor-plugin", ".plugin", "plugin.json"}
@@ -45,7 +46,6 @@ class FolderCopy:
     host: str
     path: str  # relative to the home directory
     tree: Mapping[str, Entry]
-    pins: Mapping[str, Any]
 
 
 @dataclass(frozen=True)
@@ -79,7 +79,7 @@ def _skill(source: Source, name: str, tree: Mapping[str, Entry]) -> Tree:
     if source.skill_file is not None or not isinstance(entry, Directory):
         raise _missing(source, name)
     check_links(tree, path)
-    skill = {other[len(path) + 1 :]: item for other, item in tree.items() if other.startswith(f"{path}/")}
+    skill = subtree(tree, path)
     if any(other.split("/")[0].casefold() in _PLUGIN_NAMES for other in skill):
         raise ContentError(f"{path!r} is a plugin and not only a skill")
     if not isinstance(skill.get("SKILL.md"), File):
@@ -99,7 +99,7 @@ def take_skills(source: Source, tree: Mapping[str, Entry]) -> tuple[Sequence[Plu
             skills.append(PluginSkill(name, selection.plugin, selection.hosts, content))
             continue
         copies.extend(
-            FolderCopy(source.name, host, f"{SKILL_FOLDERS[host]}/{name}", content, source.pins)
+            FolderCopy(f"ai.plugins.{source.name}", host, f"{SKILL_FOLDERS[host]}/{name}", content)
             for host in selection.hosts
         )
     return skills, copies
@@ -168,7 +168,9 @@ def take_agents(source: Source, tree: Mapping[str, Entry]) -> Sequence[FolderCop
         for host in selection.hosts:
             if host not in AGENT_FOLDERS:
                 skill = {"SKILL.md": _as_skill(agent)}
-                copies.append(FolderCopy(source.name, host, f"{SKILL_FOLDERS[host]}/{agent.name}", skill, source.pins))
+                copies.append(
+                    FolderCopy(f"ai.plugins.{source.name}", host, f"{SKILL_FOLDERS[host]}/{agent.name}", skill)
+                )
                 continue
             entry, suffix = (_as_codex_role(agent), "toml") if host == "codex" else (File(file.data), "md")
             folder = native.setdefault(host, {})
@@ -176,7 +178,7 @@ def take_agents(source: Source, tree: Mapping[str, Entry]) -> Sequence[FolderCop
                 raise ContentError(f"two selected agents have the name {agent.name!r}")
             folder[f"{agent.name}.{suffix}"] = entry
     copies.extend(
-        FolderCopy(source.name, host, f"{AGENT_FOLDERS[host]}/{source.name}", folder, source.pins)
+        FolderCopy(f"ai.plugins.{source.name}", host, f"{AGENT_FOLDERS[host]}/{source.name}", folder)
         for host, folder in sorted(native.items())
     )
     return copies

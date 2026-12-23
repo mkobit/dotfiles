@@ -45,6 +45,9 @@
 **/__pycache__/**
 **/*.pyc
 
+# The ignore patterns also apply to externals. Keep each file of an upstream source.
+!.local/share/dotfiles-ai/sources/**
+
 {{- $microvmEnabled := and (eq (dig "local" "bin" "openshell" "microvm" false .) true) (includeTemplate "openshell/microvm-enabled" .) }}
 # The GitHub App key stays in private local storage.
 .config/github-apps/mkobit-agent-dev.pem

@@ -149,3 +149,16 @@ def add_entry(tree: Tree, path: str, entry: Entry) -> None:
     if path in tree and not (isinstance(entry, Directory) and isinstance(tree[path], Directory)):
         raise ContentError(f"duplicate path {path!r}")
     tree[path] = entry
+
+
+def subtree(tree: Mapping[str, Entry], folder: str) -> Tree:
+    """Return the content of a folder, which can be a link."""
+    root = resolve(tree, folder)
+    prefix = "" if root == "." else f"{root}/"
+    return {path[len(prefix) :]: entry for path, entry in tree.items() if path.startswith(prefix)}
+
+
+def add_tree(tree: Tree, folder: str, content: Mapping[str, Entry]) -> None:
+    """Add content below a folder. An empty content adds nothing."""
+    for path, entry in sorted(content.items()):
+        add_entry(tree, f"{folder}/{path}", entry)

@@ -1,29 +1,32 @@
 # ai-content
 
-Builds AI tool content from pinned archives and authored sources.
+Builds AI tool content from extracted archives and authored sources, and makes each host hold it.
 See the [AI content lifecycle design](../../../docs/designs/ai-content-lifecycle.md).
 `chezmoi apply` runs it in [`run_after_ai-content.sh.tmpl`](../../chezmoi/.chezmoiscripts/run_after_ai-content.sh.tmpl).
 
 ```sh
-PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content build \
-  --catalog catalog.json --archives archives/ --output packages/ --authored authored/
+PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
+  --catalog catalog.json --sources sources/ --authored authored/ \
+  --output ~/.local/share/<folder> --home ~
 ```
 
+| Command | Action |
+|---|---|
+| `build` | Write the `<host>/<marketplace>/` trees to `--output`. It has no `--home` |
+| `apply` | Build, then install and remove until each host matches the catalog |
+| `plan` | Print the changes of `apply`, and write nothing |
+
 * `--catalog` is the merged `ai` table as JSON. Use `-` for stdin.
-* `--archives` holds one `<source>.tar.gz` for each selected source.
-* `--output` receives `<host>/<marketplace>/` trees.
-* `--authored` is optional. It holds `<marketplace>/<plugin>/` folders in their deployed form, without `dot_` or `exact_` names.
+* `--sources` holds one `<source>/` folder for each selected source. chezmoi downloads, checks, and extracts them.
+* `--authored` holds `<marketplace>/<plugin>/` folders in their deployed form, without `dot_` or `exact_` names.
 
-The command prints a JSON report with the path, digest, pins, and plugins of each package, and with the folders of direct skills and agents, which only `apply` writes.
-A source that fails is in `errors`, and the exit status is 1.
-Its last good trees stay, and the other sources continue.
-
-The command does not delete the tree of a source that you no longer declare, because a host can still have it registered.
+The commands build all content in memory first.
+The first content error stops the run before a change, with exit status 1.
 
 ## Upstream sources
 
 Each `ai.plugins.<name>` table is one pinned archive. All kinds have `installation_method`, `hosts`, `repo`, `ref`, `sha256`, and the optional `host`, `url`, and `version`.
-The `repo` and a 40-character `ref` are necessary also with a `url`.
+The [archive external](../../chezmoi/.chezmoiexternals/ai-archives.toml.tmpl) uses `ref`, `sha256`, `host`, and `url`.
 
 | `kind` | Keys | `select.<name>` keys |
 |---|---|---|
@@ -36,95 +39,81 @@ The `repo` and a 40-character `ref` are necessary also with a `url`.
 * An agent goes to `~/.claude/agents/<source>/` without changes, and to `~/.codex/agents/<source>/` as a TOML role.
   For Antigravity and Cursor, it becomes a skill with the file name as its name.
 * The compiler rejects an agent that Codex would ignore: a name of more than 64 characters or a description of more than 1024.
-* When a skill source fails, the authored marketplace that uses it keeps its last good tree.
 * The compiler rejects a skill folder that has a plugin manifest, because a host can load it as a plugin with hooks.
 
 ## Authored marketplaces
 
-With `--authored`, the compiler builds each `ai.marketplaces.<name>` that has `authored = true`.
-It skips the other marketplaces.
-One authored marketplace is one source, with the name `ai.marketplaces.<name>` in the report, and `pins` is `null`.
+The compiler builds each `ai.marketplaces.<name>` that has `authored = true`.
 
 | Table | Keys |
 |---|---|
-| `ai` | `default_hosts`, `environment` |
-| `ai.marketplaces.<name>` | `authored`, `display_name`, `hosts`, `order`, `owner`, `policy` |
-| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `enabled`, `environments`, `host_dirs`, `hosts`, `skills.<skill>` |
+| `ai` | `default_hosts` (necessary), `environment` |
+| `ai.marketplaces.<name>` | `authored`, `display_name`, `hosts`, `owner`, `policy` |
+| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `enabled`, `environments`, `hosts`, `skills.<skill>` |
 
 An unknown key, a value with a wrong type, or a declared plugin without a folder or an upstream skill is an error.
 A plugin folder does not need a declaration.
-A plugin with `enabled = false` is not built.
+A plugin with `enabled = false`, or with `environments` that do not contain `ai.environment`, is not built. Apply removes it.
+A plugin goes to the hosts that are in its own list and in the list of its marketplace.
 A marketplace folder without a plugin folder is an error.
 
 Each host tree has `plugins/<plugin>/` for each selected plugin.
 Claude Code and Codex trees also have a marketplace index.
 A package has only the content of its host:
 
-* `host_dirs.<host>` makes that folder the package of the host. Other hosts do not get it.
-  It cannot be `skills` or the name of a different host.
-  If it is not `<host>`, the plugin cannot also have `<host>/` content or a manifest of that host at its root.
 * A top-level folder with a host name goes only to that host.
 * `<host>/skills/<skill>` in the source goes to `skills/<skill>`, only for that host.
 * A native manifest of the host replaces the generated one, without changes. The compiler leaves out the manifests of other hosts.
   It must be a JSON object with the plugin name, and its `skills` paths must be folders in the package.
-* The compiler leaves out the files that `chezmoi apply` does not deploy, such as the plugin `README.md`, `AGENTS.md` files, `.evals` folders, and Python bytecode.
+* The compiler leaves out Python bytecode and `.DS_Store` files.
 
 The version of a generated manifest is `1.0.0+<first 12 characters of the package digest>`.
 The author is `author`, or else the marketplace `owner`, or else the marketplace name.
 
-Links and file names get the same checks as in an archive.
-Each link in a package must also have its target in that package.
-
-When a host has no plugins left, its old tree stays.
-`apply` unregisters and deletes it.
+A link must have its target in the same package.
 
 ## Install
 
-`apply` builds, then makes each host hold the declared marketplaces and plugins.
-`plan` prints the same changes and writes nothing. `verify` only reads files and compares them with the records.
+`apply` prints each change once. A second `apply` with the same catalog prints nothing.
+When a host command fails, `apply` reports it, stops work on that host, continues with the other hosts, and exits with status 1.
+The next `apply` converges.
 
-```sh
-PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content plan \
-  --catalog catalog.json --archives archives/ --authored authored/ \
-  --output ~/.local/share/<folder> --home ~
-```
-
-* The records are in `~/.local/state/dotfiles/ai-content.json`. Do not edit this file. A damaged file stops the run.
+* Declared means installed and enabled. `apply` enables a plugin that you disabled.
 * `apply` removes a user-scope marketplace or plugin that the catalog does not declare, also one that you added.
   To keep it, declare `ai.marketplaces.<name>` with `policy = "ignore"`.
-* `apply` keeps project-scope plugins, plugins that do not come from a marketplace, and plugins that a declared Claude Code plugin needs.
-* When a source does not build, `apply` keeps its items, installs the other sources, and removes nothing until each source builds.
-* When a plugin does not install, `apply` keeps an owned plugin with the same name from a different marketplace.
-* A new `source_locator` replaces the registration. `apply` finds a change only for a marketplace that it registered.
-  Claude Code refuses to move a registered marketplace to a remote source, so `apply` then reports the command that you must run.
-* `apply` removes nothing from a host when its lists are not readable or the catalog is empty.
-* A plugin that you disabled stays disabled. Codex gets its update after you enable it.
-* Antigravity and Cursor read a plugin folder by name. A folder without a record stays when its content is different.
-* The folders of direct skills and agents have records too. `apply` takes over a folder without a record only when its content is the same.
-* `--skip-host` keeps a host and its records unchanged. `--refresh` also updates the marketplaces that hosts download.
+* `apply` keeps project-scope plugins, marketplaces that a project-scope plugin uses, built-in marketplaces, and plugins that do not come from a marketplace.
+* Declare each plugin that a Claude Code plugin needs as a dependency. `apply` removes an undeclared one.
+* For Antigravity, Cursor plugins, direct skills, and agents, `apply` removes only what it installed.
+  These hosts have no marketplaces, so `policy = "ignore"` also removes those copies.
+* A declared Cursor plugin, skill, or agent folder replaces a folder with the same name, also one that you made.
+  `apply` refuses a symlink on the way to the folder.
+* `apply` compares the Cursor plugins, skills, and agents on disk. It does not compare the copies that Codex and Antigravity make.
+  To replace an edited copy, uninstall the plugin and apply.
+* `--skip-host` does not change a host. `--refresh` also updates the marketplaces that hosts download.
+  `CHEZMOI_ARGS` gives the same result for `chezmoi apply -R`.
+
+`~/.local/state/dotfiles/ai-content.json` records what `apply` installed. Do not edit this file. A damaged file stops the run.
 
 A marketplace that a host downloads is an `ai.marketplaces.<name>` table with these keys:
 
 | Key | Value |
 |---|---|
-| `source_type` | `public`, `internal`, or `host-provided`, for a marketplace that the host registers itself |
-| `source_locator` | Repository or URL. Not for `host-provided` |
-| `hosts` | `claude`, `codex` |
-| `plugins.<plugin>` | `description`, `enabled`, `environments`, `hosts`, `order` |
+| `source_locator` | Repository or URL |
+| `hosts` | `claude`, `codex`. Other hosts cannot register a marketplace, and get nothing |
+| `plugins.<plugin>` | `description`, `enabled`, `environments`, `hosts` |
 
-`verify` does not read the Codex configuration, so it does not find a plugin that Codex no longer has registered.
+Claude Code refuses to move a registered marketplace to a new `source_locator`, and `apply` reports the error.
+Run `claude plugin marketplace remove <name>` and apply again. This deletes the options, secrets, and data of its plugins.
 
-`apply` and `plan` also read `CHEZMOI_ARGS`, so `chezmoi apply -R` works like `--refresh`.
-The first run on a machine takes the records of the earlier plugin bridge, and deletes its trees when no host uses them. An old catalog key stops the run.
+[`migrate.py`](ai_content/migrate.py) is temporary. It rejects old catalog keys, converts the first state format, and names the files of the earlier plugin bridge to delete.
 
 ## Pins
 
-The `sha256` of a source is the trust boundary. The build rejects an archive with a different digest, and keeps the last good tree.
-It does not list the hooks, scripts, or agents of a source, so read the upstream diff before you change a pin.
+The `sha256` of a source is the trust boundary. chezmoi stops `apply` when an archive has a different digest.
+The build does not list the hooks, scripts, or agents of a source, so read the upstream diff before you change a pin.
 
 ## Constraints
 
 [`resolve-interpreter.sh`](resolve-interpreter.sh) selects the Python that runs this package during apply: a managed one if present, or the system one.
 Use only the standard library, and keep Python 3.8 support.
 The package has no process lock. chezmoi stops a second `apply` while one runs, so do not run `ai_content apply` directly at the same time.
-Do not call `tarfile` extraction methods: Python 3.8 has no dependable extraction filters.

@@ -66,10 +66,6 @@ def add_marketplace(host, state, locator):
 def claude(state, args):  # noqa: C901 - one branch for each command
     plugins, marketplaces = state["plugins"], state["marketplaces"]
     if args == ["list", "--json"]:
-        try:
-            read(HOME / ".claude/plugins/installed_plugins.json", {})
-        except ValueError:
-            plugins = {}  # Claude Code reads a damaged file as empty.
         rows = [{"id": "privacy@builtin", "scope": "user", "enabled": True, "version": "unknown"}]
         for name, plugin in plugins.items():
             row = {"id": name, "scope": "user", "enabled": True, "version": "1", "installPath": "/cache", **plugin}
@@ -110,10 +106,6 @@ def claude(state, args):  # noqa: C901 - one branch for each command
         plugins[args[1]]["enabled"] = True
     elif args[0] != "update":
         fail(f"unknown command {args}")
-    folder = HOME / ".claude/plugins"
-    write(folder / "installed_plugins.json", {"plugins": {name: [{"scope": "user"}] for name in plugins}})
-    known = {name: {"installLocation": item["path"]} for name, item in marketplaces.items()}
-    write(folder / "known_marketplaces.json", known)
     return None
 
 
@@ -189,6 +181,8 @@ def agy(state, args):
         if plugins.pop(args[1], None) is None:
             fail("not installed")
         shutil.rmtree(root / args[1])
+    elif args[0] == "enable":
+        plugins[args[1]]["enabled"] = True
     else:
         fail(f"unknown command {args}")
     return None

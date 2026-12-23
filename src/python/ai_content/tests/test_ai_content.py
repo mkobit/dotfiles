@@ -1,185 +1,71 @@
-"""Tests for the public contract: archives and a catalog in, trees and a report out."""
+"""Tests for the public contract: extracted archives and a catalog in, trees out."""
 
-import gzip
-import hashlib
-import io
 import json
 import os
 import subprocess
 import sys
-import tarfile
 from pathlib import Path
 
 import pytest
+from workspace import CLAUDE, CODEX, PLUGIN, marketplace, snapshot
 
 from ai_content.__main__ import main
 
-REF = "a" * 40
-CLAUDE = ".claude-plugin/marketplace.json"
-CODEX = ".agents/plugins/marketplace.json"
 
-
-@pytest.fixture(autouse=True)
-def _temporary_home(tmp_path, monkeypatch):
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-
-
-def _member(name, data=b"", kind=tarfile.REGTYPE, mode=0o644, link="", mtime=0):
-    info = tarfile.TarInfo(name)
-    info.type, info.mode, info.linkname, info.mtime, info.size = kind, mode, link, mtime, len(data)
-    return info, data
-
-
-def _link(name, target):
-    return _member(name, kind=tarfile.SYMTYPE, link=target)
-
-
-def _tar(members):
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        for info, data in members:
-            archive.addfile(info, io.BytesIO(data))
-    return buffer.getvalue()
-
-
-def _marketplace(name="market", plugins=(("tool", "./"),)):
-    return json.dumps({"name": name, "plugins": [{"name": n, "source": s} for n, s in plugins]}).encode()
-
-
-def _files(files):
-    return [_member(f"top/{path}", data) for path, data in files.items()]
-
-
-class Workspace:
-    def __init__(self, root):
-        self.archives, self.output, self.plugins = root / "archives", root / "output", {}
-        self.catalog = root / "catalog.json"
-        self.archives.mkdir()
-
-    def add(self, name, members, **keys):
-        data = _tar(members)
-        (self.archives / f"{name}.tar.gz").write_bytes(data)
-        self.plugins[name] = {
-            "installation_method": "chezmoi_external",
-            "repo": "owner/repo",
-            "ref": REF,
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "hosts": ["claude"],
-            **keys,
-        }
-
-    def arguments(self, output=None):
-        self.catalog.write_text(json.dumps({"plugins": self.plugins}))
-        paths = {"--catalog": self.catalog, "--archives": self.archives, "--output": output or self.output}
-        return ["build", *(str(item) for pair in paths.items() for item in pair)]
-
-
-@pytest.fixture
-def workspace(tmp_path):
-    return Workspace(tmp_path)
-
-
-@pytest.fixture
-def build(workspace, capsys):
-    def run(output=None):
-        code = main(workspace.arguments(output))
-        out = capsys.readouterr().out
-        report = json.loads(out)
-        assert code == (1 if report["errors"] else 0)
-        return report
-
-    return run
-
-
-def _error(report):
-    (error,) = report["errors"]
-    return error["message"]
-
-
-def _snapshot(root):
-    return {
-        path.relative_to(root).as_posix(): (
-            oct(path.lstat().st_mode),
-            os.readlink(path) if path.is_symlink() else path.read_bytes() if path.is_file() else None,
-        )
-        for path in root.rglob("*")
+def test_upstream_marketplace_is_copied_without_changes(workspace):
+    files = {
+        CLAUDE: marketplace(plugins=[("tool", "./plugins/tool")]),
+        "plugins/tool/skills/a/SKILL.md": "text",
+        "plugins/tool/run.sh": "#!/bin/sh\n",
+        "plugins/tool/alias": ("skills/a",),
     }
-
-
-def test_upstream_marketplace_is_copied_without_changes(workspace, build):
-    members = [
-        *_files(
-            {CLAUDE: _marketplace(plugins=[("tool", "./plugins/tool")]), "plugins/tool/skills/a/SKILL.md": b"text"}
-        ),
-        _member("top/plugins/tool/run.sh", b"#!/bin/sh\n", mode=0o775),
-        _link("top/plugins/tool/alias", "skills/a"),
-    ]
-    workspace.add("source", members, version="1.2.3")
-    report = build()
-    digest = report["packages"][0].pop("digest")
-    assert len(digest) == 64
-    assert report == {
-        "errors": [],
-        "folders": [],
-        "packages": [
-            {
-                "source": "source",
-                "host": "claude",
-                "marketplace": "market",
-                "generated": False,
-                "path": "claude/market",
-                "changed": True,
-                "pins": {
-                    "repo": "owner/repo",
-                    "ref": REF,
-                    "sha256": workspace.plugins["source"]["sha256"],
-                    "version": "1.2.3",
-                },
-                "plugins": [{"name": "tool", "path": "plugins/tool"}],
-            }
-        ],
-    }
+    workspace.add("source", files, version="1.2.3")
+    (workspace.sources / "source/plugins/tool/run.sh").chmod(0o775)
+    assert workspace.build() == {"claude/market": {"tool": "plugins/tool"}}
     tree = workspace.output / "claude/market"
-    assert (tree / CLAUDE).read_bytes() == _marketplace(plugins=[("tool", "./plugins/tool")])
+    assert (tree / CLAUDE).read_text() == files[CLAUDE]
     assert (tree / "plugins/tool/skills/a/SKILL.md").stat().st_mode & 0o777 == 0o644
     assert (tree / "plugins/tool/run.sh").stat().st_mode & 0o777 == 0o755
     assert os.readlink(tree / "plugins/tool/alias") == "skills/a"
 
 
-def test_same_content_gives_identical_trees(workspace, build, tmp_path):
-    files = {CLAUDE: _marketplace(), "b": b"b", "a/x": b"x"}
-    hosts = ["codex", "claude"]
-    workspace.add("source", _files(files), hosts=hosts)
-    first = build(tmp_path / "one")
-    reordered = [_member(f"other/{path}", data, mtime=99, mode=0o600) for path, data in reversed(list(files.items()))]
-    workspace.add("source", reordered, hosts=hosts[::-1])
+def test_same_content_gives_identical_trees(workspace, tmp_path):
+    workspace.add("source", {CLAUDE: marketplace(), "b": "b", "a/x": "x"}, hosts=["codex", "claude"])
+    workspace.build(tmp_path / "one")
+    (workspace.sources / "source/b").chmod(0o600)
+    os.utime(workspace.sources / "source/b", (1, 1))
     previous = os.umask(0o077)
     try:
-        second = build(tmp_path / "two")
+        workspace.build(tmp_path / "two")
     finally:
         os.umask(previous)
-    assert [item["digest"] for item in first["packages"]] == [item["digest"] for item in second["packages"]]
-    assert [item["host"] for item in second["packages"]] == ["claude", "codex"]
-    one, two = _snapshot(tmp_path / "one/claude/market"), _snapshot(tmp_path / "two/claude/market")
-    assert one == two
+    for host in ("claude", "codex"):
+        one, two = (snapshot(tmp_path / name / host / "market") for name in ("one", "two"))
+        assert one
+        assert one == two
 
 
 @pytest.mark.parametrize(
     ("host", "files", "expected"),
     [
-        ("codex", {CODEX: _marketplace("codex-market"), CLAUDE: _marketplace("claude-market")}, "codex-market"),
-        ("codex", {CLAUDE: _marketplace("claude-market")}, "claude-market"),
-        ("claude", {CODEX: _marketplace("codex-market"), CLAUDE: _marketplace("claude-market")}, "claude-market"),
-        ("antigravity", {CODEX: _marketplace("codex-market")}, "codex-market"),
-        ("cursor", {CLAUDE: _marketplace("claude-market")}, "claude-market"),
+        ("codex", {CODEX: marketplace("codex-market"), CLAUDE: marketplace("claude-market")}, "codex-market"),
+        ("codex", {CLAUDE: marketplace("claude-market")}, "claude-market"),
+        ("claude", {CODEX: marketplace("codex-market"), CLAUDE: marketplace("claude-market")}, "claude-market"),
+        ("antigravity", {CODEX: marketplace("codex-market"), "plugin.json": "{}"}, "codex-market"),
+        ("cursor", {CLAUDE: marketplace("claude-market"), ".cursor-plugin/plugin.json": "{}"}, "claude-market"),
     ],
 )
-def test_host_uses_a_marketplace_that_it_can_read(workspace, build, host, files, expected):
-    workspace.add("source", _files(files), hosts=[host])
-    (package,) = build()["packages"]
-    assert (package["path"], package["generated"]) == (f"{host}/{expected}", False)
+def test_host_uses_a_marketplace_that_it_can_read(workspace, host, files, expected):
+    workspace.add("source", files, hosts=[host])
+    assert workspace.build() == {f"{host}/{expected}": {"tool": "."}}
+
+
+@pytest.mark.parametrize(
+    ("host", "manifest"), [("antigravity", "plugin.json"), ("cursor", ".cursor-plugin/plugin.json")]
+)
+def test_plugin_that_a_host_cannot_read_is_an_error(workspace, host, manifest):
+    workspace.add("source", {CLAUDE: marketplace()}, hosts=[host])
+    assert f"plugin 'tool' has no {manifest}" in workspace.error()
 
 
 @pytest.mark.parametrize(
@@ -187,7 +73,7 @@ def test_host_uses_a_marketplace_that_it_can_read(workspace, build, host, files,
     [
         (
             "claude",
-            ".claude-plugin/plugin.json",
+            PLUGIN,
             CLAUDE,
             {
                 "name": "source",
@@ -214,19 +100,17 @@ def test_host_uses_a_marketplace_that_it_can_read(workspace, build, host, files,
         ),
     ],
 )
-def test_marketplace_is_generated_when_the_host_can_read_none(workspace, build, host, manifest, index, expected):
-    workspace.add("source", _files({manifest: b'{"name": "tool"}'}), hosts=[host])
-    (package,) = build()["packages"]
-    assert (package["generated"], package["plugins"]) == (True, [{"name": "tool", "path": "plugins/tool"}])
-    tree = workspace.output / host / "source"
-    assert json.loads((tree / index).read_text()) == expected
-    assert (tree / "plugins/tool" / manifest).read_bytes() == b'{"name": "tool"}'
+def test_marketplace_is_generated_when_the_host_can_read_none(workspace, host, manifest, index, expected):
+    workspace.add("source", {manifest: '{"name": "tool"}'}, hosts=[host])
+    assert workspace.build() == {f"{host}/source": {"tool": "plugins/tool"}}
+    assert workspace.json(f"{host}/source/{index}") == expected
+    assert (workspace.output / host / "source/plugins/tool" / manifest).read_text() == '{"name": "tool"}'
 
 
-def test_codex_local_source_object_is_relative(workspace, build):
+def test_codex_local_source_object_is_relative(workspace):
     source = {"source": "local", "path": "./tool"}
-    workspace.add("source", _files({CODEX: _marketplace(plugins=[("tool", source)]), "tool/a": b""}), hosts=["codex"])
-    assert build()["packages"][0]["plugins"] == [{"name": "tool", "path": "tool"}]
+    workspace.add("source", {CODEX: marketplace(plugins=[("tool", source)]), "tool/a": ""}, hosts=["codex"])
+    assert workspace.build() == {"codex/market": {"tool": "tool"}}
 
 
 @pytest.mark.parametrize(
@@ -244,240 +128,223 @@ def test_codex_local_source_object_is_relative(workspace, build):
         None,
     ],
 )
-def test_source_that_is_not_a_folder_in_the_archive_is_rejected(workspace, build, source):
-    workspace.add("source", _files({CLAUDE: _marketplace(plugins=[("tool", source)]), "tool/a": b""}))
-    assert "'tool'" in _error(build())
-    assert not (workspace.output / "claude").exists()
+def test_source_that_is_not_a_folder_in_the_archive_is_rejected(workspace, source):
+    workspace.add("source", {CLAUDE: marketplace(plugins=[("tool", source)]), "tool/a": ""})
+    assert "'tool'" in workspace.error()
 
 
-def test_live_source_is_allowed_only_when_it_is_not_selected(workspace, build):
+def test_live_source_is_allowed_only_when_it_is_not_selected(workspace):
     plugins = [("tool", "./tool"), ("live", {"source": "github", "repo": "owner/other"})]
-    members = _files({CLAUDE: _marketplace(plugins=plugins), "tool/a": b""})
-    workspace.add("source", members, select={"tool": {"enabled": True}, "live": {"enabled": False}})
-    assert build()["packages"][0]["plugins"] == [{"name": "tool", "path": "tool"}]
-    workspace.add("source", members, select={"live": {"enabled": True}})
-    assert "'live'" in _error(build())
+    files = {CLAUDE: marketplace(plugins=plugins), "tool/a": ""}
+    workspace.add("source", files, select={"tool": {"enabled": True}, "live": {"enabled": False}})
+    assert workspace.build() == {"claude/market": {"tool": "tool"}}
+    workspace.catalog["plugins"]["source"]["select"] = {"live": {"enabled": True}}
+    assert "'live'" in workspace.error()
 
 
-def test_selection_filters_hosts_and_reports_a_missing_plugin(workspace, build):
-    members = _files({CLAUDE: _marketplace()})
-    both = ["claude", "codex"]
-    workspace.add("source", members, hosts=both, select={"tool": {"enabled": True, "hosts": ["codex"]}})
-    assert [package["host"] for package in build()["packages"]] == ["codex"]
-    workspace.add("source", members, select={"other": {"enabled": True}})
-    assert "no plugin other" in _error(build())
+def test_selection_filters_hosts_and_reports_a_missing_plugin(workspace):
+    select = {"tool": {"enabled": True, "hosts": ["codex", "cursor"]}}
+    workspace.add("source", {CLAUDE: marketplace()}, hosts=["claude", "codex"], select=select)
+    assert list(workspace.build()) == ["codex/market"]
+    workspace.catalog["plugins"]["source"]["select"] = {"other": {"enabled": True}}
+    assert "no plugin other" in workspace.error()
 
 
 @pytest.mark.parametrize(
-    ("members", "message"),
+    ("files", "message"),
     [
-        pytest.param([_member("top/../../evil", b"x")], "unsafe archive path", id="parent"),
-        pytest.param([_member("/top/evil", b"x")], "unsafe archive path", id="absolute"),
-        pytest.param([_member("top/a\\..\\evil", b"x")], "unsafe archive path", id="backslash"),
-        pytest.param([_member("top/a\nb", b"x")], "unsafe archive path", id="control-character"),
-        pytest.param([_member("other/file", b"x")], "one top directory", id="second-top-directory"),
-        pytest.param([_member("top", b"x")], "not below a top directory", id="file-at-top"),
-        pytest.param([_link("top/link", "/etc/passwd")], "absolute link target", id="absolute-link"),
-        pytest.param([_link("top/link", "../outside")], "leaves the package", id="parent-link"),
-        pytest.param(
-            [_member("top/d/e/f"), _link("top/d/e/up", "../.."), _link("top/link", "d/e/up/../outside")],
-            "leaves the package",
-            id="link-through-link",
-        ),
-        pytest.param(
-            [_member("top/d/e/f"), _link("top/d/e/up", "../.."), _link("top/link", "d/e/UP/../outside")],
-            "not in the package",
-            id="link-through-case-variant",
-        ),
-        pytest.param([_link("top/a", "b"), _link("top/b", "a")], "link loop", id="link-loop"),
-        pytest.param([_link("top/link", "a\nb")], "unsafe link target", id="control-character-in-link"),
-        pytest.param(
-            [_link("top/link", "real"), _member("top/link/file", b"x")], "is not a directory", id="write-through-link"
-        ),
-        pytest.param(
-            [_member("top/hard", kind=tarfile.LNKTYPE, link="top/tool/a")], "unsupported archive entry", id="hard-link"
-        ),
-        pytest.param([_member("top/pipe", kind=tarfile.FIFOTYPE)], "unsupported archive entry", id="fifo"),
-        pytest.param([_member("top/device", kind=tarfile.CHRTYPE)], "unsupported archive entry", id="device"),
-        pytest.param([_member("top/a", b"1"), _member("top/a", b"2")], "duplicate path", id="duplicate"),
-        pytest.param(
-            [_member("top/README", b"1"), _member("top/readme", b"2")], "differ only in case", id="case-collision"
-        ),
-        pytest.param(
-            [_member("top/\u00e9", b"1"), _member("top/e\u0301", b"2")], "differ only in case", id="unicode-collision"
-        ),
-        pytest.param(
-            [_member("top/\u0390", b"1"), _member("top/\u0399\u0308\u0301", b"2")],
-            "differ only in case",
-            id="casefold-collision",
-        ),
+        ({"link": ("/etc/passwd",)}, "absolute link target"),
+        ({"link": ("../outside",)}, "leaves the package"),
+        ({"d/e/f": "", "d/e/up": ("../..",), "link": ("d/e/up/../outside",)}, "leaves the package"),
+        ({"d/e/f": "", "d/e/up": ("../..",), "link": ("d/e/UP/../outside",)}, "not in the package"),
+        ({"a": ("b",), "b": ("a",)}, "link loop"),
+        ({"tool/link": ("../shared/a",), "shared/a": ""}, "leaves the package"),
     ],
+    ids=["absolute", "parent", "through-link", "through-case-variant", "loop", "out-of-the-plugin-folder"],
 )
-def test_unsafe_archive_is_rejected(workspace, build, members, message, tmp_path):
-    before = {path for path in tmp_path.rglob("*") if workspace.output not in path.parents}
-    workspace.add("source", [*_files({CLAUDE: _marketplace(plugins=[("tool", "./tool")]), "tool/a": b""}), *members])
-    assert message in _error(build())
-    assert not (workspace.output / "claude").exists()
-    after = {path for path in tmp_path.rglob("*") if workspace.output not in path.parents}
-    assert after - before == {workspace.output, workspace.catalog, workspace.archives / "source.tar.gz"}
+def test_link_that_leaves_its_plugin_is_rejected(workspace, files, message):
+    workspace.add("source", {CLAUDE: marketplace(plugins=[("tool", "./tool")]), "tool/a": "", **files})
+    assert message in workspace.error()
 
 
-def test_link_must_stay_in_its_plugin_folder(workspace, build):
-    files = {CLAUDE: _marketplace(plugins=[("tool", "./tool")]), "shared/a": b"", "tool/b": b""}
-    workspace.add("source", [*_files(files), _link("top/tool/link", "../shared/a")])
-    assert "leaves the package" in _error(build())
+def test_error_in_one_source_writes_nothing(workspace):
+    workspace.add("bad", {CLAUDE: marketplace("bad-market")})
+    workspace.add("other", {CLAUDE: marketplace("other-market"), "file": "old"})
+    workspace.build()
+    (workspace.sources / "other/file").write_text("new")
+    (workspace.sources / "bad" / CLAUDE).write_text("{")
+    assert "ai.plugins.bad: .claude-plugin/marketplace.json is not valid JSON" in workspace.error()
 
 
-def test_failed_source_keeps_its_last_good_tree_and_others_continue(workspace, build):
-    workspace.add("bad", _files({CLAUDE: _marketplace("bad-market"), "file": b"good"}))
-    workspace.add("other", _files({CLAUDE: _marketplace("other-market"), "file": b"old"}))
-    build()
-    workspace.add("bad", _files({CLAUDE: _marketplace("bad-market"), "file": b"new"}), sha256="0" * 64)
-    workspace.add("other", _files({CLAUDE: _marketplace("other-market"), "file": b"new"}))
-    report = build()
-    assert [error["source"] for error in report["errors"]] == ["bad"]
-    assert "expected " + "0" * 64 in _error(report)
-    assert (workspace.output / "claude/bad-market/file").read_bytes() == b"good"
-    assert (workspace.output / "claude/other-market/file").read_bytes() == b"new"
-
-
-def test_only_changed_trees_are_replaced(workspace, build):
-    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"old", "gone": b""}))
-    build()
+def test_only_changed_trees_are_replaced(workspace):
+    workspace.add("source", {CLAUDE: marketplace(), "file": "old", "gone": ""})
+    workspace.build()
     tree = workspace.output / "claude/market"
-    cache = tree / "scripts/__pycache__/x.pyc"
     inode = tree.stat().st_ino
-    assert build()["packages"][0]["changed"] is False
+    (tree / "__pycache__").mkdir()
+    (tree / "__pycache__/x.pyc").write_bytes(b"")
+    workspace.build()
     assert tree.stat().st_ino == inode
 
-    cache.parent.mkdir(parents=True)
-    cache.write_bytes(b"")
-    cache.parent.rename(tree / "__pycache__")
-    cache.parent.parent.rmdir()
-    assert build()["packages"][0]["changed"] is False
+    (tree / "file").write_text("edited")
+    workspace.build()
+    assert (tree / "file").read_text() == "old"
 
-    (tree / "file").write_bytes(b"edited")
-    assert build()["packages"][0]["changed"] is True
-    assert (tree / "file").read_bytes() == b"old"
-
-    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"new"}))
-    assert build()["packages"][0]["changed"] is True
+    (workspace.sources / "source/file").write_text("new")
+    (workspace.sources / "source/gone").unlink()
+    workspace.build()
+    assert (tree / "file").read_text() == "new"
     assert sorted(path.name for path in tree.iterdir()) == [".claude-plugin", "file"]
     assert sorted(path.name for path in workspace.output.iterdir()) == ["claude"]
 
 
-def test_next_run_finishes_a_replacement_that_failed(workspace, build, monkeypatch):
-    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"old"}))
-    build()
-    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"new"}))
+def test_next_run_finishes_a_replacement_that_failed(workspace, monkeypatch, capsys):
+    workspace.add("source", {CLAUDE: marketplace(), "file": "old"})
+    workspace.build()
+    (workspace.sources / "source/file").write_text("new")
 
     def fail(*_):
         raise OSError("disk full")
 
     with monkeypatch.context() as patch:
         patch.setattr(Path, "rename", fail)
-        assert "disk full" in _error(build())
-    assert build()["errors"] == []
-    assert (workspace.output / "claude/market/file").read_bytes() == b"new"
+        assert main(workspace.arguments()) == 1
+    assert "disk full" in capsys.readouterr().err
+    workspace.build()
+    assert (workspace.output / "claude/market/file").read_text() == "new"
     assert [path.name for path in workspace.output.iterdir()] == ["claude"]
 
 
-def test_symlinked_host_folder_is_refused(workspace, build, tmp_path):
+def test_symlinked_host_folder_is_refused(workspace, tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
     workspace.output.mkdir()
     (workspace.output / "claude").symlink_to(outside)
-    workspace.add("source", _files({CLAUDE: _marketplace()}))
-    assert "is a symlink" in _error(build())
+    workspace.add("source", {CLAUDE: marketplace()})
+    assert "is a symlink" in workspace.error()
     assert list(outside.iterdir()) == []
 
 
-def test_sources_with_the_same_marketplace_name_both_fail(workspace, build):
-    workspace.add("one", _files({CLAUDE: _marketplace()}))
-    workspace.add("two", _files({CLAUDE: _marketplace()}))
-    report = build()
-    assert [error["source"] for error in report["errors"]] == ["one", "two"]
-    assert report["packages"] == []
+def test_symlink_at_the_target_is_replaced_and_not_followed(workspace, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").touch()
+    (workspace.output / "claude").mkdir(parents=True)
+    (workspace.output / "claude/market").symlink_to(outside)
+    workspace.add("source", {CLAUDE: marketplace()})
+    workspace.build()
+    assert not (workspace.output / "claude/market").is_symlink()
+    assert [path.name for path in outside.iterdir()] == ["keep"]
 
 
-def test_source_that_is_not_installed_is_not_read(workspace, build):
-    workspace.add("source", _files({CLAUDE: _marketplace()}), installation_method="none")
-    (workspace.archives / "source.tar.gz").unlink()
-    assert build() == {"errors": [], "folders": [], "packages": []}
+def test_read_only_folder_from_a_plugin_does_not_block_updates(workspace):
+    workspace.add("source", {CLAUDE: marketplace(), "file": "old"})
+    workspace.build()
+    cache = workspace.output / "claude/market/cache/inner"
+    cache.mkdir(parents=True)
+    (cache / "x").touch()
+    cache.chmod(0o555)
+    cache.parent.chmod(0o555)
+    (workspace.sources / "source/file").write_text("new")
+    workspace.build()
+    assert sorted(path.name for path in workspace.output.iterdir()) == ["claude"]
+    assert (workspace.output / "claude/market/file").read_text() == "new"
+
+
+def test_sources_with_the_same_marketplace_name_are_an_error(workspace):
+    workspace.add("one", {CLAUDE: marketplace()})
+    workspace.add("two", {CLAUDE: marketplace()})
+    message = "claude marketplace market has more than one source: ai.plugins.one, ai.plugins.two"
+    assert message in workspace.error()
+
+
+def test_antigravity_plugin_name_in_two_marketplaces_is_an_error(workspace):
+    for name in ("one", "two"):
+        files = {CLAUDE: marketplace(name), "plugin.json": '{"name": "tool"}'}
+        workspace.add(name, files, hosts=["claude", "antigravity"])
+    assert "antigravity plugin tool has more than one source" in workspace.error()
+
+
+def test_source_that_is_not_installed_is_not_read(workspace):
+    workspace.add("source", {}, installation_method="none")
+    assert workspace.build() == {}
+
+
+def test_selected_source_without_a_folder_is_an_error(workspace):
+    workspace.add("source", {})
+    assert "Run chezmoi apply --exclude scripts" in workspace.error()
 
 
 @pytest.mark.parametrize(
     ("keys", "message"),
     [
-        ({"ref": "main"}, "ref"),
-        ({"sha256": "abc"}, "sha256"),
         ({"hosts": ["emacs"]}, "hosts"),
-        ({"policy": "purge"}, "policy"),
-        ({"polcy": "remove"}, "polcy"),
+        ({"polcy": "remove"}, "unknown keys polcy"),
         ({"kind": "skills"}, "must name each skill"),
         ({"enabled": False}, "unknown keys enabled"),
-        ({"retired": True}, "unknown keys retired"),
-        ({"installation_method": "none", "policy": "purge"}, "policy"),
         ({"installation_method": "none", "instalation_method": "x"}, "instalation_method"),
-        ({"select": {"tool": {"enabled": True, "hosts": ["codex"]}}}, "does not have: codex"),
         ({"kind": "other"}, "unknown kind"),
-        ({"select": {"tool": True}}, "select.tool"),
-        ({"select": {"tool": {}}}, "enabled"),
+        ({"select": {"tool": True}}, "tool must be a table"),
+        ({"select": {"tool": {}}}, "enabled is missing"),
         ({"installation_method": "other"}, "installation_method"),
     ],
 )
-def test_invalid_declaration_is_rejected(workspace, build, keys, message):
-    workspace.add("source", _files({CLAUDE: _marketplace()}), **keys)
-    assert message in _error(build())
+def test_invalid_declaration_is_rejected(workspace, keys, message):
+    workspace.add("source", {CLAUDE: marketplace()}, **keys)
+    assert message in workspace.error()
 
 
 @pytest.mark.parametrize("name", ["../evil", ".", "a/b", "UPPER", "", None])
-def test_marketplace_name_must_be_a_safe_folder_name(workspace, build, name):
-    workspace.add("source", _files({CLAUDE: _marketplace(name)}))
-    assert "invalid name" in _error(build())
+def test_marketplace_name_must_be_a_safe_folder_name(workspace, name):
+    workspace.add("source", {CLAUDE: marketplace(name)})
+    assert "invalid name" in workspace.error()
+
+
+def test_source_name_must_be_a_safe_folder_name(workspace):
+    workspace.add("source", {CLAUDE: marketplace()})
+    workspace.catalog["plugins"] = {"../source": workspace.catalog["plugins"]["source"]}
+    assert "invalid name" in workspace.error()
+
+
+def _start(arguments, **options):
+    """Start as apply does: no installed package and no site-packages."""
+    environment = {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), "HOME": os.environ["HOME"], "PATH": ""}
+    environment.update(options.pop("env", {}))
+    command = [sys.executable, "-S", "-B", "-m", "ai_content", *arguments]
+    return subprocess.run(command, env=environment, capture_output=True, text=True, check=True, **options)
 
 
 def test_default_hosts_come_from_the_catalog_on_stdin(workspace):
-    workspace.add("source", _files({CLAUDE: _marketplace()}))
-    del workspace.plugins["source"]["hosts"]
-    catalog = json.dumps({"plugins": workspace.plugins, "default_hosts": ["codex"], "skills": {}})
-    package_root = Path(__file__).resolve().parents[1]
+    workspace.add("source", {CLAUDE: marketplace()})
+    del workspace.catalog["plugins"]["source"]["hosts"]
+    workspace.catalog["default_hosts"] = ["codex"]
     arguments = workspace.arguments()
     arguments[arguments.index("--catalog") + 1] = "-"
-    # The same start that apply uses: no installed package and no site-packages.
-    result = subprocess.run(
-        [sys.executable, "-S", "-B", "-m", "ai_content", *arguments],
-        input=catalog,
-        env={"PYTHONPATH": str(package_root), "HOME": os.environ["HOME"], "PATH": ""},
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert [package["path"] for package in json.loads(result.stdout)["packages"]] == ["codex/market"]
+    _start(arguments, input=json.dumps(workspace.catalog))
+    assert (workspace.output / "codex/market").is_dir()
 
 
-@pytest.mark.parametrize("text", ["[]", "{", "{}", '{"plugins": []}', '{"ai": {"plugins": {}}}'])
-def test_invalid_catalog_fails_without_output(tmp_path, text, capsys):
-    catalog = tmp_path / "catalog.json"
-    catalog.write_text(text)
-    assert (
-        main(
-            [
-                "build",
-                "--catalog",
-                str(catalog),
-                "--archives",
-                str(tmp_path),
-                "--output",
-                str(tmp_path / "o"),
-            ]
-        )
-        == 1
-    )
+def test_unicode_file_name_does_not_depend_on_the_locale(workspace):
+    workspace.add("source", {CLAUDE: marketplace(), "caf\u00e9 \U0001fae9.md": "x"})
+    names = []
+    for locale in ({"LC_ALL": "C.UTF-8"}, {"PYTHONUTF8": "1", "LC_ALL": "POSIX"}):
+        _start(workspace.arguments(), env=locale)
+        names.append(sorted(os.listdir(os.fsencode(workspace.output / "claude/market"))))
+    assert "caf\u00e9 \U0001fae9.md".encode() in names[0]
+    assert names[0] == names[1]
+
+
+@pytest.mark.parametrize(
+    "text", ["[]", "{", "{}", '{"plugins": []}', '{"ai": {"plugins": {}}}', '{"plugins": {"x": {}}}']
+)
+def test_invalid_catalog_fails_without_output(workspace, capsys, text):
+    arguments = workspace.arguments()
+    (workspace.root / "catalog.json").write_text(text)
+    assert main(arguments) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("ai-content: ")
-    assert not (tmp_path / "o").exists()
+    assert not workspace.output.exists()
 
 
 @pytest.mark.parametrize(
@@ -490,95 +357,11 @@ def test_invalid_catalog_fails_without_output(tmp_path, text, capsys):
         ([], "must contain an object"),
     ],
 )
-def test_marketplace_that_cannot_be_used_is_rejected(workspace, build, manifest, message):
-    workspace.add("source", _files({CLAUDE: json.dumps(manifest).encode()}))
-    assert message in _error(build())
+def test_marketplace_that_cannot_be_used_is_rejected(workspace, manifest, message):
+    workspace.add("source", {CLAUDE: json.dumps(manifest)})
+    assert message in workspace.error()
 
 
-def test_source_without_marketplace_or_manifest_is_rejected(workspace, build):
-    workspace.add("source", _files({"README.md": b""}))
-    assert "no marketplace or plugin manifest" in _error(build())
-
-
-def test_missing_hosts_and_unsafe_source_name_are_rejected(workspace, build):
-    workspace.add("source", _files({CLAUDE: _marketplace()}))
-    del workspace.plugins["source"]["hosts"]
-    assert "ai.default_hosts is not set" in _error(build())
-    workspace.plugins = {"../source": workspace.plugins["source"]}
-    assert "invalid name" in _error(build())
-
-
-def _repin(workspace, name, data):
-    (workspace.archives / f"{name}.tar.gz").write_bytes(data)
-    workspace.plugins[name]["sha256"] = hashlib.sha256(data).hexdigest()
-
-
-def test_damaged_archive_is_rejected_and_others_continue(workspace, build):
-    members = _files({CLAUDE: _marketplace("bad-market"), "file": b""})
-    workspace.add("bad", members)
-    workspace.add("good", _files({CLAUDE: _marketplace("good-market")}))
-    content = bytearray(gzip.decompress(_tar(members)))
-    second = bytes(content).index(b"top/file")
-    content[second + 150] ^= 1
-    _repin(workspace, "bad", gzip.compress(bytes(content)))
-    report = build()
-    assert "damaged or incomplete" in _error(report)
-    assert [package["source"] for package in report["packages"]] == ["good"]
-    long_name = tarfile.TarInfo("././@LongLink")
-    long_name.type = tarfile.GNUTYPE_LONGNAME
-    _repin(workspace, "bad", gzip.compress(long_name.tobuf(tarfile.GNU_FORMAT) * 5000))
-    report = build()
-    assert [package["source"] for package in report["packages"]] == ["good"]
-    assert [error["source"] for error in report["errors"]] == ["bad"]
-
-
-def test_read_only_folder_from_a_plugin_does_not_block_updates(workspace, build):
-    for content in (b"old", b"new"):
-        workspace.add("source", _files({CLAUDE: _marketplace(), "file": content}))
-        assert build()["errors"] == []
-        if content == b"old":
-            cache = workspace.output / "claude/market/cache/inner"
-            cache.mkdir(parents=True)
-            (cache / "x").write_bytes(b"")
-            cache.chmod(0o555)
-            cache.parent.chmod(0o555)
-    assert sorted(path.name for path in workspace.output.iterdir()) == ["claude"]
-    assert (workspace.output / "claude/market/file").read_bytes() == b"new"
-
-
-def test_symlink_at_the_target_is_replaced_and_not_followed(workspace, build, tmp_path):
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "keep").write_bytes(b"")
-    (workspace.output / "claude").mkdir(parents=True)
-    (workspace.output / "claude/market").symlink_to(outside)
-    workspace.add("source", _files({CLAUDE: _marketplace()}))
-    assert build()["errors"] == []
-    assert not (workspace.output / "claude/market").is_symlink()
-    assert [path.name for path in outside.iterdir()] == ["keep"]
-    assert sorted(path.name for path in workspace.output.iterdir()) == ["claude"]
-
-
-def test_unicode_file_name_does_not_depend_on_the_locale(workspace):
-    workspace.add("source", [*_files({CLAUDE: _marketplace()}), _member("top/caf\u00e9 \U0001fae9.md", b"x")])
-    env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), "HOME": os.environ["HOME"], "PATH": ""}
-    names = [
-        sorted(os.listdir(os.fsencode(workspace.output / "claude/market")))
-        for locale in ({"LC_ALL": "C.UTF-8"}, {"PYTHONUTF8": "1", "LC_ALL": "POSIX"})
-        if subprocess.run(
-            [sys.executable, "-S", "-B", "-m", "ai_content", *workspace.arguments()],
-            env={**env, **locale},
-            check=True,
-            capture_output=True,
-        )
-    ]
-    assert "caf\u00e9 \U0001fae9.md".encode() in names[0]
-    assert names[0] == names[1]
-
-
-def test_deeply_nested_manifest_does_not_stop_other_sources(workspace, build):
-    deep = b'{"name": "tool", "hooks": ' + b"[" * 3000 + b"]" * 3000 + b"}"
-    workspace.add("bad", _files({CLAUDE: _marketplace("bad-market"), "plugin.json": deep}))
-    workspace.add("good", _files({CLAUDE: _marketplace("good-market")}))
-    report = build()
-    assert "good" in [package["source"] for package in report["packages"]]
+def test_source_without_marketplace_or_manifest_is_rejected(workspace):
+    workspace.add("source", {"README.md": ""})
+    assert "no marketplace or plugin manifest" in workspace.error()

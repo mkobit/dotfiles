@@ -1,15 +1,18 @@
-"""Validate the merged ``ai`` catalog table."""
+"""Validate the merged ``ai`` catalog table and select the content of this machine."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Mapping, TypeVar
 
 from ai_content.tree import ContentError
 
 HOSTS = ("antigravity", "claude", "codex", "cursor")
+_MARKETPLACE_HOSTS = ("claude", "codex")
 _NAME = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
+_PATH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
+# chezmoi uses ref, sha256, host, and url to download the source.
 _SOURCE_KEYS = {
     "host",
     "hosts",
@@ -23,12 +26,12 @@ _SOURCE_KEYS = {
     "version",
 }
 _KIND_KEYS = {"plugins": set(), "skills": {"skill_file", "skills_root"}, "agents": {"agents_root"}}
-_SELECTION_KEYS = {
-    "plugins": {"enabled", "hosts"},
-    "skills": {"enabled", "hosts", "plugin"},
-    "agents": {"enabled", "hosts"},
-}
-_PATH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
+_AUTHORED_KEYS = {"authored", "display_name", "hosts", "owner"}
+_AUTHORED_PLUGIN_KEYS = {"author", "description", "enabled", "environments", "hosts", "skills"}
+_DOWNLOAD_KEYS = {"hosts", "plugins", "source_locator"}
+_DOWNLOAD_PLUGIN_KEYS = {"description", "enabled", "environments", "hosts"}
+_TYPES: Mapping[type, str] = {bool: "true or false", dict: "a table", list: "a list", str: "a string"}
+_T = TypeVar("_T")
 
 
 @dataclass(frozen=True)
@@ -36,28 +39,61 @@ class Selection:
     install: bool
     hosts: tuple[str, ...]
     # The authored plugin that gets an upstream skill. Without it, the skill goes directly to each host.
-    plugin: str | None = None
+    plugin: str | None
 
 
 @dataclass(frozen=True)
 class Source:
+    """An upstream archive that chezmoi extracted."""
+
     name: str
     kind: str
-    repo: str
-    ref: str
-    sha256: str
-    version: str | None
+    owner: str
     # False for a source that this machine does not select.
     install: bool
     hosts: tuple[str, ...]
     # For plugins, an empty map selects each plugin of the marketplace.
     select: Mapping[str, Selection]
-    root: str = "."  # folder of the skills or agents in the archive
-    skill_file: str | None = None  # a file that is a complete skill
+    root: str  # folder of the skills or agents in the archive
+    skill_file: str | None  # a file that is a complete skill
 
-    @property
-    def pins(self) -> Mapping[str, Any]:
-        return {"repo": self.repo, "ref": self.ref, "sha256": self.sha256, "version": self.version}
+
+@dataclass(frozen=True)
+class AuthoredPlugin:
+    hosts: tuple[str, ...]
+    install: bool = True
+    description: str = ""
+    author: str | None = None
+    absent: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Authored:
+    """A marketplace that this repository or an overlay owns."""
+
+    name: str
+    owner: str
+    display_name: str
+    hosts: tuple[str, ...]
+    plugins: Mapping[str, AuthoredPlugin]
+
+
+@dataclass(frozen=True)
+class Download:
+    """A marketplace that a host downloads."""
+
+    name: str
+    locator: str
+    plugins: Mapping[str, tuple[str, ...]]  # host -> plugins
+
+
+@dataclass(frozen=True)
+class Catalog:
+    default_hosts: tuple[str, ...]
+    sources: tuple[Source, ...]
+    authored: tuple[Authored, ...]
+    downloads: tuple[Download, ...]
+    ignored: frozenset[str]  # marketplaces that a person manages
 
 
 def check_name(value: object, what: str) -> str:
@@ -67,10 +103,16 @@ def check_name(value: object, what: str) -> str:
     return value
 
 
-def _table(value: object, what: str) -> Mapping[str, Any]:
-    if not isinstance(value, dict):
-        raise ContentError(f"{what} must be a table")
+def _get(table: Mapping[str, Any], key: str, kind: type[_T], default: _T, what: str) -> _T:
+    value = table.get(key, default)
+    if not isinstance(value, kind):
+        raise ContentError(f"{what}.{key} must be {_TYPES[kind]}")
     return value
+
+
+def _tables(table: Mapping[str, Any], key: str, what: str) -> list[tuple[str, dict[str, Any]]]:
+    tables = _get(table, key, dict, {}, what)
+    return [(name, _get(tables, name, dict, {}, f"{what}.{key}")) for name in sorted(tables)]
 
 
 def _check_keys(table: Mapping[str, Any], allowed: set[str], what: str) -> None:
@@ -79,119 +121,157 @@ def _check_keys(table: Mapping[str, Any], allowed: set[str], what: str) -> None:
         raise ContentError(f"{what}: unknown keys {', '.join(unknown)}")
 
 
-def _hosts(value: object, what: str) -> tuple[str, ...]:
-    if not isinstance(value, list) or not all(isinstance(host, str) and host in HOSTS for host in value):
-        raise ContentError(f"{what} must be a list with values from {', '.join(HOSTS)}")
-    return tuple(sorted(set(value)))
+def _hosts(table: Mapping[str, Any], default: tuple[str, ...], what: str, key: str = "hosts") -> tuple[str, ...]:
+    hosts: list[Any] = _get(table, key, list, list(default), what)
+    if not all(host in HOSTS for host in hosts):
+        raise ContentError(f"{what}.{key} must be a list with values from {', '.join(HOSTS)}")
+    return tuple(host for host in HOSTS if host in hosts)
 
 
-def _ignored(table: Mapping[str, Any], what: str) -> bool:
-    """Return True for a marketplace that a person manages."""
-    if table.get("policy", "ignore") != "ignore":
-        raise ContentError(f"{what}.policy can only be ignore, got {table['policy']!r}")
-    return "policy" in table
+def _common(hosts: tuple[str, ...], other: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(host for host in hosts if host in other)
 
 
-def _flag(table: Mapping[str, Any], key: str, default: bool, what: str) -> bool:
-    value = table.get(key, default)
-    if not isinstance(value, bool):
-        raise ContentError(f"{what}.{key} must be true or false")
+def _is_selected(table: Mapping[str, Any], environment: str, what: str) -> bool:
+    environments: list[Any] = _get(table, "environments", list, [environment], what)
+    return _get(table, "enabled", bool, True, what) and environment in environments
+
+
+def _path(table: Mapping[str, Any], key: str, default: str, what: str) -> str:
+    """Return a relative path in an archive, or "." for its top."""
+    value = _get(table, key, str, default, what)
+    if value != "." and not re.fullmatch(rf"{_PATH_PART}(?:/{_PATH_PART})*", value):
+        raise ContentError(f"{what}.{key}: invalid path {value!r}")
     return value
 
 
-def _pin(table: Mapping[str, Any], key: str, pattern: str, what: str) -> str:
-    value = table.get(key)
-    if not isinstance(value, str) or not re.fullmatch(pattern, value):
-        raise ContentError(f"{what}.{key} is missing or not valid: {value!r}")
-    return value
-
-
-def _selection(value: object, source_hosts: tuple[str, ...], kind: str, what: str) -> Selection:
-    table = _table(value, what)
-    _check_keys(table, _SELECTION_KEYS[kind], what)
+def _selection(name: str, table: Mapping[str, Any], kind: str, hosts: tuple[str, ...], what: str) -> Selection:
+    if kind == "agents":  # The name is a path.
+        _path({"name": name}, "name", "", what)
+    check_name(name.rpartition("/")[2] if kind == "agents" else name, what)
+    _check_keys(table, {"enabled", "hosts"} | ({"plugin"} if kind == "skills" else set()), what)
     if "enabled" not in table:
         raise ContentError(f"{what}.enabled is missing")
-    enabled = _flag(table, "enabled", False, what)
-    hosts = _hosts(table["hosts"], f"{what}.hosts") if "hosts" in table else source_hosts
-    extra = sorted(set(hosts) - set(source_hosts))
-    if extra:
-        raise ContentError(f"{what}.hosts has hosts that the source does not have: {', '.join(extra)}")
     return Selection(
-        install=enabled,
-        hosts=hosts,
+        install=_get(table, "enabled", bool, False, what),
+        hosts=_common(_hosts(table, hosts, what), hosts),
         plugin=check_name(table["plugin"], f"{what}.plugin") if "plugin" in table else None,
     )
 
 
-def _path(value: object, what: str) -> str:
-    """Return a relative path in an archive, or "." for its top."""
-    if value == "." or (isinstance(value, str) and re.fullmatch(rf"{_PATH_PART}(?:/{_PATH_PART})*", value)):
-        return str(value)
-    raise ContentError(f"{what}: invalid path {value!r}")
-
-
-def _selection_name(name: str, kind: str, what: str) -> str:
-    if kind != "agents":
-        return check_name(name, what)
-    check_name(_path(name, what).rpartition("/")[2], what)
-    return name
-
-
-def _parse_source(name: str, value: object, default_hosts: object) -> Source:
+def _parse_source(name: str, table: Mapping[str, Any], default_hosts: tuple[str, ...]) -> Source:
     what = f"ai.plugins.{name}"
-    table = _table(value, what)
-    # Validate first, so a typing error cannot look like a source that is not selected.
+    # Validate also a source that is not selected, so a typing error cannot look like one.
     check_name(name, what)
-    kind = table.get("kind", "plugins")
-    if not isinstance(kind, str) or kind not in _KIND_KEYS:
+    kind = _get(table, "kind", str, "plugins", what)
+    if kind not in _KIND_KEYS:
         raise ContentError(f"{what}: unknown kind {kind!r}")
     _check_keys(table, _SOURCE_KEYS | _KIND_KEYS[kind], what)
     method = table.get("installation_method", "none")
     if method not in ("none", "chezmoi_external"):
         raise ContentError(f"{what}: unsupported installation_method {method!r}")
-    install = method != "none"
-    version = table.get("version")
-    if version is not None and not isinstance(version, str):
-        raise ContentError(f"{what}.version must be a string")
-    if "hosts" not in table and default_hosts is None and install:
-        raise ContentError(f"{what}.hosts is missing and ai.default_hosts is not set")
-    hosts = _hosts(
-        table.get("hosts", [] if default_hosts is None else default_hosts),
-        f"{what}.hosts" if "hosts" in table else "ai.default_hosts",
-    )
+    hosts = _hosts(table, default_hosts, what)
     select = {
-        _selection_name(item, kind, f"{what}.select"): _selection(selection, hosts, kind, f"{what}.select.{item}")
-        for item, selection in sorted(_table(table.get("select", {}), f"{what}.select").items())
+        item: _selection(item, selection, kind, hosts, f"{what}.select.{item}")
+        for item, selection in _tables(table, "select", what)
     }
     if kind != "plugins" and not select:
         raise ContentError(f"{what}.select must name each {kind[:-1]}")
-    skill_file = _path(table["skill_file"], f"{what}.skill_file") if "skill_file" in table else None
+    skill_file = _path(table, "skill_file", "", what) if "skill_file" in table else None
     if skill_file is not None and ("skills_root" in table or len(select) != 1):
         raise ContentError(f"{what}.skill_file needs exactly one skill, and no skills_root")
     return Source(
         name=name,
         kind=kind,
-        repo=_pin(table, "repo", r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+", what),
-        ref=_pin(table, "ref", r"[0-9a-f]{40}", what),
-        sha256=_pin(table, "sha256", r"[0-9a-f]{64}", what),
-        version=version,
-        install=install,
+        owner=_get(table, "repo", str, "", what).split("/")[0],
+        install=method != "none",
         hosts=hosts,
         select=select,
-        root=_path(table.get(f"{kind}_root", "skills" if kind == "skills" else "."), f"{what}.{kind}_root"),
+        root=_path(table, f"{kind}_root", "skills" if kind == "skills" else ".", what),
         skill_file=skill_file,
     )
 
 
-def parse_sources(catalog: object) -> tuple[list[Source], dict[str, str]]:
-    """Return the valid sources in name order, and an error for each source that is not valid."""
-    if not isinstance(catalog, dict) or not isinstance(catalog.get("plugins"), dict):
-        raise ContentError("the catalog must be an object with a plugins table")
-    sources: list[Source] = []
-    errors: dict[str, str] = {}
-    for name, value in sorted(catalog["plugins"].items()):
-        try:
-            sources.append(_parse_source(name, value, catalog.get("default_hosts")))
-        except ContentError as error:  # noqa: PERF203 - report each source
-            errors[name] = str(error)
-    return sources, errors
+def _parse_authored_plugin(
+    name: str, table: Mapping[str, Any], default_hosts: tuple[str, ...], environment: str, what: str
+) -> AuthoredPlugin:
+    check_name(name, what)
+    _check_keys(table, _AUTHORED_PLUGIN_KEYS, what)
+    skills = _get(table, "skills", dict, {}, what)
+    for skill, state in skills.items():
+        if state not in ("present", "absent"):
+            raise ContentError(f"{what}.skills.{skill} must be present or absent, got {state!r}")
+    return AuthoredPlugin(
+        hosts=_hosts(table, default_hosts, what),
+        install=_is_selected(table, environment, what),
+        description=_get(table, "description", str, "", what),
+        author=_get(table, "author", str, "", what) if "author" in table else None,
+        absent=frozenset(skill for skill, state in skills.items() if state == "absent"),
+    )
+
+
+def _parse_download(
+    name: str, table: Mapping[str, Any], default_hosts: tuple[str, ...], environment: str, what: str
+) -> Download:
+    _check_keys(table, _DOWNLOAD_KEYS, what)
+    locator = _get(table, "source_locator", str, "", what)
+    if not locator or locator.startswith("-"):
+        raise ContentError(f"{what}.source_locator is missing or not valid: {locator!r}")
+    hosts = _common(_hosts(table, default_hosts, what), _MARKETPLACE_HOSTS)
+    plugins: dict[str, tuple[str, ...]] = dict.fromkeys(hosts, ())
+    for plugin, entry in _tables(table, "plugins", what):
+        where = f"{what}.plugins.{plugin}"
+        check_name(plugin, where)
+        _check_keys(entry, _DOWNLOAD_PLUGIN_KEYS, where)
+        selected = _is_selected(entry, environment, where)
+        for host in _common(_hosts(entry, hosts, where), hosts):
+            plugins[host] += (plugin,) if selected else ()
+    return Download(name, locator, plugins)
+
+
+def parse_catalog(value: object) -> Catalog:
+    """Return the content that this machine selects. The first error stops the run before a change."""
+    if not isinstance(value, dict) or not (value.get("plugins") or value.get("marketplaces")):
+        raise ContentError("the catalog declares no plugins and no marketplaces")
+    if "default_hosts" not in value:
+        raise ContentError("ai.default_hosts is not set")
+    default_hosts = _hosts(value, (), "ai", "default_hosts")
+    environment = _get(value, "environment", str, "default", "ai")
+    declared = dict(_tables(value, "authored_plugins", "ai"))
+    authored: list[Authored] = []
+    downloads: list[Download] = []
+    ignored: set[str] = set()
+    for name, table in _tables(value, "marketplaces", "ai"):
+        what = f"ai.marketplaces.{name}"
+        check_name(name, what)
+        plugins = declared.pop(name, {}) if _get(table, "authored", bool, False, what) else {}
+        if "policy" in table:
+            if table["policy"] != "ignore":
+                raise ContentError(f"{what}.policy can only be ignore, got {table['policy']!r}")
+            ignored.add(name)
+        elif not table.get("authored"):
+            downloads.append(_parse_download(name, table, default_hosts, environment, what))
+        else:
+            _check_keys(table, _AUTHORED_KEYS, what)
+            where = f"ai.authored_plugins.{name}"
+            authored.append(
+                Authored(
+                    name=name,
+                    owner=_get(table, "owner", str, name, what),
+                    display_name=_get(table, "display_name", str, name, what),
+                    hosts=_hosts(table, default_hosts, what),
+                    plugins={
+                        plugin: _parse_authored_plugin(plugin, entry, default_hosts, environment, f"{where}.{plugin}")
+                        for plugin, entry in _tables({name: plugins}, name, "ai.authored_plugins")
+                    },
+                )
+            )
+    if declared:
+        raise ContentError(f"ai.authored_plugins.{min(declared)} has no authored marketplace")
+    return Catalog(
+        default_hosts=default_hosts,
+        sources=tuple(_parse_source(name, table, default_hosts) for name, table in _tables(value, "plugins", "ai")),
+        authored=tuple(authored),
+        downloads=tuple(downloads),
+        ignored=frozenset(ignored),
+    )
