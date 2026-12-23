@@ -82,10 +82,15 @@ async def probe_terminal_width(payload_width: int | None = None) -> int | None:
     return size.columns if size.columns > 0 else 80
 
 
+# Border and padding on both sides.
+_PANEL_WIDTH = 6
+_MARGIN = 4
+
+
 def _effective_width(probed: int | None) -> int:
-    # Panel border + padding takes 6 chars (│ + two spaces each side + │)
-    raw = (probed or 80) - 6
-    return max(20, min(raw, 90))
+    # The panel takes _PANEL_WIDTH. The margin keeps it clear of the padding that the caller adds.
+    raw = (probed or 80) - _PANEL_WIDTH - _MARGIN
+    return max(20, min(raw, 110))
 
 
 def _group_segments_by_line(
@@ -105,8 +110,9 @@ _TRAILING_GUTTER = "   "
 # Segments on this line and below go in the labeled stats grid.
 STATS_LINE = 9
 _STATS_COLUMNS = 4
-_STATS_GAP = 3
-_IDENTITY_GAP = 2
+_STATS_GAP = 2
+_IDENTITY_GAP = 1
+_METER_GAP = 6
 
 
 def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text, Text, Text]:
@@ -114,7 +120,7 @@ def _build_row_cells(line_segs: Sequence[SegmentGenerationResult]) -> tuple[Text
     body = [s for s in line_segs if (s.column or 0) == _BODY_COLUMN]
     trailing = [s for s in line_segs if (s.column or 0) >= _BADGE_COLUMN]
     lead_text = " ".join(s.segment.text for s in lead)
-    body_text = "   ".join(s.segment.text for s in body)
+    body_text = "  ".join(s.segment.text for s in body)
     trailing_text = "  ".join(s.segment.text for s in trailing)
     # Everything from badge onward (bracket tags, trailing git icons, a token
     # ratio, ...) shares ONE cell rather than each getting its own aligned
@@ -175,6 +181,37 @@ def _stats_grid(rows: Sequence[dict[int, str]], max_width: int) -> Table:
     return grid
 
 
+def _beside(identity: Table, rows: Sequence[dict[int, str]], max_width: int) -> Table | None:
+    """Puts one label and value pair on each row, to the right of the identity rows.
+    Returns None when the terminal is too narrow for both.
+    """
+    pairs = [
+        (Text.from_ansi(row[start], no_wrap=True), Text.from_ansi(row.get(start + 1, ""), no_wrap=True))
+        for row in rows
+        for start in range(0, _STATS_COLUMNS, 2)
+        if bool(row.get(start))
+    ]
+    if not pairs:
+        return None
+    meters = Table.grid(padding=(0, _IDENTITY_GAP))
+    meters.add_column(no_wrap=True)
+    meters.add_column(no_wrap=True)
+    for pair in pairs:
+        meters.add_row(*pair)
+
+    console = Console(width=max_width)
+    unbounded = console.options.update(max_width=1000)
+    needed = sum(console.measure(table, options=unbounded).maximum for table in (identity, meters))
+    if needed + _METER_GAP > max_width:
+        return None
+
+    outer = Table.grid(padding=(0, _METER_GAP))
+    outer.add_column()
+    outer.add_column()
+    outer.add_row(identity, meters)
+    return outer
+
+
 def render_lines(
     payload: StatusLineStdIn | None,
     git_info: GitInfo | None,
@@ -199,29 +236,37 @@ def render_lines(
         [_build_row_cells(segs) for line, segs in lines_map.items() if line < STATS_LINE], effective_width
     )
 
-    stats = _stats_grid(
-        [{s.column or 0: s.segment.text for s in segs} for line, segs in lines_map.items() if line >= STATS_LINE],
-        effective_width,
-    )
+    stat_rows = [
+        {s.column or 0: s.segment.text for s in segs} for line, segs in lines_map.items() if line >= STATS_LINE
+    ]
+    beside = _beside(identity, stat_rows, effective_width) if identity.row_count else None
 
-    tables: list[Table | Text] = [identity]
-    if stats.row_count:
-        tables = [*tables, Text(""), stats] if identity.row_count else [stats]
+    tables: list[Table | Text]
+    if beside is not None:
+        tables = [beside]
+    else:
+        stats = _stats_grid(stat_rows, effective_width)
+        tables = [identity]
+        if stats.row_count:
+            tables = [*tables, Text(""), stats] if identity.row_count else [stats]
 
     console = Console(
-        width=effective_width,
+        width=effective_width + _PANEL_WIDTH,
         force_terminal=True,
         color_system="truecolor",
         highlight=False,
     )
 
+    title: Text | None = None
     if payload is not None and bool(payload.session_name):
         session_text = Text.from_ansi(f"{CYAN}#{payload.session_name}{RESET}", no_wrap=True)
         session_text.overflow = "ellipsis"
-        tables = [session_text, *tables]
+        title = session_text
     renderable = Group(*tables)
 
     with console.capture() as capture:
-        console.print(Panel(renderable, border_style="dim", padding=(0, 2), expand=False))
+        console.print(
+            Panel(renderable, title=title, title_align="left", border_style="dim", padding=(0, 2), expand=False)
+        )
 
     return [line.rstrip() for line in capture.get().splitlines() if line.strip()]

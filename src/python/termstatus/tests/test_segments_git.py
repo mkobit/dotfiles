@@ -7,7 +7,7 @@ import pytest
 from termstatus.git_status import VcsState
 from termstatus.segments.constants import (
     CYAN,
-    RED,
+    GREEN,
     YELLOW,
     get_icon,
 )
@@ -39,13 +39,13 @@ class TestFormatGitFull:
     @pytest.mark.parametrize(
         ("overrides", "expected_tokens"),
         [
-            ({}, [get_icon("clean"), "[", "]"]),
-            ({"dirty": True}, [RED, get_icon("dirty"), "["]),
-            ({"staged": True}, [YELLOW, get_icon("staged")]),
+            ({}, [get_icon("clean")]),
+            ({"dirty": True}, [YELLOW, get_icon("dirty")]),
+            ({"staged": True}, [GREEN, get_icon("staged")]),
             ({"untracked": True}, [CYAN, get_icon("untracked")]),
         ],
     )
-    def test_status_indicator_in_brackets(self, overrides: dict[str, Any], expected_tokens: list[str]) -> None:
+    def test_status_indicator(self, overrides: dict[str, Any], expected_tokens: list[str]) -> None:
         res = format_git_full(_git_info(**overrides))
         assert res is not None
         text = " ".join([r.segment.text for r in res])
@@ -128,7 +128,7 @@ class TestGenerateGitSegment:
         text = " ".join(r.segment.text for r in results)
         assert "feature-branch" in text
         assert "https://github.com/user/repo/tree/feature-branch" in text
-        assert RED in text and CYAN in text
+        assert YELLOW in text and CYAN in text
         assert "↑1" in text and get_icon("stash") in text
 
     @pytest.mark.asyncio

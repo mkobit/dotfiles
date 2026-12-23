@@ -13,7 +13,7 @@ from termstatus.git_status import probe_git
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.main import cli
 from termstatus.segments.git import _GIT_TIMEOUT
-from termstatus.segments.workspace import format_obsidian_vault, shorten_path
+from termstatus.segments.workspace import DIRECTORY_MAX_WIDTH, display_path, format_obsidian_vault
 
 
 @pytest.fixture(autouse=True)
@@ -80,27 +80,26 @@ class TestMainSmoke:
         assert len(result.stdout) > 0
 
 
-class TestShortenPath:
-    def test_home_relative_short(self) -> None:
-        home = Path("/home/user")
-        with patch.object(Path, "home", return_value=home):
-            assert shorten_path(home / "projects" / "repo") == "~/projects/repo"
+class TestDisplayPath:
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("/home/user", "~"),
+            ("/home/user/projects/repo", "~/projects/repo"),
+            ("/home/user/src/github.com/org/repo", "~/…/repo"),
+            ("/opt/tool/src/main", "…/main"),
+        ],
+    )
+    def test_keeps_the_home_marker_and_last_directory(self, path: str, expected: str) -> None:
+        with patch.object(Path, "home", return_value=Path("/home/user")):
+            assert display_path(Path(path)) == expected
 
-    def test_home_relative_long(self) -> None:
-        home = Path("/home/user")
-        with patch.object(Path, "home", return_value=home):
-            p = home / "src" / "github.com" / "org" / "repo" / "subdir"
-            assert shorten_path(p) == "…/repo/subdir"
-
-    def test_absolute_long(self) -> None:
-        home = Path("/home/user")
-        with patch.object(Path, "home", return_value=home):
-            assert shorten_path(Path("/opt/tool/src/main")) == "…/src/main"
-
-    def test_home_itself(self) -> None:
-        home = Path("/home/user")
-        with patch.object(Path, "home", return_value=home):
-            assert shorten_path(home) == "~"
+    def test_very_long_name_is_truncated_at_the_end(self) -> None:
+        with patch.object(Path, "home", return_value=Path("/home/user")):
+            result = display_path(Path("/home/user/a/b") / ("start" + "a" * 80))
+        assert result.startswith("~/…/start")
+        assert result.endswith("…")
+        assert len(result) <= DIRECTORY_MAX_WIDTH
 
 
 class TestFormatObsidianVault:

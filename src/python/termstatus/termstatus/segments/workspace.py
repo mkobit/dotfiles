@@ -1,29 +1,32 @@
 from pathlib import Path
 
+from rich.text import Text
+
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.segments.constants import BLUE, RESET, get_icon
 
+# The number of terminal cells that the directory can use.
+DIRECTORY_MAX_WIDTH = 32
 
-def shorten_path(path: Path) -> str:
-    """Shortens the path for display (e.g. ~/projects/foo -> …/projects/foo)."""
-    try:
-        rel_path = path.relative_to(Path.home())
-        parts = list(rel_path.parts)
-        if len(parts) > 3:
-            return f"…/{parts[-2]}/{parts[-1]}"
-        if str(rel_path) == ".":
-            return "~"
-        return f"~/{rel_path}"
-    except ValueError:
-        parts = list(path.parts)
-        if len(parts) > 3:
-            return f"…/{parts[-2]}/{parts[-1]}"
-        return str(path)
+
+def display_path(path: Path) -> str:
+    """Keeps the home marker and the last directory. An ellipsis replaces the rest."""
+    home = Path.home()
+    if path == home:
+        return "~"
+    in_home = path.is_relative_to(home)
+    parts = path.relative_to(home).parts if in_home else path.parts[1:]
+    prefix = "~/" if in_home else "/"
+    short = prefix + "/".join(parts)
+    if len(parts) > 2 or Text(short).cell_len > DIRECTORY_MAX_WIDTH:
+        short = f"{prefix if in_home else ''}…/{parts[-1]}" if len(parts) > 1 else short
+    text = Text(short)
+    text.truncate(DIRECTORY_MAX_WIDTH, overflow="ellipsis")
+    return text.plain
 
 
 def format_directory(cwd: Path) -> list[SegmentGenerationResult]:
-    display_path = shorten_path(cwd)
-    cwd_link = f"\033]8;;file://{cwd}\033\\{display_path}\033]8;;\033\\"
+    cwd_link = f"\033]8;;file://{cwd}\033\\{display_path(cwd)}\033]8;;\033\\"
     return [
         SegmentGenerationResult(
             line=1, index=5, column=0, generator="internal.workspace", segment=Segment(text=get_icon("dir"))

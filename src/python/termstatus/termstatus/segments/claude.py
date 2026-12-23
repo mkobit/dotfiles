@@ -8,18 +8,20 @@ from termstatus.payload import (
     StatusLineStdIn,
 )
 from termstatus.segments.constants import (
+    AMBER,
     BLUE,
     BOLD,
     DIM,
     GREEN,
     MAGENTA,
+    ORANGE,
+    RED,
     RESET,
     get_icon,
 )
 
 _USAGE_LINE = 9
 _CONTEXT_LINE = 10
-_DIRECTORY_LINE = 1
 
 
 def _format_tokens_compact(tokens: int) -> str:
@@ -45,11 +47,18 @@ def format_context_usage(cw: ContextWindowInfo) -> list[SegmentGenerationResult]
     remaining_pct = 100.0 - (cw.used_percentage or 0.0)
     meter = f"{meter_color(remaining_pct)}{fullness_icon(remaining_pct)} {int(remaining_pct)}%{RESET}"
     if bool(cw.total_input_tokens):
-        meter = f"{meter}   {DIM}{_format_tokens_compact(cw.total_input_tokens)}{RESET}"
+        meter = f"{meter} {meter_color(remaining_pct)}{_format_tokens_compact(cw.total_input_tokens)}{RESET}"
     return [
         _segment(_CONTEXT_LINE, 0, _label(get_icon("context"))),
         _segment(_CONTEXT_LINE, 1, meter),
     ]
+
+
+_EFFORT_COLORS = {"low": DIM, "medium": GREEN, "high": MAGENTA, "xhigh": ORANGE, "max": RED}
+
+
+def _effort_color(level: str) -> str:
+    return _EFFORT_COLORS.get(level, DIM)
 
 
 def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]:
@@ -69,7 +78,12 @@ def format_model_info(payload: StatusLineStdIn) -> list[SegmentGenerationResult]
             ),
         ]
     if bool(payload.effort.level):
-        results = [*results, _segment(0, 2, f"{_label(get_icon('effort'))} {payload.effort.level}")]
+        results = [
+            *results,
+            _segment(0, 1, f"{_effort_color(payload.effort.level)}{get_icon('effort')}{RESET} {payload.effort.level}"),
+        ]
+    if bool(payload.fast_mode):
+        results = [*results, _segment(0, 1, f"{AMBER}{get_icon('fast')} fast{RESET}")]
     return results
 
 
@@ -81,7 +95,15 @@ def format_session_info(payload: StatusLineStdIn) -> list[SegmentGenerationResul
     hours, remainder = divmod(elapsed_seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
     timer = f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours > 0 else f"{minutes:02d}:{seconds:02d}"
-    return [_segment(_DIRECTORY_LINE, 2, f"{_label(get_icon('time'))} {timer}")]
+    return [
+        SegmentGenerationResult(
+            line=0,
+            index=20,
+            column=1,
+            generator="internal.claude",
+            segment=Segment(text=f"{_label(get_icon('time'))} {timer}"),
+        )
+    ]
 
 
 def _format_limits(payload: StatusLineStdIn) -> list[tuple[str, str]]:
@@ -95,7 +117,7 @@ def _format_limits(payload: StatusLineStdIn) -> list[tuple[str, str]]:
         reset_in = (
             TimeDelta(seconds=window.resets_at - Instant.now().timestamp()) if window.resets_at is not None else None
         )
-        reset = format_reset_duration(reset_in)
+        reset = format_reset_duration(reset_in, meter_color(remaining))
         value = f"{meter_color(remaining)}{fullness_icon(remaining)} {remaining}%{RESET}"
         limits.append((label, f"{value} {reset}" if reset is not None else value))
     return limits
