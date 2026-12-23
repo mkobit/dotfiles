@@ -16,6 +16,7 @@ capabilities:
           - ports.ubuntu.com
           - deb.debian.org
           - security.debian.org
+          - dhi.io
       runtime:
         allow:
           - releases.obsidian.md

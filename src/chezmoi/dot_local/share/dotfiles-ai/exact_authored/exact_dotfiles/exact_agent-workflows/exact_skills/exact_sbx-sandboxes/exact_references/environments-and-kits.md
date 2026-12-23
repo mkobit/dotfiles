@@ -26,6 +26,18 @@ Pass the same `--name <name>` to every `sbx env` command addressing a parallel s
 - Do not track `secrets`, `bindings`, `registries`, `additionalWorkspaces`, or local-command MCP servers in repository environment files.
 - Declare only `sandbox:` ports in `ports:` and omit `host:` so SBX allocates dynamic host ports without conflicts.
 
+## Network access
+
+The global policy is `deny-all`, and `chezmoi apply` removes every global network rule that chezmoi data does not declare, including saved global approvals.
+A guest can reach only the hosts that its kits declare or that a `--sandbox` rule allows.
+
+- Built-in `codex` and `claude` kits declare their own model hosts. `claude` does not declare GitHub, and `shell` declares no hosts.
+- Declare hosts in the `com.docker.sandbox/network-policy@1` capability of a kit. Put hosts that only installation needs in `install`.
+- An `apt-get update` in an `install` hook needs `deb.debian.org`, `security.debian.org`, and `dhi.io`.
+- Do not add a `deny **` rule. A deny rule overrides kit allow rules.
+
+Run `sbx policy ls <sandbox> --source kit --wide` to see kit rules and `sbx policy log <sandbox> --json` to see blocked hosts.
+
 ## v3 mixins and readiness
 
 Separate the built-in agent workload (`codex`, `claude`, `shell`) from repository toolchain mixins (`schemaVersion: "3"`, `kind: mixin` in `.sbx/kit/spec.yaml`).
