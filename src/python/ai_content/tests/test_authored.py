@@ -116,6 +116,42 @@ def test_host_skills_go_only_to_their_host(workspace):
     assert codex["interface"]["capabilities"] == ["a", "c"]
 
 
+def test_host_folder_goes_to_the_top_of_its_host_package(workspace):
+    workspace.write({"tool/claude/.mcp.json": "{}", "tool/codex/.mcp.json": "[]", "tool/notes.md": "n"})
+    workspace.build()
+    files = {host: workspace.files(f"{host}/market/plugins/tool") for host in HOSTS}
+    assert ".mcp.json" in files["claude"]
+    assert ".mcp.json" in files["codex"]
+    assert all(".mcp.json" not in files[host] for host in ("antigravity", "cursor"))
+    assert all(not any(path.startswith(("claude/", "codex/")) for path in paths) for paths in files.values())
+    assert (workspace.output / "codex/market/plugins/tool/.mcp.json").read_text() == "[]"
+
+
+def test_host_file_with_the_path_of_a_shared_file_is_rejected(workspace):
+    workspace.write({"tool/.mcp.json": "{}", "tool/claude/.mcp.json": "{}"})
+    assert "duplicate path '.mcp.json'" in workspace.error()
+
+
+def test_plugin_text_goes_to_the_codex_interface(workspace):
+    workspace.write({"tool/skills/a/SKILL.md": "a"})
+    workspace.declare(
+        "tool", description="Short.", display_name="Tool", long_description="Long.", default_prompt=["Do it."]
+    )
+    workspace.build()
+    interface = workspace.json("codex/market/plugins/tool/.codex-plugin/plugin.json")["interface"]
+    assert interface == {
+        "displayName": "Tool",
+        "shortDescription": "Short.",
+        "longDescription": "Long.",
+        "developerName": "someone",
+        "category": "Productivity",
+        "capabilities": ["a"],
+        "defaultPrompt": ["Do it."],
+    }
+    claude = workspace.json("claude/market/plugins/tool/.claude-plugin/plugin.json")
+    assert set(claude) == {"name", "description", "author", "skills", "version"}
+
+
 def test_host_skill_with_the_name_of_a_shared_skill_is_rejected(workspace):
     workspace.write({"tool/skills/a/SKILL.md": "a", "tool/claude/skills/a/SKILL.md": "b"})
     assert "duplicate path 'skills/a" in workspace.error()
@@ -226,6 +262,9 @@ def test_invalid_marketplace_is_rejected(workspace, keys, message):
         ({"skills": {"typo": {}}}, "no skill folder for the declared skills typo"),
         ({"skills": {"a": "absent"}}, "skills.a must be a table"),
         ({"skills": ["a"]}, "skills must be a table"),
+        ({"default_prompt": "Do it."}, "default_prompt must be a list"),
+        ({"default_prompt": [""]}, "default_prompt must be a list of strings"),
+        ({"display_name": 1}, "display_name must be a string"),
     ],
 )
 def test_invalid_plugin_declaration_is_rejected(workspace, keys, message):

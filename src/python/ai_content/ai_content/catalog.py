@@ -27,7 +27,15 @@ _SOURCE_KEYS = {
 }
 _KIND_KEYS = {"plugins": set(), "skills": {"skill_file", "skills_root"}, "agents": {"agents_root"}}
 _AUTHORED_KEYS = {"display_name", "hosts", "installation_method", "owner"}
-_AUTHORED_PLUGIN_KEYS = {"author", "description", "hosts", "skills"}
+_AUTHORED_PLUGIN_KEYS = {
+    "author",
+    "default_prompt",
+    "description",
+    "display_name",
+    "hosts",
+    "long_description",
+    "skills",
+}
 _DOWNLOAD_KEYS = {"hosts", "installation_method", "plugins", "source_locator"}
 _DOWNLOAD_PLUGIN_KEYS = {"description", "hosts"}
 _TYPES: Mapping[type, str] = {dict: "a table", list: "a list", str: "a string"}
@@ -62,6 +70,10 @@ class AuthoredPlugin:
     hosts: tuple[str, ...]
     description: str = ""
     author: str | None = None
+    # Text that a host shows for the plugin. Only Codex has fields for it.
+    display_name: str = ""
+    long_description: str = ""
+    default_prompt: tuple[str, ...] = ()
     # The hosts of a skill that does not go to each host of the plugin
     skills: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
@@ -194,10 +206,16 @@ def _parse_authored_plugin(
         where = f"{what}.skills.{skill}"
         _check_keys(entry, {"hosts"}, where)
         skills[skill] = _hosts(entry, hosts, where)
+    prompts = _get(table, "default_prompt", list, [], what)
+    if not all(isinstance(prompt, str) and prompt for prompt in prompts):
+        raise ContentError(f"{what}.default_prompt must be a list of strings")
     return AuthoredPlugin(
         hosts=hosts,
         description=_get(table, "description", str, "", what),
         author=_get(table, "author", str, "", what) if "author" in table else None,
+        display_name=_get(table, "display_name", str, "", what),
+        long_description=_get(table, "long_description", str, "", what),
+        default_prompt=tuple(prompts),
         skills=skills,
     )
 

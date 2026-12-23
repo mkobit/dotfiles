@@ -63,7 +63,7 @@ def _without(tree: Mapping[str, Entry], folders: Iterable[str]) -> Tree:
 
 
 def _host_content(tree: Mapping[str, Entry], host: str) -> Tree:
-    """Keep the content for one host. Move <host>/skills to skills."""
+    """Keep the content for one host. Move the content of <host>/ to the top of the package."""
     others = [other for other in HOSTS if other != host]
     content = _without(tree, [*others, *(_MANIFESTS[other].split("/")[0] for other in others)])
     own = f"{host}/skills"
@@ -71,8 +71,9 @@ def _host_content(tree: Mapping[str, Entry], host: str) -> Tree:
     linked = [path for path in ("skills", host, own) if isinstance(content.get(path), (File, Link))]
     if linked:
         raise ContentError(f"{linked[0]} must be a folder")
-    result = _without(content, [own])
-    add_tree(result, "skills", subtree(content, own))
+    result = _without(content, [host])
+    for path, entry in sorted(subtree(content, host).items()):
+        add_entry(result, path, entry)
     return result
 
 
@@ -91,11 +92,13 @@ def _manifest(
         manifest["skills"] = ["./skills"] if host == "antigravity" else "./skills"
     if host == "codex":
         manifest["interface"] = {
-            "displayName": name,
+            "displayName": plugin.display_name or name,
             "shortDescription": plugin.description,
+            **({"longDescription": plugin.long_description} if plugin.long_description else {}),
             "developerName": author,
             "category": "Productivity",
             **({"capabilities": list(skills)} if skills else {}),
+            **({"defaultPrompt": list(plugin.default_prompt)} if plugin.default_prompt else {}),
         }
     return manifest
 
