@@ -65,7 +65,7 @@ Each `ai.marketplaces.<name>` must have an `installation_method`:
 |---|---|
 | `ai` | `default_hosts` (necessary) |
 | `ai.marketplaces.<name>` | `installation_method`, `display_name`, `hosts`, `owner` |
-| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `hosts`, `skills.<skill>.hosts`, and `display_name`, `long_description`, `default_prompt` (a list), which go to the Codex `interface` |
+| `ai.authored_plugins.<marketplace>.<plugin>` | `author`, `description`, `hosts`, `skills.<skill>.hosts`, and `codex`, whose optional `display_name`, `long_description`, and `default_prompt` (a list) go to the Codex `interface` |
 
 An unknown key, a value with a wrong type, or a declared plugin without a folder or an upstream skill is an error.
 A plugin folder does not need a declaration. To turn it off, declare it with `hosts = []`.

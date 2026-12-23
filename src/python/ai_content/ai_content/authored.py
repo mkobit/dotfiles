@@ -91,14 +91,15 @@ def _manifest(
     if skills:
         manifest["skills"] = ["./skills"] if host == "antigravity" else "./skills"
     if host == "codex":
+        text = plugin.codex
         manifest["interface"] = {
-            "displayName": plugin.display_name or name,
+            "displayName": name if text.display_name is None else text.display_name,
             "shortDescription": plugin.description,
-            **({"longDescription": plugin.long_description} if plugin.long_description else {}),
+            **({} if text.long_description is None else {"longDescription": text.long_description}),
             "developerName": author,
             "category": "Productivity",
             **({"capabilities": list(skills)} if skills else {}),
-            **({"defaultPrompt": list(plugin.default_prompt)} if plugin.default_prompt else {}),
+            **({} if text.default_prompt is None else {"defaultPrompt": list(text.default_prompt)}),
         }
     return manifest
 

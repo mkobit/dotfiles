@@ -135,7 +135,9 @@ def test_host_file_with_the_path_of_a_shared_file_is_rejected(workspace):
 def test_plugin_text_goes_to_the_codex_interface(workspace):
     workspace.write({"tool/skills/a/SKILL.md": "a"})
     workspace.declare(
-        "tool", description="Short.", display_name="Tool", long_description="Long.", default_prompt=["Do it."]
+        "tool",
+        description="Short.",
+        codex={"display_name": "Tool", "long_description": "Long.", "default_prompt": ["Do it."]},
     )
     workspace.build()
     interface = workspace.json("codex/market/plugins/tool/.codex-plugin/plugin.json")["interface"]
@@ -150,6 +152,16 @@ def test_plugin_text_goes_to_the_codex_interface(workspace):
     }
     claude = workspace.json("claude/market/plugins/tool/.claude-plugin/plugin.json")
     assert set(claude) == {"name", "description", "author", "skills", "version"}
+
+
+def test_codex_text_that_is_not_set_is_left_out(workspace):
+    workspace.write({"tool/a": ""})
+    workspace.declare("tool", description="Short.", codex={"long_description": "Long."})
+    workspace.build()
+    interface = workspace.json("codex/market/plugins/tool/.codex-plugin/plugin.json")["interface"]
+    assert interface["displayName"] == "tool"
+    assert interface["longDescription"] == "Long."
+    assert "defaultPrompt" not in interface
 
 
 def test_host_skill_with_the_name_of_a_shared_skill_is_rejected(workspace):
@@ -262,9 +274,14 @@ def test_invalid_marketplace_is_rejected(workspace, keys, message):
         ({"skills": {"typo": {}}}, "no skill folder for the declared skills typo"),
         ({"skills": {"a": "absent"}}, "skills.a must be a table"),
         ({"skills": ["a"]}, "skills must be a table"),
-        ({"default_prompt": "Do it."}, "default_prompt must be a list"),
-        ({"default_prompt": [""]}, "default_prompt must be a list of strings"),
-        ({"display_name": 1}, "display_name must be a string"),
+        ({"display_name": "Tool"}, "ai.authored_plugins.market.tool: unknown keys display_name"),
+        ({"codex": "Tool"}, "codex must be a table"),
+        ({"codex": {"displayname": "Tool"}}, "codex: unknown keys displayname"),
+        ({"codex": {"display_name": 1}}, "codex.display_name must be a string"),
+        ({"codex": {"long_description": ""}}, "codex.long_description must not be empty"),
+        ({"codex": {"default_prompt": "Do it."}}, "codex.default_prompt must be a list"),
+        ({"codex": {"default_prompt": []}}, "codex.default_prompt must be a list of strings that are not empty"),
+        ({"codex": {"default_prompt": [""]}}, "codex.default_prompt must be a list of strings that are not empty"),
     ],
 )
 def test_invalid_plugin_declaration_is_rejected(workspace, keys, message):

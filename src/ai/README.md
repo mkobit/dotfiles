@@ -124,7 +124,7 @@ For a hosted marketplace, set `source_locator` in `[data.ai.marketplaces.<name>]
 
 [Plugin source folders](../chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/) contain the skills and resources for each authored plugin.
 A plugin that gets all its skills from upstream archives needs only a declaration, and no source folder.
-The [authored catalog](../chezmoi/.chezmoidata/ai/authored_plugins/) stores descriptions, authors, and optional choices (`hosts`, `skills.<skill>.hosts`, `display_name`, `long_description`, `default_prompt`) under `ai.authored_plugins.<marketplace>.<plugin>`.
+The [authored catalog](../chezmoi/.chezmoidata/ai/authored_plugins/) stores descriptions, authors, and optional choices (`hosts`, `skills.<skill>.hosts`, and the Codex text in `codex`) under `ai.authored_plugins.<marketplace>.<plugin>`.
 For Antigravity and Cursor, a plugin name can occur in only one marketplace.
 An overlay can declare a marketplace with `installation_method = "authored"` in `ai.marketplaces.<name>` and put its plugins in [`exact_authored/`](../chezmoi/dot_local/share/dotfiles-ai/exact_authored/)`exact_<name>/`.
 chezmoi deploys the sources to `~/.local/share/dotfiles-ai/authored/`, and the compiler writes `~/.local/share/dotfiles-ai/built/<host>/<marketplace>/` with generated manifests.

@@ -27,15 +27,8 @@ _SOURCE_KEYS = {
 }
 _KIND_KEYS = {"plugins": set(), "skills": {"skill_file", "skills_root"}, "agents": {"agents_root"}}
 _AUTHORED_KEYS = {"display_name", "hosts", "installation_method", "owner"}
-_AUTHORED_PLUGIN_KEYS = {
-    "author",
-    "default_prompt",
-    "description",
-    "display_name",
-    "hosts",
-    "long_description",
-    "skills",
-}
+_AUTHORED_PLUGIN_KEYS = {"author", "codex", "description", "hosts", "skills"}
+_CODEX_KEYS = {"default_prompt", "display_name", "long_description"}
 _DOWNLOAD_KEYS = {"hosts", "installation_method", "plugins", "source_locator"}
 _DOWNLOAD_PLUGIN_KEYS = {"description", "hosts"}
 _TYPES: Mapping[type, str] = {dict: "a table", list: "a list", str: "a string"}
@@ -66,14 +59,20 @@ class Source:
 
 
 @dataclass(frozen=True)
+class CodexText:
+    """The text that Codex shows for a plugin. None is a field that the catalog does not set."""
+
+    display_name: str | None = None
+    long_description: str | None = None
+    default_prompt: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
 class AuthoredPlugin:
     hosts: tuple[str, ...]
     description: str = ""
     author: str | None = None
-    # Text that a host shows for the plugin. Only Codex has fields for it.
-    display_name: str = ""
-    long_description: str = ""
-    default_prompt: tuple[str, ...] = ()
+    codex: CodexText = field(default_factory=CodexText)
     # The hosts of a skill that does not go to each host of the plugin
     skills: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
@@ -206,17 +205,36 @@ def _parse_authored_plugin(
         where = f"{what}.skills.{skill}"
         _check_keys(entry, {"hosts"}, where)
         skills[skill] = _hosts(entry, hosts, where)
-    prompts = _get(table, "default_prompt", list, [], what)
-    if not all(isinstance(prompt, str) and prompt for prompt in prompts):
-        raise ContentError(f"{what}.default_prompt must be a list of strings")
     return AuthoredPlugin(
         hosts=hosts,
         description=_get(table, "description", str, "", what),
         author=_get(table, "author", str, "", what) if "author" in table else None,
-        display_name=_get(table, "display_name", str, "", what),
-        long_description=_get(table, "long_description", str, "", what),
-        default_prompt=tuple(prompts),
+        codex=_codex_text(_get(table, "codex", dict, {}, what), f"{what}.codex"),
         skills=skills,
+    )
+
+
+def _text(table: Mapping[str, Any], key: str, what: str) -> str | None:
+    if key not in table:
+        return None
+    value = _get(table, key, str, "", what)
+    if not value:
+        raise ContentError(f"{what}.{key} must not be empty")
+    return value
+
+
+def _codex_text(table: Mapping[str, Any], what: str) -> CodexText:
+    _check_keys(table, _CODEX_KEYS, what)
+    prompts = None
+    if "default_prompt" in table:
+        prompts = _get(table, "default_prompt", list, [], what)
+        if not prompts or not all(isinstance(prompt, str) and prompt for prompt in prompts):
+            raise ContentError(f"{what}.default_prompt must be a list of strings that are not empty")
+        prompts = tuple(prompts)
+    return CodexText(
+        display_name=_text(table, "display_name", what),
+        long_description=_text(table, "long_description", what),
+        default_prompt=prompts,
     )
 
 
