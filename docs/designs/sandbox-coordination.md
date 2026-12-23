@@ -33,7 +33,7 @@ That contract can sit on any suitable transport or harness feature:
 - Shared text files or git-backed logs where filesystem isolation allows.
 - An existing open-source message board, queue, or Beads (`bd serve`) server.
 - Reusable agent skills defining handoff formats.
-- Native harness message passing or shared whiteboards (such as AGY swarm) when dispatching remotely.
+- Native harness message passing or shared whiteboards, inside one sandbox only. The AGY swarm board is a local file of one AGY installation, so it cannot connect sandboxes ([research PR](https://github.com/mkobit/dotfiles/pull/1502)).
 - External session/remote-dispatch tools (such as `rex`/`herdr`).
 
 Runtime isolation (network boundary, default-deny egress, host-side audit logs) wraps whichever transport is selected.
@@ -172,6 +172,32 @@ Live ephemeral probes verified that host-loopback relay works without exposing a
 
 Single-coordinator-sandbox topology (`dolt` + `bd serve` inside one detached coordinator sandbox) does **not** block single-sandbox embedded-Dolt workflows.
 For OpenShell `0.1.12` guests, expose the coordinator HTTP service via `openshell service expose <coord> <port> [service]` (choosing `--authorization-mode strip|bearer-passthrough`) and allow only that endpoint via `openshell policy update`.
+
+### Two-guest probe (`2026-12-23`)
+
+One run used two disposable `shell` sandboxes without a host workspace: `probe-coord` and `probe-worker`.
+
+```sh
+sbx create shell --name probe-coord
+sbx create shell --name probe-worker
+sbx exec probe-coord sh -c 'mkdir -p /tmp/srv && cd /tmp/srv && echo coord-ok > marker && nohup python3 -m http.server 18765 >/tmp/srv.log 2>&1 &'
+sbx port publish probe-coord 127.0.0.1:18765:18765/tcp4
+sbx exec probe-worker curl http://host.docker.internal:18765/marker
+sbx policy allow network --sandbox probe-worker localhost:18765
+sbx exec probe-worker curl http://host.docker.internal:18765/marker
+sbx rm --force probe-coord probe-worker
+```
+
+| Check | Result |
+| --- | --- |
+| Host listener | `127.0.0.1:18765` only (`ss -ltn`) |
+| Worker before the rule, forward proxy | `HTTP 403` |
+| Worker before the rule, `--noproxy '*'` | Empty reply (`curl` exit `52`) |
+| Worker after the rule, both proxy paths | `HTTP 200` with the marker from `probe-coord` |
+| Worker to host port `22` after the rule | `HTTP 403` |
+| After removal | No listener on the host |
+
+The probe used plain HTTP without a token. It does not prove TLS, authentication or LAN unreachability.
 
 Remaining checks for any chosen transport:
 
