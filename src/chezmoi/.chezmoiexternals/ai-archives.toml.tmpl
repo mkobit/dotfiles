@@ -11,7 +11,7 @@
 {{- $entries := dict -}}
 {{- range $name, $plugin := dig "ai" "plugins" (dict) . -}}
 {{-   $method := dig "installation_method" "none" $plugin -}}
-{{-   if and (eq $method "chezmoi_external") (dig "enabled" true $plugin) (eq (dig "policy" "install" $plugin) "install") -}}
+{{-   if eq $method "chezmoi_external" -}}
 {{-     if not (and (regexMatch "^[0-9a-f]{40}$" (dig "ref" "" $plugin)) (regexMatch "^[0-9a-f]{64}$" (dig "sha256" "" $plugin))) -}}
 {{-       fail (printf "ai.plugins.%s requires a full commit ref and archive sha256" $name) -}}
 {{-     end -}}

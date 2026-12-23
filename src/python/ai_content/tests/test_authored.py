@@ -474,18 +474,6 @@ def test_unreadable_source_fails_only_its_marketplace(workspace, build, path, mo
     assert {package["marketplace"] for package in report["packages"]} == {"second"}
 
 
-@pytest.mark.parametrize("policy", ["remove", "ignore"])
-def test_plugin_is_built_only_with_the_install_policy(workspace, build, policy):
-    workspace.write({"tool/a": "", "kept/a": ""})
-    workspace.declare("tool", policy=policy)
-    workspace.declare("kept", policy="install")
-    report = build()
-    assert report["errors"] == []
-    # Claude Code reads the tree in place, so an ignored plugin must stay in it.
-    expected = ["kept", "tool"] if policy == "ignore" else ["kept"]
-    assert [plugin["name"] for plugin in report["packages"][0]["plugins"]] == expected
-
-
 def test_link_that_leaves_the_package_after_a_move_is_rejected(workspace, build):
     workspace.write({"tool/shared": "", "tool/claude/skills/a/SKILL.md": ""})
     (workspace.authored / "market/tool/claude/skills/a/shared").symlink_to("../../../shared")
@@ -516,10 +504,9 @@ def test_content_without_an_authored_marketplace_is_an_error(workspace, build):
     assert (workspace.output / "claude/market").is_dir()
 
 
-@pytest.mark.parametrize("policy", ["remove", "ignore"])
-def test_marketplaces_that_are_not_built_are_not_read(workspace, build, policy):
+def test_marketplaces_that_are_not_built_are_not_read(workspace, build):
     workspace.catalog["marketplaces"] = {
-        "market": {"authored": True, "policy": policy},
+        "market": {"authored": True, "policy": "ignore"},
         "public": {"source_type": "public", "plugins": {"x": {}}},
     }
     workspace.declare("tool")

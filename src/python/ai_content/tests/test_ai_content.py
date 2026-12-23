@@ -366,32 +366,20 @@ def test_only_changed_trees_are_replaced(workspace, build):
     assert sorted(path.name for path in workspace.output.iterdir()) == ["claude"]
 
 
-def test_failed_replacement_restores_the_last_good_tree(workspace, build, monkeypatch):
+def test_next_run_finishes_a_replacement_that_failed(workspace, build, monkeypatch):
     workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"old"}))
     build()
     workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"new"}))
-    rename = Path.rename
 
-    def fail_from_staging(self, target):
-        if ".dotfiles-ai-staging" in self.parts:
-            raise OSError("disk full")
-        return rename(self, target)
+    def fail(*_):
+        raise OSError("disk full")
 
     with monkeypatch.context() as patch:
-        patch.setattr(Path, "rename", fail_from_staging)
+        patch.setattr(Path, "rename", fail)
         assert "disk full" in _error(build())
-    assert (workspace.output / "claude/market/file").read_bytes() == b"old"
-    assert build()["packages"][0]["changed"] is True
-
-
-def test_interrupted_replacement_is_recovered_before_a_failed_build(workspace, build):
-    workspace.add("source", _files({CLAUDE: _marketplace(), "file": b"old"}))
-    build()
-    (workspace.output / ".dotfiles-ai-previous/claude").mkdir(parents=True)
-    (workspace.output / "claude/market").rename(workspace.output / ".dotfiles-ai-previous/claude/market")
-    workspace.plugins["source"]["sha256"] = "0" * 64
-    assert _error(build())
-    assert (workspace.output / "claude/market/file").read_bytes() == b"old"
+    assert build()["errors"] == []
+    assert (workspace.output / "claude/market/file").read_bytes() == b"new"
+    assert [path.name for path in workspace.output.iterdir()] == ["claude"]
 
 
 def test_symlinked_host_folder_is_refused(workspace, build, tmp_path):
@@ -412,17 +400,8 @@ def test_sources_with_the_same_marketplace_name_both_fail(workspace, build):
     assert report["packages"] == []
 
 
-@pytest.mark.parametrize(
-    "keys",
-    [
-        {"installation_method": "none"},
-        {"enabled": False},
-        {"policy": "remove"},
-        {"policy": "ignore"},
-    ],
-)
-def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
-    workspace.add("source", _files({CLAUDE: _marketplace()}), **keys)
+def test_source_that_is_not_installed_is_not_read(workspace, build):
+    workspace.add("source", _files({CLAUDE: _marketplace()}), installation_method="none")
     (workspace.archives / "source.tar.gz").unlink()
     assert build() == {"errors": [], "folders": [], "packages": []}
 
@@ -436,7 +415,7 @@ def test_source_that_is_not_installed_is_not_read(workspace, build, keys):
         ({"policy": "purge"}, "policy"),
         ({"polcy": "remove"}, "polcy"),
         ({"kind": "skills"}, "must name each skill"),
-        ({"enabled": "banana"}, "enabled must be true or false"),
+        ({"enabled": False}, "unknown keys enabled"),
         ({"retired": True}, "unknown keys retired"),
         ({"installation_method": "none", "policy": "purge"}, "policy"),
         ({"installation_method": "none", "instalation_method": "x"}, "instalation_method"),
@@ -529,12 +508,6 @@ def test_missing_hosts_and_unsafe_source_name_are_rejected(workspace, build):
     assert "invalid name" in _error(build())
 
 
-def test_plugin_with_policy_remove_is_not_built(workspace, build):
-    select = {"tool": {"enabled": True, "policy": "remove"}}
-    workspace.add("source", _files({CLAUDE: _marketplace()}), select=select)
-    assert build() == {"errors": [], "folders": [], "packages": []}
-
-
 def _repin(workspace, name, data):
     (workspace.archives / f"{name}.tar.gz").write_bytes(data)
     workspace.plugins[name]["sha256"] = hashlib.sha256(data).hexdigest()
@@ -571,29 +544,6 @@ def test_read_only_folder_from_a_plugin_does_not_block_updates(workspace, build)
             cache.parent.chmod(0o555)
     assert sorted(path.name for path in workspace.output.iterdir()) == ["claude"]
     assert (workspace.output / "claude/market/file").read_bytes() == b"new"
-
-
-def test_failed_rollback_is_recovered_after_a_good_source(workspace, build, monkeypatch):
-    def declare(content):
-        for name in ("a", "z"):
-            workspace.add(name, _files({CLAUDE: _marketplace(f"{name}-market"), "file": content}))
-
-    declare(b"old")
-    build()
-    declare(b"new")
-    rename = Path.rename
-
-    def fail_to_target(self, target):
-        if Path(target) == workspace.output / "claude/a-market":
-            raise OSError("disk full")
-        return rename(self, target)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(Path, "rename", fail_to_target)
-        assert [error["source"] for error in build()["errors"]] == ["a"]
-    workspace.plugins["a"]["sha256"] = "0" * 64
-    build()
-    assert (workspace.output / "claude/a-market/file").read_bytes() == b"old"
 
 
 def test_symlink_at_the_target_is_replaced_and_not_followed(workspace, build, tmp_path):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Mapping
 
-from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _installs, _table, check_name
+from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _ignored, _table, check_name
 from ai_content.tree import ContentError
 
 if TYPE_CHECKING:
@@ -23,9 +23,8 @@ _MARKETPLACE_KEYS = {
     "policy",
     "source_locator",
     "source_type",
-    "trust_class",
 }
-_PLUGIN_KEYS = {"description", "enabled", "environments", "hosts", "order", "policy"}
+_PLUGIN_KEYS = {"description", "enabled", "environments", "hosts", "order"}
 
 
 @dataclass(frozen=True)
@@ -52,9 +51,7 @@ class Desired:
     # Sources and marketplaces that a person manages, or that failed. The installer does not touch them.
     held_sources: set[str] = field(default_factory=set)
     held_marketplaces: set[str] = field(default_factory=set)
-    ignored: set[tuple[str, str]] = field(default_factory=set)  # source, plugin
-    # The part of the held sources and marketplaces that has the policy ``ignore``.
-    ignored_sources: set[str] = field(default_factory=set)
+    # The held marketplaces that have the policy ``ignore``.
     ignored_marketplaces: set[str] = field(default_factory=set)
     errors: dict[str, str] = field(default_factory=dict)
     folders: list[FolderCopy] = field(default_factory=list)
@@ -99,9 +96,7 @@ def _external(
         if unknown:
             raise ContentError(f"{where}.hosts has hosts that the marketplace does not have: {', '.join(unknown)}")
         order = _order(entry, 200, where)
-        # Check both, so a wrong value is an error for each policy.
-        selected = [_installs(entry, where), _flag(entry, "enabled", True, where)]
-        if all(selected) and (environments is None or environment in environments):
+        if _flag(entry, "enabled", True, where) and (environments is None or environment in environments):
             for host in plugin_hosts:
                 plugins[host].append((order, plugin))
     order = _order(table, 100, what)
@@ -118,35 +113,12 @@ def _external(
     }
 
 
-def _ignored(table: Mapping[str, Any]) -> bool:
-    return table.get("policy") == "ignore"
-
-
-def _add_ignored(desired: Desired, sources: Mapping[str, Any], authored: Mapping[str, Any]) -> None:
-    for name, value in sources.items():
-        if not isinstance(value, dict):
-            continue  # The build report has the error.
-        if _ignored(value):
-            desired.ignored_sources.add(name)
-        select = value.get("select")
-        for plugin, selection in (select if isinstance(select, dict) else {}).items():
-            if isinstance(selection, dict) and _ignored(selection):
-                desired.ignored.add((name, plugin))
-    for name, plugins in authored.items():
-        for plugin, value in (plugins if isinstance(plugins, dict) else {}).items():
-            if isinstance(value, dict) and _ignored(value):
-                desired.ignored.add((f"{_PREFIX}{name}", plugin))
-
-
 def _add_marketplace(desired: Desired, name: str, value: object, catalog: Mapping[str, Any]) -> None:
     what = f"{_PREFIX}{name}"
     table = _table(value, what)
-    for plugin, entry in _table(table.get("plugins", {}), f"{what}.plugins").items():
-        if isinstance(entry, dict) and _ignored(entry):
-            desired.ignored.add((what, plugin))
-    if _ignored(table):
+    if _ignored(table, what):
         desired.ignored_marketplaces.add(name)
-    elif _installs(table, what) and table.get("authored") is not True:
+    elif table.get("authored") is not True:
         external = _external(name, table, catalog.get("default_hosts"), catalog.get("environment", "default"))
         if any(other.name == name for host in external for other in desired.hosts[host]):
             raise ContentError(f"{what} has the same name as a marketplace that the compiler builds")
@@ -171,13 +143,11 @@ def derive(catalog: Mapping[str, Any], report: Mapping[str, Any]) -> Desired:
                 pins=package["pins"],
             )
         )
-    _add_ignored(desired, sources, _table(catalog.get("authored_plugins", {}), "ai.authored_plugins"))
     for name, value in sorted(marketplaces.items()):
         try:
             _add_marketplace(desired, name, value, catalog)
         except ContentError as error:  # noqa: PERF203 - one bad marketplace must not stop the others
             desired.errors[f"{_PREFIX}{name}"] = str(error)
-    desired.held_sources |= desired.ignored_sources
     desired.held_marketplaces |= desired.ignored_marketplaces
     for name in desired.errors:
         desired.held_sources.add(name)

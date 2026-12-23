@@ -103,7 +103,7 @@ def test_agent_that_is_not_enabled_is_removed(machine):  # noqa: F811
     assert not (machine.home / ".claude/agents/people").exists()
 
 
-@pytest.mark.parametrize("change", ["undeclared", "none", "remove", "hosts"])
+@pytest.mark.parametrize("change", ["undeclared", "none", "hosts"])
 def test_source_that_is_deselected_is_removed(machine, change):  # noqa: F811
     _add_agent(machine)
     machine.run("apply")
@@ -112,23 +112,10 @@ def test_source_that_is_deselected_is_removed(machine, change):  # noqa: F811
         del plugins["people"]
     elif change == "none":
         plugins["people"]["installation_method"] = "none"
-    elif change == "remove":
-        plugins["people"]["policy"] = "remove"
     else:
         plugins["people"]["hosts"] = ["claude"]
     assert machine.run("apply") == 0
     assert _files(machine) == (ALL_AGENT_PATHS[:1] if change == "hosts" else [])
-
-
-def test_ignored_source_stays_and_is_not_verified(machine):  # noqa: F811
-    _add_agent(machine)
-    machine.run("apply")
-    machine.catalog["plugins"]["people"]["policy"] = "ignore"
-    (machine.home / ALL_AGENT_PATHS[0]).write_text("mine")
-    assert machine.run("apply") == 0
-    assert _files(machine) == ALL_AGENT_PATHS
-    assert (machine.home / ALL_AGENT_PATHS[0]).read_text() == "mine"
-    assert machine.run("verify") == 0
 
 
 @pytest.mark.parametrize("same", [True, False])
@@ -334,7 +321,7 @@ def test_location_of_a_skill(machine, files, keys):  # noqa: F811
         ({"skills_root": "/x"}, "invalid path"),
         ({"agents_root": "x"}, "unknown keys agents_root"),
         ({"skill_file": "x.md", "skills_root": "."}, "no skills_root"),
-        ({"policy": "ignore"}, "set policy ignore on the authored plugins"),
+        ({"policy": "ignore"}, "unknown keys policy"),
         ({"kind": "agents"}, "unknown keys plugin"),
         ({"kind": "agents", "select": {"a/../b": {"enabled": True}}}, "invalid path"),
     ],
@@ -351,14 +338,6 @@ def test_upstream_skill_with_the_name_of_an_authored_skill_is_an_error(machine, 
     machine.write("tool", {"skills/extra/SKILL.md": "own"})
     assert machine.run("apply") == 1
     assert "more than one source has the skill 'extra'" in capsys.readouterr().err
-
-
-def test_ignored_authored_plugin_keeps_its_upstream_skills(machine):  # noqa: F811
-    _add_skill(machine)
-    machine.run("apply")
-    machine.catalog["authored_plugins"]["market"]["tool"] = {"policy": "ignore", "enabled": False}
-    assert machine.run("apply") == 0
-    assert (machine.output / "claude/market/plugins/tool/skills/extra/SKILL.md").is_file()
 
 
 @pytest.mark.parametrize("path", [".claude-plugin/plugin.json", ".Claude-Plugin/plugin.json", "plugin.json"])

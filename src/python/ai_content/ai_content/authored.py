@@ -11,7 +11,7 @@ from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ai_content.archive import check_paths
-from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _installs, _table, check_name
+from ai_content.catalog import HOSTS, _check_keys, _flag, _hosts, _ignored, _table, check_name
 from ai_content.marketplace import HostPackage, Plugin, read_json, render_index
 from ai_content.pieces import PluginSkill
 from ai_content.tree import (
@@ -38,7 +38,7 @@ _MARKETPLACE_KEYS = {
     "owner",
     "policy",
 }
-_PLUGIN_KEYS = {"author", "description", "enabled", "environments", "host_dirs", "hosts", "policy", "skills"}
+_PLUGIN_KEYS = {"author", "description", "enabled", "environments", "host_dirs", "hosts", "skills"}
 _MANIFESTS = {
     "antigravity": "plugin.json",
     "claude": ".claude-plugin/plugin.json",
@@ -77,14 +77,12 @@ class _Declaration:
     # host -> folder of the plugin that is the package of that host
     host_dirs: Mapping[str, str]
     enabled: bool
-    installs: bool
-    ignored: bool
     hosts: tuple[str, ...] | None
     environments: tuple[str, ...] | None
     absent: frozenset[str]
 
 
-_UNDECLARED = _Declaration("", None, {}, True, True, False, None, None, frozenset())
+_UNDECLARED = _Declaration("", None, {}, True, None, None, frozenset())
 
 
 @dataclass(frozen=True)
@@ -111,7 +109,7 @@ class _Marketplace:
     name: str
     owner: str
     display_name: str
-    installs: bool
+    ignored: bool
     hosts: tuple[str, ...] | None
 
 
@@ -146,7 +144,7 @@ def _parse_marketplace(name: str, value: object) -> _Marketplace | None:
         name=name,
         owner=_text(table, "owner", name, what),
         display_name=_text(table, "display_name", name, what),
-        installs=_installs(table, what),
+        ignored=_ignored(table, what),
         hosts=_hosts(table["hosts"], f"{what}.hosts") if "hosts" in table else None,
     )
 
@@ -175,8 +173,6 @@ def _parse_declaration(value: object, what: str) -> _Declaration:
         author=_text(table, "author", "", what) if "author" in table else None,
         host_dirs=_parse_host_dirs(table.get("host_dirs", {}), f"{what}.host_dirs"),
         enabled=_flag(table, "enabled", True, what),
-        installs=_installs(table, what),
-        ignored=table.get("policy") == "ignore",
         hosts=_hosts(table["hosts"], f"{what}.hosts") if "hosts" in table else None,
         environments=_strings(table["environments"], f"{what}.environments") if "environments" in table else None,
         absent=frozenset(skill for skill, state in skills.items() if state == "absent"),
@@ -374,8 +370,7 @@ def _marketplace_packages(
         declaration = declarations.get(name, _UNDECLARED)
         environments = declaration.environments
         excluded = environments is not None and environment not in environments
-        # An ignored plugin stays in the tree, because Claude Code reads the tree in place.
-        if not declaration.ignored and (excluded or not (declaration.enabled and declaration.installs)):
+        if excluded or not declaration.enabled:
             continue
         upstream.check(name)
         skills = [skill for skill in upstream.skills if skill.plugin == name and name in declarations]
@@ -419,7 +414,7 @@ def _declared_marketplaces(
                 plugin: _parse_declaration(declaration, f"{what}.{plugin}")
                 for plugin, declaration in sorted(_table(declared.get(name, {}), what).items())
             }
-            if market.installs:
+            if not market.ignored:
                 authored[name] = (market, declarations)
         except ContentError as error:
             errors[name] = str(error)

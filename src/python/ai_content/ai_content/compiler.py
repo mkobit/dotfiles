@@ -11,7 +11,7 @@ from ai_content.authored import Upstream, prepare_authored
 from ai_content.catalog import parse_sources
 from ai_content.marketplace import package_for_host
 from ai_content.pieces import FolderCopy, PluginSkill, take_agents, take_skills
-from ai_content.publish import publish, recover
+from ai_content.publish import publish
 from ai_content.tree import ContentError, digest
 
 if TYPE_CHECKING:
@@ -170,7 +170,6 @@ def compile_catalog(
 
     packages = []
     output.mkdir(parents=True, exist_ok=True)
-    recover(output)
     for name, items in builds.items():
         if name in errors:
             continue
