@@ -33,6 +33,7 @@ depends = [
     "test:workflow",
     "check:skill-metadata",
     "check:skill-content",
+    "check:ai-locks",
     "python:build",
 ]
 
@@ -77,6 +78,14 @@ run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src
 description = "Test ai_content on Python 3.8"
 env = { PYTHONPATH = "src/python/ai_content", UV_PYTHON_DOWNLOADS = "manual" }
 run = "uv run --no-project --python 3.8 --with pytest -- python -m pytest -c src/python/ai_content/pyproject.toml src/python/ai_content/tests/ -q"
+
+[tasks."ai:lock"]
+description = "Download the pinned AI sources and write their locks for a review"
+run = "uv run --no-project --python 3.14 python scripts/ai_locks.py lock"
+
+[tasks."check:ai-locks"]
+description = "Compare each pinned AI source with its committed lock"
+run = "uv run --no-project --python 3.14 python scripts/ai_locks.py check"
 
 [tasks."test:integration"]
 description = "Run system integration tests"

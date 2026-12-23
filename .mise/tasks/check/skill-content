@@ -31,7 +31,7 @@ cp -R "$input" "$scratch/authored/dotfiles"
 "${skill_chezmoi[@]}" --source "$scratch/source" data --format json |
   "${skill_python[@]}" python scripts/authored_catalog_compat.py --authored "$scratch/authored" > "$scratch/catalog.json"
 PYTHONPATH=src/python/ai_content "${skill_python[@]}" python -B -m ai_content build \
-  --catalog "$scratch/catalog.json" --archives "$scratch/archives" --authored "$scratch/authored" --output "$scratch/built" > "$scratch/report.json"
+  --catalog "$scratch/catalog.json" --archives "$scratch/archives" --locks src/chezmoi/.ai-lock --authored "$scratch/authored" --output "$scratch/built" > "$scratch/report.json"
 for host in antigravity claude codex cursor; do
   "${skill_python[@]}" python scripts/check_skill_content.py "$scratch/built/$host/dotfiles" \
     --built-host "$host" --plugin-catalog "$scratch/plugins.json" --rendered "$market"

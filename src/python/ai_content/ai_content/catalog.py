@@ -42,6 +42,8 @@ class Source:
     ref: str
     sha256: str
     version: str | None
+    # False for a source that this machine does not select. Its lock is checked anyway.
+    install: bool
     hosts: tuple[str, ...]
     # An empty map selects each plugin of the marketplace.
     select: Mapping[str, Selection]
@@ -106,8 +108,8 @@ def _selection(value: object, source_hosts: tuple[str, ...], what: str) -> Selec
     return Selection(install=_installs(table, what) and enabled, hosts=hosts)
 
 
-def parse_source(name: str, value: object, default_hosts: object) -> Source | None:
-    """Return one source, or None when the catalog does not select it for a build."""
+def _parse_source(name: str, value: object, default_hosts: object) -> Source | None:
+    """Return one source, or None for a retired source or a kind that has no lock yet."""
     what = f"ai.plugins.{name}"
     table = _table(value, what)
     # Validate first, so a typing error cannot look like a source that is not selected.
@@ -123,16 +125,20 @@ def parse_source(name: str, value: object, default_hosts: object) -> Source | No
     installs = _installs(table, what)
     enabled = _flag(table, "enabled", True, what)
     retired = _flag(table, "retired", False, what)
-    if method == "none" or retired or not (installs and enabled):
+    install = method != "none" and installs and enabled
+    if retired or (kind != "plugins" and not install):
         return None
     if kind != "plugins":
         raise ContentError(f"{what}: kind {kind!r} is not supported yet")
     version = table.get("version")
     if version is not None and not isinstance(version, str):
         raise ContentError(f"{what}.version must be a string")
-    if "hosts" not in table and default_hosts is None:
+    if "hosts" not in table and default_hosts is None and install:
         raise ContentError(f"{what}.hosts is missing and ai.default_hosts is not set")
-    hosts = _hosts(table.get("hosts", default_hosts), f"{what}.hosts" if "hosts" in table else "ai.default_hosts")
+    hosts = _hosts(
+        table.get("hosts", [] if default_hosts is None else default_hosts),
+        f"{what}.hosts" if "hosts" in table else "ai.default_hosts",
+    )
     select = {
         check_name(plugin, f"{what}.select"): _selection(selection, hosts, f"{what}.select.{plugin}")
         for plugin, selection in sorted(_table(table.get("select", {}), f"{what}.select").items())
@@ -143,6 +149,24 @@ def parse_source(name: str, value: object, default_hosts: object) -> Source | No
         ref=_pin(table, "ref", r"[0-9a-f]{40}", what),
         sha256=_pin(table, "sha256", r"[0-9a-f]{64}", what),
         version=version,
+        install=install,
         hosts=hosts,
         select=select,
     )
+
+
+def parse_sources(catalog: object) -> tuple[list[Source], dict[str, str]]:
+    """Return the valid sources in name order, and an error for each source that is not valid."""
+    if not isinstance(catalog, dict) or not isinstance(catalog.get("plugins"), dict):
+        raise ContentError("the catalog must be an object with a plugins table")
+    sources: list[Source] = []
+    errors: dict[str, str] = {}
+    for name, value in sorted(catalog["plugins"].items()):
+        try:
+            source = _parse_source(name, value, catalog.get("default_hosts"))
+        except ContentError as error:  # noqa: PERF203 - report each source
+            errors[name] = str(error)
+        else:
+            if source is not None:
+                sources.append(source)
+    return sources, errors
