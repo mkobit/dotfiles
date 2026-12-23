@@ -35,6 +35,7 @@ The repository already contains metadata templating, host token minting, OpenShe
 - Private key file: `~/.config/github-apps/mkobit-agent-dev.pem` (mode `0600`, owner-only, outside the source tree).
   This design never reads, prints, copies, or commits its contents.
 - Host token mint helper: [`executable_github-app-mint-token`](../../src/chezmoi/dot_local/bin/executable_github-app-mint-token).
+  Chezmoi deploys the helper without a condition, but deploys its metadata file only on a WSL MicroVM host with `openshell.github_app.enabled` set ([`.chezmoiignore.tmpl`](../../src/chezmoi/.chezmoiignore.tmpl)). SBX use needs the same opt-in or a `--config` path.
   It validates owner-only `0600` non-symlink permissions on `key_file`, signs a short-lived RS256 App JWT in memory via `openssl`, requires `--repo` or `--repo-id` (never omitting `repository_ids`), enforces `--profile read` or `--profile author`, and prints only the `ghs_...` installation token to stdout.
 - OpenShell enrollment script: `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` (retired and removed; use native `openshell secret` commands on the host when managing `github-app-key` in the local `openshell-microvm` Gateway).
 - OpenShell profile generator: `src/openshell/tools/github-delivery-profile.py` (retired and removed after GitHub App API verification).
@@ -99,7 +100,7 @@ Boundary rules:
 | What the worker guest sees | Proxy placeholder (`GH_TOKEN=gho_sbxproxy...`, 40 chars); zero `ghs_` tokens in `env`. Host proxy injects the scoped installation token on `api.github.com` (verified `2026-12-22`). | OpenShell placeholder env var (`GITHUB_TOKEN`); Gateway substitutes the bearer token on allowed endpoints. |
 | Network egress enforcement | Domain-only (`github.com`, `api.github.com`) via `com.docker.sandbox/network-policy@1`. Token scope is the primary per-repo guard. | L7 host, path, HTTP method, and binary path allowlists (`enforcement: enforce`), plus token scope. |
 | Persistent denial logs after teardown | Yes (`sbx policy log <name> --json` persists after `sbx rm --force`). | No (`logs --source sandbox` returns `sandbox not found` after delete). |
-| GitHub App `Verified` commit path | Create commits via GitHub REST/GraphQL API (git data or contents API) so GitHub signs as the App identity `[⚠️ UNVERIFIED]`. | Same API commit path, or signed-commit push path tested in [OpenShell bootstrap](../openshell-bootstrap.md#pilot-evidence). |
+| GitHub App `Verified` commit path | Create commits via GitHub REST/GraphQL API (git data or contents API) so GitHub signs as the App identity (verified `2026-12-22`). | `[⚠️ UNVERIFIED]` Same API commit path, or signed-commit push path tested in [OpenShell bootstrap](../openshell-bootstrap.md#pilot-evidence). |
 
 ### Why SBX needs an external broker
 
@@ -149,14 +150,22 @@ See [GitHub commit signature verification docs](https://docs.github.com/en/authe
 
 ### Merge approval and merge gate
 
-Enforce merge separation in **GitHub branch rulesets** so a compromised worker cannot bypass policy even if it holds a valid authoring installation token:
+Use **GitHub branch rulesets** to limit what a worker can do with a valid authoring installation token.
+The `mkobit/dotfiles` default-branch rulesets (`28133808` and `7471743`, read on `2026-12-23`) have these settings ([ruleset API](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset)):
 
-- Require pull requests for the default branch (`main`).
-- Require at least one approving review from an identity **other than the PR author** (human account or a separate review identity).
-- Require all configured CI status checks to pass on the exact head commit.
-- Dismiss stale pull request approvals when new commits are pushed.
-- Block force pushes and branch deletions on protected branches.
-- Set **no bypass actors** (neither the GitHub App nor any human PAT owner can bypass the ruleset).
+- Require pull requests, with squash merge only.
+- Require CI status checks (ruleset `28133808`).
+- Block force pushes and branch deletions.
+- Have **no bypass actors** (neither the GitHub App nor a human).
+- Require **zero approving reviews** and do not dismiss stale approvals. This is intentional, so that solo human pull requests and Renovate auto-merge are not blocked (Beads `dotfiles-8sv.1`).
+- Ruleset `28133808` also sets `require_extra_approval_for_unattributed_changes`.
+
+Therefore, do not rely on a required non-author review to stop a worker merge.
+The [SBX kit design](sandbox-sbx-kit.md#security-boundary) records that an `mkobit-agent-dev` self-merge returned `HTTP 405`.
+For a repository that needs enforced merge separation, require at least one approving review from an identity other than the PR author.
+
+In worker tasks:
+
 - Keep merge routes disabled in worker profiles by default.
   The retired `src/openshell/tools/github-delivery-profile.py` omitted `PUT /repos/{repo}/pulls/{merge_pr}/merge` and the `markPullRequestReadyForReview` GraphQL mutation unless `--merge-pr <number>` was passed explicitly.
 
@@ -259,7 +268,7 @@ See the [phased retirement plan](sandbox-isolation.md#phased-retirement-plan-pen
 ## Open questions and verification steps
 
 1. **SBX token broker implementation** (verified `2026-12-22`): Implemented `github-app-mint-token` and verified proxy-injected, single-repo scoped installation tokens through `sbx secret set github --sandbox <name> --command ... --refresh 55m`.
-2. `[⚠️ UNVERIFIED]` **SBX GitHub App API commit verification**: Run one end-to-end SBX task that creates a branch commit via the GitHub API using a scoped installation token and confirm GitHub marks the commit `Verified` as `<app-slug>[bot]`.
-3. `[⚠️ UNVERIFIED]` **Branch ruleset non-bypass verification**: Confirm on a target repository that an installation token with `contents:write` and `pull_requests:write` cannot push directly to `main`, cannot approve its own PR, and cannot merge without a non-author review and passing CI checks.
+2. **SBX GitHub App API commit verification** (verified `2026-12-22` on SBX `0.57.0`): An end-to-end API commit returned `verification.verified=true` (reason `valid`, author `mkobit-agent-dev[bot]`, committer `web-flow`) with a proxy-scoped author token (Beads `dotfiles-8sv.1`). This result does not apply to OpenShell.
+3. **Branch ruleset configuration** (decided `2026-12-23`): No bypass actors and zero required approving reviews are intentional on `mkobit/dotfiles` (see [merge approval and merge gate](#merge-approval-and-merge-gate)). `[⚠️ UNVERIFIED]` This document records no probe in which GitHub rejects a direct push to `main` with an installation token.
 4. **Config path naming** (resolved): Both SBX and OpenShell share the runtime-neutral path `~/.config/github-apps/mkobit-agent-dev.json` and `~/.config/github-apps/mkobit-agent-dev.pem`.
 5. `[⏳ ACK]` **Automated merge gate**: Decide whether merges stay human-only or use a separate merge-only App/token once the authoring flow is verified.
