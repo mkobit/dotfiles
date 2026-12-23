@@ -34,6 +34,25 @@ When you update the `mise` npm pin in `kit/Dockerfile`, verify its npm publicati
 
 See [kit compatibility](https://docs.docker.com/ai/sandboxes/customize/use-kits/) and [v3 mixins](https://docs.docker.com/ai/sandboxes/customize/author/tool-mixins/).
 
+## Start a sandbox for a task
+
+This is this repository's starter for the `sbx-sandboxes` skill.
+A guest can read every file in the mounted directory, so use a fresh clone.
+
+Set `task` to a short sandbox name.
+
+```sh
+git clone https://github.com/mkobit/dotfiles.git "$HOME/.cache/sbx-work/$task"
+cd "$HOME/.cache/sbx-work/$task"
+sbx env create .sbx/sbxenv.yaml --name "$task"
+sbx secret set github --sandbox "$task" --command "$(command -v github-app-mint-token) --repo mkobit/dotfiles --profile read"
+sbx run --name "$task"
+```
+
+Use `--profile author` only when the task opens a pull request, and tell the worker not to merge.
+The guest has no `bd`, so put the task text in the prompt and update Beads on the host.
+Remove the sandbox with `sbx rm --force "$task"`.
+
 ## Create and check a guest
 
 SBX `0.57.0` rejects private clone creation from a Git worktree (`--clone is not supported when run from a Git worktree`).

@@ -9,9 +9,9 @@ Run `sbx` on the host under the central command policy. The `docker` CLI cannot 
 Inside a guest, run repository commands directly; the guest has no `sbx`.
 Keep `~/.config/github-apps/*.pem`, human signing keys, and raw host tokens outside every guest.
 
-To start an interactive sandbox from a tracked environment, run `sbx env run .sbx/sbxenv.yaml --env-arg agent=<agent>` (or `sbx env run` with no path to merge `~/.sbxenv.yaml` defaults with `./sbxenv.yaml`).
-For an ad-hoc sandbox with a repository kit, run `sbx create <agent> --kit ./.sbx/kit` (or `sbx run <agent>`).
+A guest can read every file in the directory that you mount, including untracked files, so start from a fresh clone.
 
+- Read [start a sandbox](references/starter.md) when the user asks to start a sandbox or workers, or wants a command to start one.
 - Read [CLI and authentication](references/cli-and-auth.md) for command selection, JSON output, permissions, teardown and pruning, and sign-in or socket failures.
 - Read [environments and kits](references/environments-and-kits.md) before editing `.sbx/sbxenv.yaml`, composing v3 mixins, or checking guest readiness.
 - Read [delegated runs](references/delegated-runs.md) before launching a non-interactive worker, recovering an interrupted run, or binding GitHub App tokens.
