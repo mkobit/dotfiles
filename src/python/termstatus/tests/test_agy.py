@@ -87,7 +87,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "/work/repo" in lines[4] and "confirm" in lines[4]
     assert "feature/renderer" in lines[5]
     assert "origin/" not in lines[5]
-    assert all(flag in lines[6] for flag in ("! modified", "↑2 ahead", "↓1 behind"))
+    assert all(flag in lines[6] for flag in ("! modified", "↑2", "↓1"))
     plain = "\n".join(lines)
     assert "$0.01" not in plain
     assert "artifacts:" not in plain
@@ -434,7 +434,7 @@ def test_branch_status_icons() -> None:
     assert strip_ansi(chips) == "! modified"
 
     _, chips = _chips(VcsState("feature", True, True, ahead=3, behind=1, rebase=True, untracked=True))
-    assert strip_ansi(chips) == "REBASE  ! modified  ? untracked  ↑3 ahead  ↓1 behind"
+    assert strip_ansi(chips) == "REBASE  ! modified  ? untracked  ↑3  ↓1"
 
 
 def test_branch_pairing_format() -> None:
