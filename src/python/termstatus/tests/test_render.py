@@ -73,6 +73,12 @@ def test_meters_go_beside_identity_rows_when_they_fit(width: int, beside: bool) 
 
 
 @pytest.mark.parametrize("harness", list(Harness))
-def test_title_names_the_harness_and_the_session(harness: Harness) -> None:
-    assert harness_title(harness).plain.endswith(harness.label)
-    assert harness_title(harness, "work").plain.endswith(f"{harness.label} #work")
+def test_title_marks_the_harness_with_its_glyph(harness: Harness) -> None:
+    assert harness_title(harness).plain == harness.icon
+    assert harness_title(harness, "work").plain == f"{harness.icon} #work"
+
+
+@pytest.mark.parametrize("harness", list(Harness))
+def test_title_uses_the_short_name_without_icons(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TERMSTATUS_NO_ICONS", "1")
+    assert harness_title(harness, "work").plain == f"{harness.label} #work"
