@@ -1,9 +1,9 @@
 [fonts.fira_mono]
 name = "FiraMono"
-version = "v3.4.0"
-sha256 = "2e4adc97fefdfa2ad70a6e6e79bc0418acd401a305bcb5fcd848a84e03e35a74"
+version = "v3.5.1"
+sha256 = "e3112075b65d9a900ef6ca562c30f1b5eb1d1a928e97de7469962ac8c45e93d6"
 
 [fonts.jetbrains_mono]
 name = "JetBrainsMono"
-version = "v3.4.0"
-sha256 = "ef552a3e638f25125c6ad4c51176a6adcdce295ab1d2ffacf0db060caf8c1582"
+version = "v3.5.1"
+sha256 = "04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf"
