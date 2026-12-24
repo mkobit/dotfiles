@@ -91,8 +91,8 @@ def format_status_badge(info: GitInfo) -> str:
 
 def format_right_parts(info: GitInfo) -> list[str]:
     right_parts = [
-        f"{GREEN}↑{info.ahead} ahead{RESET}" if info.ahead > 0 else None,
-        f"{RED}↓{info.behind} behind{RESET}" if info.behind > 0 else None,
+        f"{GREEN}↑{info.ahead}{RESET}" if info.ahead > 0 else None,
+        f"{RED}↓{info.behind}{RESET}" if info.behind > 0 else None,
         f"{YELLOW}{get_icon('stash')} {info.stash_count} stashed{RESET}" if info.stash_count > 0 else None,
     ]
     return [p for p in right_parts if p is not None]

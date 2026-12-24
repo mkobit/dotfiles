@@ -188,9 +188,9 @@ def git_branch(vcs: VcsState) -> tuple[str, str] | None:
     if vcs.untracked:
         status_items.append(f"{CYAN}? untracked{RESET}")
     if vcs.ahead:
-        status_items.append(f"{CYAN}↑{vcs.ahead} ahead{RESET}")
+        status_items.append(f"{CYAN}↑{vcs.ahead}{RESET}")
     if vcs.behind:
-        status_items.append(f"{RED}↓{vcs.behind} behind{RESET}")
+        status_items.append(f"{RED}↓{vcs.behind}{RESET}")
     if not status_items:
         clean_icon = get_icon("clean") or "✓"
         status_items.append(f"{GREEN}{clean_icon}{RESET}")
