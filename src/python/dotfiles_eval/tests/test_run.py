@@ -38,12 +38,30 @@ from pathlib import Path
 if sys.argv[1:] == ["--version"]:
     print("codex-cli 1.0.0")
     raise SystemExit(0)
-action = os.environ["FAKE_CODEX_ACTION"]
+action = os.environ["FAKE_ACTION"]
 if action == "remove-workspace":
     shutil.rmtree(Path.cwd())
 else:
     Path("settings.toml").write_text(f'name = "{{action}}"', encoding="utf-8")
     Path("../response.txt").write_text("Done.", encoding="utf-8")
+"""
+
+
+FAKE_AGY = f"""\
+#!{sys.executable}
+import json, os, sys
+from pathlib import Path
+
+if sys.argv[1:] == ["--version"]:
+    print("1.0.0")
+    raise SystemExit(0)
+if sys.argv[1:2] == ["usage"]:
+    raise SystemExit(1)
+Path("settings.toml").write_text('name = "new"', encoding="utf-8")
+usage = dict.fromkeys(["input_tokens", "output_tokens", "thinking_tokens", "cache_read_tokens", "total_tokens"], 1)
+result = {{"conversation_id": "c", "status": "SUCCESS", "response": "Done.", "duration_seconds": 1.0, "num_turns": 1}}
+denied = json.loads(os.environ["FAKE_ACTION"])
+print(json.dumps({{"event": "result", "result": result | {{"usage": usage}} | denied}}))
 """
 
 
@@ -70,20 +88,20 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def trial(repo: Path, action: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+def trial(repo: Path, action: str, runner: str = "codex") -> tuple[subprocess.CompletedProcess[str], Path]:
     bin_dir = repo.parent / "bin"
     bin_dir.mkdir()
-    codex = bin_dir / "codex"
-    codex.write_text(FAKE_CODEX, encoding="utf-8")
-    codex.chmod(0o755)
-    env = os.environ | {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CODEX_ACTION": action}
+    agent = bin_dir / runner
+    agent.write_text({"codex": FAKE_CODEX, "agy": FAKE_AGY}[runner], encoding="utf-8")
+    agent.chmod(0o755)
+    env = os.environ | {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_ACTION": action}
     result = subprocess.run(
         [
             sys.executable,
             "-c",
             "from dotfiles_eval.main import entrypoint; entrypoint()",
             "--runner",
-            "codex",
+            runner,
             "--case",
             "group/example",
         ],
@@ -136,3 +154,21 @@ def test_invalid_check_run_is_a_runner_error(repo: Path) -> None:
 
     assert result.returncode == 2, result.stdout + result.stderr
     assert "InvalidCheckRunError" in result.stdout + result.stderr
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
+def test_denied_action_is_a_runner_error(repo: Path) -> None:
+    denied = {"denied_actions": [{"action": "command", "display_name": "Bash"}]}
+    result, run = trial(repo, json.dumps(denied), "agy")
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "agy denied these actions: Bash" in result.stderr
+    provenance = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
+    assert provenance["agy_summary"]["denied_actions"] == denied["denied_actions"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
+def test_agy_trial_without_denied_actions_uses_the_checks(repo: Path) -> None:
+    result, _ = trial(repo, "{}", "agy")
+
+    assert result.returncode == 0, result.stdout + result.stderr

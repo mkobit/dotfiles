@@ -45,6 +45,9 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    The selected CLI makes the model calls. The [check engine](portable-case-format.md#check-engine) checks the final workspace and, when `response.txt` exists, the final response text.
 
    `agy` runs from a temporary workspace copy outside the repository so it does not load the repository's `AGENTS.md`.
+   Headless `agy` denies a shell command that needs approval.
+   If `agy` denies an action, the trial is a runner error (exit 2) that names the action, not a failed check.
+   Do not set `toolPermission: proceed-in-sandbox` to prevent this on the host. With `agy` 1.6.1, a command in its terminal sandbox could write to the home directory but not to the trial workspace.
    `agy` still loads global skills and rules from `~/.gemini/antigravity-cli/skills/`, `~/.gemini/config/plugins/*/skills/`, and `RULE[user_global]`, and reports quota `remaining_fraction` deltas via `agy usage --json` instead of USD cost.
 
 4. Open the score and the result of each check:
