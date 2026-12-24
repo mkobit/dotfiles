@@ -158,8 +158,7 @@ def _execute_codex(
     write_receipt(run, data)
     if login:
         return subprocess.run(["codex", "login"], cwd=run, env=env, check=False).returncode
-    code, _ = evaluate(run, case, revision, env, runner=RunnerKind.CODEX)
-    return code
+    return evaluate(run, case, revision, env, runner=RunnerKind.CODEX)
 
 
 def _execute_agy(
@@ -177,9 +176,7 @@ def _execute_agy(
     data["agy_config"] = agy_config.model_dump(mode="json")
     quota_before = agy.read_quota(env)
     write_receipt(run, data)
-    code, summary = evaluate(run, case, revision, env, runner=RunnerKind.AGY, agy_config=agy_config)
-    if summary is not None:
-        data["agy_summary"] = summary.model_dump(mode="json")
+    code = evaluate(run, case, revision, env, runner=RunnerKind.AGY, agy_config=agy_config)
     quota_after = agy.read_quota(env)
     if quota_before is not None and quota_after is not None:
         data["agy_quota_delta"] = agy.quota_delta(quota_before, quota_after)

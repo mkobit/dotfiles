@@ -14,6 +14,7 @@ from dotfiles_eval.runner.agy.events import (
     parse_stream,
     parse_stream_line,
 )
+from dotfiles_eval.runner.agy.evidence import fill_record
 from dotfiles_eval.runner.agy.execute import ExecutionSummary, run_agy
 from dotfiles_eval.runner.agy.quota import (
     QuotaBucket,
@@ -44,6 +45,7 @@ __all__ = [
     "StreamEvent",
     "TokenUsage",
     "extract_result",
+    "fill_record",
     "parse_stream",
     "parse_stream_line",
     "parse_usage_json",

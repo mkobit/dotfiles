@@ -1,7 +1,9 @@
 """Shared Inspect AI task wrapper for skill eval runners."""
 
 import asyncio
+import json
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -11,6 +13,19 @@ from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, score
 from inspect_ai.solver import Generate, TaskState, solver
 
 from dotfiles_eval import checks
+from dotfiles_eval.record import RECORD_KEY, Outcome, TrialRecord
+
+
+def _save(state: TaskState, record: TrialRecord) -> None:
+    state.store.set(RECORD_KEY, record.model_dump(mode="json"))
+
+
+def _load(store: object) -> TrialRecord:
+    return TrialRecord.model_validate_json(json.dumps(store))
+
+
+def _describe(error: Exception) -> str:
+    return f"{type(error).__name__}: {error}"
 
 
 def evaluate_task(
@@ -19,22 +34,37 @@ def evaluate_task(
     revision: str,
     *,
     runner_name: str,
-    execute: Callable[[str], None],
+    execute: Callable[[str, TrialRecord], None],
 ) -> int:
-    """Run an agent callable and score its final workspace inside Inspect AI."""
+    """Run an agent callable and score its final workspace inside Inspect AI.
+
+    `execute` fills the record that it gets. Inspect keeps the sample store when a solver or scorer
+    raises, so a runner error keeps the partial record.
+    """
     workspace = run / "workspace"
 
     @solver
     def agent_cli():
         async def solve(state: TaskState, generate: Generate) -> TaskState:
-            await asyncio.to_thread(execute, state.user_prompt.text)
+            record = TrialRecord()
+            start = time.monotonic()
+            try:
+                await asyncio.to_thread(execute, state.user_prompt.text, record)
+            except Exception as error:
+                record.error = _describe(error)
+                raise
+            finally:
+                record.duration_seconds = time.monotonic() - start
+                _save(state, record)
             return state
 
         return solve
 
-    def check_workspace() -> Score:
+    def check_workspace(record: TrialRecord) -> Score:
         response = run / "response.txt"
         results = checks.run_checks(run / "case.toml", workspace, response if response.exists() else None)
+        record.checks = results
+        record.outcome = Outcome.PASS if all(result.passed for result in results) else Outcome.FAIL
         lines = []
         for result in results:
             reason = f" ({result.reason})" if result.reason is not None else ""
@@ -47,7 +77,14 @@ def evaluate_task(
     @scorer(metrics={"*": [accuracy()]})
     def workspace_checks():
         async def score(state: TaskState, target: Target) -> Score:
-            return await asyncio.to_thread(check_workspace)
+            record = _load(state.store.get(RECORD_KEY))
+            try:
+                return await asyncio.to_thread(check_workspace, record)
+            except Exception as error:
+                record.error = _describe(error)
+                raise
+            finally:
+                _save(state, record)
 
         return score
 
@@ -64,12 +101,14 @@ def evaluate_task(
         log_format="eval",
         display="plain",
     )
+    samples = (logs[0].samples or []) if logs else []
+    if samples and RECORD_KEY in samples[0].store:
+        print(_load(samples[0].store[RECORD_KEY]).summary())
     if not logs or logs[0].status != "success":
         if logs and logs[0].error:
             print(logs[0].error.message, file=sys.stderr)
         print(f"Eval runner ({runner_name}) failed. Check the Inspect log and {runner_name}.stderr.", file=sys.stderr)
         return 2
-    samples = logs[0].samples or []
     scores = (samples[0].scores or {}) if samples else {}
     result = scores.get("workspace_checks")
     if result is None or not isinstance(result.value, dict):
