@@ -2,7 +2,7 @@
 
 This directory defines the repository-owned Docker Sandbox (SBX) environment for unattended coding work:
 
-- [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: true` (creates a private guest Git clone from `..`), and the local multi-agent v3 mixin (`./kit`). It contains no `docker.io` image references.
+- [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: true` (creates a private guest Git clone from `..`), the local multi-agent v3 mixin (`./kit`), and the shared `beads` mixin that supplies `bd`. It contains no `docker.io` image references.
 - [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, `shell`, and future `agy` guests.
 - [kit/Dockerfile](kit/Dockerfile): pre-stages `mise`, `uv`, `chezmoi`, and `python` and packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
 - [kit/install.sh](kit/install.sh): installs missing system packages, trusts `.mise/config.toml`, and runs `uv sync --all-packages --frozen`.
@@ -50,7 +50,7 @@ sbx run --name "$task"
 ```
 
 Use `--profile author` only when the task opens a pull request, and tell the worker not to merge.
-The guest has no `bd`, so put the task text in the prompt and update Beads on the host.
+The guest has `bd`, but a fresh clone has no issue database. Put the task text in the prompt and update Beads on the host.
 Remove the sandbox with `sbx rm --force "$task"`.
 
 ## Create and check a guest
