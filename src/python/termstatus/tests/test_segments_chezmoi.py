@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from termstatus.git_status import VcsState
 from termstatus.segments.chezmoi import (
     _BASE_RELATIVE_PATH,
     _format_repo,
@@ -10,7 +11,6 @@ from termstatus.segments.chezmoi import (
     generate_chezmoi_segment,
 )
 from termstatus.segments.constants import get_icon
-from termstatus.segments.git import GitInfo
 
 
 class TestDetectChezmoiRoot:
@@ -50,9 +50,9 @@ class TestDetectChezmoiRoot:
 
 class TestFormatRepo:
     def test_clean_repo(self):
-        info = GitInfo(
+        info = VcsState(
             branch="main",
-            remote="https://github.com/user/repo",
+            origin_url="https://github.com/user/repo",
             dirty=False,
             staged=False,
             untracked=False,
@@ -74,9 +74,9 @@ class TestFormatRepo:
         assert results[3].column == 1
 
     def test_dirty_repo_with_ahead_behind(self):
-        info = GitInfo(
+        info = VcsState(
             branch="feature",
-            remote=None,
+            origin_url=None,
             dirty=True,
             staged=True,
             untracked=False,
@@ -86,7 +86,7 @@ class TestFormatRepo:
             stash_count=0,
         )
         results = _format_repo("base", info, line=3)
-        assert len(results) == 5
+        assert len(results) == 4
         assert results[0].line == 3
         assert results[0].column == 0
         assert results[1].column == 1
@@ -94,14 +94,14 @@ class TestFormatRepo:
         assert "feature" in results[1].segment.text
         assert results[2].column == 0
         assert results[3].column == 1
-        assert results[4].column == 1
-        assert "↑2" in results[4].segment.text
-        assert "↓1" in results[4].segment.text
+        assert results[3].column == 1
+        assert "↑2" in results[3].segment.text
+        assert "↓1" in results[3].segment.text
 
     def test_clean_no_remote_no_right_segment(self):
-        info = GitInfo(
+        info = VcsState(
             branch="main",
-            remote=None,
+            origin_url=None,
             dirty=False,
             staged=False,
             untracked=False,
@@ -118,9 +118,9 @@ class TestFormatRepo:
         assert results[3].column == 1
 
     def test_lead_is_branch_icon_not_label(self):
-        info = GitInfo(
+        info = VcsState(
             branch="main",
-            remote=None,
+            origin_url=None,
             dirty=False,
             staged=False,
             untracked=False,
@@ -136,9 +136,9 @@ class TestFormatRepo:
         assert "overlay" in with_label[1].segment.text
 
     def test_long_branch_name_truncated(self):
-        info = GitInfo(
+        info = VcsState(
             branch="feature/a-very-long-branch-name-that-should-be-truncated",
-            remote=None,
+            origin_url=None,
             dirty=False,
             staged=False,
             untracked=False,
@@ -157,7 +157,7 @@ class TestFormatRepo:
 class TestGenerateChezmoiSegment:
     @patch("termstatus.segments.chezmoi.fetch_git_info", new_callable=AsyncMock)
     async def test_both_repos_present(self, mock_fetch: AsyncMock, tmp_path: Path):
-        mock_fetch.return_value = GitInfo(branch="main", remote="https://github.com/user/repo")
+        mock_fetch.return_value = VcsState("main", False, True, origin_url="https://github.com/user/repo")
 
         (tmp_path / ".chezmoiroot").write_text("src/chezmoi")
         (tmp_path / "src" / "base" / ".git").mkdir(parents=True)
@@ -181,7 +181,7 @@ class TestGenerateChezmoiSegment:
 
     @patch("termstatus.segments.chezmoi.fetch_git_info", new_callable=AsyncMock)
     async def test_single_repo_without_base(self, mock_fetch: AsyncMock, tmp_path: Path):
-        mock_fetch.return_value = GitInfo(branch="main", remote="https://github.com/user/repo")
+        mock_fetch.return_value = VcsState("main", False, True, origin_url="https://github.com/user/repo")
         (tmp_path / ".chezmoiroot").write_text("src/chezmoi")
 
         results = await generate_chezmoi_segment(tmp_path, tmp_path)

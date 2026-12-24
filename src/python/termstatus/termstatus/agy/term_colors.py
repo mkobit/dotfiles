@@ -57,12 +57,6 @@ def meter_color(remaining_pct: float) -> str:
 _ICONS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
     {
         "dir": ("\uf115", "📁"),
-        "branch": ("\ue0a0", "🪾"),
-        "detached": ("➦", "➦"),
-        "remote": ("\uf0c1", "🔗"),
-        "github": ("\ue709", "🔗"),
-        "dirty": ("!", "!"),
-        "clean": ("\uf058", "✓"),
         "tokens": ("\uf4a5", "⚡"),
         "limits": ("\U000f029a", "⏲"),
         "cost": ("\uf09d", "💳"),

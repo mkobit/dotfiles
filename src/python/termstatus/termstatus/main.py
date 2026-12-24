@@ -15,6 +15,7 @@ from rich.text import Text
 from whenever import Instant
 
 from termstatus.cache import SegmentCache
+from termstatus.git_status import VcsState
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.payload import (
     ContextWindowInfo,
@@ -32,7 +33,7 @@ from termstatus.segments.claude import (
     format_model_info,
     format_usage,
 )
-from termstatus.segments.git import GitInfo, generate_git_segment
+from termstatus.segments.git import generate_git_segment
 from termstatus.segments.workspace import format_directory, format_obsidian_vault
 
 logging.basicConfig(level=logging.WARNING, stream=sys.stderr, format="%(levelname)s: %(message)s")
@@ -171,7 +172,7 @@ def claude_render(  # noqa: C901
     except Exception as e:
         all_segments = all_segments + handle_error(e, "internal.claude_or_workspace")
 
-    lines = render_lines(payload, None, all_segments, terminal_width=terminal_width)
+    lines = render_lines(payload, all_segments, terminal_width=terminal_width)
 
     for line in lines:
         print(line)
@@ -195,19 +196,9 @@ def _mock_payload(cost_usd: float = 42.50, duration_ms: int = 3_723_000, used_pc
     )
 
 
-def _mock_git_info(branch: str = "main", **overrides) -> GitInfo:
-    info = GitInfo(
-        branch=branch,
-        remote="https://github.com/example/repo",
-        dirty=False,
-        staged=False,
-        untracked=False,
-        ahead=0,
-        behind=0,
-        is_repo=True,
-        stash_count=0,
-    )
-    return replace(info, **overrides) if overrides else info
+def _mock_git_info(branch: str = "main", **overrides) -> VcsState:
+    info = VcsState(branch, False, True, origin_url="https://github.com/example/repo")
+    return replace(info, **overrides)
 
 
 def _build_scenario(name: str) -> list[SegmentGenerationResult]:
@@ -252,7 +243,7 @@ def dev_preview(
     hand-writing a JSON payload and a subprocess pipeline every time.
     """
     segments = _build_scenario(scenario)
-    lines = render_lines(None, None, segments, terminal_width=width)
+    lines = render_lines(None, segments, terminal_width=width)
     for line in lines:
         print(line)
 
