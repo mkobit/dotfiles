@@ -18,14 +18,27 @@ from termstatus.agy.statusline import (
     _format_quota_label,
     display_width,
     format_reset_duration,
-    git_branch,
     render_statusline,
     strip_ansi,
 )
 from termstatus.agy.term_colors import fullness_icon, meter_color
 from termstatus.git_status import VcsState, parse_git_status
+from termstatus.git_view import branch_text, status_chips
 from termstatus.main import main
-from termstatus.segments.constants import AMBER, BLUE, CYAN, DIM, GREEN, LAVENDER, MAGENTA, ORANGE, RED, RESET, YELLOW
+from termstatus.segments.constants import (
+    AMBER,
+    BLUE,
+    CYAN,
+    DIM,
+    GREEN,
+    LAVENDER,
+    MAGENTA,
+    ORANGE,
+    RED,
+    RESET,
+    YELLOW,
+    get_icon,
+)
 
 FULL_PAYLOAD = {
     "agent_state": "working",
@@ -54,6 +67,10 @@ FULL_PAYLOAD = {
     "artifacts": [{"id": "one"}],
     "terminal_width": 160,
 }
+
+
+MODIFIED = f"{get_icon('dirty')} modified"
+UNTRACKED = f"{get_icon('untracked')} untracked"
 
 
 def unframed(output: str) -> list[str]:
@@ -87,7 +104,7 @@ def test_wide_render_uses_independent_semantic_bands() -> None:
     assert "/work/repo" in lines[4] and "confirm" in lines[4]
     assert "feature/renderer" in lines[5]
     assert "origin/" not in lines[5]
-    assert all(flag in lines[6] for flag in ("! modified", "↑2", "↓1"))
+    assert all(flag in lines[6] for flag in (MODIFIED, "↑2", "↓1"))
     plain = "\n".join(lines)
     assert "$0.01" not in plain
     assert "artifacts:" not in plain
@@ -192,7 +209,7 @@ def test_enabled_sandbox_is_rendered() -> None:
 
 @pytest.mark.parametrize(
     ("dirty", "untracked", "flag"),
-    [(True, False, "! modified"), (False, True, "? untracked"), (False, False, "\uf058")],
+    [(True, False, MODIFIED), (False, True, UNTRACKED), (False, False, "\uf058")],
 )
 def test_detached_repository_shows_detached_state_with_status_flag(dirty: bool, untracked: bool, flag: str) -> None:
     line = render_statusline(
@@ -376,7 +393,7 @@ def test_parse_porcelain_v2_and_renders_github_origin_as_osc8_link() -> None:
         decode_payload({"terminal_width": 160}),
         VcsState("feature/demo", False, True, "origin/feature/demo", 2, 1, "git@github.com:stripe/example.git"),
     )
-    assert _has_osc8_link(line, "https://github.com/stripe/example", "feature/demo")
+    assert _has_osc8_link(line, "https://github.com/stripe/example/tree/feature/demo", "feature/demo")
 
 
 def test_parse_porcelain_v2_detached_head_extracts_commit_and_renders_link() -> None:
@@ -412,14 +429,12 @@ def test_fallback_vcs_preserves_untracked_state() -> None:
 def test_osc8_git_branch_uses_only_visible_width_when_fitting_slots() -> None:
     vcs = VcsState("界界", False, True, origin_url="git@github.com:stripe/example.git")
 
-    assert display_width((git_branch(vcs) or ("", ""))[0]) == 4
+    assert display_width(branch_text(vcs)) == 4
     assert "界界" in render_statusline(decode_payload({"terminal_width": 10}), vcs)
 
 
 def _chips(vcs: VcsState) -> tuple[str, str]:
-    parts = git_branch(vcs)
-    assert parts is not None
-    return parts
+    return branch_text(vcs), status_chips(vcs)
 
 
 def test_branch_status_icons() -> None:
@@ -431,10 +446,10 @@ def test_branch_status_icons() -> None:
     branch, chips = _chips(VcsState("main", True, True))
     assert LAVENDER in branch
     assert "\x1b[33m" in chips  # Yellow dirty icon
-    assert strip_ansi(chips) == "! modified"
+    assert strip_ansi(chips) == MODIFIED
 
     _, chips = _chips(VcsState("feature", True, True, ahead=3, behind=1, rebase=True, untracked=True))
-    assert strip_ansi(chips) == "REBASE  ! modified  ? untracked  ↑3  ↓1"
+    assert strip_ansi(chips) == f"REBASE  {MODIFIED}  {UNTRACKED}  ↑3  ↓1"
 
 
 def test_branch_pairing_format() -> None:
@@ -445,7 +460,7 @@ def test_branch_pairing_format() -> None:
 
     unpaired, chips = _chips(VcsState("feature/local", True, True))
     assert strip_ansi(unpaired) == "feature/local"
-    assert strip_ansi(chips) == "! modified"
+    assert strip_ansi(chips) == MODIFIED
 
 
 def test_3p_quotas_filtered_and_quota_meters_formatted() -> None:

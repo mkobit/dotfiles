@@ -3,6 +3,7 @@ import os
 import shutil
 import sys
 from collections.abc import Iterable, Sequence
+from enum import Enum
 
 from rich.console import Console, Group
 from rich.panel import Panel
@@ -11,8 +12,7 @@ from rich.text import Text
 
 from termstatus.layout import SegmentGenerationResult
 from termstatus.payload import StatusLineStdIn
-from termstatus.segments.constants import BOLD, PINK, RESET, STAT_SEPARATOR
-from termstatus.segments.git import GitInfo
+from termstatus.segments.constants import BOLD, CLAUDE_ORANGE, PINK, RESET, SKY_BLUE, STAT_SEPARATOR, use_icons
 
 
 async def _run_cmd(cmd: list[str], *, timeout: float = 2.0) -> str | None:
@@ -241,6 +241,30 @@ def _beside(identity: Table, rows: Sequence[dict[int, str]], max_width: int) -> 
     return outer
 
 
+class Harness(Enum):
+    """The agent that shows the status line."""
+
+    # Nerd Fonts cod-claude and md-google. There is no Antigravity glyph.
+    CLAUDE = ("claude", CLAUDE_ORANGE, "\uec82")
+    AGY = ("agy", SKY_BLUE, "\U000f02ad")
+
+    def __init__(self, label: str, color: str, icon: str) -> None:
+        self.label = label
+        self.color = color
+        self.icon = icon
+
+
+def harness_title(harness: Harness, session: str | None = None) -> Text:
+    """The top left of the border. A short name stands in for a harness that has no glyph."""
+    name = harness.icon if use_icons() and harness.icon else harness.label
+    parts = [f"{harness.color}{name}{RESET}", f"{BOLD}{PINK}#{session}{RESET}" if bool(session) else None]
+    title = Text.from_ansi(" ".join(part for part in parts if part is not None), no_wrap=True)
+    title.overflow = "ellipsis"
+    # The title must not take the dim style of the border.
+    title.stylize("not dim")
+    return title
+
+
 def compose(identity: Table, stat_rows: Sequence[dict[int, str]], max_width: int) -> list[Table | Text]:
     """Puts the stats beside the identity rows, or below them when the terminal is too narrow."""
     beside = _beside(identity, stat_rows, max_width) if identity.row_count else None
@@ -254,7 +278,6 @@ def compose(identity: Table, stat_rows: Sequence[dict[int, str]], max_width: int
 
 def render_lines(
     payload: StatusLineStdIn | None,
-    git_info: GitInfo | None,
     segments: Iterable[SegmentGenerationResult],
     *,
     terminal_width: int | None = None,
@@ -288,13 +311,8 @@ def render_lines(
         highlight=False,
     )
 
-    title: Text | None = None
-    if payload is not None and bool(payload.session_name):
-        session_text = Text.from_ansi(f"{BOLD}{PINK}#{payload.session_name}{RESET}", no_wrap=True)
-        session_text.overflow = "ellipsis"
-        # The title must not take the dim style of the border.
-        session_text.stylize("not dim")
-        title = session_text
+    session = payload.session_name if payload is not None else None
+    title = harness_title(Harness.CLAUDE, session)
     renderable = Group(*tables)
 
     with console.capture() as capture:

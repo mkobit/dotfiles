@@ -24,8 +24,8 @@ async def generate_chezmoi_segment(cwd: Path, chezmoi_root: Path) -> Sequence[Se
 
     if has_base:
         overlay_info, base_info = await asyncio.gather(
-            fetch_git_info(chezmoi_root, False),
-            fetch_git_info(base_path, False),
+            fetch_git_info(chezmoi_root),
+            fetch_git_info(base_path),
         )
         if overlay_info is None and base_info is None:
             return []
@@ -35,7 +35,7 @@ async def generate_chezmoi_segment(cwd: Path, chezmoi_root: Path) -> Sequence[Se
             *(_format_repo("base", base_info, line=BRANCH_LINE + 2, label_width=label_width) if base_info else []),
         ]
 
-    repo_info = await fetch_git_info(chezmoi_root, False)
+    repo_info = await fetch_git_info(chezmoi_root)
     if repo_info is None:
         return []
     return [*_format_repo("", repo_info, line=BRANCH_LINE)]

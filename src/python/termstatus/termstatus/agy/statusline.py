@@ -20,7 +20,8 @@ from termstatus.agy.term_colors import (
     state_icon,
 )
 from termstatus.git_status import VcsState
-from termstatus.render import compose, identity_grid
+from termstatus.git_view import branch_icon, branch_text, source_icon, status_chips
+from termstatus.render import Harness, compose, harness_title, identity_grid
 from termstatus.segments.constants import (
     AMBER,
     BLUE,
@@ -28,7 +29,6 @@ from termstatus.segments.constants import (
     CYAN,
     DIM,
     GREEN,
-    LAVENDER,
     LIGHT_BLUE,
     MAGENTA,
     RED,
@@ -43,8 +43,6 @@ from termstatus.segments.constants import (
 from termstatus.segments.constants import (
     get_icon as label_icon,
 )
-from termstatus.segments.git import format_source_icon
-from termstatus.terminal_text import normalized_text
 
 _ANSI_ESCAPE: Final[Pattern[str]] = re.compile(r"(?:\x1b\[[0-9;]*m|\x1b]8;[^;]*;.*?(?:\x1b\\|\x07))")
 
@@ -145,57 +143,6 @@ def _model_name(model: str | None, effort: str | None) -> str | None:
         if model is not None and effort is not None
         else model
     )
-
-
-def _github_url(remote: str | None) -> str | None:
-    if remote is None:
-        return None
-    match = re.fullmatch(
-        r"(?:git@github\.com:|ssh://git@github\.com/|https?://github\.com/|git://github\.com/)([^/:\s]+/[^/\s]+?)(?:\.git)?/?",
-        remote.strip(),
-    )
-    return f"https://github.com/{match.group(1)}" if match else None
-
-
-def git_branch(vcs: VcsState) -> tuple[str, str] | None:
-    """The branch text and the status chips."""
-    if not vcs.is_repo:
-        return None
-    url = _github_url(vcs.origin_url)
-    if (branch := normalized_text(vcs.branch)) is not None:
-        branch_link = f"\033]8;;{url}\033\\{branch}\033]8;;\033\\" if url is not None else branch
-        upstream = normalized_text(vcs.upstream)
-        if upstream is not None and upstream.partition("/")[2] != branch:
-            remote_link = f"\033]8;;{url}\033\\{upstream}\033]8;;\033\\" if url is not None else upstream
-            pair_text = (
-                f"{DIM}<{RESET}{LAVENDER}{branch_link}{RESET} {DIM}→{RESET} {CYAN}{remote_link}{RESET}{DIM}>{RESET}"
-            )
-        else:
-            pair_text = f"{LAVENDER}{branch_link}{RESET}"
-    elif (commit := normalized_text(vcs.commit)) is not None:
-        short_hash = commit[:7]
-        commit_url = f"{url}/commit/{commit}" if url is not None else None
-        linked_hash = f"\033]8;;{commit_url}\033\\{short_hash}\033]8;;\033\\" if commit_url is not None else short_hash
-        pair_text = f"{YELLOW}(detached@{linked_hash}){RESET}"
-    else:
-        pair_text = f"{YELLOW}(detached){RESET}"
-
-    status_items: list[str] = []
-    if vcs.rebase:
-        status_items.append(f"{YELLOW}REBASE{RESET}")
-    if vcs.dirty or vcs.staged:
-        status_items.append(f"{YELLOW}! modified{RESET}")
-    if vcs.untracked:
-        status_items.append(f"{CYAN}? untracked{RESET}")
-    if vcs.ahead:
-        status_items.append(f"{CYAN}↑{vcs.ahead}{RESET}")
-    if vcs.behind:
-        status_items.append(f"{RED}↓{vcs.behind}{RESET}")
-    if not status_items:
-        clean_icon = get_icon("clean") or "✓"
-        status_items.append(f"{GREEN}{clean_icon}{RESET}")
-
-    return pair_text, "  ".join(status_items)
 
 
 _VIM_MODES: Final[dict[str, tuple[str, str]]] = {
@@ -432,12 +379,10 @@ def _directory_row(payload: AgyPayload, max_width: int) -> tuple[str, str] | Non
 
 def _vcs_rows(payload: AgyPayload, vcs: VcsState | None) -> list[tuple[str, str]]:
     effective_vcs = vcs or payload.vcs
-    if effective_vcs is None or (parts := git_branch(effective_vcs)) is None:
+    if effective_vcs is None or not effective_vcs.is_repo:
         return []
-    branch, chips = parts
-    icon = get_icon("branch" if normalized_text(effective_vcs.branch) is not None else "detached")
-    source = format_source_icon(_github_url(effective_vcs.origin_url))
-    return [(icon, branch), (source if use_icons() else "", chips)]
+    source = source_icon(effective_vcs.origin_url) if use_icons() else ""
+    return [(branch_icon(effective_vcs), branch_text(effective_vcs)), (source, status_chips(effective_vcs))]
 
 
 def _stat_rows(payload: AgyPayload) -> list[dict[int, str]]:
@@ -515,6 +460,8 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     )
     with console.capture() as capture:
         group = Group(*bands)
-        console.print(Panel(group, border_style="dim", padding=(0, 2), expand=False) if bordered else group)
+        title = harness_title(Harness.AGY)
+        panel = Panel(group, title=title, title_align="left", border_style="dim", padding=(0, 2), expand=False)
+        console.print(panel if bordered else group)
 
     return "\n".join(line.rstrip() for line in capture.get().splitlines() if line.strip())

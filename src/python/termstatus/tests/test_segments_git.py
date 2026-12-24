@@ -5,29 +5,24 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from termstatus.git_status import VcsState
+from termstatus.git_view import tree_url, web_url
 from termstatus.segments.constants import (
     CYAN,
     GREEN,
     YELLOW,
     get_icon,
 )
-from termstatus.segments.git import GitInfo, build_branch_url, fetch_git_info, format_git_full, generate_git_segment
+from termstatus.segments.git import format_git_full, generate_git_segment
 
 
-def _git_info(**overrides: Any) -> GitInfo:
+def _git_info(**overrides: Any) -> VcsState:
     defaults: dict[str, Any] = {
         "branch": "main",
-        "remote": "https://github.com/example/repo",
+        "origin_url": "https://github.com/example/repo",
         "dirty": False,
-        "staged": False,
-        "untracked": False,
-        "ahead": 0,
-        "behind": 0,
         "is_repo": True,
-        "is_worktree": False,
-        "stash_count": 0,
     }
-    return GitInfo(**{**defaults, **overrides})
+    return VcsState(**{**defaults, **overrides})
 
 
 class TestFormatGitFull:
@@ -83,7 +78,7 @@ class TestFormatGitFull:
     def test_gitlab_remote_link_uses_dash_tree(self) -> None:
         res = format_git_full(
             _git_info(
-                remote="https://gitlab.com/org/project",
+                origin_url="https://gitlab.com/org/project",
                 branch="main",
             )
         )
@@ -91,12 +86,12 @@ class TestFormatGitFull:
         assert "https://gitlab.com/org/project/-/tree/main" in " ".join([r.segment.text for r in res])
 
     def test_no_remote_no_link(self) -> None:
-        res = format_git_full(_git_info(remote=None))
+        res = format_git_full(_git_info(origin_url=None))
         assert res is not None
         assert get_icon("remote") not in " ".join([r.segment.text for r in res])
 
     def test_worktree_uses_worktree_icon(self) -> None:
-        res = format_git_full(_git_info(is_worktree=True))
+        res = format_git_full(_git_info(), is_worktree=True)
         assert res is not None
         assert get_icon("worktree") in " ".join([r.segment.text for r in res])
         assert get_icon("branch") not in " ".join([r.segment.text for r in res])
@@ -132,26 +127,25 @@ class TestGenerateGitSegment:
         assert "↑1" in text and get_icon("stash") in text
 
     @pytest.mark.asyncio
-    async def test_detached_head_uses_head_label(self) -> None:
-        with patch("termstatus.segments.git.probe_git", new=AsyncMock(return_value=VcsState(None, False, True))):
-            info = await fetch_git_info(Path("/tmp/repo"), True)
+    async def test_detached_head_shows_the_commit(self) -> None:
+        vcs = VcsState(None, False, True, commit="0123456789abcdef")
+        with patch("termstatus.segments.git.probe_git", new=AsyncMock(return_value=vcs)):
+            results = await generate_git_segment(Path("/tmp/repo"), False)
 
-        assert info == GitInfo(branch="HEAD", is_worktree=True)
-
-    @pytest.mark.asyncio
-    async def test_not_a_repo_returns_nothing(self) -> None:
-        with patch("termstatus.segments.git.probe_git", new=AsyncMock(return_value=None)):
-            assert await generate_git_segment(Path("/tmp/repo"), False) == []
+        assert "detached@0123456" in " ".join(r.segment.text for r in results)
 
 
-class TestBuildBranchUrl:
-    def test_head_returns_remote_directly(self) -> None:
-        assert build_branch_url("https://github.com/user/repo", "HEAD") == "https://github.com/user/repo"
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "git@github.com:user/repo.git",
+        "ssh://git@github.com/user/repo",
+        "https://name@github.com/user/repo.git",
+    ],
+)
+def test_web_url_normalizes_remotes(origin: str) -> None:
+    assert web_url(origin) == "https://github.com/user/repo"
 
-    def test_gitlab_remote_uses_dash_tree(self) -> None:
-        url = build_branch_url("https://gitlab.com/group/repo", "main")
-        assert url == "https://gitlab.com/group/repo/-/tree/main"
 
-    def test_standard_remote_uses_tree(self) -> None:
-        url = build_branch_url("https://github.com/user/repo", "feature-branch")
-        assert url == "https://github.com/user/repo/tree/feature-branch"
+def test_tree_url_uses_the_gitlab_form() -> None:
+    assert tree_url("https://gitlab.com/group/repo", "main") == "https://gitlab.com/group/repo/-/tree/main"

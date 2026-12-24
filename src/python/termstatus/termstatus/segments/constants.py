@@ -25,6 +25,7 @@ WHITE = "\033[37m"
 BRIGHT_RED = "\033[91m"
 BRIGHT_GREEN = "\033[92m"
 ORANGE = "\033[38;5;208m"
+CLAUDE_ORANGE = "\033[38;5;173m"
 AMBER = "\033[38;5;214m"
 SKY_BLUE = "\033[38;5;75m"
 LIGHT_BLUE = "\033[38;5;117m"
@@ -43,6 +44,7 @@ def use_icons() -> bool:
 IconKey = Literal[
     "dir",
     "branch",
+    "detached",
     "remote",
     "github",
     "gitlab",
@@ -76,6 +78,7 @@ ICONS: dict[IconKey, IconPair] = {
     # key: (nerdfont, emoji)
     "dir": IconPair("\uf115", "📁"),
     "branch": IconPair("\ue0a0", "🪾"),
+    "detached": IconPair("➦", "➦"),
     "remote": IconPair("\uf0c1", "🔗"),
     "github": IconPair("\ue709", ""),
     "gitlab": IconPair("\uf296", ""),
