@@ -9,3 +9,4 @@ workspace:
   clone: true
 kits:
   - ./kit
+  - ../src/chezmoi/dot_local/share/sbx-kits/beads

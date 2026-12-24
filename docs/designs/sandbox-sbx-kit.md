@@ -24,7 +24,7 @@ Status markers used in this document:
 
 Keeping [`.sbx/kit/`](../../.sbx/kit/spec.yaml) as a `kind: mixin` artifact separates the repository toolchain from the agent workload.
 The mixin pre-stages `mise@2026.11.15` and pinned tools (`uv = "0.12.10"`, `chezmoi = "2.74.0"`, `python = "3.14.10"`) at image build time in a multi-stage [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) ending in `FROM scratch`.
-`github:gastownhall/beads` was removed from dotfiles' `.sbx/kit/` because repositories that use `beads` can install it in their own kit or compose a separate kit.
+`github:gastownhall/beads` was removed from dotfiles' `.sbx/kit/` because repositories that use `beads` can install it in their own kit or compose a separate kit. The dotfiles `.sbx/sbxenv.yaml` composes the shared `beads` kit.
 The runtime install hooks in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) only install missing OS packages and run `mise trust .mise/config.toml` plus `mise exec -- uv sync --all-packages --frozen`.
 It does not install agent binaries, override `entrypoint`, or inject credentials.
 

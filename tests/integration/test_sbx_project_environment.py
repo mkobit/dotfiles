@@ -1,6 +1,7 @@
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,9 @@ def test_private_clone_uses_local_mixin_without_docker_io_refs():
     assert environment["agent"] == "${{ env.args.agent }}"
     assert environment["workspace"]["clone"] is True
     assert environment["workspace"]["path"] == ".."
-    assert environment["kits"] == ["./kit"]
+    assert environment["kits"] == ["./kit", "../src/chezmoi/dot_local/share/sbx-kits/beads"]
+    for kit in environment["kits"]:
+        assert (REPO_ROOT / ".sbx" / kit / "spec.yaml").is_file()
     assert "sandboxOptions" not in environment
 
 
@@ -106,7 +109,9 @@ def test_personal_base_mixin_prestages_tools_and_appends_path_safely():
 def test_beads_mixin_prestages_pinned_bd_binary():
     kit_dir = SHARED_KITS_ROOT / "beads"
     recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
-    assert "BEADS_VERSION=1.4.2" in recipe
+    with (REPO_ROOT / ".mise" / "config.toml").open("rb") as config:
+        host_version = tomllib.load(config)["tools"]["github:gastownhall/beads"]
+    assert f"BEADS_VERSION={host_version}" in recipe
     assert "gastownhall/beads" in recipe
     assert "sha256sum -c -" in recipe
     assert "COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/bd /home/agent/.local/bin/bd" in recipe
