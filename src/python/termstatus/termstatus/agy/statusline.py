@@ -21,7 +21,7 @@ from termstatus.agy.term_colors import (
 )
 from termstatus.git_status import VcsState
 from termstatus.git_view import branch_icon, branch_text, source_icon, status_chips
-from termstatus.render import Harness, compose, harness_title, identity_grid, mark_width
+from termstatus.render import Harness, compose, harness_title, identity_grid
 from termstatus.segments.constants import (
     AMBER,
     BLUE,
@@ -428,7 +428,7 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     effective_width = max(1, payload.terminal_width)
     bordered = effective_width >= _MIN_BORDERED_WIDTH
     content_width = effective_width - (_BORDER_WIDTH if bordered else 0)
-    body_width = max(1, content_width - mark_width(content_width) - (1 + _ICON_GAP if use_icons() else 0))
+    body_width = max(1, content_width - (1 + _ICON_GAP if use_icons() else 0))
     rows = [
         row
         for row in (
@@ -442,12 +442,12 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     ]
     identity = identity_grid(
         [(Text.from_ansi(icon, no_wrap=True), Text.from_ansi(body, no_wrap=True), Text("")) for icon, body in rows],
-        content_width - mark_width(content_width),
+        content_width,
     )
     banner = _plan_band(payload)
     bands: list[RenderableType] = [
         *([banner] if banner is not None else []),
-        *compose(identity, _stat_rows(payload), content_width, Harness.AGY),
+        *compose(identity, _stat_rows(payload), content_width),
     ]
 
     console = Console(
@@ -460,7 +460,7 @@ def render_statusline(payload: AgyPayload, vcs: VcsState | None) -> str:
     )
     with console.capture() as capture:
         group = Group(*bands)
-        title = harness_title(Harness.AGY, content_width)
+        title = harness_title(Harness.AGY)
         panel = Panel(group, title=title, title_align="left", border_style="dim", padding=(0, 2), expand=False)
         console.print(panel if bordered else group)
 

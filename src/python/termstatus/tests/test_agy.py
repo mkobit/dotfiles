@@ -25,7 +25,6 @@ from termstatus.agy.term_colors import fullness_icon, meter_color
 from termstatus.git_status import VcsState, parse_git_status
 from termstatus.git_view import branch_text, status_chips
 from termstatus.main import main
-from termstatus.render import Harness, mark_width
 from termstatus.segments.constants import (
     AMBER,
     BLUE,
@@ -76,14 +75,10 @@ UNTRACKED = f"{get_icon('untracked')} untracked"
 
 def unframed(output: str) -> list[str]:
     """Returns the row content, without the border, lead icons, blank rows, or repeated spaces."""
-    framed = [
-        re.sub(r"^│  | *│$", "", line) for line in strip_ansi(output).splitlines() if not line.startswith(("╭", "╰"))
-    ]
-    top = next((index for index, row in enumerate(framed) if row.startswith(Harness.AGY.rows[0])), len(framed))
-    taken = mark_width(160)
     rows = [
-        re.sub(r"^[\ue000-\uf8ff\U000f0000-\U000fffff]?\s*", "", row[taken:] if index >= top else row)
-        for index, row in enumerate(framed)
+        re.sub(r"^[\ue000-\uf8ff\U000f0000-\U000fffff]?\s*", "", re.sub(r"^│  | *│$", "", line))
+        for line in strip_ansi(output).splitlines()
+        if not line.startswith(("╭", "╰"))
     ]
     return [re.sub(r" {2,}", " ", row) for row in rows if row]
 

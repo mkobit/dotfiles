@@ -12,7 +12,7 @@ from rich.text import Text
 
 from termstatus.layout import SegmentGenerationResult
 from termstatus.payload import StatusLineStdIn
-from termstatus.segments.constants import BOLD, CLAUDE_ORANGE, PINK, RESET, SKY_BLUE, STAT_SEPARATOR
+from termstatus.segments.constants import BOLD, CLAUDE_ORANGE, PINK, RESET, SKY_BLUE, STAT_SEPARATOR, use_icons
 
 
 async def _run_cmd(cmd: list[str], *, timeout: float = 2.0) -> str | None:
@@ -242,60 +242,30 @@ def _beside(identity: Table, rows: Sequence[dict[int, str]], max_width: int) -> 
 
 
 class Harness(Enum):
-    """The agent that shows the status line. Each mark is three rows of half blocks."""
+    """The agent that shows the status line."""
 
-    CLAUDE = ("claude", CLAUDE_ORANGE, ("▄ █ ▄", " ███ ", "▀ █ ▀"))
-    AGY = ("agy", SKY_BLUE, (" ▄█▄ ", "▄█ █▄", "█   █"))
+    # Nerd Fonts cod-claude and md-google. There is no Antigravity glyph.
+    CLAUDE = ("claude", CLAUDE_ORANGE, "\uec82")
+    AGY = ("agy", SKY_BLUE, "\U000f02ad")
 
-    def __init__(self, label: str, color: str, rows: tuple[str, str, str]) -> None:
+    def __init__(self, label: str, color: str, icon: str) -> None:
         self.label = label
         self.color = color
-        self.rows = rows
+        self.icon = icon
 
 
-_MARK_WIDTH = 5
-_MARK_GAP = 2
-# Below this width the mark would take too much of the panel, so the border names the harness.
-_MARK_MIN_WIDTH = 60
-
-
-def mark_width(max_width: int) -> int:
-    """The cells that the large mark takes from a panel of this width."""
-    return _MARK_WIDTH + _MARK_GAP if max_width >= _MARK_MIN_WIDTH else 0
-
-
-def compose(
-    identity: Table, stat_rows: Sequence[dict[int, str]], max_width: int, harness: Harness
-) -> list[Table | Text]:
-    """Puts the harness mark at the top left of the content."""
-    taken = mark_width(max_width)
-    if not taken:
-        return _compose_content(identity, stat_rows, max_width)
-    mark = Text.from_ansi("\n".join(f"{harness.color}{row}{RESET}" for row in harness.rows), no_wrap=True)
-    outer = Table.grid(padding=(0, _MARK_GAP))
-    outer.add_column(width=_MARK_WIDTH, no_wrap=True)
-    outer.add_column()
-    outer.add_row(mark, Group(*_compose_content(identity, stat_rows, max_width - taken)))
-    return [outer]
-
-
-def harness_title(harness: Harness, max_width: int, session: str | None = None) -> Text | None:
-    """The top left of the border. It names the harness when the panel has no mark."""
-    parts = [
-        None if mark_width(max_width) else f"{harness.color}{harness.label}{RESET}",
-        f"{BOLD}{PINK}#{session}{RESET}" if session else None,
-    ]
-    text = " ".join(part for part in parts if part is not None)
-    if not text:
-        return None
-    title = Text.from_ansi(text, no_wrap=True)
+def harness_title(harness: Harness, session: str | None = None) -> Text:
+    """The top left of the border names the harness."""
+    name = f"{harness.icon} {harness.label}" if use_icons() else harness.label
+    parts = [f"{harness.color}{name}{RESET}", f"{BOLD}{PINK}#{session}{RESET}" if session else None]
+    title = Text.from_ansi(" ".join(part for part in parts if part is not None), no_wrap=True)
     title.overflow = "ellipsis"
     # The title must not take the dim style of the border.
     title.stylize("not dim")
     return title
 
 
-def _compose_content(identity: Table, stat_rows: Sequence[dict[int, str]], max_width: int) -> list[Table | Text]:
+def compose(identity: Table, stat_rows: Sequence[dict[int, str]], max_width: int) -> list[Table | Text]:
     """Puts the stats beside the identity rows, or below them when the terminal is too narrow."""
     beside = _beside(identity, stat_rows, max_width) if identity.row_count else None
     if beside is not None:
@@ -332,7 +302,7 @@ def render_lines(
     stat_rows = [
         {s.column or 0: s.segment.text for s in segs} for line, segs in lines_map.items() if line >= STATS_LINE
     ]
-    tables = compose(identity, stat_rows, effective_width, Harness.CLAUDE)
+    tables = compose(identity, stat_rows, effective_width)
 
     console = Console(
         width=effective_width + _PANEL_WIDTH,
@@ -342,7 +312,7 @@ def render_lines(
     )
 
     session = payload.session_name if payload is not None else None
-    title = harness_title(Harness.CLAUDE, effective_width, session)
+    title = harness_title(Harness.CLAUDE, session)
     renderable = Group(*tables)
 
     with console.capture() as capture:

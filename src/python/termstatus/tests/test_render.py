@@ -1,10 +1,8 @@
 import pytest
-from rich.console import Console
-from rich.text import Text
 
 from termstatus.layout import Segment, SegmentGenerationResult
 from termstatus.payload import StatusLineStdIn
-from termstatus.render import STATS_LINE, Harness, compose, harness_title, identity_grid, render_lines
+from termstatus.render import STATS_LINE, Harness, harness_title, render_lines
 
 
 def test_render_lines_groups_by_line_and_aligns_columns():
@@ -56,7 +54,7 @@ def test_stat_pairs_fold_on_a_narrow_terminal(width: int, rows: int) -> None:
         for column, text in enumerate(("context", "25% left of the window", "compacts", "~400k"))
     ]
     lines = render_lines(None, segments, terminal_width=width)
-    assert len(lines) == max(rows, len(Harness.CLAUDE.rows) if width >= 60 else 0) + 2
+    assert len(lines) == rows + 2
     assert any("~400k" in line for line in lines)
 
 
@@ -75,15 +73,6 @@ def test_meters_go_beside_identity_rows_when_they_fit(width: int, beside: bool) 
 
 
 @pytest.mark.parametrize("harness", list(Harness))
-def test_each_harness_shows_its_mark_or_its_name(harness: Harness) -> None:
-    identity = identity_grid([(Text(""), Text("model"), Text(""))], 80)
-
-    def draw(width: int) -> str:
-        console = Console(width=width)
-        with console.capture() as capture:
-            console.print(*compose(identity, [], width, harness))
-        return capture.get()
-
-    assert all(row.rstrip() in draw(80) for row in harness.rows)
-    assert harness_title(harness, 80) is None
-    assert harness.label in harness_title(harness, 40).plain
+def test_title_names_the_harness_and_the_session(harness: Harness) -> None:
+    assert harness_title(harness).plain.endswith(harness.label)
+    assert harness_title(harness, "work").plain.endswith(f"{harness.label} #work")
