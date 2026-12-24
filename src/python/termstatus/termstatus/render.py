@@ -257,7 +257,7 @@ class Harness(Enum):
 def harness_title(harness: Harness, session: str | None = None) -> Text:
     """The top left of the border. A short name stands in for a harness that has no glyph."""
     name = harness.icon if use_icons() and harness.icon else harness.label
-    parts = [f"{harness.color}{name}{RESET}", f"{BOLD}{PINK}#{session}{RESET}" if session else None]
+    parts = [f"{harness.color}{name}{RESET}", f"{BOLD}{PINK}#{session}{RESET}" if bool(session) else None]
     title = Text.from_ansi(" ".join(part for part in parts if part is not None), no_wrap=True)
     title.overflow = "ellipsis"
     # The title must not take the dim style of the border.
