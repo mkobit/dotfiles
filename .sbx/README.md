@@ -17,7 +17,9 @@ Chezmoi installs the release archive on Linux and macOS.
 
 The mixin keeps the selected workload's native launch command.
 [sbxenv.yaml](sbxenv.yaml) defaults to `clone: true` (creating a private guest Git clone from `..`).
-Run from a standalone clone or the main repository, not a Git worktree. Use `clone: false` in a separate local environment file when you want a direct host mount.
+Run from a fresh clone, not from your own checkout or a Git worktree.
+The guest can read every file in the mounted directory at `/run/sandbox/source`, including untracked and ignored files; `clone: true` does not prevent this.
+Use `clone: false` in a separate local environment file when you want a direct host mount.
 The same `./kit` mixin supports multiple agents:
 
 - `codex`: default active runner in [sbxenv.yaml](sbxenv.yaml).
@@ -56,8 +58,8 @@ Remove the sandbox with `sbx rm --force "$task"`.
 ## Create and check a guest
 
 SBX `0.57.0` rejects private clone creation from a Git worktree (`--clone is not supported when run from a Git worktree`).
-Run creation from a separate standalone clone of the committed feature branch or from the main repository.
-Uncommitted host files are not included in the private clone.
+Run creation from a fresh clone of the committed feature branch.
+The guest's Git clone does not include uncommitted host files, but the guest can still read them at `/run/sandbox/source`.
 
 Pass an explicit environment path and consistent guest name.
 For `sbx env exec`, put flags before the environment path.

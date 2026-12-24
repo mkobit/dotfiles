@@ -193,7 +193,7 @@ Open SBX remediation items before or during direct signing and delivery verifica
 - **Do not use `docker.io` or Docker-hosted images**: Replace the retired `docker.io/docker/sbx-kit-codex` ref (which now returns HTTP 404/401) in [`sbxenv.yaml`](../../.sbx/sbxenv.yaml), and avoid `docker.io` and Docker-hosted images anywhere as long as SBX supports kits and overlays from alternate non-login registries (such as `ghcr.io`). Verify alternate-registry kit/overlay loading before updating the kit spec.
 - Update stale `mise@2026.10.18` and `python = "3.14.7"` pins in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) to align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) (`v2026.11.15`, `python = "3.14.10"`).
 - Update [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) to match the updated kit ref and `mise` pin cutoff.
-- Run `sbx env create --clone` from a standalone clone or the main repository (not from a Git worktree), and document that rule clearly.
+- Run `sbx env create --clone` from a fresh clone, not from a checkout in daily use or a Git worktree. The guest can read every file in the mounted directory, including untracked files.
 - Mitigate domain-only `github.com` egress with a short-lived GitHub App installation token scoped to the one target repository and protected by GitHub branch rulesets (see [GitHub App token brokerage](sandbox-github-app.md)).
 
 ### Phased retirement plan (pending user confirmation)

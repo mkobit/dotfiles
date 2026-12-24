@@ -22,7 +22,8 @@ Pass the same `--name <name>` to every `sbx env` command addressing a parallel s
 ## Workspace mode and boundaries
 
 - `workspace.clone: false` directly mounts the host checkout. Pair it with dedicated Git worktrees for parallel sandboxes without file collisions.
-- `workspace.clone: true` creates a private guest clone. On SBX `0.57.0`, `--clone` fails from a Git worktree; run from a standalone clone and keep that clone until guest commits are recovered via the `sandbox-<name>` remote.
+- `workspace.clone: true` creates a private guest clone. On SBX `0.57.0`, `--clone` fails from a Git worktree; run from a fresh clone and keep that clone until guest commits are recovered via the `sandbox-<name>` remote.
+- Both modes let the guest read every file in the workspace directory, including untracked and ignored files such as `.env`. Private clones mount it at `/run/sandbox/source`.
 - Do not track `secrets`, `bindings`, `registries`, `additionalWorkspaces`, or local-command MCP servers in repository environment files.
 - Declare only `sandbox:` ports in `ports:` and omit `host:` so SBX allocates dynamic host ports without conflicts.
 
