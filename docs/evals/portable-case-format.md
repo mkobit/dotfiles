@@ -11,9 +11,9 @@ The case ID is the case directory path relative to `.evals/`, such as `mise-writ
 The runner also reads top-level `evals/` for older revisions. Each case ID must be unique across all locations.
 Use lowercase letters, digits, and hyphens in each part of the case ID.
 See the [task split case](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/.evals/mise-writing/split-root-tasks/case.toml) for an example.
-The [case model](../../src/python/dotfiles_eval/dotfiles_eval/grading.py) defines the schema.
+The [case model](../../src/python/dotfiles_eval/dotfiles_eval/schema.py) defines the schema.
 Print its JSON Schema with
-`uv run --frozen --isolated --no-dev --package dotfiles-eval python -m dotfiles_eval.grading --schema`.
+`uv run --frozen --isolated --no-dev --package dotfiles-eval python -m dotfiles_eval.schema --schema`.
 
 | Manifest field | Definition |
 | --- | --- |
@@ -52,3 +52,17 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 The checks inspect the final workspace and optional `response.txt`. They do not execute changed commands.
 An unsupported check type fails preparation.
 Case discovery reads committed files. After you commit a new case, use the [run guide](run-skill-eval.md) to list and stage it.
+
+## Check engine
+
+The [check engine](../../src/python/dotfiles_eval/dotfiles_eval/checks.py) decides pass or fail for all runners.
+It uses only the Python standard library, runs on Python 3.11 or later, and has its own version number.
+The runner uses the engine from the current checkout, not from the case revision.
+You can also run it as a script:
+
+```sh
+python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> [response-file]
+```
+
+It prints a JSON result for each check.
+It exits with 0 if all checks pass, 1 if a check fails, or 2 if the check run is invalid.

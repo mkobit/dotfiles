@@ -14,8 +14,9 @@ from typing import Annotated
 
 import typer
 
-from dotfiles_eval.grading import ResponseCheck, load_case, safe_path
+from dotfiles_eval import checks
 from dotfiles_eval.runner import RunnerKind, agy, evaluate
+from dotfiles_eval.schema import ResponseCheck, load_case
 
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
@@ -54,9 +55,7 @@ def discover(repo: Path, revision: str) -> dict[str, str]:
     return cases
 
 
-def stage(
-    repo: Path, revision: str, case_id: str, case_dir: str, run: Path, *, runtime: bool = False
-) -> dict[str, object]:
+def stage(repo: Path, revision: str, case_id: str, case_dir: str, run: Path) -> dict[str, object]:
     files = {}
     hashes = {}
 
@@ -70,11 +69,6 @@ def stage(
     (run / "case.toml").write_bytes(manifest)
     (run / "prompt.txt").write_text(case.prompt, encoding="utf-8")
     codex_version = tomllib.loads(read(CODEX_CATALOG).decode())["bin"]["codex"]["version"]
-    if runtime:
-        files[f"{case_dir}/grade.py"] = "grade_workspace.py"
-    else:
-        files["src/python/dotfiles_eval/dotfiles_eval/grading.py"] = "grade_workspace.py"
-
     skill = case.skill
     workspace = f"{case_dir}/workspace"
     skill_source = skill.source
@@ -93,14 +87,14 @@ def stage(
         in_fixture = source in fixture
         prefix = workspace if in_fixture else skill_source
         relative = source.removeprefix(prefix + "/")
-        if not safe_path(relative) or mode != "100644":
+        if not checks.safe_path(relative) or mode != "100644":
             raise ValueError(f"Expected a regular text file at {source}")
         if in_fixture:
             if relative.split("/", 1)[0] == ".agents":
                 raise ValueError(f"Reserved fixture path: {relative}")
         else:
             relative = "/".join(part.removeprefix("exact_") for part in relative.split("/"))
-            if not safe_path(relative):
+            if not checks.safe_path(relative):
                 raise ValueError(f"Invalid skill path after removing source attributes: {source}")
             relative = f".agents/skills/{skill.name}/{relative}"
         target = f"workspace/{relative}"
@@ -118,7 +112,10 @@ def stage(
     return {
         "case": case_id,
         "revision": revision,
-        "checks": "runtime" if runtime else "portable",
+        "check_engine": {
+            "version": checks.ENGINE_VERSION,
+            "sha256": hashlib.sha256(Path(checks.__file__).read_bytes()).hexdigest(),
+        },
         "codex_version": codex_version,
         "inputs_sha256": hashes,
     }
@@ -145,7 +142,6 @@ def _execute_codex(
     data: dict[str, object],
     *,
     login: bool,
-    runtime: bool,
 ) -> int:
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
     data["codex_version_actual"] = codex_version
@@ -162,7 +158,7 @@ def _execute_codex(
     write_receipt(run, data)
     if login:
         return subprocess.run(["codex", "login"], cwd=run, env=env, check=False).returncode
-    code, _ = evaluate(run, case, revision, env, runner=RunnerKind.CODEX, runtime=runtime)
+    code, _ = evaluate(run, case, revision, env, runner=RunnerKind.CODEX)
     return code
 
 
@@ -175,14 +171,13 @@ def _execute_agy(
     *,
     model: str | None,
     effort: agy.Effort | None,
-    runtime: bool,
 ) -> int:
     agy_config = agy.Config(model=model, effort=effort)
     data["agy_version"] = command("agy", "--version")
     data["agy_config"] = agy_config.model_dump(mode="json")
     quota_before = agy.read_quota(env)
     write_receipt(run, data)
-    code, summary = evaluate(run, case, revision, env, runner=RunnerKind.AGY, agy_config=agy_config, runtime=runtime)
+    code, summary = evaluate(run, case, revision, env, runner=RunnerKind.AGY, agy_config=agy_config)
     if summary is not None:
         data["agy_summary"] = summary.model_dump(mode="json")
     quota_after = agy.read_quota(env)
@@ -204,13 +199,10 @@ def main(
     login: Annotated[
         bool, typer.Option("--login", help="Sign in to Codex in the dedicated eval profile and exit")
     ] = False,
-    runtime: Annotated[bool, typer.Option("--runtime", help="Run the original Mise runtime pilot")] = False,
 ) -> None:
     """Stage or run a skill eval with Inspect and agy (default) or Codex."""
     if sum((list_cases, stage_only, login)) > 1:
         raise typer.BadParameter("Use only one of --list, --stage-only, or --login.")
-    if runtime and (list_cases or case != DEFAULT_CASE):
-        raise typer.BadParameter("Available only for the original task split case.", param_hint="--runtime")
     if runner is RunnerKind.CODEX and (model is not None or effort is not None):
         raise typer.BadParameter("--model and --effort are currently supported only for --runner agy.")
     if login and runner is not RunnerKind.CODEX:
@@ -232,7 +224,7 @@ def main(
     scratch.mkdir(mode=0o700, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="skill-eval.", dir=scratch))
     print(f"Eval files: {run}", flush=True)
-    data = stage(repo, revision, case, cases[case], run, runtime=runtime)
+    data = stage(repo, revision, case, cases[case], run)
     data["wrapper_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     write_receipt(run, data)
     if stage_only:
@@ -242,15 +234,13 @@ def main(
     data["runner_sha256"] = hash_package(Path(__file__).with_name("runner"))
     data["platform"] = {"os": platform.system(), "machine": platform.machine()}
     data["python"] = command(sys.executable, "--version")
-    if runtime:
-        data["mise"] = command("mise", "--version")
 
     (run / "tmp").mkdir()
     env = os.environ | {"TMPDIR": str(run / "tmp")}
     if runner is RunnerKind.CODEX:
-        code = _execute_codex(run, scratch, case, revision, env, data, login=login, runtime=runtime)
+        code = _execute_codex(run, scratch, case, revision, env, data, login=login)
     else:
-        code = _execute_agy(run, case, revision, env, data, model=model, effort=effort, runtime=runtime)
+        code = _execute_agy(run, case, revision, env, data, model=model, effort=effort)
     raise typer.Exit(code)
 
 

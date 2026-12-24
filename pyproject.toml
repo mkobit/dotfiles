@@ -55,6 +55,10 @@ chezmoi-cli = { workspace = true }
 line-length = 120
 target-version = "py314"
 
+[tool.ruff.per-file-target-version]
+# The check engine also runs outside this workspace.
+"src/python/dotfiles_eval/dotfiles_eval/checks.py" = "py311"
+
 [tool.ruff.lint]
 select = [
     "E",   # pycodestyle errors

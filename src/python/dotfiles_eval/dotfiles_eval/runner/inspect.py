@@ -1,7 +1,6 @@
 """Shared Inspect AI task wrapper for skill eval runners."""
 
 import asyncio
-import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -11,16 +10,16 @@ from inspect_ai.dataset import Sample
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, scorer
 from inspect_ai.solver import Generate, TaskState, solver
 
+from dotfiles_eval import checks
+
 
 def evaluate_task(
     run: Path,
     case: str,
     revision: str,
-    env: dict[str, str],
     *,
     runner_name: str,
     execute: Callable[[str], None],
-    runtime: bool,
 ) -> int:
     """Run an agent callable and score its final workspace inside Inspect AI."""
     workspace = run / "workspace"
@@ -33,32 +32,22 @@ def evaluate_task(
 
         return solve
 
-    def run_grader() -> Score:
-        if runtime:
-            args = [str(workspace)]
-        else:
-            args = [str(run / "case.toml"), str(workspace)]
-            response_file = run / "response.txt"
-            if response_file.exists():
-                args.append(str(response_file))
-        result = subprocess.run(
-            [sys.executable, "-I", str(run / "grade_workspace.py"), *args],
-            cwd=run,
-            env=env,
-            capture_output=True,
-            encoding="utf-8",
-            timeout=90,
-            check=False,
+    def check_workspace() -> Score:
+        response = run / "response.txt"
+        results = checks.run_checks(run / "case.toml", workspace, response if response.exists() else None)
+        lines = []
+        for result in results:
+            reason = f" ({result.reason})" if result.reason is not None else ""
+            lines.append(f"{'Pass' if result.passed else 'Fail'}: {result.key}{reason}")
+        return Score(
+            value={result.key: CORRECT if result.passed else INCORRECT for result in results},
+            explanation="\n".join(lines),
         )
-        explanation = (result.stdout + result.stderr).strip()
-        if result.returncode not in (0, 1):
-            raise RuntimeError(f"Workspace grader exited {result.returncode}: {explanation}")
-        return Score(value=CORRECT if result.returncode == 0 else INCORRECT, explanation=explanation)
 
-    @scorer(metrics=[accuracy()])
+    @scorer(metrics={"*": [accuracy()]})
     def workspace_checks():
         async def score(state: TaskState, target: Target) -> Score:
-            return await asyncio.to_thread(run_grader)
+            return await asyncio.to_thread(check_workspace)
 
         return score
 
@@ -76,12 +65,14 @@ def evaluate_task(
         display="plain",
     )
     if not logs or logs[0].status != "success":
+        if logs and logs[0].error:
+            print(logs[0].error.message, file=sys.stderr)
         print(f"Eval runner ({runner_name}) failed. Check the Inspect log and {runner_name}.stderr.", file=sys.stderr)
         return 2
     samples = logs[0].samples or []
     scores = (samples[0].scores or {}) if samples else {}
     result = scores.get("workspace_checks")
-    if result is None:
+    if result is None or not isinstance(result.value, dict):
         print("Inspect did not record a workspace score.", file=sys.stderr)
         return 2
-    return 0 if result.value == CORRECT else 1
+    return 0 if all(value == CORRECT for value in result.value.values()) else 1

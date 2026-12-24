@@ -23,7 +23,6 @@ def evaluate(
     *,
     runner: RunnerKind = RunnerKind.AGY,
     agy_config: agy.Config | None = None,
-    runtime: bool = False,
 ) -> tuple[int, agy.ExecutionSummary | None]:
     """Execute one eval trial using the selected runner backend."""
     workspace = run / "workspace"
@@ -35,13 +34,13 @@ def evaluate(
             nonlocal summary
             summary = agy.run_agy(prompt, run_dir=run, workspace=workspace, env=env, config=agy_config)
 
-        code = evaluate_task(run, case, revision, env, runner_name=runner.value, execute=execute_agy, runtime=runtime)
+        code = evaluate_task(run, case, revision, runner_name=runner.value, execute=execute_agy)
         return code, summary
 
     def execute_codex(prompt: str) -> None:
         run_codex(prompt, run_dir=run, workspace=workspace, env=env)
 
-    code = evaluate_task(run, case, revision, env, runner_name=runner.value, execute=execute_codex, runtime=runtime)
+    code = evaluate_task(run, case, revision, runner_name=runner.value, execute=execute_codex)
     return code, None
 
 
