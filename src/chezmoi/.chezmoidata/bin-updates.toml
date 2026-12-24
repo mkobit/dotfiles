@@ -11,8 +11,8 @@ fzf = "21d"
 gh-actions-lock = "10d"
 gh-stack = "21d"
 mise = "21d"
-openshell = "10d"
-sbx = "5d"
+openshell = "2d"
+sbx = "2d"
 zellij = "14d"
 
 # Each request selects the mise backend and release series.
