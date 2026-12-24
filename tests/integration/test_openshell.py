@@ -70,12 +70,13 @@ def test_openshell_release_catalog_shape_and_checksums() -> None:
         assert re.fullmatch(r"[0-9a-f]{64}", checksum)
 
 
-def test_openshell_bin_updates_policy_declares_10d_cooldown() -> None:
+def test_sandbox_bin_updates_policy_declares_2d_cooldown() -> None:
     with BIN_UPDATES_CATALOG.open("rb") as updates_file:
         updates = tomllib.load(updates_file)
 
     tools = updates["bin_updates"]["tools"]
-    assert tools["openshell"] == "10d"
+    assert tools["openshell"] == "2d"
+    assert tools["sbx"] == "2d"
     assert list(tools.keys()) == sorted(tools.keys())
 
 

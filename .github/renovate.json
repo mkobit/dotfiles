@@ -54,17 +54,22 @@
     {
       "matchFileNames": [
         "src/chezmoi/.chezmoidata/bin/agy.toml",
-        "src/chezmoi/.chezmoidata/bin/codex.toml",
-        "src/chezmoi/.chezmoidata/bin/sbx.toml"
+        "src/chezmoi/.chezmoidata/bin/codex.toml"
       ],
       "minimumReleaseAge": "5d"
     },
     {
       "matchFileNames": [
-        "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml",
-        "src/chezmoi/.chezmoidata/bin/openshell.toml"
+        "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml"
       ],
       "minimumReleaseAge": "10d"
+    },
+    {
+      "matchFileNames": [
+        "src/chezmoi/.chezmoidata/bin/openshell.toml",
+        "src/chezmoi/.chezmoidata/bin/sbx.toml"
+      ],
+      "minimumReleaseAge": "2d"
     },
     {
       "matchFileNames": [
