@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 import typer
 
+from bin_updater.catalog_guard import companion_groups
 from bin_updater.cooldown import is_release_mature, parse_cooldown_to_seconds
 from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX
 from bin_updater.policy import configured_age, load_policy
@@ -186,21 +187,35 @@ def approved_binary_catalog(
         "v"
     ):
         raise ValueError("Expected a forward version with the existing prefix convention")
-    hashes = new_release["checksums"]
-    if (
-        not isinstance(hashes, dict)
-        or not release["platforms"]
-        or set(hashes) != set(release["platforms"])
-        or any(not isinstance(digest, str) or not CHECKSUM.fullmatch(digest) for digest in hashes.values())
-    ):
-        raise ValueError("Expected a SHA-256 checksum for each configured platform")
+    hashes = approved_checksums(release, new_release)
     old["version"] = new_version
     release["checksums"] = hashes
+    replacements = {f"bin.{name}": {"version": new_version}, f"bin.{name}.{source}.checksums": hashes.copy()}
+    for group, companion in companion_groups(old).items():
+        if new[group]["version"] != new_version:
+            raise ValueError("Expected each companion version to match the tool version")
+        companion["version"] = new_version
+        replacements[f"bin.{name}.{group}"] = {"version": new_version}
+        for download_name, download in companion["releases"].items():
+            hashes = approved_checksums(download, new[group]["releases"][download_name])
+            download["checksums"] = hashes
+            replacements[f"bin.{name}.{group}.releases.{download_name}.checksums"] = hashes.copy()
     if original != proposed:
         raise ValueError("Catalog edit exceeds version and checksum fields")
 
-    replacements = {f"bin.{name}": {"version": new_version}, f"bin.{name}.{source}.checksums": hashes.copy()}
     return rebuild_catalog(base, original, replacements), old_version, new_version
+
+
+def approved_checksums(trusted: dict[str, Any], proposed: dict[str, Any]) -> dict[str, str]:
+    hashes = proposed["checksums"]
+    if (
+        not isinstance(hashes, dict)
+        or not trusted["platforms"]
+        or set(hashes) != set(trusted["platforms"])
+        or any(not isinstance(digest, str) or not CHECKSUM.fullmatch(digest) for digest in hashes.values())
+    ):
+        raise ValueError("Expected a SHA-256 checksum for each configured platform")
+    return hashes
 
 
 def rebuild_catalog(base: str, expected: dict[str, Any], replacements: dict[str, dict[str, str]]) -> str:

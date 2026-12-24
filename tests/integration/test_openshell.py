@@ -50,8 +50,9 @@ def test_openshell_release_catalog_shape_and_checksums() -> None:
     openshell = catalog["bin"]["openshell"]
     assert isinstance(openshell["version"], str)
     assert openshell["version"]
+    assert openshell["microvm"]["version"] == openshell["version"]
     gr = openshell["github_releases"]
-    assert gr["repo"] == "NVIDIA/OpenShell"
+    assert gr["repo"] == "ai-openshell/openshell"
     assert gr["external_type"] == "archive-file"
     assert gr["executable"] is True
     assert gr["checksum_type"] == "sha256"
