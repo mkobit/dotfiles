@@ -5,6 +5,9 @@ args:
     description: Coding agent to run in the sandbox
 agent: ${{ env.args.agent }}
 workspace:
+  # Use a fresh clone of the repository. The guest can read every file in this
+  # directory at /run/sandbox/source, including untracked and ignored files such
+  # as .env. "clone: true" does not prevent this.
   path: ..
   clone: true
 kits:
