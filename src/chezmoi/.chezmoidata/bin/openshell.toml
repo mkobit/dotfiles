@@ -2,7 +2,7 @@
 version = "0.1.12"
 
 [bin.openshell.github_releases]
-repo            = "NVIDIA/OpenShell"
+repo            = "ai-openshell/openshell"
 external_type   = "archive-file"
 executable      = true
 checksum_type   = "sha256"
@@ -35,7 +35,9 @@ filename_format = "openshell-gateway-{target}.tar.gz"
 path_format     = "openshell-gateway"
 url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
 platforms.linux_amd64 = "x86_64-unknown-linux-gnu"
-checksums.linux_amd64 = "7bc66d05fce1f374f5d1b3a03b85ffb3feeb89a90c3caec60fed597b7577b6b5"
+
+[bin.openshell.microvm.releases.openshell-gateway.checksums]
+linux_amd64 = "7bc66d05fce1f374f5d1b3a03b85ffb3feeb89a90c3caec60fed597b7577b6b5"
 
 [bin.openshell.microvm.releases.openshell-driver-vm]
 repo            = "ai-openshell/openshell"
@@ -47,4 +49,6 @@ filename_format = "openshell-driver-vm-{target}.tar.gz"
 path_format     = "openshell-driver-vm"
 url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
 platforms.linux_amd64 = "x86_64-unknown-linux-gnu"
-checksums.linux_amd64 = "df6795e74153642dfcb41b4ea385029c9eff74f82f0acfc24cdd0f340a72fa46"
+
+[bin.openshell.microvm.releases.openshell-driver-vm.checksums]
+linux_amd64 = "df6795e74153642dfcb41b4ea385029c9eff74f82f0acfc24cdd0f340a72fa46"

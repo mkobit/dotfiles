@@ -21,15 +21,16 @@ def parse_checksum_manifest(content: str) -> Mapping[str, str]:
     return result
 
 
+def is_checksum_manifest_name(name: str) -> bool:
+    """Report whether a release asset name follows checksum manifest conventions."""
+    if not name:
+        return False
+    lower = name.lower()
+    if any(lower.endswith(ext) for ext in EXCLUDED_SIGNATURE_EXTENSIONS):
+        return False
+    return "sha256sum" in lower or "checksums" in lower
+
+
 def find_checksum_manifest_asset(assets: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
     """Find release asset matching checksum manifest naming conventions."""
-
-    def _is_manifest_name(name: str) -> bool:
-        if not name:
-            return False
-        lower = name.lower()
-        if any(lower.endswith(ext) for ext in EXCLUDED_SIGNATURE_EXTENSIONS):
-            return False
-        return "sha256sum" in lower or "checksums" in lower
-
-    return next((a for a in assets if _is_manifest_name(str(a.get("name", "")))), None)
+    return next((a for a in assets if is_checksum_manifest_name(str(a.get("name", "")))), None)

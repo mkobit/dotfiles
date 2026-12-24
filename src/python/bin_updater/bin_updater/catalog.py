@@ -6,11 +6,24 @@ from typing import Any, Literal
 import tomlkit
 from pydantic import BaseModel, Field
 
+from bin_updater.catalog_guard import companion_groups
 from bin_updater.policy import configured_age
 
 
 class NonGitHubReleaseError(ValueError):
     """Raised when a tool catalog does not use GitHub releases."""
+
+
+class CompanionRelease(BaseModel):
+    """A download that must come from the same release as its tool."""
+
+    group: str
+    name: str
+    repo: str
+    tag_format: str = "v{version}"
+    platforms: Mapping[str, str]
+    ext: Mapping[str, str] = Field(default_factory=dict)
+    filename_format: str
 
 
 class ToolCatalog(BaseModel):
@@ -25,6 +38,15 @@ class ToolCatalog(BaseModel):
     filename_format: str
     source: Literal["github", "claude"] = "github"
     manifest_url_format: str = ""
+    companions: Sequence[CompanionRelease] = ()
+
+
+def _load_companions(tool_data: Mapping[str, Any]) -> Sequence[CompanionRelease]:
+    return [
+        CompanionRelease.model_validate({**release, "group": group, "name": name})
+        for group, table in companion_groups(dict(tool_data)).items()
+        for name, release in table["releases"].items()
+    ]
 
 
 def load_catalog(path: Path, policy: Mapping[str, Any] | None = None) -> ToolCatalog:
@@ -74,6 +96,7 @@ def load_catalog(path: Path, policy: Mapping[str, Any] | None = None) -> ToolCat
         platforms={k: str(v) for k, v in platforms.items()},
         ext={k: str(v) for k, v in ext.items()},
         filename_format=str(gr.get("filename_format", "")),
+        companions=_load_companions(tool_data),
     )
 
 
@@ -89,7 +112,12 @@ def discover_catalogs(directory: Path, policy: Mapping[str, Any] | None = None) 
     return [cat for p in sorted(directory.glob("*.toml")) if (cat := _try_load(p)) is not None]
 
 
-def update_catalog_content(content: str, new_version: str, new_checksums: Mapping[str, str]) -> str:
+def update_catalog_content(
+    content: str,
+    new_version: str,
+    new_checksums: Mapping[str, str],
+    companion_checksums: Mapping[tuple[str, str], Mapping[str, str]] | None = None,
+) -> str:
     """Update version and checksums in TOML string preserving comments and style."""
     doc = tomlkit.parse(content)
     bin_table = doc.get("bin")
@@ -107,4 +135,8 @@ def update_catalog_content(content: str, new_version: str, new_checksums: Mappin
         gr["checksums"] = tomlkit.table()
     for platform, sha in new_checksums.items():
         gr["checksums"][platform] = sha
+    for (group, release), checksums in (companion_checksums or {}).items():
+        tool[group]["version"] = new_version
+        for platform, sha in checksums.items():
+            tool[group]["releases"][release]["checksums"][platform] = sha
     return tomlkit.dumps(doc)

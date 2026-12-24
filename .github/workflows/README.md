@@ -61,6 +61,18 @@ It passes only catalog and report data to a fresh publication runner.
 The publication job obtains `BIN_UPDATER_TOKEN` from the `binary-updater` environment.
 It opens or refreshes PRs. Required builds start automatically and merge is manual.
 
+### Companion releases
+
+A table below `bin.<tool>` that has a `version` and `releases` is a companion group.
+The [OpenShell catalog](../../src/chezmoi/.chezmoidata/bin/openshell.toml) uses one for the MicroVM Gateway and VM driver.
+The updater moves the tool and its companions to one release.
+Each companion must use the same repository and tag format as its tool.
+Each configured asset must be in the release and have a checksum in one of the release checksum manifests.
+If not, the updater does not change that catalog and reports a failure.
+It does not select an older release.
+The pull request guard and the publisher permit changes only to the versions and checksums of the trusted catalog, and all versions must agree.
+`bin-updater-sync` does not support companion releases.
+
 ### AI plugin pin updates
 
 The same workflow updates `ai.plugins.*` pins in [the plugin data](../../src/chezmoi/.chezmoidata/ai/plugins), one PR per plugin named `ai-plugin-<name>`.

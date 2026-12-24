@@ -9,8 +9,8 @@ from urllib.parse import quote
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel
 
-from bin_updater.catalog import ToolCatalog, update_catalog_content
-from bin_updater.checksums import find_checksum_manifest_asset, parse_checksum_manifest
+from bin_updater.catalog import CompanionRelease, ToolCatalog, update_catalog_content
+from bin_updater.checksums import find_checksum_manifest_asset, is_checksum_manifest_name, parse_checksum_manifest
 from bin_updater.client import ReleaseClient
 from bin_updater.cooldown import parse_cooldown_to_seconds
 from bin_updater.pr_summary import quote_markdown, release_notes_details, update_table, update_title
@@ -111,6 +111,45 @@ def _resolve_platform_checksums(
     return dict(zip(platforms, hashes, strict=True))
 
 
+def _published_checksums(assets: Sequence[Mapping[str, Any]], client: ReleaseClient) -> Mapping[str, str]:
+    """Merge every checksum manifest of a release. Reject manifests that disagree."""
+    published: dict[str, str] = {}
+    for asset in assets:
+        if not is_checksum_manifest_name(str(asset.get("name", ""))):
+            continue
+        manifest = client.fetch_text(str(asset["browser_download_url"]))
+        for filename, sha in parse_checksum_manifest(manifest).items():
+            if published.setdefault(filename, sha.lower()) != sha.lower():
+                raise ValueError(f"Release manifests disagree on the checksum for '{filename}'")
+    return published
+
+
+def _resolve_release_set(
+    catalog: ToolCatalog, target_version: str, release: Mapping[str, Any], client: ReleaseClient
+) -> tuple[Mapping[str, str], Mapping[tuple[str, str], Mapping[str, str]]]:
+    """Resolve all downloads of a tool with companions from one release, or fail."""
+    for companion in catalog.companions:
+        if (companion.repo, companion.tag_format) != (catalog.repo, catalog.tag_format):
+            raise ValueError(f"Companion '{companion.name}' must use the same repo and tag format as {catalog.name}")
+    assets = release.get("assets", ())
+    names = {str(asset.get("name")) for asset in assets}
+    published = _published_checksums(assets, client)
+
+    def checksums(download: ToolCatalog | CompanionRelease) -> Mapping[str, str]:
+        gr = {"platforms": download.platforms, "ext": download.ext, "filename_format": download.filename_format}
+        result: dict[str, str] = {}
+        for platform in download.platforms:
+            filename = resolve_release_filename(download.name, gr, target_version, platform)
+            if filename not in names:
+                raise ValueError(f"Asset '{filename}' not found in release {target_version}")
+            if filename not in published:
+                raise ValueError(f"No published checksum for '{filename}' in release {target_version}")
+            result[platform] = published[filename]
+        return result
+
+    return checksums(catalog), {(c.group, c.name): checksums(c) for c in catalog.companions}
+
+
 def _claude_checksums(catalog: ToolCatalog, version: str, client: ReleaseClient) -> Mapping[str, str]:
     manifest = json.loads(client.fetch_text(catalog.manifest_url_format.format(version=version)))
     if not isinstance(manifest, Mapping) or manifest.get("version") != version:
@@ -175,10 +214,14 @@ def update_tool(
         return unchanged_result(catalog)
     releases, release, target_version, cooldown = selected
     pr_body = _release_notes(catalog, releases, target_version, str(release["published_at"]), cooldown)
-    new_checksums = _resolve_platform_checksums(catalog, target_version, release, client)
+    companion_checksums: Mapping[tuple[str, str], Mapping[str, str]] = {}
+    if catalog.companions:
+        new_checksums, companion_checksums = _resolve_release_set(catalog, target_version, release, client)
+    else:
+        new_checksums = _resolve_platform_checksums(catalog, target_version, release, client)
     if not dry_run:
         content = catalog.path.read_text(encoding="utf-8")
-        updated = update_catalog_content(content, target_version, new_checksums)
+        updated = update_catalog_content(content, target_version, new_checksums, companion_checksums)
         catalog.path.write_text(updated, encoding="utf-8")
     return ToolUpdateResult(
         tool_name=catalog.name,
