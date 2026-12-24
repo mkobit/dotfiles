@@ -1,0 +1,23 @@
+# Claude Code sandbox policy for a membership token that stays on the host.
+# The claude-dispatch provider profile adds the only network rule (api.anthropic.com).
+# Set CLAUDE_CONFIG_DIR to a directory in /tmp so the image's personal rules and plugins do not load.
+version: 1
+
+filesystem_policy:
+  read_only:
+    - /bin
+    - /usr
+    - /lib
+    - /proc
+    - /dev/urandom
+    - /etc
+    - /var/log
+    - /sandbox
+  read_write:
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: hard_requirement
+
+network_policies: {}

@@ -1,0 +1,29 @@
+{
+  "id": "claude-dispatch",
+  "display_name": "Disposable Claude Code dispatch",
+  "category": "agent",
+  "inference_capable": true,
+  "credentials": [
+    {
+      "name": "oauth_token",
+      "env_vars": [
+        "CLAUDE_CODE_OAUTH_TOKEN"
+      ],
+      "required": true,
+      "auth_style": "bearer",
+      "header_name": "authorization"
+    }
+  ],
+  "endpoints": [
+    {
+      "host": "api.anthropic.com",
+      "port": 443,
+      "protocol": "rest",
+      "access": "read-write",
+      "enforcement": "enforce"
+    }
+  ],
+  "binaries": [
+    "/sandbox/.local/lib/claude/**"
+  ]
+}
