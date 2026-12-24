@@ -2,6 +2,7 @@
 
 from dotfiles_eval.runner.agy.config import Config, Effort, Mode, OutputFormat
 from dotfiles_eval.runner.agy.events import (
+    DeniedAction,
     InitEvent,
     InitPayload,
     ResultEvent,
@@ -26,6 +27,7 @@ from dotfiles_eval.runner.agy.quota import (
 
 __all__ = [
     "Config",
+    "DeniedAction",
     "Effort",
     "ExecutionSummary",
     "InitEvent",

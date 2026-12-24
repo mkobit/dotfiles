@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from dotfiles_eval.runner.agy.config import Config
-from dotfiles_eval.runner.agy.events import ResultPayload, extract_result, parse_stream
+from dotfiles_eval.runner.agy.events import DeniedAction, ResultPayload, extract_result, parse_stream
 from dotfiles_eval.runner.agy.quota import TokenUsage
 
 
@@ -22,6 +22,7 @@ class ExecutionSummary(BaseModel):
     duration_seconds: float | None = None
     num_turns: int | None = None
     usage: TokenUsage | None = None
+    denied_actions: list[DeniedAction] = []
 
 
 def run_agy(
@@ -69,4 +70,5 @@ def run_agy(
         duration_seconds=result.duration_seconds,
         num_turns=result.num_turns,
         usage=result.usage,
+        denied_actions=result.denied_actions,
     )

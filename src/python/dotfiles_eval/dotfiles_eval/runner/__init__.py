@@ -8,6 +8,10 @@ from dotfiles_eval.runner.codex import run_codex
 from dotfiles_eval.runner.inspect import evaluate_task
 
 
+class DeniedActionError(RuntimeError):
+    """The agent could not do an action, so the trial cannot show its behavior."""
+
+
 class RunnerKind(StrEnum):
     """Supported agent CLI runners."""
 
@@ -33,6 +37,9 @@ def evaluate(
         def execute_agy(prompt: str) -> None:
             nonlocal summary
             summary = agy.run_agy(prompt, run_dir=run, workspace=workspace, env=env, config=agy_config)
+            if summary.denied_actions:
+                names = ", ".join(denied.display_name or denied.action for denied in summary.denied_actions)
+                raise DeniedActionError(f"agy denied these actions: {names}. See agy.jsonl and agy.stderr.")
 
         code = evaluate_task(run, case, revision, runner_name=runner.value, execute=execute_agy)
         return code, summary
@@ -44,4 +51,4 @@ def evaluate(
     return code, None
 
 
-__all__ = ["RunnerKind", "agy", "evaluate", "evaluate_task", "run_codex"]
+__all__ = ["DeniedActionError", "RunnerKind", "agy", "evaluate", "evaluate_task", "run_codex"]

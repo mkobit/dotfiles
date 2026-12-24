@@ -53,6 +53,15 @@ class StepUpdateEvent(BaseModel):
     step_update: StepUpdatePayload
 
 
+class DeniedAction(BaseModel):
+    """One action that headless mode denied because it could not ask for permission."""
+
+    model_config = ConfigDict(strict=True, extra="ignore", frozen=True)
+
+    action: str
+    display_name: str | None = None
+
+
 class ResultPayload(BaseModel):
     """Final turn status, response text, and aggregate token usage."""
 
@@ -64,6 +73,7 @@ class ResultPayload(BaseModel):
     duration_seconds: float
     num_turns: int
     usage: TokenUsage
+    denied_actions: list[DeniedAction] = []
 
 
 class ResultEvent(BaseModel):
