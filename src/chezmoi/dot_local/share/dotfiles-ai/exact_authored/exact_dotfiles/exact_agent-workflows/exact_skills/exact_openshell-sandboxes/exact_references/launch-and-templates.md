@@ -34,6 +34,7 @@ Attach the enrolled model provider at creation time; host sign-in alone does not
 
 - **Codex**: Attach a provider created from `src/openshell/provider-profiles/codex-dispatch.json` (which allows REST plus the `/backend-api/codex/responses` WebSocket endpoint), isolate writable state in `CODEX_HOME=/sandbox/.codex-dispatch`, and invoke `codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
 - **Antigravity CLI (AGY)**: Attach the provider from `src/openshell/provider-profiles/agy-dispatch.json` with `src/openshell/policies/agents/agy.yaml` (see [Antigravity provider setup](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#provision-the-antigravity-cli-provider)) and verify a model call before calling the session ready.
+- **Claude Code**: Attach the provider from `src/openshell/provider-profiles/claude-dispatch.json` with `src/openshell/policies/agents/claude.yaml` (see [Claude Code provider setup](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#provision-the-claude-code-provider)), set `CLAUDE_CONFIG_DIR` to an empty directory in `/tmp`, and run `claude -p` with `--dangerously-skip-permissions` only in this disposable guest. Do not log in inside the guest.
 
 ## Read-only dotfiles probe
 

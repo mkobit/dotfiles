@@ -288,6 +288,51 @@ Attach `--provider agy-dispatch` and `--policy src/openshell/policies/agents/agy
 Because the guest has no D-Bus keyring, `agy` reads `$HOME/.gemini/antigravity-cli/antigravity-oauth-token`.
 The legacy `agy-openshell-auth-init` shell hook was retired and removed; no refresh token or real OAuth secret is written inside the guest, and the Gateway substitutes the short-lived bearer token on permitted `www.googleapis.com` and `daily-cloudcode-pa.googleapis.com` requests.
 
+### Provision the Claude Code provider
+
+Use the tracked [Claude Code provider profile](../src/openshell/provider-profiles/claude-dispatch.json) and [policy](../src/openshell/policies/agents/claude.yaml) to run Claude Code with your Claude membership.
+You log in one time on the host. No guest needs a login, and the guest gets only a placeholder.
+
+1. Import the profile:
+
+   ```sh
+   openshell profile lint -g openshell-microvm --file src/openshell/provider-profiles/claude-dispatch.json
+   openshell profile import -g openshell-microvm --file src/openshell/provider-profiles/claude-dispatch.json
+   ```
+
+2. Make a one-year token. [Claude Code token documentation](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token)
+
+   ```sh
+   claude setup-token
+   ```
+
+   If the browser shows a code, that code is not the token.
+   Paste it into the same terminal at "Paste code here".
+   The terminal then prints the token, which starts with `sk-ant-oat`.
+
+3. Copy the token from the terminal, and paste it at this Zsh prompt:
+
+   ```sh
+   vared -p 'Token: ' -c t
+   ```
+
+4. Store the token. This command also removes line breaks that a narrow terminal adds:
+
+   ```sh
+   CLAUDE_CODE_OAUTH_TOKEN=${t//[[:space:]]/} openshell provider create -g openshell-microvm --name claude-dispatch --type claude-dispatch --credential CLAUDE_CODE_OAUTH_TOKEN; unset t
+   ```
+
+Each year, do steps 2 and 3 again, and then replace the token:
+
+```sh
+CLAUDE_CODE_OAUTH_TOKEN=${t//[[:space:]]/} openshell provider update -g openshell-microvm claude-dispatch --credential CLAUDE_CODE_OAUTH_TOKEN; unset t
+```
+
+Attach `--provider claude-dispatch` and `--policy src/openshell/policies/agents/claude.yaml` when you create the guest.
+Set `CLAUDE_CONFIG_DIR` to an empty directory in `/tmp`, because the shared image contains personal Claude rules and plugins in `/sandbox/.claude`.
+Do not use `claude --bare`, because it ignores this token.
+A `401 Invalid bearer token` error means that the stored text is not a complete, valid token.
+
 ## 5. Codex provider profile (legacy pilot retired)
 
 The legacy `chezmoi-skills` pilot launcher and setup script (`src/openshell/pilots/chezmoi-skills/run.py`, `setup.sh`) were retired and removed in favor of native `openshell sandbox create` and Gateway templates.

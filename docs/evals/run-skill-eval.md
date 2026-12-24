@@ -2,6 +2,7 @@
 
 Run a portable case to check a skill against a synthetic project.
 Use a disposable guest for a live trial. Keep unrelated credentials out of the guest.
+See [Membership logins in guests](guest-logins.md) for the guest type that works with each agent.
 Install Git, uv, and the runner CLI you want to use: Antigravity CLI (`agy`, default) or Codex CLI (pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)).
 The runner warns and records `codex_version_actual` in `provenance.json` when the installed Codex version differs from the catalog.
 uv uses the checkout's lockfile for Python dependencies.

@@ -26,6 +26,8 @@ GITHUB_READ_ONLY_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-rea
 GITHUB_PUSH_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-push.yaml"
 AGY_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "agy.yaml"
 AGY_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "agy-dispatch.json"
+CLAUDE_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "claude.yaml"
+CLAUDE_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "claude-dispatch.json"
 CODEX_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "codex-dispatch.json"
 CHEZMOI_SKILLS_POLICY = OPENSHELL_ROOT / "policies" / "chezmoi-skills" / "task.yaml"
 OPENSHELL_SKILL_DIR = (
@@ -343,6 +345,22 @@ def test_agy_policy_and_provider_profile_limit_access_to_observed_endpoints() ->
         for endpoint in profile["endpoints"]
     }
     assert observed_profile_endpoints == expected_endpoints
+
+
+def test_claude_policy_and_provider_profile_limit_access_to_anthropic_api() -> None:
+    policy = yaml.safe_load(CLAUDE_POLICY.read_text(encoding="utf-8"))
+    assert set(policy["filesystem_policy"]["read_write"]) == {"/tmp", "/dev/null"}
+    assert "/sandbox" in policy["filesystem_policy"]["read_only"]
+    assert policy["landlock"]["compatibility"] == "hard_requirement"
+    assert policy["network_policies"] == {}
+
+    profile = json.loads(CLAUDE_PROVIDER_PROFILE.read_text(encoding="utf-8"))
+    assert profile["id"] == "claude-dispatch"
+    assert profile["binaries"] == ["/sandbox/.local/lib/claude/**"]
+    assert [credential["env_vars"] for credential in profile["credentials"]] == [["CLAUDE_CODE_OAUTH_TOKEN"]]
+    assert [(e["host"], e["port"], e["enforcement"]) for e in profile["endpoints"]] == [
+        ("api.anthropic.com", 443, "enforce")
+    ]
 
 
 def test_chezmoi_skills_policy_allows_codex_dispatch_home() -> None:
