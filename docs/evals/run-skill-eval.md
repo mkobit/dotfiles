@@ -56,9 +56,42 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    uv run --frozen --isolated --no-dev --package dotfiles-eval inspect view --log-dir <run-dir>/logs
    ```
 
-   The run directory also contains the final `workspace/`, `provenance.json`, `agy.jsonl` / `agy.stderr` / `response.txt` (or `codex.jsonl` / `codex.stderr` for Codex).
+   The run directory also contains the final `workspace/`, `provenance.json`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex).
    `provenance.json` records the version and SHA-256 of the check engine.
-   The command exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
+   The command prints a short [trial record](#trial-record).
+   It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
+
+## Trial record
+
+Each trial that starts keeps one record in the Inspect log, in the sample store with the key `trial_record`.
+The [record model](../../src/python/dotfiles_eval/dotfiles_eval/record.py) defines it.
+A field has the same meaning for all runners.
+`null` means that the runner cannot report the value. It does not mean zero.
+
+| Field | Definition |
+| --- | --- |
+| `outcome` | `pass`, `fail`, or `runner_error`. |
+| `error` | The reason for a runner error. |
+| `checks` | The key, result, and reason of each check. `null` if the checks did not run. |
+| `turns` | Completed prompt turns. It is not the number of model calls. |
+| `tool_calls` | Actions, such as commands and file changes. A wrapper around an action is not a second call. |
+| `failed_calls` | Actions that failed or that Codex declined. A failed command is not a runner error. `null` for `agy`. |
+| `tokens` | Input, cached input, cache write input, output, and reasoning output. Input includes cached tokens. Output includes reasoning tokens. |
+| `duration_seconds` | Time that the runner measured for the agent command. |
+| `skill_read` | Whether the agent read the staged `SKILL.md`. |
+| `final_response` | The final answer. |
+
+After a runner error, the record contains only what the runner saw before the error.
+The counts and `skill_read` can then be incomplete.
+For Codex, a runner error includes an empty stream, a line that is not JSON, no completed turn, a failed turn, and a nonzero exit status.
+
+No agent reports skill use, so the runner infers `skill_read`:
+
+- **Codex:** a successful command names `.agents/skills/<name>/SKILL.md`, and its output contains a line of that file that has eight or more characters.
+- **`agy`:** a `read_file` step reads that path, or a command passes the Codex test.
+
+A value of `false` means that the runner saw no such read.
+The runner can miss other reads, for example `cd` into the skill directory and then `cat SKILL.md`, output with changed text, a command that fails after it prints the file, or a skill that the agent loads without a tool call.
 
 Browse the [mise-writing cases](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.
 Use [Feedback loop](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/exact_feedback-loop/SKILL.md) to design a skill or subagent eval from feedback. This runner stages skills. Use a runner with native role support for a subagent invocation test.
