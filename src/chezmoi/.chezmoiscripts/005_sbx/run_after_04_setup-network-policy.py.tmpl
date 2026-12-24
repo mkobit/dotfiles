@@ -1,0 +1,78 @@
+{{- $method := dig "local" "bin" "sbx" "installation_method" "none" . -}}
+{{- if ne $method "none" -}}
+#!/usr/bin/env python3
+"""Make the global SBX network policy equal to deny-all plus the declared hosts."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+DEST_DIR = {{ .chezmoi.destDir | toJson }}
+GLOBAL_ALLOW = set(json.loads({{ dig "sbx" "policy" "global_allow" dict . | toJson | toJson }}).values())
+
+
+def warn(message: str) -> None:
+    print(f"WARN: {message}", file=sys.stderr)
+
+
+def main() -> int:
+    # SBX stores its state under HOME. Keep it with the apply destination.
+    env = {**os.environ, "HOME": DEST_DIR, "PATH": f"{DEST_DIR}/.local/bin:{os.environ.get('PATH', '')}"}
+    sbx = shutil.which("sbx", path=env["PATH"])
+    if not sbx:
+        warn("sbx is unavailable. Skipping SBX network policy.")
+        return 0
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sbx, "--no-input", "policy", *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+
+    # This fails when a preset exists. The rules below then remove the preset's allow rules.
+    run("init", "deny-all")
+
+    listed = run("ls", "--json")
+    if listed.returncode != 0:
+        warn(f"Unable to read the SBX policy. Skipping SBX network policy. {listed.stderr.strip()}")
+        return 0
+
+    present = set()
+    for rule in json.loads(listed.stdout)["rules"]:
+        # Kit rules and per-sandbox rules have a sandbox scope. Leave them alone.
+        if rule["scope"] != "global" or not rule.get("editable") or rule["resource_type"] not in ("network", "http"):
+            continue
+        resources = rule["resources"]
+        if (
+            rule["resource_type"] == "network"
+            and rule["decision"] == "allow"
+            and rule.get("actions") == ["net:connect:tcp"]
+            and set(resources) <= GLOBAL_ALLOW
+        ):
+            present.update(resources)
+            continue
+        # SBX asks for confirmation on each removal. --force is the non-interactive form.
+        removed = run("rm", "network", "--force", "--id", rule["id"])
+        if removed.returncode != 0:
+            warn(f"Unable to remove SBX rule {rule['id']}. {removed.stderr.strip()}")
+            continue
+        print(f"INFO: Removed undeclared global SBX rule {rule['id']}: {rule['decision']} {', '.join(resources)}")
+
+    for host in sorted(GLOBAL_ALLOW - present):
+        added = run("allow", "network", host)
+        if added.returncode != 0:
+            warn(f"Unable to allow {host}. {added.stderr.strip()}")
+            continue
+        print(f"INFO: Added global SBX allow rule: {host}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+{{- end -}}

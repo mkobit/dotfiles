@@ -29,8 +29,10 @@ sbx env create .sbx/sbxenv.yaml --name "$task"
 Without one, with `agent` set to `codex` or `claude`:
 
 ```sh
-sbx create "$agent" --clone . --name "$task"
+sbx create "$agent" --clone . --kit "$HOME/.local/share/sbx-kits/personal-base" --name "$task"
 ```
+
+The global network policy denies all hosts that no kit declares, so the kit is necessary for GitHub access.
 
 ## Give GitHub access
 

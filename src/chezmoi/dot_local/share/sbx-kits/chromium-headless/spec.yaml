@@ -16,6 +16,7 @@ capabilities:
           - ports.ubuntu.com
           - deb.debian.org
           - security.debian.org
+          - dhi.io
           - storage.googleapis.com
       runtime:
         allow:

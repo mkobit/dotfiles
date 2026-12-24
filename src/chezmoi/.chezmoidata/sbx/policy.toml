@@ -1,0 +1,3 @@
+# Hosts that every sandbox on the machine can reach, as name = "host" or "host:port".
+# Keep this empty. Declare hosts in a kit, or add a host here from an overlay.
+[sbx.policy.global_allow]
