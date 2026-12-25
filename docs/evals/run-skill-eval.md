@@ -4,7 +4,7 @@ Run a portable case to check a skill against a synthetic project.
 Use a disposable guest for a live trial. Keep unrelated credentials out of the guest.
 The `--guest` option creates and deletes the guest for you. See [Guest trials](#guest-trials).
 See [Membership logins in guests](guest-logins.md) for the guest type that works with each agent.
-Install Git, uv, and the runner CLI you want to use: Antigravity CLI (`agy`, default) or Codex CLI (pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)). Claude Code comes from the guest image.
+Install Git, uv, and the runner CLI you want to use: Codex CLI (default, pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)) or Antigravity CLI (`agy`). Claude Code comes from the guest image.
 The runner warns and records `codex_version_actual` in `provenance.json` when the installed Codex version differs from the catalog.
 uv uses the checkout's lockfile for Python dependencies.
 The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` without conflicting with a global `exclude-newer` setting or modifying the shared `.venv`.
@@ -23,26 +23,27 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
 
 2. Sign in to the selected runner:
 
-   - **Antigravity CLI (`agy`, default):** reuse your existing `agy login` session.
-   - **Codex CLI (`--runner codex`):** sign in with the dedicated `.scratch/skill-eval-codex/` profile:
+   - **Codex CLI (default):** sign in with the dedicated `.scratch/skill-eval-codex/` profile:
 
      ```sh
-     mise run eval:skill --runner codex --login
+     mise run eval:skill --login
      ```
 
    - **Claude Code (`--runner claude`):** set up the [Claude Code provider](../openshell-bootstrap.md#provision-the-claude-code-provider) one time on the host. Do not log in inside the guest.
+
+   - **Antigravity CLI (`--runner agy`):** reuse your existing `agy login` session.
 
 3. Run one trial:
 
    ```sh
    mise run eval:skill --case mise-writing/split-root-tasks
-   mise run eval:skill --case mise-writing/split-root-tasks --model <model> --effort medium
-   mise run eval:skill --runner codex --case mise-writing/split-root-tasks
+   mise run eval:skill --guest sbx --case mise-writing/split-root-tasks --model <model> --effort medium
+   mise run eval:skill --runner agy --case mise-writing/split-root-tasks
    ```
 
    To run without Mise, use
    `uv run --frozen --isolated --no-dev --package dotfiles-eval dotfiles-eval --case <case-id>`.
-   `--runner` defaults to `agy` (no environment variable override).
+   `--runner` defaults to `codex` (no environment variable override).
    `--model` and `--effort` (`none`, `low`, `medium`, `high`, `xhigh`, `max`) work with all runners. A runner or a model can permit fewer effort levels.
    Without them, the agent uses its default, which can change between trials. Set both when you compare trials.
    [Inspect AI](https://inspect.aisi.org.uk/) records the trial with `model="none"`.
@@ -73,7 +74,7 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
 One trial does not show how reliable a behavior is. Use `--trials` to run the case more times.
 
 ```sh
-mise run eval:skill --runner codex --guest sbx --case mise-writing/split-root-tasks --trials 3 --retries 1
+mise run eval:skill --guest sbx --case mise-writing/split-root-tasks --trials 3 --retries 1
 ```
 
 Each trial starts from the staged files in its own directory and, with `--guest`, in its own guest.
@@ -98,7 +99,7 @@ All arms use the same case, fixture, agent, and options. Only the staged skill d
 | `same` | The candidate | The differences that occur with no change |
 
 ```sh
-mise run eval:skill --runner codex --guest sbx --case mise-writing/default-project-layout --trials 3 --compare without-skill --compare same
+mise run eval:skill --guest sbx --case mise-writing/default-project-layout --trials 3 --compare without-skill --compare same
 ```
 
 The report gives the pass count of each arm, the checks with a different pass count, and the median turns, tool calls, tokens, and seconds.
@@ -123,7 +124,7 @@ The exit status uses the checks of the candidate only, because other arms can fa
 Claude Code has no host mode, because it would load your personal skills and rules. You must give `--guest openshell`.
 
 ```sh
-mise run eval:skill --runner codex --guest sbx --case mise-writing/split-root-tasks
+mise run eval:skill --guest sbx --case mise-writing/split-root-tasks
 mise run eval:skill --runner claude --guest openshell --case mise-writing/split-root-tasks
 ```
 
