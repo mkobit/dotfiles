@@ -15,7 +15,7 @@ from typing import Annotated
 import typer
 
 from dotfiles_eval import checks
-from dotfiles_eval.runner import RunnerKind, agy, evaluate
+from dotfiles_eval.runner import SUPPORTED_GUESTS, GuestKind, RunnerKind, agy, evaluate
 from dotfiles_eval.schema import ResponseCheck, load_case
 
 app = typer.Typer(add_completion=False)
@@ -133,6 +133,32 @@ def hash_package(directory: Path) -> dict[str, str]:
     }
 
 
+def _record_codex_version(data: dict[str, object], codex_version: str) -> None:
+    data["codex_version_actual"] = codex_version
+    if codex_version != data["codex_version"]:
+        print(f"Warning: revision pins Codex {data['codex_version']}; found {codex_version}", file=sys.stderr)
+
+
+def _execute_in_guest(
+    run: Path,
+    case: str,
+    revision: str,
+    env: dict[str, str],
+    data: dict[str, object],
+    *,
+    runner: RunnerKind,
+    guest: GuestKind,
+) -> int:
+    """Run in a guest. The guest supplies the agent and its login, so the host ones are not used."""
+
+    def record_version(version: str) -> None:
+        _record_codex_version(data, version)
+        write_receipt(run, data)
+
+    write_receipt(run, data)
+    return evaluate(run, case, revision, env, runner=runner, guest=guest, on_guest_version=record_version)
+
+
 def _execute_codex(
     run: Path,
     scratch: Path,
@@ -144,12 +170,7 @@ def _execute_codex(
     login: bool,
 ) -> int:
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
-    data["codex_version_actual"] = codex_version
-    if codex_version != data["codex_version"]:
-        print(
-            f"Warning: revision pins Codex {data['codex_version']}; found {codex_version}",
-            file=sys.stderr,
-        )
+    _record_codex_version(data, codex_version)
     profile = scratch / "skill-eval-codex"
     profile.mkdir(mode=0o700, exist_ok=True)
     env["CODEX_HOME"] = str(profile)
@@ -158,7 +179,7 @@ def _execute_codex(
     write_receipt(run, data)
     if login:
         return subprocess.run(["codex", "login"], cwd=run, env=env, check=False).returncode
-    return evaluate(run, case, revision, env, runner=RunnerKind.CODEX)
+    return evaluate(run, case, revision, env, runner=RunnerKind.CODEX, agent_version=codex_version)
 
 
 def _execute_agy(
@@ -176,7 +197,15 @@ def _execute_agy(
     data["agy_config"] = agy_config.model_dump(mode="json")
     quota_before = agy.read_quota(env)
     write_receipt(run, data)
-    code = evaluate(run, case, revision, env, runner=RunnerKind.AGY, agy_config=agy_config)
+    code = evaluate(
+        run,
+        case,
+        revision,
+        env,
+        runner=RunnerKind.AGY,
+        agy_config=agy_config,
+        agent_version=str(data["agy_version"]),
+    )
     quota_after = agy.read_quota(env)
     if quota_before is not None and quota_after is not None:
         data["agy_quota_delta"] = agy.quota_delta(quota_before, quota_after)
@@ -189,6 +218,7 @@ def main(
     rev: Annotated[str, typer.Option(help="Git revision of the case, skill, and Codex pin")] = "HEAD",
     case: Annotated[str, typer.Option(help="Case ID from --list")] = DEFAULT_CASE,
     runner: Annotated[RunnerKind, typer.Option(help="Agent CLI runner backend")] = RunnerKind.AGY,
+    guest: Annotated[GuestKind, typer.Option(help="Disposable guest for the agent")] = GuestKind.NONE,
     model: Annotated[str | None, typer.Option(help="Model ID for the agy runner")] = None,
     effort: Annotated[agy.Effort | None, typer.Option(help="Reasoning effort for the agy runner")] = None,
     list_cases: Annotated[bool, typer.Option("--list", help="List cases at the selected revision")] = False,
@@ -204,6 +234,11 @@ def main(
         raise typer.BadParameter("--model and --effort are currently supported only for --runner agy.")
     if login and runner is not RunnerKind.CODEX:
         raise typer.BadParameter("--login requires --runner codex.")
+    if guest not in SUPPORTED_GUESTS[runner]:
+        supported = ", ".join(kind.value for kind in SUPPORTED_GUESTS[runner])
+        raise typer.BadParameter(f"--runner {runner.value} supports only --guest {supported}.")
+    if login and guest is not GuestKind.NONE:
+        raise typer.BadParameter("--login signs in on the host. Do not use it with --guest.")
 
     repo = Path(command("git", "rev-parse", "--show-toplevel"))
     revision = command("git", "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}", cwd=repo)
@@ -228,13 +263,16 @@ def main(
         return
 
     data["runner"] = runner.value
+    data["boundary"] = guest.value
     data["runner_sha256"] = hash_package(Path(__file__).with_name("runner"))
     data["platform"] = {"os": platform.system(), "machine": platform.machine()}
     data["python"] = command(sys.executable, "--version")
 
     (run / "tmp").mkdir()
     env = os.environ | {"TMPDIR": str(run / "tmp")}
-    if runner is RunnerKind.CODEX:
+    if guest is not GuestKind.NONE:
+        code = _execute_in_guest(run, case, revision, env, data, runner=runner, guest=guest)
+    elif runner is RunnerKind.CODEX:
         code = _execute_codex(run, scratch, case, revision, env, data, login=login)
     else:
         code = _execute_agy(run, case, revision, env, data, model=model, effort=effort)

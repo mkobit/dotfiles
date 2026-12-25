@@ -2,6 +2,7 @@
 
 Run a portable case to check a skill against a synthetic project.
 Use a disposable guest for a live trial. Keep unrelated credentials out of the guest.
+The `--guest` option creates and deletes the guest for you. See [Guest trials](#guest-trials).
 See [Membership logins in guests](guest-logins.md) for the guest type that works with each agent.
 Install Git, uv, and the runner CLI you want to use: Antigravity CLI (`agy`, default) or Codex CLI (pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)).
 The runner warns and records `codex_version_actual` in `provenance.json` when the installed Codex version differs from the catalog.
@@ -61,6 +62,35 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    The command prints a short [trial record](#trial-record).
    It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
 
+## Guest trials
+
+`--guest` selects the boundary around the agent. The default is `none`, which runs the agent on the host.
+
+| Runner | Supported `--guest` values |
+| --- | --- |
+| `codex` | `none`, `sbx` |
+| `agy` | `none` |
+
+The `openshell` environment is ready for the Claude Code runner. No runner uses it yet.
+
+```sh
+mise run eval:skill --runner codex --guest sbx --case mise-writing/split-root-tasks
+```
+
+First set up the [SBX login](guest-logins.md) on the host. You do not need `--login`.
+
+For each trial, the runner:
+
+1. Creates a new guest with a name that starts with `eval-` and has no host mount.
+2. Copies the staged workspace into the guest.
+3. Runs the agent. Only in a guest, Codex runs without its own sandbox and approvals.
+4. Copies the final workspace out for the checks.
+5. Saves the network log in the run directory and deletes the guest.
+
+The runner does not copy the host environment into the guest, and it does not answer approval requests.
+A guest failure is a runner error (exit 2). If the runner cannot delete a guest, it prints the guest name and the command to remove it.
+If you stop the runner with a signal other than Ctrl-C, check `sbx ls` for `eval-` guests.
+
 ## Trial record
 
 Each trial that starts keeps one record in the Inspect log, in the sample store with the key `trial_record`.
@@ -80,6 +110,10 @@ A field has the same meaning for all runners.
 | `duration_seconds` | Time that the runner measured for the agent command. |
 | `skill_read` | Whether the agent read the staged `SKILL.md`. |
 | `final_response` | The final answer. |
+| `boundary` | `none`, `sbx`, or `openshell`. |
+| `boundary_version` | Version of the guest tool. `null` on the host. |
+| `agent_version` | Version of the agent command that ran. |
+| `denied_requests` | Host, reason, and count of each denied network request. `null` on the host, or if the runner cannot read the log. |
 
 After a runner error, the record contains only what the runner saw before the error.
 The counts and `skill_read` can then be incomplete.

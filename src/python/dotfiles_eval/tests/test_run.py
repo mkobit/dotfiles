@@ -40,6 +40,7 @@ from pathlib import Path
 if sys.argv[1:] == ["--version"]:
     print("codex-cli 1.0.0")
     raise SystemExit(0)
+Path(sys.argv[0]).with_suffix(".argv").write_text(json.dumps(sys.argv[1:]), encoding="utf-8")
 action = os.environ["FAKE_ACTION"]
 if action == "remove-workspace":
     shutil.rmtree(Path.cwd())
@@ -275,6 +276,10 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
         },
         "skill_read": True,
         "final_response": "Done.",
+        "boundary": "none",
+        "boundary_version": None,
+        "agent_version": "1.0.0",
+        "denied_requests": None,
     }
     assert (run / "response.txt").read_text(encoding="utf-8") == "Done."
     assert f"outcome: {outcome}" in result.stdout

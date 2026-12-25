@@ -4,16 +4,28 @@ import asyncio
 import json
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from inspect_ai import Task, eval
 from inspect_ai.dataset import Sample
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, scorer
 from inspect_ai.solver import Generate, TaskState, solver
+from inspect_ai.util import SandboxEnvironmentSpec, sandbox
 
 from dotfiles_eval import checks
 from dotfiles_eval.record import RECORD_KEY, Outcome, TrialRecord
+from dotfiles_eval.runner.guest import GuestEnvironment, GuestError
+
+
+@dataclass(frozen=True)
+class GuestTrial:
+    """An agent run in a new guest. `sandbox` selects and configures the guest."""
+
+    sandbox: SandboxEnvironmentSpec
+    execute: Callable[[GuestEnvironment[Any], str, TrialRecord], Awaitable[None]]
 
 
 def _save(state: TaskState, record: TrialRecord) -> None:
@@ -28,17 +40,37 @@ def _describe(error: Exception) -> str:
     return f"{type(error).__name__}: {error}"
 
 
+async def _run_in_guest(trial: GuestTrial, prompt: str, record: TrialRecord, workspace: Path) -> None:
+    guest = sandbox().as_type(GuestEnvironment)
+    record.boundary = guest.boundary
+    record.boundary_version = guest.version
+    try:
+        try:
+            await trial.execute(guest, prompt, record)
+        except Exception:
+            # Keep what the agent changed, but report why the agent run failed.
+            try:
+                await guest.copy_out(workspace)
+            except (GuestError, OSError) as error:
+                print(f"Cannot copy the workspace out of {guest.name}: {error}", file=sys.stderr)
+            raise
+        await guest.copy_out(workspace)
+    finally:
+        record.denied_requests = await guest.denied_requests()
+
+
 def evaluate_task(
     run: Path,
     case: str,
     revision: str,
     *,
     runner_name: str,
-    execute: Callable[[str, TrialRecord], None],
+    execute: Callable[[str, TrialRecord], None] | GuestTrial,
+    agent_version: str | None = None,
 ) -> int:
     """Run an agent callable and score its final workspace inside Inspect AI.
 
-    `execute` fills the record that it gets. Inspect keeps the sample store when a solver or scorer
+    A plain `execute` runs on the host. A `GuestTrial` runs in a guest. `execute` fills the record that it gets. Inspect keeps the sample store when a solver or scorer
     raises, so a runner error keeps the partial record.
     """
     workspace = run / "workspace"
@@ -46,10 +78,17 @@ def evaluate_task(
     @solver
     def agent_cli():
         async def solve(state: TaskState, generate: Generate) -> TaskState:
-            record = TrialRecord()
+            record = TrialRecord(agent_version=agent_version)
             start = time.monotonic()
             try:
-                await asyncio.to_thread(execute, state.user_prompt.text, record)
+                if isinstance(execute, GuestTrial):
+                    await _run_in_guest(execute, state.user_prompt.text, record, workspace)
+                else:
+                    await asyncio.to_thread(execute, state.user_prompt.text, record)
+            except TimeoutError as error:
+                # Inspect treats this type as a sample limit and scores the trial.
+                record.error = _describe(error)
+                raise RuntimeError(f"The {runner_name} runner timed out") from error
             except Exception as error:
                 record.error = _describe(error)
                 raise
@@ -88,19 +127,23 @@ def evaluate_task(
 
         return score
 
-    logs = eval(
-        Task(
-            name=case.replace("/", "-"),
-            dataset=[Sample(id=case, input=(run / "prompt.txt").read_text(encoding="utf-8"))],
-            solver=agent_cli(),
-            scorer=workspace_checks(),
-            metadata={"revision": revision, "runner": runner_name},
-        ),
-        model="none",
-        log_dir=str(run / "logs"),
-        log_format="eval",
-        display="plain",
-    )
+    try:
+        logs = eval(
+            Task(
+                name=case.replace("/", "-"),
+                dataset=[Sample(id=case, input=(run / "prompt.txt").read_text(encoding="utf-8"))],
+                solver=agent_cli(),
+                scorer=workspace_checks(),
+                sandbox=execute.sandbox if isinstance(execute, GuestTrial) else None,
+                metadata={"revision": revision, "runner": runner_name},
+            ),
+            model="none",
+            log_dir=str(run / "logs"),
+            log_format="eval",
+            display="plain",
+        )
+    finally:
+        GuestEnvironment.destroy_leftovers()
     samples = (logs[0].samples or []) if logs else []
     if samples and RECORD_KEY in samples[0].store:
         print(_load(samples[0].store[RECORD_KEY]).summary())
