@@ -218,14 +218,20 @@ def cli(*args: str) -> list[str]:
 
 def cli_trial(repo: Path, runner: str, guest: str, **env: str) -> tuple[subprocess.CompletedProcess[str], Path]:
     before = set((repo / ".scratch").glob("skill-eval.*"))
+    # Keep the input open, as a terminal does. A trial that reads it does not finish.
+    read_end, write_end = os.pipe()
     result = subprocess.run(
         cli("--runner", runner, "--guest", guest, "--case", "group/example"),
         cwd=repo,
         env=os.environ | env,
+        stdin=read_end,
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
+    os.close(read_end)
+    os.close(write_end)
     (run,) = set((repo / ".scratch").glob("skill-eval.*")) - before
     return result, run
 
