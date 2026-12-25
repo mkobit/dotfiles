@@ -123,10 +123,8 @@ def _blocks(event: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _shows_skill(call: ToolUse, result: ToolResult, skill: StagedSkill) -> bool:
-    if result.is_error is True:
-        return False
     if call.name == "Skill":
-        return call.input.get("skill") == Path(skill.path).parent.name
+        return result.is_error is not True and call.input.get("skill") == Path(skill.path).parent.name
     source = str(call.input.get("file_path") or call.input.get("command") or "")
     return skill.shown_by(source.replace(f"{CONFIG_DIR}/skills/", ".agents/skills/"), result.text)
 
