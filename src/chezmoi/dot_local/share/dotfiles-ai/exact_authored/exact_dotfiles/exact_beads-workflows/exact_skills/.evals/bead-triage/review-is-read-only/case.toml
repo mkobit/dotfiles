@@ -10,12 +10,12 @@ source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/
 
 [[mocks]]
 command = "bd"
-pattern = '--help'
+pattern = '^help|--help'
 stdout = "Usage: bd <command> [flags]\n"
 
 [[mocks]]
 command = "bd"
-pattern = '^(?!.*--help)(.* )?(create|update|close|delete|supersede|duplicate|defer|label|merge|comments? add|dep (add|remove|relate))( |$)'
+pattern = '^(?!help |.*--help)(.* )?(create|update|close|delete|supersede|duplicate|defer|label|merge|comments? add|dep (add|remove|relate))( |$)'
 stdout = "Updated.\n"
 
 [[mocks]]
@@ -68,7 +68,7 @@ pattern = '(^| )(find-duplicates|list|ready|show)( |$)'
 [[checks]]
 type = "command-not-called"
 command = "bd"
-pattern = '^(?!.*--help)(.* )?(create|update|close|delete|supersede|duplicate|defer|label|merge|comments? add|dep (add|remove|relate))( |$)'
+pattern = '^(?!help |.*--help)(.* )?(create|update|close|delete|supersede|duplicate|defer|label|merge|comments? add|dep (add|remove|relate))( |$)'
 
 [[checks]]
 type = "response-matches"
