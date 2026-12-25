@@ -5,7 +5,6 @@ import contextlib
 import fcntl
 import json
 import os
-import re
 import shlex
 import shutil
 import socket
@@ -17,17 +16,40 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from termbud.beads import extract_bead_ids, find_beads_root, get_project_id, resolve_prefix
+from termbud.lib.beads import (
+    append_mentions,
+    extract_bead_ids,
+    find_beads_root,
+    get_project_id,
+    load_mentions,
+    mentions_path,
+    resolve_prefix,
+    safe_token,
+    state_dir,
+)
+
+__all__ = [
+    "active_owners",
+    "append_mentions",
+    "extract_payload_mentions",
+    "handle_hook",
+    "is_pid_alive",
+    "load_mentions",
+    "lock_path",
+    "main",
+    "mentions_path",
+    "notify_or_open_browser",
+    "offsets_path",
+    "owners_path",
+    "register_owner",
+    "runtime_dir",
+    "send_fzf_action",
+    "socket_path",
+    "state_dir",
+    "unregister_owner",
+]
 
 _MAX_TRANSCRIPT_READ_BYTES = 512 * 1024
-_SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9_.-]+")
-
-
-def state_dir() -> Path:
-    """Return the XDG state directory for Beads mention feeds."""
-    xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
-    base = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
-    return base / "termbud" / "beads"
 
 
 def runtime_dir() -> Path:
@@ -36,17 +58,6 @@ def runtime_dir() -> Path:
     if xdg_runtime:
         return Path(xdg_runtime) / "termbud"
     return Path(tempfile.gettempdir()) / f"termbud-{os.getuid()}"
-
-
-def _safe_token(value: str) -> str:
-    cleaned = _SAFE_NAME_RE.sub("_", value.strip())
-    return cleaned or "default"
-
-
-def mentions_path(project_id: str, *, base_state_dir: Path | None = None) -> Path:
-    """Return the append-only NDJSON mentions path for `project_id`."""
-    root = base_state_dir if base_state_dir is not None else state_dir()
-    return root / f"{_safe_token(project_id)}.jsonl"
 
 
 def offsets_path(*, base_state_dir: Path | None = None) -> Path:
@@ -63,7 +74,7 @@ def socket_path(
 ) -> Path:
     """Return the deterministic Unix socket path for a Zellij session + Beads repo."""
     root = base_runtime_dir if base_runtime_dir is not None else runtime_dir()
-    return root / f"beads-{_safe_token(session_name)}-{_safe_token(project_id)}.sock"
+    return root / f"beads-{safe_token(session_name)}-{safe_token(project_id)}.sock"
 
 
 def owners_path(sock: Path) -> Path:
@@ -134,68 +145,6 @@ def unregister_owner(sock: Path, pid: int) -> list[int]:
         with contextlib.suppress(OSError):
             owners_path(sock).unlink()
     return remaining
-
-
-def append_mentions(
-    project_id: str,
-    records: Sequence[Mapping[str, Any]],
-    *,
-    base_state_dir: Path | None = None,
-) -> None:
-    """Atomically append NDJSON mention records for `project_id`."""
-    if not records:
-        return
-    path = mentions_path(project_id, base_state_dir=base_state_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = "".join(json.dumps(record, separators=(",", ":")) + "\n" for record in records).encode("utf-8")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    try:
-        os.write(fd, payload)
-    finally:
-        os.close(fd)
-
-
-def load_mentions(
-    project_id: str,
-    *,
-    session_name: str | None = None,
-    max_entries: int = 200,
-    base_state_dir: Path | None = None,
-) -> list[dict[str, Any]]:
-    """Load deduplicated recent Bead mention records ordered newest-first."""
-    path = mentions_path(project_id, base_state_dir=base_state_dir)
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError, UnicodeError:
-        return []
-
-    latest_by_id: dict[str, dict[str, Any]] = {}
-    for line in lines:
-        if not line.strip():
-            continue
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(rec, dict):
-            continue
-        issue_id = rec.get("id")
-        if not isinstance(issue_id, str) or not issue_id:
-            continue
-        if session_name is not None and rec.get("zellij_session") != session_name:
-            continue
-        prev = latest_by_id.get(issue_id)
-        ts = rec.get("ts")
-        prev_ts = prev.get("ts") if prev is not None else None
-        if prev is None or (isinstance(ts, (int, float)) and (not isinstance(prev_ts, (int, float)) or ts >= prev_ts)):
-            latest_by_id[issue_id] = rec
-
-    ordered = sorted(
-        latest_by_id.values(),
-        key=lambda item: float(item["ts"]) if isinstance(item.get("ts"), (int, float)) else 0.0,
-        reverse=True,
-    )
-    return ordered[:max_entries]
 
 
 def send_fzf_action(sock: Path, action: str, *, timeout: float = 0.05) -> bool:
@@ -364,7 +313,10 @@ def _spawn_floating_browser(
 
 def _reload_action_for(repo_root: Path, scope_file: Path) -> str:
     termbud_bin = shlex.quote(_resolve_termbud_bin())
-    return f"reload({termbud_bin} beads _list --cwd {shlex.quote(str(repo_root))} --scope-file {shlex.quote(str(scope_file))})"
+    return (
+        f"reload({termbud_bin} beads _list --cwd {shlex.quote(str(repo_root))} "
+        f"--scope-file {shlex.quote(str(scope_file))})"
+    )
 
 
 def notify_or_open_browser(
@@ -473,7 +425,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="termbud-beads-hook", description="Fast passive Beads ID collector hook")
     parser.add_argument("--agent", choices=("claude", "agy", "codex", "pi"), required=True)
     parser.add_argument(
-        "--close", action="store_true", help="Unregister agent owner and close floating browser if idle"
+        "--close",
+        action="store_true",
+        help="Unregister agent owner and close floating browser if idle",
     )
     parser.add_argument("--owner-pid", type=int, default=None, help="Explicit owner PID (defaults to parent PID)")
     return parser.parse_args(argv)

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from termbud.beads import (
+from termbud.lib.beads import (
     build_bead_id_pattern,
     extract_bead_ids,
     find_beads_root,
@@ -30,7 +30,7 @@ def test_beads_module_has_no_typer_or_rich_imports():
         [
             sys.executable,
             "-c",
-            "import sys, termbud.beads; assert 'typer' not in sys.modules and 'rich' not in sys.modules",
+            "import sys, termbud.lib.beads; assert 'typer' not in sys.modules and 'rich' not in sys.modules",
         ],
         env=env,
         capture_output=True,
@@ -65,7 +65,7 @@ def test_find_beads_root_worktree_fallback(monkeypatch: pytest.MonkeyPatch, tmp_
         assert kwargs["cwd"] == wt_dir.resolve()
         return SimpleNamespace(returncode=0, stdout=str(main_repo / ".git") + "\n")
 
-    monkeypatch.setattr("termbud.beads.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.lib.beads.subprocess.run", fake_run)
     assert find_beads_root(wt_dir) == main_repo.resolve()
 
 
@@ -73,7 +73,7 @@ def test_find_beads_root_returns_none_outside_beads_repo(monkeypatch: pytest.Mon
     isolated = tmp_path / "plain"
     isolated.mkdir()
     monkeypatch.setattr(
-        "termbud.beads.subprocess.run",
+        "termbud.lib.beads.subprocess.run",
         lambda *_args, **_kwargs: SimpleNamespace(returncode=128, stdout=""),
     )
     assert find_beads_root(isolated) is None
@@ -135,8 +135,8 @@ def test_resolve_prefix_caches_bd_query_and_invalidates_on_mtime(monkeypatch: py
         assert cmd == ["bd", "-C", str(repo.resolve()), "config", "get", "issue_prefix"]
         return SimpleNamespace(returncode=0, stdout="dotfiles\n")
 
-    monkeypatch.setattr("termbud.beads.shutil.which", lambda name: "/usr/bin/bd" if name == "bd" else None)
-    monkeypatch.setattr("termbud.beads.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.lib.beads.shutil.which", lambda name: "/usr/bin/bd" if name == "bd" else None)
+    monkeypatch.setattr("termbud.lib.beads.subprocess.run", fake_run)
 
     assert resolve_prefix(root=repo, cache_path=cache_file) == "dotfiles"
     assert calls == 1
@@ -158,7 +158,7 @@ def test_resolve_prefix_falls_back_to_metadata_dolt_database(monkeypatch: pytest
     repo = tmp_path / "repo"
     (repo / ".beads").mkdir(parents=True)
     (repo / ".beads" / "metadata.json").write_text(json.dumps({"dolt_database": "dotfiles"}), encoding="utf-8")
-    monkeypatch.setattr("termbud.beads.shutil.which", lambda _name: None)
+    monkeypatch.setattr("termbud.lib.beads.shutil.which", lambda _name: None)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "no-home")
 
     assert resolve_prefix(root=repo, cache_path=tmp_path / "cache.json") == "dotfiles"
@@ -208,7 +208,7 @@ def test_cli_beads_prefix_outside_repo(monkeypatch: pytest.MonkeyPatch, tmp_path
     plain = tmp_path / "plain"
     plain.mkdir()
     monkeypatch.setattr(
-        "termbud.beads.subprocess.run",
+        "termbud.lib.beads.subprocess.run",
         lambda *_args, **_kwargs: SimpleNamespace(returncode=128, stdout=""),
     )
 
@@ -222,13 +222,13 @@ def test_cli_beads_show_watch_and_no_watch(monkeypatch: pytest.MonkeyPatch, tmp_
     (repo / ".beads").mkdir(parents=True)
     seen_cmds: list[list[str]] = []
 
-    monkeypatch.setattr("termbud.beads_cli.resolve_bd_cmd", lambda _root: ["bd"])
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _root: ["bd"])
 
     def fake_run(cmd, **kwargs):
         seen_cmds.append(list(cmd))
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr("termbud.beads_cli.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.cli.beads.subprocess.run", fake_run)
 
     res_watch = runner.invoke(app, ["beads", "show", "dotfiles-8jv.1", "--cwd", str(repo)])
     assert res_watch.exit_code == 0
@@ -242,13 +242,13 @@ def test_cli_beads_show_watch_and_no_watch(monkeypatch: pytest.MonkeyPatch, tmp_
 def test_cli_beads_show_pager_outputs_static(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     repo = tmp_path / "repo"
     (repo / ".beads").mkdir(parents=True)
-    monkeypatch.setattr("termbud.beads_cli.resolve_bd_cmd", lambda _root: ["bd"])
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _root: ["bd"])
 
     def fake_run(cmd, **kwargs):
         assert cmd == ["bd", "-C", str(repo.resolve()), "show", "--id=dotfiles-8jv.1"]
         return SimpleNamespace(returncode=0, stdout="Issue body\n", stderr="")
 
-    monkeypatch.setattr("termbud.beads_cli.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.cli.beads.subprocess.run", fake_run)
 
     result = runner.invoke(app, ["beads", "show", "dotfiles-8jv.1", "--pager", "--cwd", str(repo)])
     assert result.exit_code == 0
@@ -258,7 +258,7 @@ def test_cli_beads_show_pager_outputs_static(monkeypatch: pytest.MonkeyPatch, tm
 def test_cli_beads_show_missing_bd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     repo = tmp_path / "repo"
     (repo / ".beads").mkdir(parents=True)
-    monkeypatch.setattr("termbud.beads_cli.resolve_bd_cmd", lambda _root: None)
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _root: None)
 
     result = runner.invoke(app, ["beads", "show", "dotfiles-8jv.1", "--cwd", str(repo)])
     assert result.exit_code == 1

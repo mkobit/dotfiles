@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from rich.console import Console
 
-from termbud.watch import _resolve_tool_cmd, build_beads_table, build_prs_table
+from termbud.cli.watch import _resolve_tool_cmd, build_beads_table, build_prs_table
 
 
 def _render(renderable) -> str:
@@ -75,7 +75,7 @@ def test_build_beads_table_rows():
 
 
 def test_resolve_tool_cmd_direct_path(monkeypatch, tmp_path):
-    monkeypatch.setattr("termbud.watch.shutil.which", lambda name: f"/usr/bin/{name}" if name == "bd" else None)
+    monkeypatch.setattr("termbud.cli.watch.shutil.which", lambda name: f"/usr/bin/{name}" if name == "bd" else None)
     assert _resolve_tool_cmd("bd", tmp_path) == ["bd"]
 
 
@@ -88,12 +88,12 @@ def test_resolve_tool_cmd_mise_fallback(monkeypatch, tmp_path):
         assert kwargs["cwd"] == tmp_path
         return SimpleNamespace(returncode=0, stdout="/mise/installs/bd\n")
 
-    monkeypatch.setattr("termbud.watch.shutil.which", fake_which)
-    monkeypatch.setattr("termbud.watch.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.cli.watch.shutil.which", fake_which)
+    monkeypatch.setattr("termbud.cli.watch.subprocess.run", fake_run)
     assert _resolve_tool_cmd("bd", tmp_path) == ["/home/user/.local/bin/mise", "exec", "--", "bd"]
 
 
 def test_resolve_tool_cmd_missing(monkeypatch, tmp_path):
-    monkeypatch.setattr("termbud.watch.shutil.which", lambda _name: None)
+    monkeypatch.setattr("termbud.cli.watch.shutil.which", lambda _name: None)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "no-home")
     assert _resolve_tool_cmd("bd", tmp_path) is None

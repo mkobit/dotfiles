@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from termbud.beads_browse import (
+from termbud.cli.beads import (
     _start_owner_watchdog,
     build_fzf_command,
     cycle_scope,
@@ -18,7 +18,8 @@ from termbud.beads_browse import (
     render_browse_lines,
     run_browse,
 )
-from termbud.beads_hook import append_mentions, owners_path
+from termbud.hooks.beads import owners_path
+from termbud.lib.beads import append_mentions
 from termbud.main import app
 
 runner = CliRunner()
@@ -61,7 +62,7 @@ def test_render_browse_lines_enriches_and_prunes_false_positives(monkeypatch: py
         base_state_dir=state,
     )
 
-    monkeypatch.setattr("termbud.beads_browse.resolve_bd_cmd", lambda _r: ["bd"])
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _r: ["bd"])
 
     def fake_run(cmd, **_kwargs):
         assert cmd == ["bd", "-C", str(repo), "show", "--short", "dotfiles-fake", "dotfiles-8jv.1"]
@@ -74,7 +75,7 @@ def test_render_browse_lines_enriches_and_prunes_false_positives(monkeypatch: py
             ),
         )
 
-    monkeypatch.setattr("termbud.beads_browse.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.cli.beads.subprocess.run", fake_run)
     lines = render_browse_lines(repo, scope="session", session_name="dev", base_state_dir=state, now=1000.0)
     assert len(lines) == 1
     issue_id, display = lines[0].split("\t", 1)
@@ -85,9 +86,9 @@ def test_render_browse_lines_enriches_and_prunes_false_positives(monkeypatch: py
 
 def test_render_browse_lines_ready_scope(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     repo = _make_beads_repo(tmp_path)
-    monkeypatch.setattr("termbud.beads_browse.resolve_bd_cmd", lambda _r: ["bd"])
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _r: ["bd"])
     monkeypatch.setattr(
-        "termbud.beads_browse.subprocess.run",
+        "termbud.cli.beads.subprocess.run",
         lambda *_a, **_kw: SimpleNamespace(
             returncode=0,
             stdout=json.dumps([{"id": "dotfiles-8jv.2", "priority": 2, "title": "Collect Beads IDs"}]),
@@ -118,10 +119,10 @@ def test_run_browse_auto_opened_does_not_lock_zellij_mode(monkeypatch: pytest.Mo
     repo = _make_beads_repo(tmp_path)
     monkeypatch.setenv("ZELLIJ", "0")
     zellij_calls: list[tuple[str, ...]] = []
-    monkeypatch.setattr("termbud.beads_browse._zellij", lambda *a: zellij_calls.append(a))
-    monkeypatch.setattr("termbud.beads_browse.render_browse_lines", lambda *_a, **_kw: [])
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: zellij_calls.append(a))
+    monkeypatch.setattr("termbud.cli.beads.render_browse_lines", lambda *_a, **_kw: [])
     monkeypatch.setattr(
-        "termbud.beads_browse.subprocess.run",
+        "termbud.cli.beads.subprocess.run",
         lambda *_a, **_kw: SimpleNamespace(returncode=0),
     )
 

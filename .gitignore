@@ -71,6 +71,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!src/python/**/lib/
 lib64/
 parts/
 sdist/
