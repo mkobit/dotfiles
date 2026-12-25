@@ -262,3 +262,17 @@ def extract_bead_ids(text: str, prefix: str) -> list[str]:
     cleaned = _ANSI_ESCAPE.sub("", text)
     pattern = build_bead_id_pattern(prefix)
     return list(dict.fromkeys(match.group(1) for match in pattern.finditer(cleaned)))
+
+
+def extract_recent_bead_ids(text: str, prefix: str) -> list[str]:
+    """Extract unique repo-scoped Bead IDs from `text` in reverse-recency order."""
+    if not text or not prefix:
+        return []
+    cleaned = _ANSI_ESCAPE.sub("", text)
+    pattern = build_bead_id_pattern(prefix)
+    seen: dict[str, None] = {}
+    for match in pattern.finditer(cleaned):
+        issue_id = match.group(1)
+        seen.pop(issue_id, None)
+        seen[issue_id] = None
+    return list(reversed(seen))
