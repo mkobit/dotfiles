@@ -10,3 +10,8 @@
 .local/bin/agy-openshell-auth-init
 .local/bin/openshell-doctor
 .local/bin/openshell-enroll-github-app
+
+# Retired global Beads collector hooks (disabled to stop floating pane auto-open)
+.gemini/config/hooks.json
+.codex/hooks.json
+.pi/agent/extensions/beads-collector.ts

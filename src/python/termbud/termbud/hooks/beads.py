@@ -325,21 +325,26 @@ def notify_or_open_browser(
     owner_pid: int,
     *,
     session_name: str,
+    auto_open: bool = False,
     base_runtime_dir: Path | None = None,
 ) -> bool:
-    """Reload an existing floating Beads browser or auto-open a new unfocused one.
+    """Reload an existing floating Beads browser, or auto-open one when `auto_open=True`.
 
-    Returns True if an existing browser was reloaded, False if a new one was spawned
-    or spawn was skipped due to lock contention.
+    Returns True if an existing browser was reloaded, False otherwise.
     """
     sock = socket_path(session_name, project_id, base_runtime_dir=base_runtime_dir)
-    sock.parent.mkdir(parents=True, exist_ok=True)
-    register_owner(sock, owner_pid)
     scope_file = sock.with_suffix(".scope")
     reload_action = _reload_action_for(repo_root, scope_file)
 
     if send_fzf_action(sock, reload_action):
+        register_owner(sock, owner_pid)
         return True
+
+    if not auto_open:
+        return False
+
+    sock.parent.mkdir(parents=True, exist_ok=True)
+    register_owner(sock, owner_pid)
 
     lpath = lock_path(sock)
     with lpath.open("a+", encoding="utf-8") as lock_file:
@@ -363,6 +368,7 @@ def handle_hook(
     *,
     agent: str,
     close: bool = False,
+    auto_open: bool = False,
     owner_pid: int | None = None,
     base_state_dir: Path | None = None,
     base_runtime_dir: Path | None = None,
@@ -415,6 +421,7 @@ def handle_hook(
             project_id,
             effective_owner,
             session_name=session_name,
+            auto_open=auto_open,
             base_runtime_dir=base_runtime_dir,
         )
 
@@ -429,6 +436,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Unregister agent owner and close floating browser if idle",
     )
+    parser.add_argument(
+        "--auto-open",
+        action="store_true",
+        help="Opt in to auto-opening a floating Zellij pane when no browser socket is listening",
+    )
     parser.add_argument("--owner-pid", type=int, default=None, help="Explicit owner PID (defaults to parent PID)")
     return parser.parse_args(argv)
 
@@ -441,7 +453,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         payload = json.loads(raw_stdin) if raw_stdin.strip() else {}
         if not isinstance(payload, dict):
             payload = {}
-        handle_hook(payload, agent=args.agent, close=args.close, owner_pid=args.owner_pid)
+        handle_hook(
+            payload,
+            agent=args.agent,
+            close=args.close,
+            auto_open=args.auto_open,
+            owner_pid=args.owner_pid,
+        )
 
     if args.agent == "agy":
         print("{}")

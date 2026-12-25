@@ -172,7 +172,29 @@ def test_handle_hook_tails_transcript_by_byte_offset_on_stop(monkeypatch: pytest
     assert ids3 == ["dotfiles-c2d.4"]
 
 
-def test_handle_hook_auto_opens_unfocused_pane_when_socket_absent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_handle_hook_does_not_spawn_pane_by_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_SESSION_NAME", "dev")
+    monkeypatch.delenv("BEADS_ISSUE_PREFIX", raising=False)
+    repo = _make_beads_repo(tmp_path)
+    state = tmp_path / "state"
+    run = tmp_path / "run"
+
+    spawned: list[list[str]] = []
+    monkeypatch.setattr("termbud.hooks.beads.subprocess.Popen", lambda cmd, **_kw: spawned.append(list(cmd)))
+
+    ids = handle_hook(
+        {"cwd": str(repo), "prompt": "Look at dotfiles-8jv.2"},
+        agent="codex",
+        owner_pid=os.getpid(),
+        base_state_dir=state,
+        base_runtime_dir=run,
+    )
+    assert ids == ["dotfiles-8jv.2"]
+    assert spawned == []
+
+
+def test_handle_hook_auto_opens_unfocused_pane_when_opted_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setenv("ZELLIJ", "0")
     monkeypatch.setenv("ZELLIJ_SESSION_NAME", "dev")
     monkeypatch.delenv("BEADS_ISSUE_PREFIX", raising=False)
@@ -190,6 +212,7 @@ def test_handle_hook_auto_opens_unfocused_pane_when_socket_absent(monkeypatch: p
     ids = handle_hook(
         {"cwd": str(repo), "prompt": "Look at dotfiles-8jv.2"},
         agent="codex",
+        auto_open=True,
         owner_pid=os.getpid(),
         base_state_dir=state,
         base_runtime_dir=run,
