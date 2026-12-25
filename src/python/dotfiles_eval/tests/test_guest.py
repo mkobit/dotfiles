@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -311,7 +312,8 @@ def test_combination_that_does_not_work_is_rejected(fake: Fake, args: tuple[str,
     result = CliRunner().invoke(app, list(args))
 
     assert result.exit_code == 2
-    assert "--guest" in result.output
+    # Typer adds color codes inside option names on GitHub Actions.
+    assert "--guest" in re.sub(r"\x1b\[[0-9;]*m", "", result.output)
     assert not (fake.root / "calls.jsonl").exists()
 
 
