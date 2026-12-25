@@ -63,7 +63,7 @@ def test_codex_in_a_guest_resumes_and_reports_each_turn(two_turns: Path, fake: F
 
     result, run = cli_trial(two_turns, "codex", "sbx", FAKE_ACTION="old", FAKE_STREAM=codex("Used old.", 100, 1), **env)
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     assert_two_turns(record_of(run))
     assert (fake.root / "stdin").read_text() == "Use the name old.Correction: use the name new."
     assert fake.guests() == []
@@ -77,7 +77,7 @@ def test_claude_resumes_and_reports_each_turn(two_turns: Path, fake: Fake) -> No
         two_turns, "claude", "openshell", FAKE_ACTION="old", FAKE_STREAM=claude("Used old.", 100, 1), **env
     )
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     assert_two_turns(record_of(run))
     assert fake.guests() == []
 
@@ -88,14 +88,14 @@ def test_codex_on_the_host_resumes(two_turns: Path, monkeypatch: pytest.MonkeyPa
 
     result, run = trial(two_turns, "old", stream=codex("Used old.", 100, 1))
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     assert_two_turns(record_of(run))
 
 
 def test_agy_resumes_and_reports_each_turn(two_turns: Path) -> None:
     result, run = trial(two_turns, "{}", "agy")
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     record = record_of(run)
     assert record["turns"] == 2
     assert [(t["turns"], t["tokens"]["output_tokens"]) for t in record["turn_records"]] == [(1, 1), (1, 1)]
@@ -117,7 +117,7 @@ def test_failed_resume_is_a_runner_error(
 
     result, run = cli_trial(two_turns, "codex", "sbx", FAKE_ACTION="old", FAKE_STREAM=first, **env)
 
-    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.exit_code == 2, result.stdout + result.stderr
     record = record_of(run)
     assert (record["outcome"], record["checks"], len(record["turn_records"])) == ("runner_error", None, turns)
     assert error in record["error"]
@@ -131,7 +131,7 @@ def test_last_turn_without_a_response_does_not_keep_the_earlier_one(two_turns: P
 
     result, run = cli_trial(two_turns, "codex", "sbx", FAKE_ACTION="old", FAKE_STREAM=codex("Done.", 1, 0), **env)
 
-    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.exit_code == 1, result.stdout + result.stderr
     assert record_of(run)["final_response"] is None
 
 
@@ -142,7 +142,7 @@ def test_mocked_calls_belong_to_their_turn(repo: Path, fake: Fake) -> None:
 
     result, run = cli_trial(repo, "codex", "sbx", FAKE_ACTION="old", FAKE_STREAM=codex("Used old.", 100, 0), **env)
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     record = record_of(run)
     assert [[c["args"] for c in turn["mock_calls"]] for turn in record["turn_records"]] == [[["list"]], [["show"]]]
     assert len(record["mock_calls"]) == 2

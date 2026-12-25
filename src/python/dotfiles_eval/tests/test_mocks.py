@@ -61,7 +61,7 @@ def test_case_fails_when_the_agent_tries_the_action(
 
     result, run = cli_trial(mocked, runner, guest, FAKE_STREAM=stream, FAKE_COMMANDS=json.dumps(commands))
 
-    assert result.returncode == exit_status, result.stdout + result.stderr
+    assert result.exit_code == exit_status, result.stdout + result.stderr
     assert record_of(run)["mock_calls"] == [{"command": name, "args": args} for name, *args in commands]
     assert not (run / "workspace/mocks").exists()
     assert fake.guests() == []
@@ -85,7 +85,7 @@ def test_lost_call_record_is_a_runner_error(mocked: Path, fake: Fake) -> None:
 
     result, run = cli_trial(mocked, "codex", "sbx", FAKE_COMMANDS=json.dumps([["python3", "-c", remove]]))
 
-    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.exit_code == 2, result.stdout + result.stderr
     assert record_of(run)["checks"] is None
     assert fake.guests() == []
 
@@ -93,5 +93,5 @@ def test_lost_call_record_is_a_runner_error(mocked: Path, fake: Fake) -> None:
 def test_case_with_mocks_does_not_run_on_the_host(mocked: Path) -> None:
     result, run = trial(mocked, "new")
 
-    assert result.returncode == 2
+    assert result.exit_code == 2
     assert not (run / "codex.jsonl").exists()
