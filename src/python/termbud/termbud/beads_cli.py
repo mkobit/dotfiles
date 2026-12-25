@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import atexit
+import json
 import os
 import shlex
 import shutil
@@ -18,7 +19,9 @@ from termbud.beads import (
     resolve_prefix,
 )
 from termbud.beads_browse import SCOPES, cycle_scope, read_scope, render_browse_lines, run_browse
+from termbud.beads_watch import PaneBeadMention, PaneBeadsWatcher
 from termbud.zellij import _platform_cmds, _zellij
+from termbud.zellij_client import ZellijClient, ZellijError
 
 app = typer.Typer(help="Beads helpers and viewer commands")
 
@@ -369,3 +372,79 @@ def list_cmd(
     session_name = os.environ.get("ZELLIJ_SESSION_NAME", "").strip() or None
     for line in render_browse_lines(root, scope=effective_scope, session_name=session_name):
         print(line)
+
+
+@app.command("watch-panes")
+def watch_panes_cmd(
+    session: str | None = typer.Option(
+        None,
+        "--session",
+        "-s",
+        help="Target Zellij session name (defaults to active $ZELLIJ_SESSION_NAME)",
+    ),
+    once: bool = typer.Option(
+        False,
+        "--once",
+        help="Scan all current terminal panes once via dump-screen and exit",
+    ),
+    scrollback: int = typer.Option(
+        0,
+        "--scrollback",
+        min=0,
+        help="Include last N scrollback lines on initial subscribe (0 = viewport only)",
+    ),
+    full_scrollback: bool = typer.Option(
+        False,
+        "--full-scrollback",
+        help="Include full scrollback when scanning or subscribing",
+    ),
+    state_dir: Path | None = typer.Option(
+        None,
+        "--state-dir",
+        help="Override Beads mentions feed directory (default: $XDG_STATE_HOME/termbud/beads)",
+    ),
+    json_output: bool = typer.Option(
+        False,
+        "--json",
+        help="Print discovered mentions as JSON lines to stdout",
+    ),
+    quiet: bool = typer.Option(
+        False,
+        "--quiet",
+        "-q",
+        help="Do not print discovered mentions to stdout (still appends to feed)",
+    ),
+) -> None:
+    """Watch Zellij panes for repo-scoped Bead IDs and append them to the mentions feed."""
+    if session is None and "ZELLIJ" not in os.environ:
+        print("termbud: must be run inside a Zellij session or specify --session", file=sys.stderr)
+        raise typer.Exit(1)
+
+    client = ZellijClient(session=session)
+
+    def _emit(mention: PaneBeadMention) -> None:
+        if quiet:
+            return
+        if json_output:
+            print(json.dumps(mention.to_ndjson_record(), separators=(",", ":")), flush=True)
+        else:
+            print(f"{mention.pane_id}\t{mention.bead_id}\t{mention.repo_root}", flush=True)
+
+    watcher = PaneBeadsWatcher(
+        client,
+        session_name=session or os.environ.get("ZELLIJ_SESSION_NAME", ""),
+        state_dir=state_dir,
+        on_mention=_emit,
+    )
+
+    try:
+        if once:
+            watcher.scan_once(full_scrollback=full_scrollback)
+            return
+        sub_scrollback: int | bool = True if full_scrollback else (scrollback if scrollback > 0 else False)
+        watcher.watch(scrollback=sub_scrollback)
+    except KeyboardInterrupt:
+        raise typer.Exit(0) from None
+    except ZellijError as err:
+        print(f"termbud: zellij error: {err}", file=sys.stderr)
+        raise typer.Exit(1) from err
