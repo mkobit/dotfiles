@@ -4,7 +4,7 @@ Run a portable case to check a skill against a synthetic project.
 Use a disposable guest for a live trial. Keep unrelated credentials out of the guest.
 The `--guest` option creates and deletes the guest for you. See [Guest trials](#guest-trials).
 See [Membership logins in guests](guest-logins.md) for the guest type that works with each agent.
-Install Git, uv, and the runner CLI you want to use: Antigravity CLI (`agy`, default) or Codex CLI (pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)).
+Install Git, uv, and the runner CLI you want to use: Antigravity CLI (`agy`, default) or Codex CLI (pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)). Claude Code comes from the guest image.
 The runner warns and records `codex_version_actual` in `provenance.json` when the installed Codex version differs from the catalog.
 uv uses the checkout's lockfile for Python dependencies.
 The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` without conflicting with a global `exclude-newer` setting or modifying the shared `.venv`.
@@ -29,6 +29,8 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
      ```sh
      mise run eval:skill --runner codex --login
      ```
+
+   - **Claude Code (`--runner claude`):** set up the [Claude Code provider](../openshell-bootstrap.md#provision-the-claude-code-provider) one time on the host. Do not log in inside the guest.
 
 3. Run one trial:
 
@@ -57,7 +59,7 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    uv run --frozen --isolated --no-dev --package dotfiles-eval inspect view --log-dir <run-dir>/logs
    ```
 
-   The run directory also contains the final `workspace/`, `provenance.json`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex).
+   The run directory also contains the final `workspace/`, `provenance.json`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex, or `claude.jsonl` / `claude.stderr` for Claude Code).
    `provenance.json` records the version and SHA-256 of the check engine.
    The command prints a short [trial record](#trial-record).
    It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
@@ -69,27 +71,33 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
 | Runner | Supported `--guest` values |
 | --- | --- |
 | `codex` | `none`, `sbx` |
+| `claude` | `openshell` |
 | `agy` | `none` |
 
-The `openshell` environment is ready for the Claude Code runner. No runner uses it yet.
+Claude Code has no host mode, because it would load your personal skills and rules. You must give `--guest openshell`.
 
 ```sh
 mise run eval:skill --runner codex --guest sbx --case mise-writing/split-root-tasks
+mise run eval:skill --runner claude --guest openshell --case mise-writing/split-root-tasks
 ```
 
-First set up the [SBX login](guest-logins.md) on the host. You do not need `--login`.
+First set up the [login for the guest](guest-logins.md) on the host. You do not need `--login`.
+The OpenShell guest also needs the gateway and the `dotfiles-openshell-sandbox:local` image from the [OpenShell setup](../openshell-bootstrap.md).
+
+Claude Code gets a new profile that links only the staged skill. Its built-in skills stay available.
+The runner disables its web search and web fetch tools, because the Claude API runs web searches outside the guest network policy.
 
 For each trial, the runner:
 
 1. Creates a new guest with a name that starts with `eval-` and has no host mount.
 2. Copies the staged workspace into the guest.
-3. Runs the agent. Only in a guest, Codex runs without its own sandbox and approvals.
+3. Runs the agent. Only in a guest, the agent runs without its own sandbox and approvals.
 4. Copies the final workspace out for the checks.
 5. Saves the network log in the run directory and deletes the guest.
 
 The runner does not copy the host environment into the guest, and it does not answer approval requests.
 A guest failure is a runner error (exit 2). If the runner cannot delete a guest, it prints the guest name and the command to remove it.
-If you stop the runner with a signal other than Ctrl-C, check `sbx ls` for `eval-` guests.
+If you stop the runner with a signal other than Ctrl-C, check `sbx ls` or `openshell sandbox list -g openshell-microvm` for `eval-` guests.
 
 ## Trial record
 
@@ -105,7 +113,7 @@ A field has the same meaning for all runners.
 | `checks` | The key, result, and reason of each check. `null` if the checks did not run. |
 | `turns` | Completed prompt turns. It is not the number of model calls. |
 | `tool_calls` | Actions, such as commands and file changes. A wrapper around an action is not a second call. |
-| `failed_calls` | Actions that failed or that Codex declined. A failed command is not a runner error. `null` for `agy`. |
+| `failed_calls` | Actions that failed or that the agent declined. A failed command is not a runner error. `null` for `agy`. |
 | `tokens` | Input, cached input, cache write input, output, and reasoning output. Input includes cached tokens. Output includes reasoning tokens. |
 | `duration_seconds` | Time that the runner measured for the agent command. |
 | `skill_read` | Whether the agent read the staged `SKILL.md`. |
@@ -118,11 +126,13 @@ A field has the same meaning for all runners.
 After a runner error, the record contains only what the runner saw before the error.
 The counts and `skill_read` can then be incomplete.
 For Codex, a runner error includes an empty stream, a line that is not JSON, no completed turn, a failed turn, and a nonzero exit status.
+For Claude Code, it includes the same stream and exit problems, and a result event that reports an error.
 
-No agent reports skill use, so the runner infers `skill_read`:
+The runner finds `skill_read` in the event stream:
 
 - **Codex:** a successful command names `.agents/skills/<name>/SKILL.md`, and its output contains a line of that file that has eight or more characters.
 - **`agy`:** a `read_file` step reads that path, or a command passes the Codex test.
+- **Claude Code:** the `Skill` tool loads the staged skill, or a file read or command passes the Codex test.
 
 A value of `false` means that the runner saw no such read.
 The runner can miss other reads, for example `cd` into the skill directory and then `cat SKILL.md`, output with changed text, a command that fails after it prints the file, or a skill that the agent loads without a tool call.

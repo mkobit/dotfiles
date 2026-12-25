@@ -204,10 +204,10 @@ def cli(*args: str) -> list[str]:
     return [sys.executable, "-c", "from dotfiles_eval.main import entrypoint; entrypoint()", *args]
 
 
-def sbx_trial(repo: Path, **env: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+def cli_trial(repo: Path, runner: str, guest: str, **env: str) -> tuple[subprocess.CompletedProcess[str], Path]:
     before = set((repo / ".scratch").glob("skill-eval.*"))
     result = subprocess.run(
-        cli("--runner", "codex", "--guest", "sbx", "--case", "group/example"),
+        cli("--runner", runner, "--guest", guest, "--case", "group/example"),
         cwd=repo,
         env=os.environ | env,
         capture_output=True,
@@ -222,7 +222,7 @@ def sbx_trial(repo: Path, **env: str) -> tuple[subprocess.CompletedProcess[str],
 def test_sbx_trial_checks_the_guest_result_and_removes_the_guest(
     repo: Path, fake: Fake, action: str, exit_status: int
 ) -> None:
-    result, run = sbx_trial(repo, FAKE_ACTION=action)
+    result, run = cli_trial(repo, "codex", "sbx", FAKE_ACTION=action)
 
     assert result.returncode == exit_status, result.stdout + result.stderr
     calls = fake.calls()
@@ -278,6 +278,9 @@ def test_interrupt_removes_the_guest(repo: Path, fake: Fake, env: dict[str, str]
         ("--runner", "agy", "--guest", "sbx"),
         ("--runner", "agy", "--guest", "openshell"),
         ("--runner", "codex", "--guest", "openshell"),
+        ("--runner", "claude"),
+        ("--runner", "claude", "--guest", "sbx"),
+        ("--runner", "claude", "--guest", "openshell", "--model", "sonnet"),
         ("--runner", "codex", "--guest", "sbx", "--login"),
     ],
 )
