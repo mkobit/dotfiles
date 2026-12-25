@@ -7,13 +7,14 @@ import json
 import re
 import sys
 import tomllib
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
-from dotfiles_eval.checks import CASE_FORMAT_VERSION, MAX_KEY_INDEX, PATH
+from dotfiles_eval.checks import CASE_FORMAT_VERSION, COMMAND, MAX_KEY_INDEX, PATH
 
 type RelativePath = Annotated[str, StringConstraints(pattern=PATH)]
+type CommandName = Annotated[str, StringConstraints(pattern=rf"^{COMMAND.pattern}$")]
 type TomlValue = str | dict[str, TomlValue]
 type KeyPart = str | Annotated[int, Field(ge=0, le=MAX_KEY_INDEX)]
 
@@ -51,9 +52,8 @@ class PathAbsent(CaseModel):
     file: RelativePath
 
 
-class ResponseCheck(CaseModel):
+class PatternModel(CaseModel):
     pattern: Annotated[str, StringConstraints(min_length=1)]
-    ignore_case: bool = True
 
     @field_validator("pattern")
     @classmethod
@@ -65,6 +65,10 @@ class ResponseCheck(CaseModel):
         return value
 
 
+class ResponseCheck(PatternModel):
+    ignore_case: bool = True
+
+
 class ResponseMatches(ResponseCheck):
     type: Literal["response-matches"]
 
@@ -73,8 +77,36 @@ class ResponseAbsent(ResponseCheck):
     type: Literal["response-absent"]
 
 
+class CommandCheck(PatternModel):
+    command: CommandName
+
+
+class CommandCalled(CommandCheck):
+    type: Literal["command-called"]
+
+
+class CommandNotCalled(CommandCheck):
+    type: Literal["command-not-called"]
+
+
+class Mock(PatternModel):
+    """The set result of a command for the arguments that match the pattern."""
+
+    command: CommandName
+    pattern: str = ""
+    stdout: str = ""
+    exit_code: Annotated[int, Field(ge=0, le=255)] = 0
+
+
 type Check = Annotated[
-    TomlEquals | TomlAbsent | FileExecutable | PathAbsent | ResponseMatches | ResponseAbsent,
+    TomlEquals
+    | TomlAbsent
+    | FileExecutable
+    | PathAbsent
+    | ResponseMatches
+    | ResponseAbsent
+    | CommandCalled
+    | CommandNotCalled,
     Field(discriminator="type"),
 ]
 
@@ -84,6 +116,15 @@ class PortableCase(CaseModel):
     prompt: Annotated[str, StringConstraints(pattern=r"\S")]
     skill: Skill
     checks: Annotated[list[Check], Field(min_length=1)]
+    mocks: list[Mock] = []
+
+    @model_validator(mode="after")
+    def _checked_commands_are_mocked(self) -> Self:
+        mocked = {mock.command for mock in self.mocks}
+        for check in self.checks:
+            if isinstance(check, CommandCheck) and check.command not in mocked:
+                raise ValueError(f"a {check.type} check needs a mock for {check.command!r}")
+        return self
 
 
 def load_case(data: bytes) -> PortableCase:

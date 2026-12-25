@@ -206,6 +206,9 @@ ignore_case = false
         'type = "response-matches"\npattern = "[unclosed"',
         'type = "response-absent"\npattern = ""',
         'type = "response-absent"\npattern = "a"\nignore_case = 1',
+        'type = "command-called"\ncommand = "../tool"\npattern = "a"',
+        'type = "command-not-called"\ncommand = "tool"',
+        'type = "command-not-called"\ncommand = "tool"\npattern = "["',
     ],
 )
 def test_schema_and_engine_reject_the_same_checks(tmp_path: Path, check: str) -> None:
@@ -242,6 +245,29 @@ file = "old"
     failing = run_script(manifest, tmp_path)
     assert failing.returncode == 1, failing.stderr
     assert [result["passed"] for result in json.loads(failing.stdout)["results"]] == [False, False]
+
+
+def test_command_checks_read_the_quoted_arguments(tmp_path: Path) -> None:
+    check = '\n[[checks]]\ntype = "{}"\ncommand = "tool"\npattern = "^send \'two words\'$"\n'
+    calls = tmp_path / "calls.jsonl"
+    calls.write_text(json.dumps({"command": "tool", "args": ["send", "two words"]}) + "\n", encoding="utf-8")
+
+    called = write_case(tmp_path, check.format("command-called"))
+    assert run_script(called, tmp_path, Path("--calls"), calls).returncode == 0
+    not_called = write_case(tmp_path, check.format("command-not-called"))
+    assert run_script(not_called, tmp_path, Path("--calls"), calls).returncode == 1
+    assert run_script(not_called, tmp_path).returncode == 1, "an absent record must not pass"
+    calls.write_text("not json\n", encoding="utf-8")
+    assert run_script(not_called, tmp_path, Path("--calls"), calls).returncode == 2
+
+
+def test_command_check_needs_a_mock() -> None:
+    check = b'\n[[checks]]\ntype = "command-not-called"\ncommand = "tool"\npattern = "send"\n'
+    mock = b'\n[[mocks]]\ncommand = "tool"\npattern = "send"\n'
+
+    load_case(MANIFEST + check + mock)
+    with pytest.raises(ValidationError):
+        load_case(MANIFEST + check)
 
 
 def test_script_reads_a_response_file_and_a_json_manifest(tmp_path: Path) -> None:

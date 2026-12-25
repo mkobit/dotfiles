@@ -67,7 +67,7 @@ async def run_host(
     """Run a guest tool on the host. A cancel or a timeout kills it.
 
     The tool gets its own session, so Ctrl-C reaches only this process, which then cleans up.
-    It has no terminal, so it cannot prompt.
+    It has no terminal and does not get the input of this process, so it cannot prompt or wait for the user.
     """
     with tempfile.TemporaryDirectory(prefix="dotfiles-eval-io.") as scratch:
         out = stdout or Path(scratch) / "stdout"
@@ -75,8 +75,16 @@ async def run_host(
         with out.open("wb") as out_file, err.open("wb") as err_file:
             try:
                 with anyio.fail_after(timeout):
+                    has_input = bool(stdin)
                     done = await anyio.run_process(
-                        argv, input=stdin, stdout=out_file, stderr=err_file, check=False, start_new_session=True
+                        argv,
+                        input=stdin if has_input else None,
+                        # Without input, `run_process` would give the tool the input of this process.
+                        stdin=None if has_input else subprocess.DEVNULL,
+                        stdout=out_file,
+                        stderr=err_file,
+                        check=False,
+                        start_new_session=True,
                     )
             except TimeoutError:
                 raise
@@ -100,6 +108,8 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         # OpenShell permits 19 characters.
         self.name = f"eval-{secrets.token_hex(6)}"
         self.version: str | None = None
+        # Goes before the agent command, for example to change its `PATH`.
+        self.agent_prefix: list[str] = []
         self._created = False
         self._denied: list[DeniedRequest] | None = None
 

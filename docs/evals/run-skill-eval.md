@@ -122,6 +122,7 @@ A field has the same meaning for all runners.
 | `boundary_version` | Version of the guest tool. `null` on the host. |
 | `agent_version` | Version of the agent command that ran. |
 | `denied_requests` | Host, reason, and count of each denied network request. `null` on the host, or if the runner cannot read the log. |
+| `mock_calls` | The command and arguments of each call to a [mocked command](portable-case-format.md#mocked-commands). `null` if the case has no mocks. |
 
 After a runner error, the record contains only what the runner saw before the error.
 The counts and `skill_read` can then be incomplete.
