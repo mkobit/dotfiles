@@ -21,6 +21,7 @@ from termbud.hooks.beads import (
     active_owners,
     register_owner,
     send_fzf_action,
+    socket_path,
 )
 from termbud.lib.beads import (
     extract_recent_bead_ids,
@@ -391,6 +392,7 @@ def build_fzf_command(
     listen: Path | None = None,
     copy_cmd: str | None = None,
     bd_cmd: Sequence[str] | None = None,
+    stay_open: bool = False,
 ) -> list[str]:
     """Construct the `fzf` argv for `termbud beads browse`."""
     termbud_bin = shlex.quote(_resolve_termbud_bin())
@@ -426,6 +428,12 @@ def build_fzf_command(
         f"--bind=ctrl-r:reload({list_cmd})+refresh-preview",
         f"--bind=ctrl-s:reload({cycle_cmd})",
     ]
+    if stay_open:
+        if "ZELLIJ" in os.environ:
+            args.append("--bind=esc:execute-silent(zellij action toggle-floating-panes)")
+        else:
+            args.append("--bind=esc:clear-query")
+        args.append("--bind=ctrl-q:abort")
     if listen is not None:
         args.extend(["--listen", str(listen)])
     return args
@@ -435,21 +443,34 @@ def run_browse(
     *,
     cwd: Path | None = None,
     listen: Path | None = None,
+    listen_auto: bool = False,
     owner_pid: int | None = None,
     scope: str = "session",
     auto_opened: bool = False,
+    stay_open: bool = False,
     base_state_dir: Path | None = None,
+    base_runtime_dir: Path | None = None,
 ) -> int:
     """Launch the interactive `fzf` Beads browser."""
     root = find_beads_root(cwd)
     if root is None:
+        if stay_open:
+            return 0
         print("termbud: not in a Beads repository (no .beads directory found)", file=sys.stderr)
         return 1
 
     session_name = os.environ.get("ZELLIJ_SESSION_NAME", "").strip() or None
+    effective_listen = listen
+    if effective_listen is None and listen_auto:
+        effective_listen = socket_path(
+            session_name or "default",
+            get_project_id(root),
+            base_runtime_dir=base_runtime_dir,
+        )
+
     scope_file = (
-        listen.with_suffix(".scope")
-        if listen is not None
+        effective_listen.with_suffix(".scope")
+        if effective_listen is not None
         else Path(tempfile.gettempdir()) / f"termbud-beads-scope-{os.getpid()}"
     )
     with contextlib.suppress(OSError):
@@ -457,16 +478,16 @@ def run_browse(
         scope_file.write_text(scope + "\n", encoding="utf-8")
 
     stop_event = threading.Event()
-    if listen is not None:
-        listen.parent.mkdir(parents=True, exist_ok=True)
+    if effective_listen is not None:
+        effective_listen.parent.mkdir(parents=True, exist_ok=True)
         with contextlib.suppress(OSError):
-            listen.unlink()
+            effective_listen.unlink()
         if owner_pid is not None:
-            register_owner(listen, owner_pid)
-        if active_owners(listen):
-            _start_owner_watchdog(listen, stop_event)
+            register_owner(effective_listen, owner_pid)
+        if active_owners(effective_listen):
+            _start_owner_watchdog(effective_listen, stop_event)
 
-    if not auto_opened and "ZELLIJ" in os.environ:
+    if not auto_opened and not stay_open and not listen_auto and "ZELLIJ" in os.environ:
         atexit.register(lambda: zellij_action("switch-mode", "normal"))
         zellij_action("switch-mode", "locked")
 
@@ -481,8 +502,9 @@ def run_browse(
         root,
         scope=scope,
         scope_file=scope_file,
-        listen=listen,
+        listen=effective_listen,
         bd_cmd=bd_cmd,
+        stay_open=stay_open,
     )
     try:
         result = subprocess.run(
@@ -494,9 +516,9 @@ def run_browse(
         return result.returncode
     finally:
         stop_event.set()
-        if listen is not None:
+        if effective_listen is not None:
             with contextlib.suppress(OSError):
-                listen.unlink()
+                effective_listen.unlink()
         with contextlib.suppress(OSError):
             scope_file.unlink()
 
@@ -639,6 +661,11 @@ def browse_cmd(
         "--listen",
         help="Unix domain socket path for live `fzf --listen` reload and abort actions",
     ),
+    listen_auto: bool = typer.Option(
+        False,
+        "--listen-auto",
+        help="Derive deterministic `fzf --listen` socket from Zellij session and repo project ID",
+    ),
     owner_pid: int | None = typer.Option(
         None,
         "--owner-pid",
@@ -659,6 +686,11 @@ def browse_cmd(
         "--auto-opened",
         help="Opened unfocused by a hook; skips switching Zellij to locked mode",
     ),
+    stay_open: bool = typer.Option(
+        False,
+        "--stay-open",
+        help="Pre-placed layout drawer mode: exit 0 outside Beads repos, hide floating pane on Esc, and skip locking Zellij mode",
+    ),
 ) -> None:
     """Open an interactive live fzf browser for recently mentioned Beads issues."""
     if scope not in SCOPES:
@@ -668,9 +700,11 @@ def browse_cmd(
     code = run_browse(
         cwd=cwd,
         listen=listen,
+        listen_auto=listen_auto,
         owner_pid=owner_pid,
         scope=scope,
         auto_opened=auto_opened,
+        stay_open=stay_open,
     )
     if code not in {0, 130}:
         raise typer.Exit(code)

@@ -7,11 +7,11 @@ layout {
                 pane name="host" expanded=true focus=true
                 pane name="guest (openshell)"
             }
-            pane split_direction="horizontal" size="35%" {
-                pane name="Beads" size="50%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
-                    args "watch" "beads"
+            pane stacked=true size="35%" {
+                pane name="Beads" expanded=true command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+                    args "beads" "browse" "--listen-auto"
                 }
-                pane name="PRs" size="50%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+                pane name="PRs" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
                     args "watch" "prs"
                 }
             }
