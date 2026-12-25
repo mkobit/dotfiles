@@ -16,11 +16,14 @@ from termbud.cli.beads import (
     build_fzf_command,
     cycle_scope,
     format_relative_age,
+    handle_stay_open_esc,
+    is_pane_floating,
     render_browse_lines,
     run_browse,
 )
 from termbud.hooks.beads import owners_path
 from termbud.lib.beads import append_mentions
+from termbud.lib.zellij import PaneSummary, ZellijError
 from termbud.main import app
 
 runner = CliRunner()
@@ -235,10 +238,111 @@ def test_run_browse_listen_auto_derives_and_cleans_socket(monkeypatch: pytest.Mo
     assert rc == 0
     assert "--listen" in captured_cmd
     assert str(expected_sock) in captured_cmd
-    assert "--bind=esc:execute-silent(zellij action toggle-floating-panes)" in captured_cmd
+    assert any(arg.startswith("--bind=esc:transform(") and "beads _esc)" in arg for arg in captured_cmd)
     assert "--bind=ctrl-q:abort" in captured_cmd
     # Socket is cleaned up on exit.
     assert not expected_sock.exists()
+
+
+def test_build_fzf_command_stay_open_esc_binds(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    scope_file = tmp_path / "beads.scope"
+    monkeypatch.setattr("termbud.cli.beads._resolve_termbud_bin", lambda: "/usr/local/bin/termbud")
+
+    monkeypatch.setenv("ZELLIJ", "0")
+    in_zellij_cmd = build_fzf_command(tmp_path, scope="session", scope_file=scope_file, stay_open=True)
+    assert "--bind=esc:transform(/usr/local/bin/termbud beads _esc)" in in_zellij_cmd
+    assert "--bind=ctrl-q:abort" in in_zellij_cmd
+
+    monkeypatch.delenv("ZELLIJ", raising=False)
+    outside_zellij_cmd = build_fzf_command(tmp_path, scope="session", scope_file=scope_file, stay_open=True)
+    assert "--bind=esc:clear-query" in outside_zellij_cmd
+    assert "--bind=ctrl-q:abort" in outside_zellij_cmd
+
+    normal_cmd = build_fzf_command(tmp_path, scope="session", scope_file=scope_file, stay_open=False)
+    assert not any(arg.startswith("--bind=esc:") for arg in normal_cmd)
+    assert "--bind=ctrl-q:abort" not in normal_cmd
+
+
+class _FakeZellijClient:
+    def __init__(self, panes: list[PaneSummary] | Exception) -> None:
+        self._panes = panes
+
+    def list_panes(self, *, all_fields: bool = True) -> list[PaneSummary]:
+        if isinstance(self._panes, Exception):
+            raise self._panes
+        return list(self._panes)
+
+
+def test_is_pane_floating_matches_terminal_pane_and_ignores_plugins(monkeypatch: pytest.MonkeyPatch):
+    panes = [
+        PaneSummary(pane_id="23", is_plugin=True, is_floating=True),
+        PaneSummary(pane_id="23", is_plugin=False, is_floating=False),
+        PaneSummary(pane_id="terminal_42", is_plugin=False, is_floating=True),
+    ]
+    client = _FakeZellijClient(panes)
+
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "23")
+    assert is_pane_floating(client=client) is False
+    assert is_pane_floating("terminal_23", client=client) is False
+    assert is_pane_floating("42", client=client) is True
+    assert is_pane_floating("terminal_42", client=client) is True
+    assert is_pane_floating("999", client=client) is False
+
+    monkeypatch.delenv("ZELLIJ_PANE_ID", raising=False)
+    assert is_pane_floating(client=client) is False
+
+
+def test_is_pane_floating_fails_safe_on_zellij_error():
+    client = _FakeZellijClient(ZellijError("boom", command=("zellij",), returncode=1))
+    assert is_pane_floating("23", client=client) is False
+
+
+def test_handle_stay_open_esc_hides_only_when_floating(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "23")
+    actions: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: actions.append(a))
+
+    floating_client = _FakeZellijClient([PaneSummary(pane_id="23", is_plugin=False, is_floating=True)])
+    assert handle_stay_open_esc(client=floating_client) == ""
+    assert actions == [("hide-floating-panes",)]
+
+    # After embedding (e.g. project.kdl or Ctrl-p -> e), Esc clears query and does not toggle floating panes.
+    actions.clear()
+    embedded_client = _FakeZellijClient([PaneSummary(pane_id="23", is_plugin=False, is_floating=False)])
+    assert handle_stay_open_esc(client=embedded_client) == "clear-query"
+    assert actions == []
+
+    # Outside Zellij, Esc always clears query.
+    monkeypatch.delenv("ZELLIJ", raising=False)
+    assert handle_stay_open_esc(client=floating_client) == "clear-query"
+    assert actions == []
+
+
+def test_cli_beads_esc_floating_vs_embedded(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "7")
+    actions: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: actions.append(a))
+
+    monkeypatch.setattr(
+        "termbud.cli.beads.ZellijClient.list_panes",
+        lambda _self, **_kw: [PaneSummary(pane_id="7", is_plugin=False, is_floating=True)],
+    )
+    floating_res = runner.invoke(app, ["beads", "_esc"])
+    assert floating_res.exit_code == 0
+    assert floating_res.stdout == ""
+    assert actions == [("hide-floating-panes",)]
+
+    actions.clear()
+    monkeypatch.setattr(
+        "termbud.cli.beads.ZellijClient.list_panes",
+        lambda _self, **_kw: [PaneSummary(pane_id="7", is_plugin=False, is_floating=False)],
+    )
+    embedded_res = runner.invoke(app, ["beads", "_esc"])
+    assert embedded_res.exit_code == 0
+    assert embedded_res.stdout.strip() == "clear-query"
+    assert actions == []
 
 
 def test_run_browse_stay_open_exits_zero_outside_beads_repo(tmp_path: Path):

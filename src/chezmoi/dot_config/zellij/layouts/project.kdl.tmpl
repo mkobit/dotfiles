@@ -3,13 +3,14 @@ layout {
 {{ includeTemplate "zellij/zjstatus_tab_template" . | indent 4 }}
     tab focus=true {
         pane split_direction="vertical" {
-            pane stacked=true size="65%" {
+            pane stacked=true size="70%" {
                 pane name="host" expanded=true focus=true
                 pane name="guest (openshell)"
             }
-            pane stacked=true size="35%" {
+            pane stacked=true size="30%" {
                 pane name="Beads" expanded=true command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
-                    args "beads" "browse" "--listen-auto"
+                    args "beads" "browse" "--listen-auto" "--stay-open"
+                    close_on_exit true
                 }
                 pane name="PRs" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
                     args "watch" "prs"
