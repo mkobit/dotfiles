@@ -33,7 +33,7 @@ SECRET = "host-only-value"
 # One script acts as `sbx` and `openshell`. A guest is a directory that stands for `/tmp/eval`.
 FAKE_TOOL = f"""\
 #!{sys.executable}
-import io, json, os, shutil, subprocess, sys, time
+import json, os, shutil, sys, tarfile, time
 from pathlib import Path
 
 tool = Path(sys.argv[0]).name
@@ -99,7 +99,9 @@ def run(name, command):
         if "fifo" in faults:
             os.mkfifo(box / "workspace" / "pipe")
         fail("copy-out")
-        raise SystemExit(subprocess.run(["tar", "-C", str(box), *command[3:]]).returncode)
+        # The host tar can lack the GNU options that the guest tar has.
+        with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
+            archive.add(box / "workspace", arcname="workspace")
     elif command[0] in ("codex", "claude"):
         fail("exec", 125)
         agent(box)
