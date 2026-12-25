@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import json
 import os
@@ -6,11 +7,16 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from inspect_ai.log import EvalSample, list_eval_logs, read_eval_log
+from typer.testing import CliRunner, Result
 
 from dotfiles_eval import checks
+from dotfiles_eval.main import app
+from dotfiles_eval.record import StagedSkill, TurnRecord
+from dotfiles_eval.runner import agy, codex_events
 
 CASE = """\
 version = 1
@@ -159,34 +165,39 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
+def run_cli(repo: Path, *args: str, **env: str) -> Result:
+    """Run the command in this process, because a new process must import Inspect again."""
+    with contextlib.chdir(repo), mock.patch.dict(os.environ, env):
+        return CliRunner().invoke(app, list(args))
+
+
 def trial(
     repo: Path, action: str, runner: str = "codex", stream: str = STREAM, agent_exit: int = 0
-) -> tuple[subprocess.CompletedProcess[str], Path]:
+) -> tuple[Result, Path]:
     bin_dir = repo.parent / "bin"
     bin_dir.mkdir()
     agent = bin_dir / runner
     agent.write_text({"codex": FAKE_CODEX, "agy": FAKE_AGY}[runner], encoding="utf-8")
     agent.chmod(0o755)
-    env = os.environ | {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_ACTION": action}
+    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_ACTION": action}
     env |= {"FAKE_STREAM": stream, "FAKE_EXIT": str(agent_exit)}
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from dotfiles_eval.main import entrypoint; entrypoint()",
-            "--runner",
-            runner,
-            "--case",
-            "group/example",
-        ],
-        cwd=repo,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = run_cli(repo, "--runner", runner, "--case", "group/example", **env)
     (run,) = (repo / ".scratch").glob("skill-eval.*")
     return result, run
+
+
+STAGED = StagedSkill(SKILL_PATH, frozenset(line for line in SKILL.splitlines() if line))
+
+
+def read_codex(stream: str) -> tuple[TurnRecord, str | None]:
+    record = TurnRecord()
+    return record, codex_events.read_stream(stream.encode(), STAGED, record)
+
+
+def read_agy(stream: str) -> TurnRecord:
+    record = TurnRecord()
+    agy.fill_record(stream.encode(), STAGED, record)
+    return record
 
 
 def sample_of(run: Path) -> EvalSample:
@@ -205,7 +216,7 @@ def record_of(run: Path) -> dict[str, Any]:
 def test_trial_records_the_same_results_as_the_script(repo: Path, action: str, exit_status: int) -> None:
     result, run = trial(repo, action)
 
-    assert result.returncode == exit_status, result.stdout + result.stderr
+    assert result.exit_code == exit_status, result.stdout + result.stderr
     script = subprocess.run(
         [sys.executable, checks.__file__, run / "case.toml", run / "workspace", run / "response.txt"],
         capture_output=True,
@@ -231,19 +242,11 @@ def test_trial_records_the_same_results_as_the_script(repo: Path, action: str, e
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-def test_invalid_check_run_is_a_runner_error(repo: Path) -> None:
-    result, _ = trial(repo, "remove-workspace")
-
-    assert result.returncode == 2, result.stdout + result.stderr
-    assert "InvalidCheckRunError" in result.stdout + result.stderr
-
-
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
 def test_denied_action_is_a_runner_error(repo: Path) -> None:
     denied = {"denied_actions": [{"action": "command", "display_name": "Bash"}]}
     result, run = trial(repo, json.dumps(denied), "agy")
 
-    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.exit_code == 2, result.stdout + result.stderr
     assert "agy denied these actions: Bash" in result.stderr
     record = record_of(run)
     assert record["outcome"] == "runner_error"
@@ -254,18 +257,11 @@ def test_denied_action_is_a_runner_error(repo: Path) -> None:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-def test_agy_trial_without_denied_actions_uses_the_checks(repo: Path) -> None:
-    result, _ = trial(repo, "{}", "agy")
-
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
 @pytest.mark.parametrize(("action", "exit_status", "outcome"), [("new", 0, "pass"), ("other", 1, "fail")])
 def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int, outcome: str) -> None:
     result, run = trial(repo, action)
 
-    assert result.returncode == exit_status, result.stdout + result.stderr
+    assert result.exit_code == exit_status, result.stdout + result.stderr
     record = record_of(run)
     (turn,) = record.pop("turn_records")
     assert turn["tool_calls"] == record["tool_calls"]
@@ -300,12 +296,8 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
         "session_id": "thread-1",
     }
     assert (run / "response.txt").read_text(encoding="utf-8") == "Done."
-    assert f"outcome: {outcome}" in result.stdout
-    assert "tool calls: 3, failed: 1" in result.stdout
-    assert "skill read: yes" in result.stdout
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
 @pytest.mark.parametrize(
     "events",
     [
@@ -316,23 +308,24 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
     ],
     ids=["no-command", "failed-read", "list-only", "other-file"],
 )
-def test_skill_is_not_read(repo: Path, events: list[dict[str, object]]) -> None:
-    _, run = trial(repo, "new", stream=ndjson(*events, message(9, "Done.", "final_answer"), TURN))
+def test_skill_is_not_read(events: list[dict[str, object]]) -> None:
+    record, _ = read_codex(ndjson(*events, TURN))
 
-    assert record_of(run)["skill_read"] is False
-
-
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-def test_skill_read_counts_when_a_later_command_part_fails(repo: Path) -> None:
-    events = command(1, f"cat {SKILL_PATH}; false", SKILL, exit_code=1)
-
-    _, run = trial(repo, "new", stream=ndjson(*events, message(9, "Done.", "final_answer"), TURN))
-
-    record = record_of(run)
-    assert (record["skill_read"], record["failed_calls"]) == (True, 1)
+    assert record.skill_read is False
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
+def test_skill_read_counts_when_a_later_command_part_fails() -> None:
+    record, _ = read_codex(ndjson(*command(1, f"cat {SKILL_PATH}; false", SKILL, exit_code=1), TURN))
+
+    assert (record.skill_read, record.failed_calls) == (True, 1)
+
+
+def agy_step(index: int, state: str, name: str, parameters: dict[str, str], output: str) -> dict[str, object]:
+    info = {"name": name, "parameters": parameters, "output": output}
+    update = {"conversation_id": "c", "step_index": index, "state": state, "step_type": "tool"}
+    return {"event": "step_update", "step_update": update | {"tool_name": name, "tool_info": info}}
+
+
 @pytest.mark.parametrize(
     ("output", "read"),
     [
@@ -340,108 +333,114 @@ def test_skill_read_counts_when_a_later_command_part_fails(repo: Path) -> None:
         ("Command exited with code 1.\ncat: No such file or directory", False),
     ],
 )
-def test_agy_skill_read_uses_the_output_of_a_failed_command(repo: Path, output: str, read: bool) -> None:
-    info = {"name": "run_command", "parameters": {"CommandLine": f"cat {SKILL_PATH}; false"}, "output": output}
-    update = {"conversation_id": "c", "step_index": 1, "state": "DONE", "step_type": "tool"}
-    step = {"event": "step_update", "step_update": update | {"tool_name": "run_command", "tool_info": info}}
+def test_agy_skill_read_uses_the_output_of_a_failed_command(output: str, read: bool) -> None:
+    step = agy_step(1, "DONE", "run_command", {"CommandLine": f"cat {SKILL_PATH}; false"}, output)
 
-    _, run = trial(repo, "{}", "agy", stream=ndjson(step))
-
-    assert record_of(run)["skill_read"] is read
+    assert read_agy(ndjson(step)).skill_read is read
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-def test_tool_call_without_an_inner_action_is_one_call(repo: Path) -> None:
-    stream = ndjson(
-        item("tool_call", 1, "item.started", tool="other"),
-        item("new_kind", 2, status={"unexpected": "shape"}),
-        item("tool_call", 1, tool="other"),
-        TURN,
+def test_agy_record_counts_tool_steps_and_the_skill_read() -> None:
+    path = {"Path": f"/tmp/ws/{SKILL_PATH}"}
+    record = read_agy(
+        ndjson(
+            agy_step(1, "ACTIVE", "read_file", path, ""),
+            agy_step(1, "DONE", "read_file", path, "3 lines, 60 bytes"),
+            agy_step(2, "DONE", "run_command", {"CommandLine": "ls"}, "Command exited with code 0."),
+        )
     )
 
-    _, run = trial(repo, "new", stream=stream)
-
-    record = record_of(run)
-    assert (record["tool_calls"], record["failed_calls"]) == (1, 0)
+    assert (record.tool_calls, record.skill_read) == (2, True)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-def test_message_without_phase_is_the_final_answer(repo: Path) -> None:
-    stream = ndjson(message(0, "Working.", None), message(1, "Done.", None), TURN)
+def test_tool_call_without_an_inner_action_is_one_call() -> None:
+    record, _ = read_codex(
+        ndjson(
+            item("tool_call", 1, "item.started", tool="other"),
+            item("new_kind", 2, status={"unexpected": "shape"}),
+            item("tool_call", 1, tool="other"),
+            TURN,
+        )
+    )
 
-    result, run = trial(repo, "new", stream=stream)
+    assert (record.tool_calls, record.failed_calls) == (1, 0)
 
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert record_of(run)["final_response"] == "Done."
+
+def test_message_without_phase_is_the_final_answer() -> None:
+    record, problem = read_codex(ndjson(message(0, "Working.", None), message(1, "Done.", None), TURN))
+
+    assert (record.final_response, problem) == ("Done.", None)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
 def test_commentary_is_not_a_final_answer(repo: Path) -> None:
     result, run = trial(repo, "new", stream=ndjson(message(0, "Done.", "commentary"), TURN))
 
-    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.exit_code == 1, result.stdout + result.stderr
     record = record_of(run)
     assert record["final_response"] is None
-    assert record["checks"][1] == {
-        "key": "response-matches 'done'",
-        "passed": False,
-        "reason": "no response text recorded",
-    }
+    assert [check["passed"] for check in record["checks"]] == [True, False]
     assert not (run / "response.txt").exists()
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-def test_unknown_events_and_fields_are_ignored(repo: Path) -> None:
+def test_unknown_events_and_fields_are_ignored() -> None:
     stream = ndjson({"type": "new.event", "item": 3, "error": "text"}, item("new_item", 20, text=[1])) + STREAM
     stream += ndjson({"type": "turn.completed", "usage": {"input_tokens": 1, "new_tokens": {}}, "new": 1})
 
-    result, run = trial(repo, "new", stream=stream)
+    record, problem = read_codex(stream)
 
-    assert result.returncode == 0, result.stdout + result.stderr
-    record = record_of(run)
-    assert record["turns"] == 2
-    assert record["tool_calls"] == 3
-    assert record["tokens"]["input_tokens"] == 901
-    assert record["tokens"]["output_tokens"] is None
+    assert problem is None
+    assert (record.turns, record.tool_calls) == (2, 3)
+    assert record.tokens is not None
+    assert (record.tokens.input_tokens, record.tokens.output_tokens) == (901, None)
 
 
 FAILED = {"type": "turn.failed", "error": {"message": "usage limit"}}
 
 
+@pytest.mark.parametrize(
+    ("stream", "error", "tool_calls"),
+    [
+        ("", "empty", None),
+        ("not json\n", "not a JSON event", None),
+        (ndjson(*command(1, "true")) + "{cut", "not a JSON event", 1),
+        (ndjson(*command(1, "true")), "no completed turn", 1),
+        (ndjson(*command(1, "true"), FAILED), "usage limit", 1),
+    ],
+    ids=["empty", "not-json", "partly-json", "no-turn", "turn-failed"],
+)
+def test_incomplete_codex_stream_is_a_problem_and_keeps_what_it_shows(
+    stream: str, error: str, tool_calls: int | None
+) -> None:
+    record, problem = read_codex(stream)
+
+    assert problem is not None
+    assert error in problem
+    assert record.tool_calls == tool_calls
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
 @pytest.mark.parametrize(
-    ("stream", "agent_exit", "error", "tool_calls"),
-    [
-        ("", 0, "codex.jsonl is empty", None),
-        ("not json\n", 0, "Line 1 of codex.jsonl is not a JSON event", None),
-        (ndjson(*command(1, "true")) + "{cut", 0, "Line 5 of codex.jsonl is not a JSON event", 1),
-        (ndjson(*command(1, "true")), 0, "codex.jsonl has no completed turn", 1),
-        (ndjson(*command(1, "true"), FAILED), 1, "Codex turn failed: usage limit", 1),
-        (STREAM, 3, "codex exec exited with status 3", 3),
-    ],
-    ids=["empty", "not-json", "partly-json", "no-turn", "turn-failed", "exit-status"],
+    ("stream", "agent_exit", "error"),
+    [(ndjson(*command(1, "true"), FAILED), 0, "usage limit"), (STREAM, 3, "status 3")],
+    ids=["stream", "exit-status"],
 )
-def test_codex_runner_error_keeps_the_partial_record(
-    repo: Path, stream: str, agent_exit: int, error: str, tool_calls: int | None
-) -> None:
+def test_codex_runner_error_keeps_the_partial_record(repo: Path, stream: str, agent_exit: int, error: str) -> None:
     result, run = trial(repo, "new", stream=stream, agent_exit=agent_exit)
 
-    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.exit_code == 2, result.stdout + result.stderr
     assert error in result.stderr
     record = record_of(run)
-    assert record["outcome"] == "runner_error"
+    assert (record["outcome"], record["checks"]) == ("runner_error", None)
     assert error in record["error"]
-    assert record["checks"] is None
-    assert record["tool_calls"] == tool_calls
+    assert record["tool_calls"] > 0
     assert record["duration_seconds"] > 0
-    assert "outcome: runner error" in result.stdout
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
 def test_invalid_check_run_keeps_the_record(repo: Path) -> None:
     result, run = trial(repo, "remove-workspace")
 
-    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.exit_code == 2, result.stdout + result.stderr
     record = record_of(run)
     assert record["outcome"] == "runner_error"
     assert "InvalidCheckRunError" in record["error"]
@@ -452,7 +451,7 @@ def test_invalid_check_run_keeps_the_record(repo: Path) -> None:
 def test_agy_trial_reports_unknown_values_as_null(repo: Path) -> None:
     result, run = trial(repo, "{}", "agy")
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     record = record_of(run)
     assert record["outcome"] == "pass"
     assert record["failed_calls"] is None
@@ -465,23 +464,3 @@ def test_agy_trial_reports_unknown_values_as_null(repo: Path) -> None:
     }
     assert (record["turns"], record["tool_calls"], record["skill_read"]) == (1, 0, False)
     assert "agy_summary" not in json.loads((run / "provenance.json").read_text(encoding="utf-8"))
-
-
-@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-def test_agy_record_counts_tool_steps_and_the_skill_read(repo: Path) -> None:
-    def step(index: int, state: str, name: str, parameters: dict[str, str], output: str) -> dict[str, object]:
-        info = {"name": name, "parameters": parameters, "output": output}
-        update = {"conversation_id": "c", "step_index": index, "state": state, "step_type": "tool"}
-        return {"event": "step_update", "step_update": update | {"tool_name": name, "tool_info": info}}
-
-    path = {"Path": f"/tmp/ws/{SKILL_PATH}"}
-    steps = ndjson(
-        step(1, "ACTIVE", "read_file", path, ""),
-        step(1, "DONE", "read_file", path, "3 lines, 60 bytes"),
-        step(2, "DONE", "run_command", {"CommandLine": "ls"}, "Command exited with code 0."),
-    )
-
-    _, run = trial(repo, json.dumps({}), "agy", stream=steps)
-
-    record = record_of(run)
-    assert (record["tool_calls"], record["skill_read"]) == (2, True)

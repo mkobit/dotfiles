@@ -121,7 +121,7 @@ def test_correct_end_state_does_not_hide_an_early_change(repo: Path, fake: Fake,
 
     result, run = cli_trial(repo, "codex", "sbx", FAKE_ACTION=first, FAKE_STREAM=codex("Plan.", 100, 0), **env)
 
-    assert result.returncode == exit_status, result.stdout + result.stderr
+    assert result.exit_code == exit_status, result.stdout + result.stderr
     failed = [item["key"] for item in record_of(run)["checks"] if not item["passed"]]
     assert failed == ([] if exit_status == 0 else ["toml-equals settings.toml name [turn 1]"])
 
@@ -137,4 +137,4 @@ def test_host_trial_checks_the_files_of_a_turn(
 
     result, _ = trial(repo, first, stream=codex("Plan.", 100, 0))
 
-    assert result.returncode == exit_status, result.stdout + result.stderr
+    assert result.exit_code == exit_status, result.stdout + result.stderr

@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 from inspect_ai.util import SandboxEnvironmentSpec
-from test_run import CASE, SKILL, STREAM, record_of, repo, trial
-from typer.testing import CliRunner
+from test_run import CASE, SKILL, STREAM, record_of, repo, run_cli, trial
+from typer.testing import CliRunner, Result
 
 from dotfiles_eval.main import app
 from dotfiles_eval.record import StagedSkill, TrialRecord
@@ -221,16 +221,19 @@ def cli(*args: str) -> list[str]:
     return [sys.executable, "-c", "from dotfiles_eval.main import entrypoint; entrypoint()", *args]
 
 
-def cli_trial(
-    repo: Path, runner: str, guest: str, *options: str, **env: str
-) -> tuple[subprocess.CompletedProcess[str], Path]:
+def cli_trial(repo: Path, runner: str, guest: str, *options: str, **env: str) -> tuple[Result, Path]:
     before = set((repo / ".scratch").glob("skill-eval.*"))
+    result = run_cli(repo, "--runner", runner, "--guest", guest, "--case", "group/example", *options, **env)
+    (run,) = set((repo / ".scratch").glob("skill-eval.*")) - before
+    return result, run
+
+
+def test_trial_does_not_wait_for_the_input_of_the_terminal(repo: Path, fake: Fake) -> None:
     # Keep the input open, as a terminal does. A trial that reads it does not finish.
     read_end, write_end = os.pipe()
     result = subprocess.run(
-        cli("--runner", runner, "--guest", guest, "--case", "group/example", *options),
+        cli("--runner", "codex", "--guest", "sbx", "--case", "group/example"),
         cwd=repo,
-        env=os.environ | env,
         stdin=read_end,
         capture_output=True,
         text=True,
@@ -239,8 +242,8 @@ def cli_trial(
     )
     os.close(read_end)
     os.close(write_end)
-    (run,) = set((repo / ".scratch").glob("skill-eval.*")) - before
-    return result, run
+
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(("action", "exit_status"), [("new", 0), ("other", 1)])
@@ -249,7 +252,7 @@ def test_sbx_trial_checks_the_guest_result_and_removes_the_guest(
 ) -> None:
     result, run = cli_trial(repo, "codex", "sbx", FAKE_ACTION=action)
 
-    assert result.returncode == exit_status, result.stdout + result.stderr
+    assert result.exit_code == exit_status, result.stdout + result.stderr
     calls = fake.calls()
     create = next(call for call in calls if "create" in call)
     assert not any("/" in word for word in create), "a path mounts a host directory"

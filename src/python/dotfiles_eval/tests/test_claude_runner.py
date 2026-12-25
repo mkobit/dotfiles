@@ -7,7 +7,10 @@ from typing import Any
 
 import pytest
 from test_guest import SECRET, Fake, cli_trial, fake
-from test_run import SKILL, SKILL_PATH, ndjson, record_of, repo
+from test_run import SKILL, SKILL_PATH, STAGED, ndjson, record_of, repo
+
+from dotfiles_eval.record import TurnRecord
+from dotfiles_eval.runner import claude_events
 
 __all__ = ["fake", "repo"]
 
@@ -52,9 +55,14 @@ def call(
 SKILL_CALL = call(1, "Skill", {"skill": "example"}, "Launching skill: example")
 
 
+def read_claude(*events: Event) -> tuple[TurnRecord, str | None]:
+    record = TurnRecord()
+    return record, claude_events.read_stream(ndjson(*events).encode(), STAGED, record)
+
+
 def claude_trial(repo: Path, *events: Event, **env: str) -> tuple[int, str, Path]:
     result, run = cli_trial(repo, "claude", "openshell", FAKE_STREAM=ndjson(*events), **env)
-    return result.returncode, result.stdout + result.stderr, run
+    return result.exit_code, result.stdout + result.stderr, run
 
 
 @pytest.mark.parametrize(("action", "exit_status"), [("new", 0), ("other", 1)])
@@ -114,38 +122,42 @@ def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake, action: str,
         "no-call",
     ],
 )
-def test_claude_skill_read(repo: Path, fake: Fake, events: list[Event], read: bool) -> None:
-    _, _, run = claude_trial(repo, *events, RESULT)
+def test_claude_skill_read(events: list[Event], read: bool) -> None:
+    record, _ = read_claude(*events, RESULT)
 
-    assert record_of(run)["skill_read"] is read
+    assert record.skill_read is read
 
 
-def test_subagent_call_is_a_wrapper(repo: Path, fake: Fake) -> None:
+def test_subagent_call_is_a_wrapper() -> None:
     start, end = call(1, "Agent", {"prompt": "Look."}, "Found.")
     inner = call(2, "Bash", {"command": "ls"}, parent="toolu_1")
 
-    _, _, run = claude_trial(repo, start, *inner, end, RESULT)
+    record, _ = read_claude(start, *inner, end, RESULT)
 
-    assert record_of(run)["tool_calls"] == 1
+    assert record.tool_calls == 1
 
 
 @pytest.mark.parametrize(
-    ("events", "env", "error"),
+    ("events", "error"),
     [
-        ([], {}, "claude.jsonl is empty"),
-        (SKILL_CALL, {}, "no completed turn"),
-        ([*SKILL_CALL, RESULT | {"is_error": True, "result": "401 Invalid bearer token"}], {}, "401 Invalid bearer"),
-        ([*SKILL_CALL, RESULT], {"FAKE_EXIT": "3"}, "status 3"),
+        ([], "empty"),
+        (SKILL_CALL, "no completed turn"),
+        ([*SKILL_CALL, RESULT | {"is_error": True, "result": "401 Invalid bearer token"}], "401 Invalid bearer"),
     ],
-    ids=["empty", "no-result", "failed-result", "exit-status"],
+    ids=["empty", "no-result", "failed-result"],
 )
-def test_claude_failure_is_a_runner_error(
-    repo: Path, fake: Fake, events: list[Event], env: dict[str, str], error: str
-) -> None:
-    code, output, run = claude_trial(repo, *events, **env)
+def test_incomplete_claude_stream_is_a_problem(events: list[Event], error: str) -> None:
+    _, problem = read_claude(*events)
+
+    assert problem is not None
+    assert error in problem
+
+
+def test_claude_failure_is_a_runner_error(repo: Path, fake: Fake) -> None:
+    code, output, run = claude_trial(repo, *SKILL_CALL, RESULT, FAKE_EXIT="3")
 
     assert code == 2, output
     assert fake.guests() == []
     record = record_of(run)
     assert (record["outcome"], record["checks"]) == ("runner_error", None)
-    assert error in record["error"]
+    assert "status 3" in record["error"]

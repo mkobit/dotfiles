@@ -33,7 +33,7 @@ def test_codex_model_comes_from_its_session(
 
     result, run = cli_trial(repo, "codex", "sbx", "--model", "chosen", "--effort", "high")
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     record = record_of(run)
     assert (record["models"], record["selected_model"], record["selected_effort"]) == (["ran"], "chosen", "high")
     words = agent_words(fake, "codex")
@@ -47,7 +47,7 @@ def test_claude_gets_the_selected_model(repo: Path, fake: Fake) -> None:
         repo, "claude", "openshell", "--model", "chosen", "--effort", "high", FAKE_STREAM=ndjson(RESULT)
     )
 
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     assert {"chosen", "high"} <= set(agent_words(fake, "claude"))
 
 
