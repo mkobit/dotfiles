@@ -166,7 +166,7 @@ def test_toml_absent_rejects_a_symlink(tmp_path: Path) -> None:
 
 
 def test_file_matches_reads_lines_of_a_regular_file(tmp_path: Path) -> None:
-    body = "\n[[checks]]\ntype = \"file-matches\"\nfile = \"task\"\npattern = '^echo done$'\n"
+    body = '\n[[checks]]\ntype = "file-matches"\nfile = "task"\npattern = \'^echo done$\'\n'
     path = tmp_path / "task"
     assert not grade_manifest(tmp_path, body), "a missing file must fail"
     path.write_text("#!/bin/sh\necho done\n", encoding="utf-8")
