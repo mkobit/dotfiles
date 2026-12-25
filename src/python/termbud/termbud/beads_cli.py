@@ -1,15 +1,23 @@
 from __future__ import annotations
 
+import atexit
 import os
 import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import typer
 
-from termbud.beads import find_beads_root, resolve_bd_cmd, resolve_prefix
+from termbud.beads import (
+    extract_recent_bead_ids,
+    find_beads_root,
+    resolve_bd_cmd,
+    resolve_prefix,
+)
+from termbud.zellij import _platform_cmds, _zellij
 
 app = typer.Typer(help="Beads helpers and viewer commands")
 
@@ -23,6 +31,146 @@ def _pager_cmd() -> list[str] | None:
     if shutil.which("less") is not None:
         return ["less", "-R"]
     return None
+
+
+def _run_show(
+    bd_cmd: Sequence[str],
+    root: Path,
+    issue_id: str,
+    *,
+    watch: bool,
+    pager: bool,
+) -> None:
+    base_cmd = [*bd_cmd, "-C", str(root), "show", f"--id={issue_id}"]
+
+    if pager:
+        result = subprocess.run(base_cmd, cwd=root, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            if result.stderr:
+                print(result.stderr, file=sys.stderr, end="")
+            raise typer.Exit(result.returncode)
+        pager_argv = _pager_cmd() if sys.stdout.isatty() else None
+        if pager_argv is not None:
+            try:
+                subprocess.run(pager_argv, input=result.stdout, text=True, check=False)
+            except KeyboardInterrupt:
+                raise typer.Exit(0) from None
+        else:
+            print(result.stdout, end="")
+        return
+
+    cmd = [*base_cmd, "--watch"] if watch else base_cmd
+    try:
+        completed = subprocess.run(cmd, cwd=root, check=False)
+    except KeyboardInterrupt:
+        raise typer.Exit(0) from None
+    if completed.returncode != 0:
+        raise typer.Exit(completed.returncode)
+
+
+def _capture_pane_text(
+    *,
+    from_file: Path | None,
+    all_scrollback: bool,
+    pane_id: str | None,
+) -> str:
+    if from_file is not None:
+        try:
+            return from_file.read_text(encoding="utf-8", errors="replace")
+        except OSError as error:
+            msg = f"cannot read capture file {from_file}: {error}"
+            raise RuntimeError(msg) from error
+
+    if "ZELLIJ" not in os.environ:
+        msg = "must be run inside a Zellij session (or pass --from-file)"
+        raise RuntimeError(msg)
+
+    command = ["zellij", "action", "dump-screen"]
+    if pane_id is not None:
+        command.extend(["-p", pane_id])
+    if all_scrollback:
+        command.append("--full")
+
+    try:
+        capture = subprocess.run(command, capture_output=True, text=True, check=False)
+    except OSError as error:
+        msg = f"cannot run zellij dump-screen: {error}"
+        raise RuntimeError(msg) from error
+
+    if capture.returncode != 0:
+        detail = capture.stderr.strip() or f"zellij exited with status {capture.returncode}"
+        msg = f"cannot capture pane scrollback: {detail}"
+        raise RuntimeError(msg)
+
+    return capture.stdout
+
+
+def _enrich_bead_ids(
+    bd_cmd: Sequence[str],
+    root: Path,
+    ids: Sequence[str],
+) -> list[tuple[str, str]]:
+    """Batch-enrich candidate IDs with `bd show --short`, pruning false positives."""
+    if not ids:
+        return []
+
+    cmd = [*bd_cmd, "-C", str(root), "show", "--short", *(f"--id={bid}" for bid in ids)]
+    try:
+        result = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
+    except OSError:
+        return []
+
+    requested = set(ids)
+    by_id: dict[str, str] = {}
+    for raw_line in result.stdout.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        tokens = line.split()
+        matched_id: str | None = None
+        if len(tokens) >= 2 and tokens[1] in requested:
+            matched_id = tokens[1]
+        else:
+            for token in tokens:
+                if token in requested:
+                    matched_id = token
+                    break
+        if matched_id is not None and matched_id not in by_id:
+            by_id[matched_id] = line
+
+    return [(bid, by_id[bid]) for bid in ids if bid in by_id]
+
+
+def _pick_pane_fzf_args(
+    bd_cmd: Sequence[str],
+    root: Path,
+    copy_cmd: str,
+) -> list[str]:
+    preview_cmd = f"{shlex.join([*bd_cmd, '-C', str(root), 'show'])} --id={{1}}"
+    return [
+        "fzf",
+        "--ansi",
+        "--prompt",
+        "beads> ",
+        "--header",
+        "enter: open  ctrl-y: copy id  esc: quit",
+        "--delimiter",
+        "\t",
+        "--with-nth",
+        "2..",
+        "--preview",
+        preview_cmd,
+        "--preview-window",
+        "right:55%:wrap",
+        f"--bind=ctrl-y:execute-silent(printf '%s' {{1}} | {copy_cmd})",
+        "--no-multi",
+        "--layout",
+        "reverse",
+    ]
+
+
+def _format_picker_input(entries: Sequence[tuple[str, str]]) -> str:
+    return "\n".join(f"{issue_id}\t{summary}" for issue_id, summary in entries)
 
 
 @app.command("prefix")
@@ -71,28 +219,86 @@ def show_cmd(
         print("termbud: bd not found on PATH or via mise", file=sys.stderr)
         raise typer.Exit(1)
 
-    base_cmd = [*bd_cmd, "-C", str(root), "show", f"--id={issue_id}"]
+    _run_show(bd_cmd, root, issue_id, watch=watch, pager=pager)
 
-    if pager:
-        result = subprocess.run(base_cmd, cwd=root, capture_output=True, text=True, check=False)
-        if result.returncode != 0:
-            if result.stderr:
-                print(result.stderr, file=sys.stderr, end="")
-            raise typer.Exit(result.returncode)
-        pager_argv = _pager_cmd() if sys.stdout.isatty() else None
-        if pager_argv is not None:
-            try:
-                subprocess.run(pager_argv, input=result.stdout, text=True, check=False)
-            except KeyboardInterrupt:
-                raise typer.Exit(0) from None
-        else:
-            print(result.stdout, end="")
-        return
 
-    cmd = [*base_cmd, "--watch"] if watch else base_cmd
+@app.command("pick-pane")
+def pick_pane_cmd(
+    cwd: Path | None = typer.Option(
+        None,
+        "--cwd",
+        help="Directory to resolve the Beads repository from (defaults to current directory)",
+    ),
+    all_scrollback: bool = typer.Option(
+        True,
+        "--all-scrollback/--visible-only",
+        help="Capture full scrollback instead of only the visible viewport",
+    ),
+    from_file: Path | None = typer.Option(
+        None,
+        "--from-file",
+        help="Read captured pane text from file (written by DumpScreen before Run)",
+    ),
+    pane_id: str | None = typer.Option(
+        None,
+        "--pane-id",
+        help="Explicit Zellij pane ID to capture with `zellij action dump-screen`",
+    ),
+) -> None:
+    """Pick a Bead ID from Zellij pane scrollback and preview or open it."""
+    root = find_beads_root(cwd=cwd)
+    if root is None:
+        print("termbud: not in a Beads repository (no .beads directory found)", file=sys.stderr)
+        raise typer.Exit(1)
+
+    prefix = resolve_prefix(root=root)
+    if prefix is None:
+        print("termbud: could not resolve Beads prefix for repository", file=sys.stderr)
+        raise typer.Exit(1)
+
+    bd_cmd = resolve_bd_cmd(root)
+    if bd_cmd is None:
+        print("termbud: bd not found on PATH or via mise", file=sys.stderr)
+        raise typer.Exit(1)
+
     try:
-        completed = subprocess.run(cmd, cwd=root, check=False)
-    except KeyboardInterrupt:
-        raise typer.Exit(0) from None
-    if completed.returncode != 0:
-        raise typer.Exit(completed.returncode)
+        scrollback = _capture_pane_text(
+            from_file=from_file,
+            all_scrollback=all_scrollback,
+            pane_id=pane_id,
+        )
+    except RuntimeError as error:
+        print(f"termbud: {error}", file=sys.stderr)
+        raise typer.Exit(1) from error
+
+    candidate_ids = extract_recent_bead_ids(scrollback, prefix)
+    if not candidate_ids:
+        raise typer.Exit(0)
+
+    entries = _enrich_bead_ids(bd_cmd, root, candidate_ids)
+    if not entries:
+        raise typer.Exit(0)
+
+    _, copy_cmd = _platform_cmds()
+    in_zellij = "ZELLIJ" in os.environ
+    if in_zellij:
+        atexit.register(lambda: _zellij("switch-mode", "normal"))
+        _zellij("switch-mode", "locked")
+
+    try:
+        result = subprocess.run(
+            _pick_pane_fzf_args(bd_cmd, root, copy_cmd),
+            input=_format_picker_input(entries),
+            text=True,
+            stdout=subprocess.PIPE,
+            check=False,
+        )
+    finally:
+        if in_zellij:
+            _zellij("switch-mode", "normal")
+
+    selected = result.stdout.strip()
+    if result.returncode == 0 and selected:
+        selected_id = selected.split("\t", 1)[0].strip()
+        if selected_id:
+            _run_show(bd_cmd, root, selected_id, watch=True, pager=False)
