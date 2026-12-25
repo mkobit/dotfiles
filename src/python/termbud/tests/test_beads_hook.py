@@ -16,8 +16,11 @@ from termbud.hooks.beads import (
     active_owners,
     handle_hook,
     load_mentions,
+    lock_path,
     main,
+    owners_path,
     register_owner,
+    runtime_dir,
     send_fzf_action,
     socket_path,
 )
@@ -319,3 +322,33 @@ def test_reload_action_quotes_paths_with_spaces(tmp_path: Path):
     action = _reload_action_for(repo, scope)
     assert f"'{repo}'" in action
     assert f"'{scope}'" in action
+
+
+def test_socket_path_stays_under_macos_sun_path_limit_with_long_tmpdir(monkeypatch: pytest.MonkeyPatch):
+    long_macos_tmpdir = "/var/folders/ab/1234567890abcdef1234567890abcdef/T"
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setattr("termbud.hooks.beads.tempfile.gettempdir", lambda: long_macos_tmpdir)
+
+    sock = socket_path(
+        "very-long-zellij-session-name-for-worktree-testing",
+        "123e4567-e89b-12d3-a456-426614174000-extra-long-project-id",
+    )
+    assert sock.parent == runtime_dir()
+    # macOS struct sockaddr_un.sun_path is 104 bytes including the NUL terminator.
+    assert len(str(sock).encode("utf-8")) < 104
+    assert sock.suffix == ".sock"
+    assert sock.name.startswith("beads-")
+
+
+def test_socket_path_is_deterministic_and_collision_resistant(tmp_path: Path):
+    sock1 = socket_path("dev", "proj-123", base_runtime_dir=tmp_path)
+    sock2 = socket_path("dev", "proj-123", base_runtime_dir=tmp_path)
+    assert sock1 == sock2
+
+    # Boundary-separated hashing avoids collisions like ("a-b", "c") vs ("a", "b-c").
+    assert socket_path("a-b", "c", base_runtime_dir=tmp_path) != socket_path("a", "b-c", base_runtime_dir=tmp_path)
+
+    # Sidecar paths stay consistent with the shortened socket stem.
+    assert owners_path(sock1) == sock1.with_suffix(".owners.json")
+    assert lock_path(sock1) == sock1.with_suffix(".lock")
+    assert sock1.with_suffix(".scope").stem == sock1.stem
