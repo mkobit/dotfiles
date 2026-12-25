@@ -42,6 +42,7 @@ __all__ = [
     "offsets_path",
     "owners_path",
     "register_owner",
+    "reload_browser",
     "runtime_dir",
     "send_fzf_action",
     "socket_path",
@@ -317,6 +318,21 @@ def _reload_action_for(repo_root: Path, scope_file: Path) -> str:
         f"reload({termbud_bin} beads _list --cwd {shlex.quote(str(repo_root))} "
         f"--scope-file {shlex.quote(str(scope_file))})"
     )
+
+
+def reload_browser(
+    repo_root: Path,
+    project_id: str,
+    *,
+    session_name: str,
+    base_runtime_dir: Path | None = None,
+    sock: Path | None = None,
+    scope_file: Path | None = None,
+) -> bool:
+    """Send a live reload action to a listening Beads browser socket without registering an owner."""
+    target_sock = sock if sock is not None else socket_path(session_name, project_id, base_runtime_dir=base_runtime_dir)
+    target_scope = scope_file if scope_file is not None else target_sock.with_suffix(".scope")
+    return send_fzf_action(target_sock, _reload_action_for(repo_root, target_scope))
 
 
 def notify_or_open_browser(

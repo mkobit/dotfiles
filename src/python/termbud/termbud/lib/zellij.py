@@ -8,11 +8,12 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from termbud.hooks.beads import reload_browser
 from termbud.lib.beads import (
     append_mentions,
     extract_bead_ids,
@@ -563,6 +564,7 @@ class ZellijClient:
         pane_ids: Sequence[str] = (),
         tab_ids: Sequence[str] = (),
         no_initial_state: bool = False,
+        on_process: Callable[[subprocess.Popen[str]], None] | None = None,
     ) -> Generator[ZellijEvent]:
         """Stream parsed events from `zellij events` until EOF or caller stops."""
         cmd = self.build_events_cmd(
@@ -575,6 +577,9 @@ class ZellijClient:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         except OSError as err:
             raise ZellijError(f"Failed to start {self.zellij_bin} events: {err}", command=cmd, returncode=-1) from err
+
+        if on_process is not None:
+            on_process(proc)
 
         try:
             assert proc.stdout is not None
@@ -597,6 +602,7 @@ class ZellijClient:
         *,
         scrollback: int | bool = False,
         ansi: bool = False,
+        on_process: Callable[[subprocess.Popen[str]], None] | None = None,
     ) -> Generator[PaneRenderUpdate]:
         """Stream render updates from `zellij subscribe --pane-id <id> --format json`."""
         cmd = self.build_subscribe_cmd(pane_id, scrollback=scrollback, ansi=ansi)
@@ -608,6 +614,9 @@ class ZellijClient:
                 command=cmd,
                 returncode=-1,
             ) from err
+
+        if on_process is not None:
+            on_process(proc)
 
         try:
             assert proc.stdout is not None
@@ -672,6 +681,22 @@ def append_pane_mentions(
         append_mentions(project_id, records, base_state_dir=state_dir)
 
 
+def _expand_excluded_pane_ids(pane_ids: Collection[str]) -> frozenset[str]:
+    expanded: set[str] = set()
+    for raw in pane_ids:
+        cleaned = raw.strip()
+        if not cleaned:
+            continue
+        expanded.add(cleaned)
+        if cleaned.startswith("terminal_"):
+            suffix = cleaned.removeprefix("terminal_")
+            if suffix:
+                expanded.add(suffix)
+        elif cleaned.isdigit():
+            expanded.add(f"terminal_{cleaned}")
+    return frozenset(expanded)
+
+
 class PaneBeadsWatcher:
     """Tracks Zellij terminal panes, resolves repo Beads prefixes, and extracts mentions."""
 
@@ -681,22 +706,90 @@ class PaneBeadsWatcher:
         *,
         session_name: str = "",
         state_dir: Path | None = None,
+        anchor_root: Path | str | None = None,
+        exclude_pane_ids: Collection[str] = (),
         on_mention: Callable[[PaneBeadMention], None] | None = None,
+        on_batch: Callable[[Sequence[PaneBeadMention]], None] | None = None,
+        reload_on_mention: bool = False,
+        reload_socket: Path | None = None,
+        reload_scope_file: Path | None = None,
+        base_runtime_dir: Path | None = None,
+        stop_event: threading.Event | None = None,
         clock: Callable[[], int] | None = None,
     ) -> None:
         self._client = client
         self._session_name = session_name or client.session or os.environ.get("ZELLIJ_SESSION_NAME", "")
         self._state_dir = state_dir
+        if anchor_root is not None:
+            resolved_anchor = find_beads_root(anchor_root)
+            self._anchor_root: Path | None = (
+                resolved_anchor.resolve() if resolved_anchor is not None else Path(anchor_root).resolve()
+            )
+        else:
+            self._anchor_root = None
+        self._exclude_pane_ids = _expand_excluded_pane_ids(exclude_pane_ids)
         self._on_mention = on_mention
+        self._on_batch = on_batch
+        self._reload_on_mention = reload_on_mention or reload_socket is not None
+        self._reload_socket = reload_socket
+        self._reload_scope_file = reload_scope_file
+        self._base_runtime_dir = base_runtime_dir
+        self._stop_event = stop_event if stop_event is not None else threading.Event()
         self._clock = clock or (lambda: int(time.time()))
         self._lock = threading.Lock()
         self._cwd_cache: dict[str, RepoBeadsContext | None] = {}
         self._pane_cwds: dict[str, str] = {}
         self._seen_mentions: set[tuple[str, str, str]] = set()
         self._subscriptions: dict[str, threading.Event] = {}
+        self._pane_procs: dict[str, subprocess.Popen[str]] = {}
+        self._active_procs: set[subprocess.Popen[str]] = set()
+
+    def is_excluded_pane(self, pane_id: str) -> bool:
+        """Return True if `pane_id` is excluded from watching."""
+        return pane_id.strip() in self._exclude_pane_ids
+
+    def _track_proc(self, proc: subprocess.Popen[str], *, pane_id: str | None = None) -> None:
+        terminate_now = False
+        with self._lock:
+            if self._stop_event.is_set() or (
+                pane_id is not None and (pane_id not in self._subscriptions or self._subscriptions[pane_id].is_set())
+            ):
+                terminate_now = True
+            else:
+                self._active_procs.add(proc)
+                if pane_id is not None:
+                    self._pane_procs[pane_id] = proc
+        if terminate_now:
+            with contextlib.suppress(OSError):
+                proc.terminate()
+
+    def _untrack_proc(self, proc: subprocess.Popen[str] | None, *, pane_id: str | None = None) -> None:
+        if proc is None and pane_id is None:
+            return
+        with self._lock:
+            if proc is not None:
+                self._active_procs.discard(proc)
+            if pane_id is not None and (proc is None or self._pane_procs.get(pane_id) is proc):
+                self._pane_procs.pop(pane_id, None)
+
+    def stop(self) -> None:
+        """Stop watching and terminate any active Zellij streaming subprocesses."""
+        self._stop_event.set()
+        with self._lock:
+            events = list(self._subscriptions.values())
+            self._subscriptions.clear()
+            procs = list(self._active_procs)
+            self._active_procs.clear()
+            self._pane_procs.clear()
+        for stop_event in events:
+            stop_event.set()
+        for proc in procs:
+            with contextlib.suppress(OSError):
+                if proc.poll() is None:
+                    proc.terminate()
 
     def resolve_cwd(self, cwd: str) -> RepoBeadsContext | None:
-        """Resolve and cache Beads context for `cwd`."""
+        """Resolve and cache Beads context for `cwd`, enforcing `anchor_root` if set."""
         normalized = cwd.strip()
         if not normalized:
             return None
@@ -706,7 +799,7 @@ class PaneBeadsWatcher:
 
         root = find_beads_root(normalized)
         ctx: RepoBeadsContext | None = None
-        if root is not None:
+        if root is not None and (self._anchor_root is None or root.resolve() == self._anchor_root):
             prefix = resolve_prefix(root=root)
             if prefix is not None:
                 ctx = RepoBeadsContext(root=root, project_id=get_project_id(root), prefix=prefix)
@@ -717,6 +810,8 @@ class PaneBeadsWatcher:
 
     def process_pane_text(self, pane_id: str, cwd: str, text: str) -> list[PaneBeadMention]:
         """Extract unseen repo-scoped Bead IDs from `text` and append them to the feed."""
+        if self.is_excluded_pane(pane_id):
+            return []
         ctx = self.resolve_cwd(cwd)
         if ctx is None or not text:
             return []
@@ -746,6 +841,17 @@ class PaneBeadsWatcher:
 
         if new_mentions:
             append_pane_mentions(new_mentions, state_dir=self._state_dir)
+            if self._reload_on_mention:
+                reload_browser(
+                    ctx.root,
+                    ctx.project_id,
+                    session_name=self._session_name or "default",
+                    base_runtime_dir=self._base_runtime_dir,
+                    sock=self._reload_socket,
+                    scope_file=self._reload_scope_file,
+                )
+            if self._on_batch is not None:
+                self._on_batch(new_mentions)
             if self._on_mention is not None:
                 for mention in new_mentions:
                     self._on_mention(mention)
@@ -756,7 +862,7 @@ class PaneBeadsWatcher:
         panes = self._client.list_panes()
         discovered: list[PaneBeadMention] = []
         for pane in panes:
-            if pane.is_plugin or pane.exited or pane.cwd is None or not pane.cwd:
+            if pane.is_plugin or pane.exited or self.is_excluded_pane(pane.pane_id) or pane.cwd is None or not pane.cwd:
                 continue
             if self.resolve_cwd(pane.cwd) is None:
                 continue
@@ -768,16 +874,25 @@ class PaneBeadsWatcher:
         return discovered
 
     def _ensure_subscription(self, pane_id: str, *, scrollback: int | bool) -> None:
+        if self.is_excluded_pane(pane_id) or self._stop_event.is_set():
+            return
         with self._lock:
-            if pane_id in self._subscriptions:
+            if pane_id in self._subscriptions or self._stop_event.is_set():
                 return
             stop_event = threading.Event()
             self._subscriptions[pane_id] = stop_event
 
         def _worker() -> None:
+            tracked_proc: subprocess.Popen[str] | None = None
+
+            def _on_proc(proc: subprocess.Popen[str]) -> None:
+                nonlocal tracked_proc
+                tracked_proc = proc
+                self._track_proc(proc, pane_id=pane_id)
+
             try:
-                for update in self._client.subscribe_pane(pane_id, scrollback=scrollback):
-                    if stop_event.is_set():
+                for update in self._client.subscribe_pane(pane_id, scrollback=scrollback, on_process=_on_proc):
+                    if stop_event.is_set() or self._stop_event.is_set():
                         break
                     with self._lock:
                         cwd = self._pane_cwds.get(pane_id, "")
@@ -786,8 +901,10 @@ class PaneBeadsWatcher:
             except ZellijError:
                 return
             finally:
+                self._untrack_proc(tracked_proc, pane_id=pane_id)
                 with self._lock:
-                    self._subscriptions.pop(pane_id, None)
+                    if self._subscriptions.get(pane_id) is stop_event:
+                        self._subscriptions.pop(pane_id, None)
 
         thread = threading.Thread(target=_worker, name=f"zellij-sub-{pane_id}", daemon=True)
         thread.start()
@@ -796,44 +913,76 @@ class PaneBeadsWatcher:
         with self._lock:
             stop_event = self._subscriptions.pop(pane_id, None)
             self._pane_cwds.pop(pane_id, None)
+            proc = self._pane_procs.pop(pane_id, None)
+            if proc is not None:
+                self._active_procs.discard(proc)
         if stop_event is not None:
             stop_event.set()
+        if proc is not None:
+            with contextlib.suppress(OSError):
+                if proc.poll() is None:
+                    proc.terminate()
 
     def _register_pane(self, pane: PaneSummary, *, scrollback: int | bool) -> None:
-        if pane.is_plugin or pane.exited:
+        if pane.is_plugin or pane.exited or self.is_excluded_pane(pane.pane_id):
             return
-        with self._lock:
-            if pane.cwd is not None and pane.cwd:
+        if pane.cwd is not None and pane.cwd:
+            if self._anchor_root is not None and self.resolve_cwd(pane.cwd) is None:
+                return
+            with self._lock:
                 self._pane_cwds[pane.pane_id] = pane.cwd
-        self._ensure_subscription(pane.pane_id, scrollback=scrollback)
+            self._ensure_subscription(pane.pane_id, scrollback=scrollback)
+        elif self._anchor_root is None:
+            self._ensure_subscription(pane.pane_id, scrollback=scrollback)
+
+    def _handle_pane_cwd(self, pane_id: str, cwd: str | None, *, scrollback: int | bool) -> None:
+        if self.is_excluded_pane(pane_id):
+            return
+        if cwd is not None and cwd:
+            if self._anchor_root is not None and self.resolve_cwd(cwd) is None:
+                self._stop_subscription(pane_id)
+                return
+            with self._lock:
+                self._pane_cwds[pane_id] = cwd
+            self._ensure_subscription(pane_id, scrollback=scrollback)
+        elif self._anchor_root is None:
+            self._ensure_subscription(pane_id, scrollback=scrollback)
+
+    def _handle_event(self, event: ZellijEvent, *, scrollback: int | bool) -> bool:
+        if isinstance(event, InitialStateEvent):
+            for pane in event.panes:
+                self._register_pane(pane, scrollback=scrollback)
+        elif isinstance(event, PaneOpenedEvent):
+            if not event.is_plugin:
+                self._handle_pane_cwd(event.pane_id, event.cwd, scrollback=scrollback)
+        elif isinstance(event, PaneCwdChangedEvent):
+            self._handle_pane_cwd(event.pane_id, event.cwd, scrollback=scrollback)
+        elif isinstance(event, (PaneClosedEvent, PaneExitedEvent)):
+            self._stop_subscription(event.pane_id)
+        elif isinstance(event, SessionEndingEvent):
+            return False
+        return True
 
     def watch(self, *, scrollback: int | bool = False) -> None:
         """Continuously watch Zellij pane events and live render streams."""
+        events_proc: subprocess.Popen[str] | None = None
+
+        def _on_events_proc(proc: subprocess.Popen[str]) -> None:
+            nonlocal events_proc
+            events_proc = proc
+            self._track_proc(proc)
+
         try:
+            if self._stop_event.is_set():
+                return
             for pane in self._client.list_panes():
+                if self._stop_event.is_set():
+                    return
                 self._register_pane(pane, scrollback=scrollback)
 
-            for event in self._client.stream_events(event_types=DEFAULT_EVENT_TYPES):
-                if isinstance(event, InitialStateEvent):
-                    for pane in event.panes:
-                        self._register_pane(pane, scrollback=scrollback)
-                elif isinstance(event, PaneOpenedEvent):
-                    if not event.is_plugin:
-                        with self._lock:
-                            if event.cwd is not None and event.cwd:
-                                self._pane_cwds[event.pane_id] = event.cwd
-                        self._ensure_subscription(event.pane_id, scrollback=scrollback)
-                elif isinstance(event, PaneCwdChangedEvent):
-                    with self._lock:
-                        self._pane_cwds[event.pane_id] = event.cwd
-                    self._ensure_subscription(event.pane_id, scrollback=scrollback)
-                elif isinstance(event, (PaneClosedEvent, PaneExitedEvent)):
-                    self._stop_subscription(event.pane_id)
-                elif isinstance(event, SessionEndingEvent):
+            for event in self._client.stream_events(event_types=DEFAULT_EVENT_TYPES, on_process=_on_events_proc):
+                if self._stop_event.is_set() or not self._handle_event(event, scrollback=scrollback):
                     break
         finally:
-            with self._lock:
-                events = list(self._subscriptions.values())
-                self._subscriptions.clear()
-            for stop_event in events:
-                stop_event.set()
+            self._untrack_proc(events_proc)
+            self.stop()

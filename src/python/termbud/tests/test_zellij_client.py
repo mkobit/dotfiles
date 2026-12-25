@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import socket
 import subprocess
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -10,6 +13,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from termbud.hooks.beads import owners_path, socket_path
 from termbud.lib.beads import mentions_path
 from termbud.lib.zellij import (
     InitialStateEvent,
@@ -475,3 +479,273 @@ def test_watch_panes_cli_once_json_output(tmp_path: Path, monkeypatch: pytest.Mo
     assert lines[0]["id"] == "demo-7ab"
     assert lines[0]["pane_id"] == "terminal_8"
     assert lines[0]["zellij_session"] == "ci"
+
+
+def _init_git_repo_with_worktree(
+    tmp_path: Path, *, prefix: str = "demo", project_id: str = "proj-wt"
+) -> tuple[Path, Path]:
+    repo = _make_beads_repo(tmp_path, name="main-repo", prefix=prefix, project_id=project_id)
+    git_env = {
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+        "PATH": os.environ.get("PATH", ""),
+    }
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo, env=git_env, check=True, capture_output=True)
+    (repo / "README.md").write_text("hello\n", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=repo, env=git_env, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=repo, env=git_env, check=True, capture_output=True)
+    worktree = tmp_path / "feature-wt"
+    subprocess.run(
+        ["git", "worktree", "add", "-b", "feature", str(worktree), "main"],
+        cwd=repo,
+        env=git_env,
+        check=True,
+        capture_output=True,
+    )
+    return repo, worktree
+
+
+def _start_unix_reload_server(sock_path: Path) -> tuple[list[str], threading.Thread]:
+    received: list[str] = []
+    ready = threading.Event()
+    sock_path.parent.mkdir(parents=True, exist_ok=True)
+    if sock_path.exists():
+        sock_path.unlink()
+
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(sock_path))
+    server.listen(5)
+    server.settimeout(2.0)
+
+    def _serve() -> None:
+        ready.set()
+        try:
+            conn, _ = server.accept()
+            with conn:
+                data = conn.recv(4096).decode("utf-8", errors="replace")
+                body = data.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in data else ""
+                received.append(body)
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+        except OSError:
+            pass
+        finally:
+            server.close()
+
+    thread = threading.Thread(target=_serve, daemon=True)
+    thread.start()
+    ready.wait(timeout=1.0)
+    return received, thread
+
+
+def test_pane_beads_watcher_anchors_to_repo_and_worktrees(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_a, worktree_a = _init_git_repo_with_worktree(tmp_path, prefix="alpha", project_id="proj-alpha")
+    repo_b = _make_beads_repo(tmp_path, name="other-repo", prefix="beta", project_id="proj-beta")
+    state_dir = tmp_path / "state"
+
+    dumped_panes: list[str] = []
+
+    def fake_dump(_self: ZellijClient, *, pane_id: str | None = None, **_kw: Any) -> str:
+        assert pane_id is not None
+        dumped_panes.append(pane_id)
+        if pane_id == "terminal_1":
+            return "Working on alpha-1a2"
+        if pane_id == "terminal_2":
+            return "In worktree for alpha-3b4.1"
+        return "Other repo beta-9z9"
+
+    client = ZellijClient(session="work")
+    monkeypatch.setattr(
+        ZellijClient,
+        "list_panes",
+        lambda _self, **_kw: [
+            PaneSummary(pane_id="terminal_1", cwd=str(repo_a)),
+            PaneSummary(pane_id="terminal_2", cwd=str(worktree_a)),
+            PaneSummary(pane_id="terminal_3", cwd=str(repo_b)),
+        ],
+    )
+    monkeypatch.setattr(ZellijClient, "dump_screen", fake_dump)
+
+    watcher = PaneBeadsWatcher(
+        client,
+        state_dir=state_dir,
+        anchor_root=worktree_a,
+        clock=lambda: 1700000200,
+    )
+    mentions = watcher.scan_once()
+    assert [m.bead_id for m in mentions] == ["alpha-1a2", "alpha-3b4.1"]
+    assert dumped_panes == ["terminal_1", "terminal_2"]
+    assert mentions_path("proj-alpha", base_state_dir=state_dir).exists()
+    assert not mentions_path("proj-beta", base_state_dir=state_dir).exists()
+
+
+def test_pane_beads_watcher_excludes_browser_pane_formats(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = _make_beads_repo(tmp_path, prefix="demo", project_id="proj-excl")
+    state_dir = tmp_path / "state"
+    dumped: list[str] = []
+
+    client = ZellijClient(session="work")
+    monkeypatch.setattr(
+        ZellijClient,
+        "list_panes",
+        lambda _self, **_kw: [
+            PaneSummary(pane_id="terminal_4", cwd=str(repo)),
+            PaneSummary(pane_id="7", cwd=str(repo)),
+            PaneSummary(pane_id="terminal_9", cwd=str(repo)),
+        ],
+    )
+
+    def fake_dump(_self: ZellijClient, *, pane_id: str | None = None, **_kw: Any) -> str:
+        assert pane_id is not None
+        dumped.append(pane_id)
+        return "See demo-1aa"
+
+    monkeypatch.setattr(ZellijClient, "dump_screen", fake_dump)
+
+    # Numeric "4" excludes "terminal_4" and "terminal_7" excludes "7".
+    watcher = PaneBeadsWatcher(
+        client,
+        state_dir=state_dir,
+        anchor_root=repo,
+        exclude_pane_ids=("4", "terminal_7"),
+        clock=lambda: 1700000300,
+    )
+    mentions = watcher.scan_once()
+    assert dumped == ["terminal_9"]
+    assert [(m.pane_id, m.bead_id) for m in mentions] == [("terminal_9", "demo-1aa")]
+    assert watcher.process_pane_text("terminal_4", str(repo), "demo-2bb") == []
+    assert watcher.process_pane_text("7", str(repo), "demo-3cc") == []
+
+
+def test_pane_beads_watcher_triggers_fzf_reload_on_new_mentions(
+    tmp_path: Path,
+    socket_dir: Path,
+) -> None:
+    repo = _make_beads_repo(tmp_path, prefix="demo", project_id="proj-rel")
+    state_dir = tmp_path / "state"
+    sock = socket_path("work", "proj-rel", base_runtime_dir=socket_dir)
+    received, srv_thread = _start_unix_reload_server(sock)
+
+    watcher = PaneBeadsWatcher(
+        ZellijClient(session="work"),
+        state_dir=state_dir,
+        anchor_root=repo,
+        reload_on_mention=True,
+        base_runtime_dir=socket_dir,
+        clock=lambda: 1700000400,
+    )
+    first = watcher.process_pane_text("terminal_2", str(repo), "Checking demo-5xy and demo-6yz")
+    srv_thread.join(timeout=2.0)
+
+    assert [m.bead_id for m in first] == ["demo-5xy", "demo-6yz"]
+    assert len(received) == 1
+    assert received[0].startswith("reload(")
+    assert "beads _list" in received[0]
+    assert not owners_path(sock).exists()
+
+    # Duplicate mentions do not write or trigger another reload.
+    assert watcher.process_pane_text("terminal_2", str(repo), "Checking demo-5xy") == []
+
+
+def test_pane_beads_watcher_stop_terminates_active_streams(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = _make_beads_repo(tmp_path, prefix="demo", project_id="proj-stop")
+    state_dir = tmp_path / "state"
+    started = threading.Event()
+    unblock = threading.Event()
+
+    class _BlockingProc:
+        def __init__(self) -> None:
+            self.terminated = False
+            self._rc: int | None = None
+
+        def poll(self) -> int | None:
+            return self._rc
+
+        def terminate(self) -> None:
+            self.terminated = True
+            self._rc = 0
+            unblock.set()
+
+    fake_proc = _BlockingProc()
+
+    def fake_events(_self: ZellijClient, *, on_process: Any = None, **_kw: Any) -> Any:
+        if on_process is not None:
+            on_process(fake_proc)
+        started.set()
+        unblock.wait(timeout=2.0)
+        return iter(())
+
+    client = ZellijClient(session="work")
+    monkeypatch.setattr(ZellijClient, "list_panes", lambda _self, **_kw: [])
+    monkeypatch.setattr(ZellijClient, "stream_events", fake_events)
+
+    watcher = PaneBeadsWatcher(client, state_dir=state_dir, anchor_root=repo)
+    thread = threading.Thread(target=watcher.watch, daemon=True)
+    thread.start()
+    assert started.wait(timeout=1.5)
+
+    watcher.stop()
+    thread.join(timeout=2.0)
+    assert not thread.is_alive()
+    assert fake_proc.terminated is True
+
+
+def test_watch_panes_cli_cwd_anchoring_and_exclude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo_a = _make_beads_repo(tmp_path, name="repo-a", prefix="alpha", project_id="proj-a")
+    repo_b = _make_beads_repo(tmp_path, name="repo-b", prefix="beta", project_id="proj-b")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    state_dir = tmp_path / "state"
+
+    bad = runner.invoke(app, ["beads", "watch-panes", "--session", "ci", "--once", "--cwd", str(plain)])
+    assert bad.exit_code == 1
+    assert "not in a Beads repository" in bad.stderr
+
+    monkeypatch.setattr(
+        ZellijClient,
+        "list_panes",
+        lambda _self, **_kw: [
+            PaneSummary(pane_id="terminal_1", cwd=str(repo_a)),
+            PaneSummary(pane_id="terminal_2", cwd=str(repo_a)),
+            PaneSummary(pane_id="terminal_3", cwd=str(repo_b)),
+        ],
+    )
+    monkeypatch.setattr(
+        ZellijClient,
+        "dump_screen",
+        lambda _self, *, pane_id=None, **_kw: "alpha-11a" if pane_id != "terminal_3" else "beta-22b",
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "beads",
+            "watch-panes",
+            "--session",
+            "ci",
+            "--once",
+            "--cwd",
+            str(repo_a),
+            "--exclude-pane-id",
+            "terminal_1",
+            "--no-reload",
+            "--json",
+            "--state-dir",
+            str(state_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stderr
+    records = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    assert len(records) == 1
+    assert records[0]["id"] == "alpha-11a"
+    assert records[0]["pane_id"] == "terminal_2"

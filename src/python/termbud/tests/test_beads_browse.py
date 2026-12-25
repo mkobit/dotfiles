@@ -257,3 +257,85 @@ def test_run_browse_stay_open_skips_zellij_locked_mode(monkeypatch: pytest.Monke
 
     assert run_browse(cwd=repo, stay_open=True, base_state_dir=tmp_path / "state") == 0
     assert zellij_calls == []
+
+
+def test_run_browse_watch_panes_reloads_live_and_stops_cleanly(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    socket_dir: Path,
+):
+    repo = _make_beads_repo(tmp_path, project_id="proj-watch")
+    state = tmp_path / "state"
+    sock = socket_dir / "browse.sock"
+
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_SESSION_NAME", "dev")
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "4")
+    monkeypatch.setattr("termbud.cli.beads.render_browse_lines", lambda *_a, **_kw: [])
+
+    watcher_started = threading.Event()
+    watcher_stopped = threading.Event()
+    reload_received: list[str] = []
+    captured_anchor: Path | None = None
+    captured_excluded: frozenset[str] = frozenset()
+
+    def fake_watch(self, **_kwargs):
+        nonlocal captured_anchor, captured_excluded
+        captured_anchor = self._anchor_root
+        captured_excluded = self._exclude_pane_ids
+        watcher_started.set()
+        # Wait until fake fzf binds the Unix socket, then emit a mention from another pane and excluded self pane.
+        for _ in range(100):
+            if sock.exists():
+                break
+            time.sleep(0.01)
+        assert self.process_pane_text("terminal_4", str(repo), "dotfiles-self") == []
+        self.process_pane_text("terminal_9", str(repo), "Working on dotfiles-9ab")
+        self._stop_event.wait(timeout=2.0)
+        watcher_stopped.set()
+
+    monkeypatch.setattr("termbud.cli.beads.PaneBeadsWatcher.watch", fake_watch)
+
+    def fake_fzf_run(cmd, **_kwargs):
+        assert "--listen" in cmd
+        assert str(sock) in cmd
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(str(sock))
+        server.listen(2)
+        server.settimeout(2.0)
+        try:
+            conn, _ = server.accept()
+            with conn:
+                data = conn.recv(4096).decode("utf-8", errors="replace")
+                body = data.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in data else ""
+                reload_received.append(body)
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+        finally:
+            server.close()
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr("termbud.cli.beads.subprocess.run", fake_fzf_run)
+
+    rc = run_browse(
+        cwd=repo,
+        listen=sock,
+        stay_open=True,
+        watch_panes=True,
+        base_state_dir=state,
+        base_runtime_dir=socket_dir,
+    )
+    assert rc == 0
+    assert watcher_started.is_set()
+    assert watcher_stopped.is_set()
+    assert captured_anchor == repo.resolve()
+    assert "4" in captured_excluded
+    assert "terminal_4" in captured_excluded
+    assert len(reload_received) == 1
+    assert reload_received[0].startswith("reload(")
+    assert not sock.exists()
+
+
+def test_cli_beads_browse_help_includes_watch_panes():
+    result = runner.invoke(app, ["beads", "browse", "--help"])
+    assert result.exit_code == 0
+    assert "--watch-panes" in result.stdout
