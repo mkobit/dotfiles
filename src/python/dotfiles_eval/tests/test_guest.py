@@ -319,6 +319,14 @@ def test_combination_that_does_not_work_is_rejected(fake: Fake, args: tuple[str,
     assert not (fake.root / "calls.jsonl").exists()
 
 
+def test_codex_is_the_default_runner(repo: Path, fake: Fake) -> None:
+    result = run_cli(repo, "--guest", "sbx", "--case", "group/example")
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    (run,) = (repo / ".scratch").iterdir()
+    assert json.loads((run / "provenance.json").read_text())["runner"] == "codex"
+
+
 def test_host_trial_keeps_the_codex_sandbox(repo: Path) -> None:
     trial(repo, "new")
 

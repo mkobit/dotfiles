@@ -86,5 +86,5 @@ description = "Build and smoke-test the OpenShell shared sandbox image"
 depends = ["openshell:build", "openshell:smoke-test"]
 
 [tasks."eval:skill"]
-description = "Run a portable skill case with Inspect and agy or Codex"
+description = "Run a portable skill case with Inspect and Codex, Claude Code, or agy"
 run = "uv run --frozen --isolated --no-dev --package dotfiles-eval dotfiles-eval"

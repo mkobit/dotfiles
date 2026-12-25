@@ -334,7 +334,7 @@ def _execute_agy(
 def main(
     rev: Annotated[str, typer.Option(help="Git revision of the case, skill, and Codex pin")] = "HEAD",
     case: Annotated[str, typer.Option(help="Case ID from --list")] = DEFAULT_CASE,
-    runner: Annotated[RunnerKind, typer.Option(help="Agent CLI runner backend")] = RunnerKind.AGY,
+    runner: Annotated[RunnerKind, typer.Option(help="Agent CLI runner backend")] = RunnerKind.CODEX,
     guest: Annotated[GuestKind, typer.Option(help="Disposable guest for the agent")] = GuestKind.NONE,
     model: Annotated[str | None, typer.Option(help="Model ID. The default is the default of the agent")] = None,
     effort: Annotated[Effort | None, typer.Option(help="Reasoning effort")] = None,
@@ -352,7 +352,7 @@ def main(
         bool, typer.Option("--login", help="Sign in to Codex in the dedicated eval profile and exit")
     ] = False,
 ) -> None:
-    """Stage or run a skill eval with Inspect and agy (default), Codex, or Claude Code."""
+    """Stage or run a skill eval with Inspect and Codex (default), Claude Code, or agy."""
     if sum((list_cases, stage_only, login)) > 1:
         raise typer.BadParameter("Use only one of --list, --stage-only, or --login.")
     if runner is RunnerKind.CLAUDE and effort is Effort.NONE:

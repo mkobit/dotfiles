@@ -55,7 +55,7 @@ def evaluate(
     revision: str,
     env: dict[str, str],
     *,
-    runner: RunnerKind = RunnerKind.AGY,
+    runner: RunnerKind,
     choice: ModelChoice = AGENT_DEFAULT,
     agy_config: agy.Config | None = None,
     guest: GuestKind = GuestKind.NONE,
