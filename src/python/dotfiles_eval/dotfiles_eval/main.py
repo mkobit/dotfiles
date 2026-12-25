@@ -26,6 +26,7 @@ from dotfiles_eval.runner import (
     evaluate,
 )
 from dotfiles_eval.runner.guest import OpenShellConfig
+from dotfiles_eval.runner.guest.signals import stop_signals_interrupt
 from dotfiles_eval.schema import CommandCheck, CommandOrder, PortableCase, ResponseCheck, load_case
 
 app = typer.Typer(add_completion=False)
@@ -239,20 +240,21 @@ def _execute_in_guest(
             "policy_sha256": hashlib.sha256(policy.read_bytes()).hexdigest()
         }
     write_receipt(run, data)
-    return evaluate(
-        run,
-        case,
-        revision,
-        env,
-        runner=runner,
-        choice=choice,
-        guest=guest,
-        openshell=openshell,
-        on_guest_version=record_version,
-        trials=trials,
-        retries=retries,
-        other_arms=other_arms,
-    )
+    with stop_signals_interrupt():
+        return evaluate(
+            run,
+            case,
+            revision,
+            env,
+            runner=runner,
+            choice=choice,
+            guest=guest,
+            openshell=openshell,
+            on_guest_version=record_version,
+            trials=trials,
+            retries=retries,
+            other_arms=other_arms,
+        )
 
 
 def _execute_codex(

@@ -269,31 +269,55 @@ def test_sbx_trial_checks_the_guest_result_and_removes_the_guest(
     assert (files_of(run) / "sbx-policy-log.json").exists()
 
 
+AGENT_RUNS = ({"FAKE_ACTION": "hang"}, "agent-started")
+GUEST_STARTS = ({"FAKE_FAULTS": "slow-create"}, "creating")
+
+
 @pytest.mark.parametrize(
-    ("env", "marker"),
-    [({"FAKE_ACTION": "hang"}, "agent-started"), ({"FAKE_FAULTS": "slow-create"}, "creating")],
-    ids=["agent", "create"],
+    ("number", "state"),
+    [
+        (signal.SIGINT, AGENT_RUNS),
+        (signal.SIGINT, GUEST_STARTS),
+        (signal.SIGTERM, AGENT_RUNS),
+        (signal.SIGTERM, GUEST_STARTS),
+        (signal.SIGHUP, AGENT_RUNS),
+    ],
+    ids=["interrupt-agent", "interrupt-create", "terminate-agent", "terminate-create", "closed-terminal"],
 )
-def test_interrupt_removes_the_guest(repo: Path, fake: Fake, env: dict[str, str], marker: str) -> None:
+def test_stop_signal_removes_the_guest(
+    repo: Path, fake: Fake, number: signal.Signals, state: tuple[dict[str, str], str]
+) -> None:
+    env, marker = state
+    terminal, output = os.openpty()
+    # A shell starts a background job with SIGINT ignored.
+    background = [] if number == signal.SIGINT else ["sh", "-c", 'trap "" INT; exec "$@"', "sh"]
     process = subprocess.Popen(
-        cli("--runner", "codex", "--guest", "sbx", "--case", "group/example"),
+        [*background, *cli("--runner", "codex", "--guest", "sbx", "--case", "group/example")],
         cwd=repo,
         env=os.environ | env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=output,
+        stderr=output,
         start_new_session=True,
     )
+    os.close(output)
     try:
         deadline = time.monotonic() + 30
         while not (fake.root / marker).exists():
             assert process.poll() is None
             assert time.monotonic() < deadline
             time.sleep(0.05)
-        # Ctrl-C sends the signal to the whole process group of the terminal.
-        os.killpg(process.pid, signal.SIGINT)
-        process.communicate(timeout=20)
+        if number == signal.SIGINT:
+            # Ctrl-C sends the signal to the whole process group of the terminal.
+            os.killpg(process.pid, number)
+        else:
+            if number == signal.SIGHUP:
+                os.close(terminal)
+            process.send_signal(number)
+        process.wait(timeout=20)
     finally:
         process.kill()
+        if number != signal.SIGHUP:
+            os.close(terminal)
 
     assert process.returncode != 0
     assert fake.guests() == []
