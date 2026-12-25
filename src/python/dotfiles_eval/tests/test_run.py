@@ -207,6 +207,12 @@ def sample_of(run: Path) -> EvalSample:
     return samples[0]
 
 
+def files_of(run: Path) -> Path:
+    """The directory of the only trial."""
+    (directory,) = (run / "trials").iterdir()
+    return directory
+
+
 def record_of(run: Path) -> dict[str, Any]:
     return sample_of(run).store["trial_record"]
 
@@ -218,7 +224,13 @@ def test_trial_records_the_same_results_as_the_script(repo: Path, action: str, e
 
     assert result.exit_code == exit_status, result.stdout + result.stderr
     script = subprocess.run(
-        [sys.executable, checks.__file__, run / "case.toml", run / "workspace", run / "response.txt"],
+        [
+            sys.executable,
+            checks.__file__,
+            run / "case.toml",
+            files_of(run) / "workspace",
+            files_of(run) / "response.txt",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -268,6 +280,7 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
     assert record.pop("duration_seconds") > 0
     assert record == {
         "outcome": outcome,
+        "directory": "trials/1",
         "error": None,
         "checks": [
             {"key": "toml-equals settings.toml name", "passed": action == "new", "reason": None},
@@ -295,7 +308,7 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
         "mock_calls": None,
         "session_id": "thread-1",
     }
-    assert (run / "response.txt").read_text(encoding="utf-8") == "Done."
+    assert (files_of(run) / "response.txt").read_text(encoding="utf-8") == "Done."
 
 
 @pytest.mark.parametrize(
@@ -379,7 +392,7 @@ def test_commentary_is_not_a_final_answer(repo: Path) -> None:
     record = record_of(run)
     assert record["final_response"] is None
     assert [check["passed"] for check in record["checks"]] == [True, False]
-    assert not (run / "response.txt").exists()
+    assert not (files_of(run) / "response.txt").exists()
 
 
 def test_unknown_events_and_fields_are_ignored() -> None:

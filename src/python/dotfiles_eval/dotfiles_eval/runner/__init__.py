@@ -62,24 +62,25 @@ def evaluate(
     openshell: OpenShellConfig | None = None,
     agent_version: str | None = None,
     on_guest_version: Callable[[str], None] | None = None,
+    trials: int = 1,
+    retries: int = 0,
 ) -> int:
-    """Execute one eval trial using the selected runner backend."""
-    workspace = run / "workspace"
+    """Execute the eval trials using the selected runner backend."""
     manifest = load_case((run / "case.toml").read_bytes())
-    skill = StagedSkill.load(workspace, manifest.skill.name)
+    skill = StagedSkill.load(run / "workspace", manifest.skill.name)
 
     def execute_agy(turn: Turn, record: TrialRecord) -> None:
+        trial_root = Path(isolated_root) / turn.trial_dir.name
+        trial_root.mkdir(exist_ok=True)
         try:
             summary = agy.run_agy(
                 turn,
-                isolated_root=Path(isolated_root),
-                run_dir=run,
-                workspace=workspace,
+                isolated_root=trial_root,
                 env=env,
                 config=agy_config,
             )
         finally:
-            events = run / f"{turn.log_name('agy')}.jsonl"
+            events = turn.trial_dir / f"{turn.log_name('agy')}.jsonl"
             if events.exists():
                 agy.fill_record(events.read_bytes(), skill, record)
                 turn.remove_earlier_tokens(record)
@@ -91,12 +92,12 @@ def evaluate(
             raise DeniedActionError(f"agy denied these actions: {names}. See {turn.log_name('agy')}.jsonl.")
 
     def execute_codex(turn: Turn, record: TrialRecord) -> None:
-        run_codex(turn, run_dir=run, workspace=workspace, env=env, skill=skill, record=record)
+        run_codex(turn, env=env, skill=skill, record=record)
 
     async def execute_in_guest(sandbox: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
         run_agent = run_claude_in_guest if runner is RunnerKind.CLAUDE else run_codex_in_guest
         try:
-            await run_agent(sandbox, turn, run_dir=run, skill=skill, record=record)
+            await run_agent(sandbox, turn, skill=skill, record=record)
         finally:
             if on_guest_version is not None and record.agent_version is not None:
                 on_guest_version(record.agent_version)
@@ -117,7 +118,15 @@ def evaluate(
         execute = execute_agy if runner is RunnerKind.AGY else execute_codex
     with TemporaryDirectory(prefix="dotfiles-eval-ws.", ignore_cleanup_errors=True) as isolated_root:
         return evaluate_task(
-            run, case, revision, runner_name=runner.value, execute=execute, agent_version=agent_version, choice=choice
+            run,
+            case,
+            revision,
+            runner_name=runner.value,
+            execute=execute,
+            agent_version=agent_version,
+            choice=choice,
+            trials=trials,
+            retries=retries,
         )
 
 

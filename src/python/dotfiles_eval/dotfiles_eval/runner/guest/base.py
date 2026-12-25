@@ -45,7 +45,7 @@ class GuestError(SandboxUnavailableError):
 class GuestConfig(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
-    # The host run directory. It has the staged `workspace/` and gets the evidence.
+    # The host run directory. It has the staged `workspace/`.
     run_dir: str
 
 
@@ -108,6 +108,8 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         # OpenShell permits 19 characters.
         self.name = f"eval-{secrets.token_hex(6)}"
         self.version: str | None = None
+        # Gets the network evidence. The trial sets it to its own directory.
+        self.evidence_dir = Path(config.run_dir)
         # Goes before the agent command, for example to change its `PATH`.
         self.agent_prefix: list[str] = []
         self._created = False
@@ -218,7 +220,7 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         try:
             done = await run_host(self.evidence_argv())
             if done.code == 0:
-                (Path(self.config.run_dir) / self.evidence_name).write_bytes(done.stdout)
+                (self.evidence_dir / self.evidence_name).write_bytes(done.stdout)
                 self._denied = self.parse_denied(done.stdout)
         except (OSError, ValueError, GuestError) as error:
             print(f"Cannot read the network log of {self.name}: {error}", file=sys.stderr)

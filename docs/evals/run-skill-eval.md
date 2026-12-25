@@ -60,11 +60,31 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    uv run --frozen --isolated --no-dev --package dotfiles-eval inspect view --log-dir <run-dir>/logs
    ```
 
-   The run directory also contains the final `workspace/`, `provenance.json`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex, or `claude.jsonl` / `claude.stderr` for Claude Code).
+   The run directory has `provenance.json`, the staged `workspace/`, and one directory for each trial, such as `trials/1/`.
+   A trial directory contains the final `workspace/`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex, or `claude.jsonl` / `claude.stderr` for Claude Code).
    Later [user turns](portable-case-format.md#user-turns) have their own files, such as `codex.turn-2.jsonl`.
    `provenance.json` records the version and SHA-256 of the check engine.
    The command prints a short [trial record](#trial-record).
    It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
+   See [Repeated trials](#repeated-trials) to run a case more than one time.
+
+## Repeated trials
+
+One trial does not show how reliable a behavior is. Use `--trials` to run the case more times.
+
+```sh
+mise run eval:skill --runner codex --guest sbx --case mise-writing/split-root-tasks --trials 3 --retries 1
+```
+
+Each trial starts from the staged files in its own directory and, with `--guest`, in its own guest.
+At most three trials run at the same time.
+
+`--retries` runs a trial again after a runner error, for example a guest that did not start. The default is 0.
+A failed check is a result, so it has no retry. A retry keeps the files of the failed attempt and uses a new directory, such as `trials/2-retry-1/`.
+
+The report gives the number of trials that passed, the number of runner errors, and the pass count of each check.
+A trial that ends with a runner error is not in the pass counts.
+The command exits with 0 if all trials passed, 2 if a trial has a runner error after its retries, or 1 if a check failed in a trial.
 
 ## Guest trials
 
@@ -95,7 +115,7 @@ For each trial, the runner:
 2. Copies the staged workspace into the guest.
 3. Runs the agent. Only in a guest, the agent runs without its own sandbox and approvals.
 4. Copies the final workspace out for the checks.
-5. Saves the network log in the run directory and deletes the guest.
+5. Saves the network log in the trial directory and deletes the guest.
 
 The runner does not copy the host environment into the guest, and it does not answer approval requests.
 A guest failure is a runner error (exit 2). If the runner cannot delete a guest, it prints the guest name and the command to remove it.
@@ -111,6 +131,7 @@ A field has the same meaning for all runners.
 | Field | Definition |
 | --- | --- |
 | `outcome` | `pass`, `fail`, or `runner_error`. |
+| `directory` | The directory of the trial, relative to the run directory. |
 | `error` | The reason for a runner error. |
 | `checks` | The key, result, and reason of each check. `null` if the checks did not run. |
 | `turn_records` | The values of each user turn: error, calls, tokens, duration, `skill_read`, response, and session ID. The other fields cover all turns. |

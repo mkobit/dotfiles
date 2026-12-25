@@ -164,6 +164,8 @@ def _execute_in_guest(
     runner: RunnerKind,
     guest: GuestKind,
     choice: ModelChoice,
+    trials: int,
+    retries: int,
 ) -> int:
     """Run in a guest. The guest supplies the agent and its login, so the host ones are not used."""
 
@@ -198,6 +200,8 @@ def _execute_in_guest(
         guest=guest,
         openshell=openshell,
         on_guest_version=record_version,
+        trials=trials,
+        retries=retries,
     )
 
 
@@ -211,6 +215,8 @@ def _execute_codex(
     *,
     login: bool,
     choice: ModelChoice,
+    trials: int,
+    retries: int,
 ) -> int:
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
     _record_codex_version(data, codex_version)
@@ -222,7 +228,17 @@ def _execute_codex(
     write_receipt(run, data)
     if login:
         return subprocess.run(["codex", "login"], cwd=run, env=env, check=False).returncode
-    return evaluate(run, case, revision, env, runner=RunnerKind.CODEX, choice=choice, agent_version=codex_version)
+    return evaluate(
+        run,
+        case,
+        revision,
+        env,
+        runner=RunnerKind.CODEX,
+        choice=choice,
+        agent_version=codex_version,
+        trials=trials,
+        retries=retries,
+    )
 
 
 def _execute_agy(
@@ -233,6 +249,8 @@ def _execute_agy(
     data: dict[str, object],
     *,
     choice: ModelChoice,
+    trials: int,
+    retries: int,
 ) -> int:
     agy_config = agy.Config(model=choice.model, effort=choice.effort)
     data["agy_version"] = command("agy", "--version")
@@ -248,6 +266,8 @@ def _execute_agy(
         choice=choice,
         agy_config=agy_config,
         agent_version=str(data["agy_version"]),
+        trials=trials,
+        retries=retries,
     )
     quota_after = agy.read_quota(env)
     if quota_before is not None and quota_after is not None:
@@ -264,6 +284,10 @@ def main(
     guest: Annotated[GuestKind, typer.Option(help="Disposable guest for the agent")] = GuestKind.NONE,
     model: Annotated[str | None, typer.Option(help="Model ID. The default is the default of the agent")] = None,
     effort: Annotated[Effort | None, typer.Option(help="Reasoning effort")] = None,
+    trials: Annotated[int, typer.Option(min=1, help="Number of trials")] = 1,
+    retries: Annotated[
+        int, typer.Option(min=0, help="Times to run a trial again after a runner error. A failed check has no retry")
+    ] = 0,
     list_cases: Annotated[bool, typer.Option("--list", help="List cases at the selected revision")] = False,
     stage_only: Annotated[bool, typer.Option("--stage-only", help="Stage inputs without starting the agent")] = False,
     login: Annotated[
@@ -308,6 +332,8 @@ def main(
         raise typer.BadParameter(MOCKS_NEED_A_GUEST, param_hint="--guest")
 
     data["runner"] = runner.value
+    data["trials"] = trials
+    data["retries"] = retries
     data["boundary"] = guest.value
     data["runner_sha256"] = hash_package(Path(__file__).with_name("runner"))
     data["platform"] = {"os": platform.system(), "machine": platform.machine()}
@@ -317,11 +343,25 @@ def main(
     (run / "tmp").mkdir()
     env = os.environ | {"TMPDIR": str(run / "tmp")}
     if guest is not GuestKind.NONE:
-        code = _execute_in_guest(repo, run, case, revision, env, data, runner=runner, guest=guest, choice=choice)
+        code = _execute_in_guest(
+            repo,
+            run,
+            case,
+            revision,
+            env,
+            data,
+            runner=runner,
+            guest=guest,
+            choice=choice,
+            trials=trials,
+            retries=retries,
+        )
     elif runner is RunnerKind.CODEX:
-        code = _execute_codex(run, scratch, case, revision, env, data, login=login, choice=choice)
+        code = _execute_codex(
+            run, scratch, case, revision, env, data, login=login, choice=choice, trials=trials, retries=retries
+        )
     else:
-        code = _execute_agy(run, case, revision, env, data, choice=choice)
+        code = _execute_agy(run, case, revision, env, data, choice=choice, trials=trials, retries=retries)
     raise typer.Exit(code)
 
 

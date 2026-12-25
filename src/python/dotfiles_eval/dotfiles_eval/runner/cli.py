@@ -23,7 +23,6 @@ async def run_in_guest(
     *,
     name: str,
     label: str,
-    run_dir: Path,
     record: TurnRecord,
     read_stream: ReadStream,
     env: dict[str, str] | None = None,
@@ -31,6 +30,7 @@ async def run_in_guest(
 ) -> None:
     """Send the prompt to the command and save its output as `<name>.jsonl` and `<name>.stderr`."""
     name = turn.log_name(name)
+    run_dir = turn.trial_dir
     process_problem = None
     try:
         done = await guest.command(

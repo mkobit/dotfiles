@@ -62,8 +62,6 @@ def _reader(turn: Turn, skill: StagedSkill, record: TrialRecord) -> ReadStream:
 def run_codex(
     turn: Turn,
     *,
-    run_dir: Path,
-    workspace: Path,
     env: dict[str, str],
     skill: StagedSkill,
     record: TrialRecord,
@@ -74,6 +72,7 @@ def run_codex(
     The record gets what the stream shows even if this raises.
     """
     name = turn.log_name("codex")
+    run_dir = turn.trial_dir
     process_problem = None
     with (run_dir / f"{name}.jsonl").open("wb") as events, (run_dir / f"{name}.stderr").open("wb") as stderr:
         try:
@@ -93,7 +92,7 @@ def run_codex(
                     'web_search="disabled"',
                     *_session(turn),
                 ],
-                cwd=workspace,
+                cwd=turn.workspace,
                 env=env,
                 input=turn.prompt.encode(),
                 stdout=events,
@@ -116,7 +115,6 @@ async def run_codex_in_guest(
     guest: GuestEnvironment[Any],
     turn: Turn,
     *,
-    run_dir: Path,
     skill: StagedSkill,
     record: TrialRecord,
     timeout: int = 600,
@@ -129,7 +127,6 @@ async def run_codex_in_guest(
         turn,
         name="codex",
         label="codex exec",
-        run_dir=run_dir,
         record=record,
         read_stream=_reader(turn, skill, record),
         timeout=timeout,

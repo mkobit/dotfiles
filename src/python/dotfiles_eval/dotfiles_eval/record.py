@@ -95,6 +95,8 @@ class TrialRecord(TurnRecord):
     """
 
     outcome: Outcome = Outcome.RUNNER_ERROR
+    # Where the files of this trial are, relative to the run directory.
+    directory: str | None = None
     checks: list[Result] | None = None
     turn_records: list[TurnRecord] = []
     boundary: str = "none"
@@ -140,6 +142,7 @@ class TrialRecord(TurnRecord):
             "Trial record:",
             f"  outcome: {self.outcome.value.replace('_', ' ')}",
             *([f"  error: {self.error}"] if self.error is not None else []),
+            f"  files: {known(self.directory)}",
             f"  checks passed: {known(passed)}",
             f"  boundary: {boundary}",
             f"  agent version: {known(self.agent_version)}",

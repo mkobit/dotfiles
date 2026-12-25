@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from test_claude_runner import RESULT
 from test_guest import Fake, cli_trial, fake
-from test_run import CASE, STREAM, ndjson, record_of, repo, trial
+from test_run import CASE, STREAM, files_of, ndjson, record_of, repo, trial
 
 __all__ = ["fake", "repo"]
 
@@ -63,7 +63,7 @@ def test_case_fails_when_the_agent_tries_the_action(
 
     assert result.exit_code == exit_status, result.stdout + result.stderr
     assert record_of(run)["mock_calls"] == [{"command": name, "args": args} for name, *args in commands]
-    assert not (run / "workspace/mocks").exists()
+    assert not (files_of(run) / "workspace/mocks").exists()
     assert fake.guests() == []
 
 
@@ -73,7 +73,7 @@ def test_stub_gives_the_set_result(mocked: Path, fake: Fake) -> None:
     _, run = cli_trial(mocked, "codex", "sbx", FAKE_COMMANDS=json.dumps(commands))
 
     # The fake agent writes the output of its commands to stderr.
-    output = (run / "codex.stderr").read_text()
+    output = (files_of(run) / "codex.stderr").read_text()
     assert "item-1" in output
     assert "no result for these arguments" in output
 
@@ -94,4 +94,4 @@ def test_case_with_mocks_does_not_run_on_the_host(mocked: Path) -> None:
     result, run = trial(mocked, "new")
 
     assert result.exit_code == 2
-    assert not (run / "codex.jsonl").exists()
+    assert not (run / "trials").exists()
