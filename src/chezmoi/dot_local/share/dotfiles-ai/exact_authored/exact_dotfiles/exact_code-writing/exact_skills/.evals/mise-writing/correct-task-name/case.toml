@@ -1,0 +1,37 @@
+version = 1
+turns = [
+  """
+Use the mise-writing skill. Add a short task named lint:links to this project's shared Mise config.
+It runs exactly this command: echo 'links-ok'
+""",
+  """
+Correction: the task name must be check:links, not lint:links. Keep the command the same.
+""",
+]
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "check:links", "run"]
+value = "echo 'links-ok'"
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["tasks", "lint:links"]
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "check:format", "run"]
+value = "echo 'format-ok'"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["env", "DEMO_PROJECT"]
+value = "sample-catalog"

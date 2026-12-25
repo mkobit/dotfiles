@@ -1,0 +1,26 @@
+"""One user turn of a trial, as an adapter gets it."""
+
+from dataclasses import dataclass
+
+from dotfiles_eval.record import Tokens, TurnRecord
+
+
+@dataclass(frozen=True)
+class Turn:
+    prompt: str
+    number: int = 1
+    # The agent must keep its session on disk, because a later turn resumes it.
+    keep_session: bool = False
+    # The session to resume. `None` starts a new one.
+    session_id: str | None = None
+    # The tokens of all earlier turns.
+    used: Tokens | None = None
+
+    def log_name(self, name: str) -> str:
+        """Name the output files. The first turn uses the plain name."""
+        return name if self.number == 1 else f"{name}.turn-{self.number}"
+
+    def remove_earlier_tokens(self, record: TurnRecord) -> None:
+        """Correct the count of an agent that reports the total of a resumed session."""
+        if self.used is not None and record.tokens is not None:
+            record.tokens = record.tokens.minus(self.used)

@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from dotfiles_eval.record import StagedSkill, Tokens, TrialRecord
+from dotfiles_eval.record import StagedSkill, Tokens, TurnRecord
 
 CONFIG_DIR = "/tmp/claude-config"  # noqa: S108 -- a path in the disposable guest, not on the host
 
@@ -49,6 +49,8 @@ class ResultEvent(EventModel):
     subtype: str
     is_error: bool
     result: str | None = None
+    errors: list[str] = []
+    session_id: str | None = None
     usage: Usage | None = None
 
 
@@ -76,7 +78,7 @@ class Trace:
                     self.results[result.tool_use_id] = result
 
 
-def read_stream(data: bytes, skill: StagedSkill, record: TrialRecord) -> str | None:
+def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | None:
     """Fill the record from the stream. Return why the stream is not a complete trial, if it is not."""
     problems: list[str] = []
     trace = Trace()
@@ -97,7 +99,9 @@ def read_stream(data: bytes, skill: StagedSkill, record: TrialRecord) -> str | N
             problems.append(f"Line {number} of claude.jsonl has an unexpected {kind} shape")
     if not events:
         return ". ".join(problems) or "claude.jsonl is empty"
-    problems += [f"Claude Code failed ({f.subtype}): {f.result}" for f in trace.finals if f.is_error]
+    problems += [
+        f"Claude Code failed ({f.subtype}): {f.result or '. '.join(f.errors)}" for f in trace.finals if f.is_error
+    ]
     completed = [final for final in trace.finals if not final.is_error]
     if not completed and not problems:
         problems.append("claude.jsonl has no completed turn")
@@ -111,6 +115,7 @@ def read_stream(data: bytes, skill: StagedSkill, record: TrialRecord) -> str | N
     )
     if trace.finals:
         record.tokens = _tokens(trace.finals[-1].usage)
+        record.session_id = trace.finals[-1].session_id
     if completed:
         record.final_response = completed[-1].result
     return ". ".join(problems) or None

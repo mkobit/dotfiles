@@ -11,14 +11,16 @@ from typing import Any
 
 from inspect_ai import Task, eval
 from inspect_ai.dataset import Sample
+from inspect_ai.model import ChatMessageUser
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, scorer
 from inspect_ai.solver import Generate, TaskState, solver
 from inspect_ai.util import SandboxEnvironmentSpec, sandbox
 
 from dotfiles_eval import checks
-from dotfiles_eval.record import RECORD_KEY, Outcome, TrialRecord
+from dotfiles_eval.record import RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
-from dotfiles_eval.schema import Mock
+from dotfiles_eval.runner.turn import Turn
+from dotfiles_eval.schema import Mock, load_case
 
 
 @dataclass(frozen=True)
@@ -26,7 +28,7 @@ class GuestTrial:
     """An agent run in a new guest. `sandbox` selects and configures the guest."""
 
     sandbox: SandboxEnvironmentSpec
-    execute: Callable[[GuestEnvironment[Any], str, TrialRecord], Awaitable[None]]
+    execute: Callable[[GuestEnvironment[Any], Turn, TrialRecord], Awaitable[None]]
     mocks: list[Mock] = field(default_factory=list)
 
 
@@ -42,19 +44,65 @@ def _describe(error: Exception) -> str:
     return f"{type(error).__name__}: {error}"
 
 
-async def _run_in_guest(trial: GuestTrial, prompt: str, record: TrialRecord, workspace: Path) -> None:
+async def _run_turns(
+    prompts: list[str], record: TrialRecord, run: Path, execute: Callable[[Turn, TrialRecord], Awaitable[None]]
+) -> None:
+    """Send each user turn to one agent session. An error stops the trial, because later turns need the session."""
+    session_id = None
+    for number, prompt in enumerate(prompts, 1):
+        # A turn without a response must not leave the response of the turn before it.
+        (run / "response.txt").unlink(missing_ok=True)
+        used = None
+        if number > 1:
+            used = Tokens.total([part.tokens or Tokens() for part in record.turn_records])
+        turn = Turn(prompt, number, len(prompts) > 1, session_id, used)
+        # The adapter also reports the agent version, which belongs to the trial.
+        part = TrialRecord()
+        start = time.monotonic()
+        try:
+            await execute(turn, part)
+            if session_id is not None and part.session_id != session_id:
+                raise RuntimeError(f"Turn {number} did not resume session {session_id}")
+            if number < len(prompts) and part.session_id is None:
+                raise RuntimeError(f"Turn {number} did not report a session to resume")
+        except Exception as error:
+            part.error = _describe(error)
+            raise
+        finally:
+            part.duration_seconds = time.monotonic() - start
+            record.agent_version = part.agent_version or record.agent_version
+            record.add_turn(TurnRecord(**{name: getattr(part, name) for name in TurnRecord.model_fields}))
+        session_id = part.session_id
+
+
+async def _run_on_host(
+    execute: Callable[[Turn, TrialRecord], None], prompts: list[str], record: TrialRecord, run: Path
+) -> None:
+    async def in_thread(turn: Turn, part: TrialRecord) -> None:
+        await asyncio.to_thread(execute, turn, part)
+
+    await _run_turns(prompts, record, run, in_thread)
+
+
+async def _run_in_guest(trial: GuestTrial, prompts: list[str], record: TrialRecord, workspace: Path) -> None:
     guest = sandbox().as_type(GuestEnvironment)
     record.boundary = guest.boundary
     record.boundary_version = guest.version
+
+    async def execute(turn: Turn, part: TrialRecord) -> None:
+        try:
+            await trial.execute(guest, turn, part)
+        finally:
+            if trial.mocks:
+                # The guest keeps one list for all turns.
+                calls = await mocks.collect(guest, workspace.parent)
+                part.mock_calls = calls[len(record.mock_calls or []) :]
+
     try:
         if trial.mocks:
             await mocks.install(guest, trial.mocks)
         try:
-            try:
-                await trial.execute(guest, prompt, record)
-            finally:
-                if trial.mocks:
-                    record.mock_calls = await mocks.collect(guest, workspace.parent)
+            await _run_turns(prompts, record, workspace.parent, execute)
         except Exception:
             # Keep what the agent changed, but report why the agent run failed.
             try:
@@ -73,15 +121,16 @@ def evaluate_task(
     revision: str,
     *,
     runner_name: str,
-    execute: Callable[[str, TrialRecord], None] | GuestTrial,
+    execute: Callable[[Turn, TrialRecord], None] | GuestTrial,
     agent_version: str | None = None,
 ) -> int:
     """Run an agent callable and score its final workspace inside Inspect AI.
 
-    A plain `execute` runs on the host. A `GuestTrial` runs in a guest. `execute` fills the record that it gets. Inspect keeps the sample store when a solver or scorer
-    raises, so a runner error keeps the partial record.
+    A plain `execute` runs on the host. A `GuestTrial` runs in a guest. `execute` runs one user turn and fills
+    the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
     """
     workspace = run / "workspace"
+    prompts = load_case((run / "case.toml").read_bytes()).prompts
 
     @solver
     def agent_cli():
@@ -90,9 +139,9 @@ def evaluate_task(
             start = time.monotonic()
             try:
                 if isinstance(execute, GuestTrial):
-                    await _run_in_guest(execute, state.user_prompt.text, record, workspace)
+                    await _run_in_guest(execute, prompts, record, workspace)
                 else:
-                    await asyncio.to_thread(execute, state.user_prompt.text, record)
+                    await _run_on_host(execute, prompts, record, run)
             except TimeoutError as error:
                 # Inspect treats this type as a sample limit and scores the trial.
                 record.error = _describe(error)
@@ -145,7 +194,7 @@ def evaluate_task(
         logs = eval(
             Task(
                 name=case.replace("/", "-"),
-                dataset=[Sample(id=case, input=(run / "prompt.txt").read_text(encoding="utf-8"))],
+                dataset=[Sample(id=case, input=[ChatMessageUser(content=prompt) for prompt in prompts])],
                 solver=agent_cli(),
                 scorer=workspace_checks(),
                 sandbox=execute.sandbox if isinstance(execute, GuestTrial) else None,

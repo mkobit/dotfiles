@@ -20,7 +20,14 @@ USAGE = {
     "output_tokens": 40,
     "output_tokens_details": {"thinking_tokens": 5},
 }
-RESULT = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 7, "result": "Done.", "usage": USAGE}
+RESULT: dict[str, Any] = {
+    "type": "result",
+    "subtype": "success",
+    "is_error": False,
+    "num_turns": 7,
+    "result": "Done.",
+    "usage": USAGE,
+}
 Event = dict[str, Any]
 
 

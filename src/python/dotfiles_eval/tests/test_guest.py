@@ -24,6 +24,7 @@ from dotfiles_eval.runner import GuestTrial, evaluate_task
 from dotfiles_eval.runner.codex import run_codex_in_guest
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, SbxConfig
 from dotfiles_eval.runner.guest.openshell import extract_workspace
+from dotfiles_eval.runner.turn import Turn
 
 __all__ = ["repo"]
 
@@ -72,7 +73,11 @@ def delete(name):
 def names():
     print("\\n".join(path.name for path in (root / "guests").glob("*")))
 
-def agent(box):
+def agent(box, command):
+    if "resume" in command or "--resume" in command:
+        # The second turn of a case with two turns.
+        for name in ("FAKE_ACTION", "FAKE_STREAM", "FAKE_COMMANDS"):
+            os.environ[name] = os.environ.get(name + "_2", "[]")
     with (root / "stdin").open("ab") as received:
         received.write(sys.stdin.buffer.read())
     action = os.environ.get("FAKE_ACTION", "new")
@@ -100,7 +105,7 @@ def run(name, command):
     if command[0] == "sh" and any(part in ("codex", "claude") for part in command):
         os.environ["PATH"] = command[3] + os.pathsep + os.environ["PATH"]
         fail("exec", 125)
-        agent(box)
+        agent(box, command)
     if command[0] in ("sh", "cat", "chmod"):
         raise SystemExit(subprocess.run(command).returncode)
     if command[0] in ("mkdir", "chown"):
@@ -116,7 +121,7 @@ def run(name, command):
             archive.add(box / "workspace", arcname="workspace")
     elif command[0] in ("codex", "claude"):
         fail("exec", 125)
-        agent(box)
+        agent(box, command)
 
 def local(spec):
     name, path = spec.split(":", 1)
@@ -324,7 +329,6 @@ def staged_run(tmp_path: Path) -> Path:
     skill.write_text(SKILL, encoding="utf-8")
     (run / "workspace/settings.toml").write_text('name = "old"\n', encoding="utf-8")
     (run / "case.toml").write_text(CASE, encoding="utf-8")
-    (run / "prompt.txt").write_text("Update the workspace.", encoding="utf-8")
     return run
 
 
@@ -335,17 +339,17 @@ def openshell_spec(run: Path) -> SandboxEnvironmentSpec:
     return SandboxEnvironmentSpec("openshell", config)
 
 
-Execute = Callable[[GuestEnvironment[Any], str, TrialRecord], Awaitable[None]]
+Execute = Callable[[GuestEnvironment[Any], Turn, TrialRecord], Awaitable[None]]
 
 
 def guest_trial(run: Path, spec: SandboxEnvironmentSpec, execute: Execute) -> int:
     return evaluate_task(run, "group/example", "rev", runner_name="test", execute=GuestTrial(spec, execute))
 
 
-async def claude(guest: GuestEnvironment[Any], prompt: str, record: TrialRecord, *, timeout: int = 30) -> None:
+async def claude(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord, *, timeout: int = 30) -> None:
     """Stand for the Claude Code adapter."""
     record.agent_version = await guest.output(["claude", "--version"])
-    done = await guest.command(["claude"], stdin=prompt.encode(), timeout=timeout)
+    done = await guest.command(["claude"], stdin=turn.prompt.encode(), timeout=timeout)
     assert done.code == 0
     (Path(guest.config.run_dir) / "response.txt").write_text("Done.", encoding="utf-8")
 
@@ -400,12 +404,12 @@ def test_openshell_failure_removes_the_guest(
     assert (run / "workspace/settings.toml").exists()
 
 
-async def broken(guest: GuestEnvironment[Any], prompt: str, record: TrialRecord) -> None:
+async def broken(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
     raise RuntimeError("adapter defect")
 
 
-async def slow(guest: GuestEnvironment[Any], prompt: str, record: TrialRecord) -> None:
-    await claude(guest, prompt, record, timeout=1)
+async def slow(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
+    await claude(guest, turn, record, timeout=1)
 
 
 @pytest.mark.parametrize(("execute", "error"), [(broken, "adapter defect"), (slow, "TimeoutError")])
@@ -425,8 +429,8 @@ def codex_trial(run: Path, *, timeout: int = 30) -> int:
     """Run the Codex adapter in a fake SBX guest, as the CLI does."""
     skill = StagedSkill.load(run / "workspace", "example")
 
-    async def codex(guest: GuestEnvironment[Any], prompt: str, record: TrialRecord) -> None:
-        await run_codex_in_guest(guest, prompt, run_dir=run, skill=skill, record=record, timeout=timeout)
+    async def codex(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
+        await run_codex_in_guest(guest, turn, run_dir=run, skill=skill, record=record, timeout=timeout)
 
     return guest_trial(run, SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex")), codex)
 

@@ -4,10 +4,11 @@ Codex changes often. Unknown event types, unknown item types, and extra fields a
 """
 
 import json
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from dotfiles_eval.record import StagedSkill, Tokens, TrialRecord
+from dotfiles_eval.record import StagedSkill, Tokens, TurnRecord
 
 # Item types that are one action. A `tool_call` item can be a wrapper around these.
 ACTIONS = frozenset({"command_execution", "file_change", "mcp_tool_call", "web_search", "collab_tool_call"})
@@ -38,7 +39,7 @@ class Failure(EventModel):
     message: str
 
 
-def read_stream(data: bytes, skill: StagedSkill, record: TrialRecord) -> str | None:
+def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | None:
     """Fill the record from the stream. Return why the stream is not a complete trial, if it is not."""
     problems: list[str] = []
     events = 0
@@ -59,6 +60,7 @@ def read_stream(data: bytes, skill: StagedSkill, record: TrialRecord) -> str | N
             continue
         events += 1
         try:
+            record.session_id = _thread_id(event) or record.session_id
             if kind == "turn.completed":
                 turns += 1
                 if event.get("usage") is not None:
@@ -91,28 +93,26 @@ def read_stream(data: bytes, skill: StagedSkill, record: TrialRecord) -> str | N
     record.turns = turns
     record.tool_calls = len(actions)
     record.failed_calls = sum(item.failed for item in actions)
-    record.tokens = _total(usage)
+    record.tokens = Tokens.total(usage)
     record.skill_read = any(
         item.type == "command_execution" and skill.shown_by(item.command, item.aggregated_output) for item in actions
     )
-    # Older versions omit the phase. Then only a completed turn shows that the last message is the answer.
-    finals = [m.text for m in messages.values() if m.phase == "final_answer" or (m.phase is None and turns)]
-    record.final_response = finals[-1] if finals else None
+    record.final_response = _final_response(list(messages.values()), completed=turns > 0)
     return ". ".join(problems) or None
+
+
+def _thread_id(event: dict[str, Any]) -> str | None:
+    thread_id = event.get("thread_id") if event["type"] == "thread.started" else None
+    return thread_id if isinstance(thread_id, str) else None
+
+
+def _final_response(messages: list[Item], *, completed: bool) -> str | None:
+    # Older versions omit the phase. Then only a completed turn shows that the last message is the answer.
+    finals = [m.text for m in messages if m.phase == "final_answer" or (m.phase is None and completed)]
+    return finals[-1] if finals else None
 
 
 def _known(usage: object) -> object:
     if not isinstance(usage, dict):
         return usage
     return {name: value for name, value in usage.items() if name in Tokens.model_fields}
-
-
-def _total(usage: list[Tokens]) -> Tokens | None:
-    """Add the counts of all turns. A count that a turn did not report stays unknown."""
-    if not usage:
-        return None
-    totals = {}
-    for name in Tokens.model_fields:
-        values = [getattr(tokens, name) for tokens in usage]
-        totals[name] = None if None in values else sum(values)
-    return Tokens(**totals)

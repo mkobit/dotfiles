@@ -73,7 +73,6 @@ def stage(repo: Path, revision: str, case_id: str, case_dir: str, run: Path) -> 
     manifest = read(f"{case_dir}/case.toml")
     case = load_case(manifest)
     (run / "case.toml").write_bytes(manifest)
-    (run / "prompt.txt").write_text(case.prompt, encoding="utf-8")
     codex_version = tomllib.loads(read(CODEX_CATALOG).decode())["bin"]["codex"]["version"]
     skill = case.skill
     workspace = f"{case_dir}/workspace"

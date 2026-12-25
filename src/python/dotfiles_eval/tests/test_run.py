@@ -41,6 +41,9 @@ if sys.argv[1:] == ["--version"]:
     print("codex-cli 1.0.0")
     raise SystemExit(0)
 Path(sys.argv[0]).with_suffix(".argv").write_text(json.dumps(sys.argv[1:]), encoding="utf-8")
+if "resume" in sys.argv:
+    os.environ["FAKE_ACTION"] = os.environ["FAKE_ACTION_2"]
+    os.environ["FAKE_STREAM"] = os.environ["FAKE_STREAM_2"]
 action = os.environ["FAKE_ACTION"]
 if action == "remove-workspace":
     shutil.rmtree(Path.cwd())
@@ -115,9 +118,17 @@ if sys.argv[1:] == ["--version"]:
     raise SystemExit(0)
 if sys.argv[1:2] == ["usage"]:
     raise SystemExit(1)
+resumed = "--conversation" in sys.argv
+if resumed:
+    # A resumed conversation keeps its paths.
+    assert Path("../first-cwd").read_text() == str(Path.cwd())
+Path("../first-cwd").write_text(str(Path.cwd()))
 Path("settings.toml").write_text('name = "new"', encoding="utf-8")
-usage = dict.fromkeys(["input_tokens", "output_tokens", "thinking_tokens", "cache_read_tokens", "total_tokens"], 1)
-result = {{"conversation_id": "c", "status": "SUCCESS", "response": "Done.", "duration_seconds": 1.0, "num_turns": 1}}
+turns = 2 if resumed else 1
+# Like the real tool, count the tokens and turns of the full conversation.
+usage = dict.fromkeys(["input_tokens", "output_tokens", "thinking_tokens", "cache_read_tokens", "total_tokens"], turns)
+result = {{"conversation_id": "c", "status": "SUCCESS", "response": "Done.", "duration_seconds": 1.0}}
+result["num_turns"] = turns
 denied = json.loads(os.environ["FAKE_ACTION"])
 sys.stdout.write(os.environ["FAKE_STREAM"] if '"step_update"' in os.environ["FAKE_STREAM"] else "")
 print(json.dumps({{"event": "result", "result": result | {{"usage": usage}} | denied}}))
@@ -256,8 +267,9 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
 
     assert result.returncode == exit_status, result.stdout + result.stderr
     record = record_of(run)
-    duration = record.pop("duration_seconds")
-    assert duration > 0
+    (turn,) = record.pop("turn_records")
+    assert turn["tool_calls"] == record["tool_calls"]
+    assert record.pop("duration_seconds") > 0
     assert record == {
         "outcome": outcome,
         "error": None,
@@ -282,6 +294,7 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
         "agent_version": "1.0.0",
         "denied_requests": None,
         "mock_calls": None,
+        "session_id": "thread-1",
     }
     assert (run / "response.txt").read_text(encoding="utf-8") == "Done."
     assert f"outcome: {outcome}" in result.stdout

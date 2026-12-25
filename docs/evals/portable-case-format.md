@@ -18,7 +18,8 @@ Print its JSON Schema with
 | Manifest field | Definition |
 | --- | --- |
 | `version` | Format version. The current version is `1`. |
-| `prompt` | One prompt for the agent. |
+| `prompt` | One prompt for the agent. Use either `prompt` or `turns`. |
+| `turns` | Two or more [user turns](#user-turns). |
 | `skill.name` | Name of the installed skill. |
 | `skill.source` | Git path to the skill directory. It must contain `SKILL.md`. |
 | `checks` | One or more check tables. |
@@ -55,6 +56,18 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 The checks inspect the final workspace and optional `response.txt`. They do not execute changed commands.
 An unsupported check type fails preparation.
 Case discovery reads committed files. After you commit a new case, use the [run guide](run-skill-eval.md) to list and stage it.
+
+## User turns
+
+Use `turns` to test what the agent does after the first answer, for example after a correction.
+
+```toml
+turns = ["Add a task named lint:links.", "Correction: name it check:links."]
+```
+
+The runner sends the turns in order to one agent session. The turns are fixed and do not depend on the answers.
+The checks read the state after the last turn. Response checks read only the last response.
+If a turn or a resume fails, the trial is a runner error and later turns do not run.
 
 ## Mocked commands
 

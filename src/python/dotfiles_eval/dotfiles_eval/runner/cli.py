@@ -4,8 +4,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from dotfiles_eval.record import TrialRecord
+from dotfiles_eval.record import TurnRecord
 from dotfiles_eval.runner.guest import GUEST_WORKSPACE, GuestEnvironment
+from dotfiles_eval.runner.turn import Turn
 
 # Fills the record from the event stream. Returns why the stream is not a complete trial, if it is not.
 type ReadStream = Callable[[bytes], str | None]
@@ -18,24 +19,25 @@ class AgentError(RuntimeError):
 async def run_in_guest(
     guest: GuestEnvironment[Any],
     command: list[str],
-    prompt: str,
+    turn: Turn,
     *,
     name: str,
     label: str,
     run_dir: Path,
-    record: TrialRecord,
+    record: TurnRecord,
     read_stream: ReadStream,
     env: dict[str, str] | None = None,
     timeout: int = 600,
 ) -> None:
     """Send the prompt to the command and save its output as `<name>.jsonl` and `<name>.stderr`."""
+    name = turn.log_name(name)
     process_problem = None
     try:
         done = await guest.command(
             [*guest.agent_prefix, *command],
             cwd=GUEST_WORKSPACE,
             env=env,
-            stdin=prompt.encode(),
+            stdin=turn.prompt.encode(),
             stdout=run_dir / f"{name}.jsonl",
             stderr=run_dir / f"{name}.stderr",
             timeout=timeout,
@@ -48,7 +50,7 @@ async def run_in_guest(
     finish(run_dir, name, record, read_stream, process_problem)
 
 
-def finish(run_dir: Path, name: str, record: TrialRecord, read_stream: ReadStream, process_problem: str | None) -> None:
+def finish(run_dir: Path, name: str, record: TurnRecord, read_stream: ReadStream, process_problem: str | None) -> None:
     """Fill the record, save the final response, and raise if the trial is not complete."""
     stream_problem = read_stream((run_dir / f"{name}.jsonl").read_bytes())
     if record.final_response is not None:
