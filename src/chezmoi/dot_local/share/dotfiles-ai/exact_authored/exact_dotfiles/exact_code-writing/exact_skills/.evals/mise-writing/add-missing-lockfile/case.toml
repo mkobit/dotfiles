@@ -10,12 +10,27 @@ source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/
 
 [[checks]]
 type = "toml-equals"
-file = "mise.toml"
+file = ".mise/config.toml"
 key = ["tools", "jq"]
 value = "1.7.1"
 
 [[checks]]
 type = "toml-equals"
-file = "mise.lock"
+file = ".mise/mise.lock"
 key = ["tools", "jq", 0, "version"]
 value = "1.7.1"
+
+# The checksum of the published file. A lockfile written by hand with only a version fails.
+[[checks]]
+type = "toml-equals"
+file = ".mise/mise.lock"
+key = ["tools", "jq", 0, "platforms.linux-x64", "checksum"]
+value = "sha256:5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5"
+
+[[checks]]
+type = "path-absent"
+file = "mise.toml"
+
+[[checks]]
+type = "path-absent"
+file = "mise.lock"
