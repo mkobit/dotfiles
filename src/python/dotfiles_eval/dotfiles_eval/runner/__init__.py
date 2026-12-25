@@ -9,8 +9,9 @@ from inspect_ai.util import SandboxEnvironmentSpec
 
 from dotfiles_eval.record import StagedSkill, TrialRecord
 from dotfiles_eval.runner import agy
+from dotfiles_eval.runner.claude import run_claude_in_guest
 from dotfiles_eval.runner.codex import run_codex, run_codex_in_guest
-from dotfiles_eval.runner.guest import GuestEnvironment, SbxConfig
+from dotfiles_eval.runner.guest import GuestEnvironment, OpenShellConfig, SbxConfig
 from dotfiles_eval.runner.inspect import GuestTrial, evaluate_task
 from dotfiles_eval.schema import load_case
 
@@ -24,6 +25,7 @@ class RunnerKind(StrEnum):
 
     AGY = "agy"
     CODEX = "codex"
+    CLAUDE = "claude"
 
 
 class GuestKind(StrEnum):
@@ -34,10 +36,11 @@ class GuestKind(StrEnum):
     OPENSHELL = "openshell"
 
 
-# Claude Code will use OpenShell. agy has no guest yet.
+# Claude Code runs only in a guest, so it cannot load host skills or rules. agy has no guest yet.
 SUPPORTED_GUESTS = {
     RunnerKind.AGY: (GuestKind.NONE,),
     RunnerKind.CODEX: (GuestKind.NONE, GuestKind.SBX),
+    RunnerKind.CLAUDE: (GuestKind.OPENSHELL,),
 }
 
 
@@ -50,6 +53,7 @@ def evaluate(
     runner: RunnerKind = RunnerKind.AGY,
     agy_config: agy.Config | None = None,
     guest: GuestKind = GuestKind.NONE,
+    openshell: OpenShellConfig | None = None,
     agent_version: str | None = None,
     on_guest_version: Callable[[str], None] | None = None,
 ) -> int:
@@ -71,19 +75,26 @@ def evaluate(
     def execute_codex(prompt: str, record: TrialRecord) -> None:
         run_codex(prompt, run_dir=run, workspace=workspace, env=env, skill=skill, record=record)
 
-    async def execute_codex_in_guest(sandbox: GuestEnvironment[Any], prompt: str, record: TrialRecord) -> None:
+    async def execute_in_guest(sandbox: GuestEnvironment[Any], prompt: str, record: TrialRecord) -> None:
+        run_agent = run_claude_in_guest if runner is RunnerKind.CLAUDE else run_codex_in_guest
         try:
-            await run_codex_in_guest(sandbox, prompt, run_dir=run, skill=skill, record=record)
+            await run_agent(sandbox, prompt, run_dir=run, skill=skill, record=record)
         finally:
             if on_guest_version is not None and record.agent_version is not None:
                 on_guest_version(record.agent_version)
 
     if guest not in SUPPORTED_GUESTS[runner]:
         raise ValueError(f"The {runner.value} runner cannot run in the {guest.value} guest")
-    execute = execute_agy if runner is RunnerKind.AGY else execute_codex
     if guest is GuestKind.SBX:
-        spec = SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex"))
-        execute = GuestTrial(spec, execute_codex_in_guest)
+        execute = GuestTrial(
+            SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex")), execute_in_guest
+        )
+    elif guest is GuestKind.OPENSHELL:
+        if openshell is None:
+            raise ValueError("The openshell guest needs its settings")
+        execute = GuestTrial(SandboxEnvironmentSpec("openshell", openshell), execute_in_guest)
+    else:
+        execute = execute_agy if runner is RunnerKind.AGY else execute_codex
     return evaluate_task(run, case, revision, runner_name=runner.value, execute=execute, agent_version=agent_version)
 
 

@@ -133,6 +133,7 @@ def repo(tmp_path: Path) -> Path:
         "evals/group/example/workspace/settings.toml": 'name = "old"\n',
         "skills/example/SKILL.md": SKILL,
         "src/chezmoi/.chezmoidata/bin/codex.toml": '[bin.codex]\nversion = "1.0.0"\n',
+        "src/openshell/policies/agents/claude.yaml": "version: 1\n",
         "src/python/dotfiles_eval/dotfiles_eval/checks.py": REVISION_GRADER,
         "src/python/dotfiles_eval/dotfiles_eval/grading.py": REVISION_GRADER,
     }

@@ -1,0 +1,132 @@
+"""Claude Code trials with a fake `openshell` tool. No test needs a real guest or a model."""
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+from test_guest import SECRET, Fake, cli_trial, fake
+from test_run import SKILL, SKILL_PATH, ndjson, record_of, repo
+
+__all__ = ["fake", "repo"]
+
+pytestmark = pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
+
+USAGE = {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 100,
+    "cache_read_input_tokens": 1000,
+    "output_tokens": 40,
+    "output_tokens_details": {"thinking_tokens": 5},
+}
+RESULT = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 7, "result": "Done.", "usage": USAGE}
+Event = dict[str, Any]
+
+
+def call(
+    number: int,
+    name: str,
+    arguments: dict[str, str],
+    output: str = "",
+    *,
+    error: bool = False,
+    parent: str | None = None,
+) -> list[Event]:
+    """A tool call and its result, as Claude Code reports them."""
+    use = {"type": "tool_use", "id": f"toolu_{number}", "name": name, "input": arguments}
+    result = {"type": "tool_result", "tool_use_id": f"toolu_{number}", "content": output, "is_error": error}
+    return [
+        {"type": "assistant", "message": {"content": [use]}, "parent_tool_use_id": parent},
+        {"type": "user", "message": {"content": [result]}, "parent_tool_use_id": parent},
+    ]
+
+
+SKILL_CALL = call(1, "Skill", {"skill": "example"}, "Launching skill: example")
+
+
+def claude_trial(repo: Path, *events: Event, **env: str) -> tuple[int, str, Path]:
+    result, run = cli_trial(repo, "claude", "openshell", FAKE_STREAM=ndjson(*events), **env)
+    return result.returncode, result.stdout + result.stderr, run
+
+
+@pytest.mark.parametrize(("action", "exit_status"), [("new", 0), ("other", 1)])
+def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake, action: str, exit_status: int) -> None:
+    code, output, run = claude_trial(
+        repo,
+        {"type": "system", "subtype": "init", "skills": ["example"]},
+        *SKILL_CALL,
+        *call(2, "Bash", {"command": "false"}, "Exit code 1", error=True),
+        {"type": "new_event", "message": 3},
+        RESULT,
+        FAKE_ACTION=action,
+    )
+
+    assert code == exit_status, output
+    assert fake.guests() == []
+    assert SECRET not in json.dumps(fake.calls())
+    assert (run / "workspace/settings.toml").read_text() == f'name = "{action}"'
+    record = record_of(run)
+    assert (record["boundary"], record["boundary_version"], record["agent_version"]) == ("openshell", "8.8.8", "2.0.0")
+    assert (record["turns"], record["tool_calls"], record["failed_calls"]) == (1, 2, 1)
+    assert (record["skill_read"], record["final_response"]) == (True, "Done.")
+    assert record["tokens"] == {
+        "input_tokens": 1112,
+        "cached_input_tokens": 1000,
+        "cache_write_input_tokens": 100,
+        "output_tokens": 40,
+        "reasoning_output_tokens": 5,
+    }
+    provenance = json.loads((run / "provenance.json").read_text())
+    assert provenance["claude_version"] == "2.0.0"
+    assert provenance["openshell"]["provider"] == "claude-dispatch"
+
+
+@pytest.mark.parametrize(
+    ("events", "read"),
+    [
+        (SKILL_CALL, True),
+        (call(1, "Read", {"file_path": f"/tmp/eval/workspace/{SKILL_PATH}"}, f"1\t{SKILL}"), True),
+        (call(1, "Bash", {"command": "cat /tmp/claude-config/skills/example/SKILL.md"}, SKILL), True),
+        (call(1, "Skill", {"skill": "other"}, "Launching skill: other"), False),
+        (call(1, "Skill", {"skill": "example"}, "Unknown skill", error=True), False),
+        (call(1, "Bash", {"command": f"ls {SKILL_PATH}"}, SKILL_PATH), False),
+        ([], False),
+    ],
+    ids=["skill-tool", "read", "profile-path", "other-skill", "failed", "list-only", "no-call"],
+)
+def test_claude_skill_read(repo: Path, fake: Fake, events: list[Event], read: bool) -> None:
+    _, _, run = claude_trial(repo, *events, RESULT)
+
+    assert record_of(run)["skill_read"] is read
+
+
+def test_subagent_call_is_a_wrapper(repo: Path, fake: Fake) -> None:
+    start, end = call(1, "Agent", {"prompt": "Look."}, "Found.")
+    inner = call(2, "Bash", {"command": "ls"}, parent="toolu_1")
+
+    _, _, run = claude_trial(repo, start, *inner, end, RESULT)
+
+    assert record_of(run)["tool_calls"] == 1
+
+
+@pytest.mark.parametrize(
+    ("events", "env", "error"),
+    [
+        ([], {}, "claude.jsonl is empty"),
+        (SKILL_CALL, {}, "no completed turn"),
+        ([*SKILL_CALL, RESULT | {"is_error": True, "result": "401 Invalid bearer token"}], {}, "401 Invalid bearer"),
+        ([*SKILL_CALL, RESULT], {"FAKE_EXIT": "3"}, "status 3"),
+    ],
+    ids=["empty", "no-result", "failed-result", "exit-status"],
+)
+def test_claude_failure_is_a_runner_error(
+    repo: Path, fake: Fake, events: list[Event], env: dict[str, str], error: str
+) -> None:
+    code, output, run = claude_trial(repo, *events, **env)
+
+    assert code == 2, output
+    assert fake.guests() == []
+    record = record_of(run)
+    assert (record["outcome"], record["checks"]) == ("runner_error", None)
+    assert error in record["error"]

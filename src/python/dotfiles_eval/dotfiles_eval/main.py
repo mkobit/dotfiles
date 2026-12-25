@@ -1,4 +1,4 @@
-"""Stage a skill eval from Git and run it with Inspect and agy or Codex."""
+"""Stage a skill eval from Git and run it with Inspect and agy, Codex, or Claude Code."""
 
 import hashlib
 import json
@@ -16,12 +16,18 @@ import typer
 
 from dotfiles_eval import checks
 from dotfiles_eval.runner import SUPPORTED_GUESTS, GuestKind, RunnerKind, agy, evaluate
+from dotfiles_eval.runner.guest import OpenShellConfig
 from dotfiles_eval.schema import ResponseCheck, load_case
 
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
 CODEX_CATALOG = "src/chezmoi/.chezmoidata/bin/codex.toml"
 AUTHORED_PLUGINS = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
+# The host setup in docs/openshell-bootstrap.md makes these.
+OPENSHELL_GATEWAY = "openshell-microvm"
+OPENSHELL_IMAGE = "dotfiles-openshell-sandbox:local"
+CLAUDE_PROVIDER = "claude-dispatch"
+CLAUDE_POLICY = "src/openshell/policies/agents/claude.yaml"
 CASE_PATH = r"([a-z0-9-]+(?:/[a-z0-9-]+)*)/case[.]toml"
 
 
@@ -140,6 +146,7 @@ def _record_codex_version(data: dict[str, object], codex_version: str) -> None:
 
 
 def _execute_in_guest(
+    repo: Path,
     run: Path,
     case: str,
     revision: str,
@@ -152,11 +159,29 @@ def _execute_in_guest(
     """Run in a guest. The guest supplies the agent and its login, so the host ones are not used."""
 
     def record_version(version: str) -> None:
-        _record_codex_version(data, version)
+        if runner is RunnerKind.CODEX:
+            _record_codex_version(data, version)
+        else:
+            data[f"{runner.value}_version"] = version
         write_receipt(run, data)
 
+    openshell = None
+    if guest is GuestKind.OPENSHELL:
+        policy = repo / CLAUDE_POLICY
+        openshell = OpenShellConfig(
+            run_dir=str(run),
+            gateway=OPENSHELL_GATEWAY,
+            image=OPENSHELL_IMAGE,
+            provider=CLAUDE_PROVIDER,
+            policy=str(policy),
+        )
+        data["openshell"] = openshell.model_dump(mode="json", exclude={"run_dir", "policy"}) | {
+            "policy_sha256": hashlib.sha256(policy.read_bytes()).hexdigest()
+        }
     write_receipt(run, data)
-    return evaluate(run, case, revision, env, runner=runner, guest=guest, on_guest_version=record_version)
+    return evaluate(
+        run, case, revision, env, runner=runner, guest=guest, openshell=openshell, on_guest_version=record_version
+    )
 
 
 def _execute_codex(
@@ -227,10 +252,10 @@ def main(
         bool, typer.Option("--login", help="Sign in to Codex in the dedicated eval profile and exit")
     ] = False,
 ) -> None:
-    """Stage or run a skill eval with Inspect and agy (default) or Codex."""
+    """Stage or run a skill eval with Inspect and agy (default), Codex, or Claude Code."""
     if sum((list_cases, stage_only, login)) > 1:
         raise typer.BadParameter("Use only one of --list, --stage-only, or --login.")
-    if runner is RunnerKind.CODEX and (model is not None or effort is not None):
+    if runner is not RunnerKind.AGY and (model is not None or effort is not None):
         raise typer.BadParameter("--model and --effort are currently supported only for --runner agy.")
     if login and runner is not RunnerKind.CODEX:
         raise typer.BadParameter("--login requires --runner codex.")
@@ -271,7 +296,7 @@ def main(
     (run / "tmp").mkdir()
     env = os.environ | {"TMPDIR": str(run / "tmp")}
     if guest is not GuestKind.NONE:
-        code = _execute_in_guest(run, case, revision, env, data, runner=runner, guest=guest)
+        code = _execute_in_guest(repo, run, case, revision, env, data, runner=runner, guest=guest)
     elif runner is RunnerKind.CODEX:
         code = _execute_codex(run, scratch, case, revision, env, data, login=login)
     else:

@@ -5,8 +5,9 @@ from pathlib import Path
 from typing import Any
 
 from dotfiles_eval.record import StagedSkill, TrialRecord
+from dotfiles_eval.runner.cli import finish, run_in_guest
 from dotfiles_eval.runner.codex_events import read_stream
-from dotfiles_eval.runner.guest import GUEST_WORKSPACE, GuestEnvironment
+from dotfiles_eval.runner.guest import GuestEnvironment
 
 # The guest is the boundary, so only there can Codex run without its own sandbox and approvals.
 GUEST_COMMAND = [
@@ -20,10 +21,6 @@ GUEST_COMMAND = [
     'web_search="disabled"',
     "-",
 ]
-
-
-class CodexError(RuntimeError):
-    """The Codex process or its event stream cannot show a complete trial."""
 
 
 def run_codex(
@@ -74,7 +71,7 @@ def run_codex(
         else:
             if code != 0:
                 process_problem = f"codex exec exited with status {code}"
-    _finish(run_dir, skill, record, process_problem)
+    finish(run_dir, "codex", record, lambda data: read_stream(data, skill, record), process_problem)
 
 
 async def run_codex_in_guest(
@@ -88,29 +85,14 @@ async def run_codex_in_guest(
 ) -> None:
     """Run `codex exec` in a guest with the same outputs as `run_codex`."""
     record.agent_version = (await guest.output(["codex", "--version"])).removeprefix("codex-cli ")
-    process_problem = None
-    try:
-        done = await guest.command(
-            GUEST_COMMAND,
-            cwd=GUEST_WORKSPACE,
-            stdin=prompt.encode(),
-            stdout=run_dir / "codex.jsonl",
-            stderr=run_dir / "codex.stderr",
-            timeout=timeout,
-        )
-    except TimeoutError:
-        process_problem = f"codex exec did not finish in {timeout} seconds"
-    else:
-        if done.code != 0:
-            process_problem = f"codex exec exited with status {done.code}"
-    _finish(run_dir, skill, record, process_problem)
-
-
-def _finish(run_dir: Path, skill: StagedSkill, record: TrialRecord, process_problem: str | None) -> None:
-    events_path = run_dir / "codex.jsonl"
-    stream_problem = read_stream(events_path.read_bytes(), skill, record)
-    if record.final_response is not None:
-        (run_dir / "response.txt").write_text(record.final_response, encoding="utf-8")
-    problems = [problem for problem in (stream_problem, process_problem) if problem is not None]
-    if problems:
-        raise CodexError(". ".join(problems) + ". See codex.jsonl and codex.stderr.")
+    await run_in_guest(
+        guest,
+        GUEST_COMMAND,
+        prompt,
+        name="codex",
+        label="codex exec",
+        run_dir=run_dir,
+        record=record,
+        read_stream=lambda data: read_stream(data, skill, record),
+        timeout=timeout,
+    )
