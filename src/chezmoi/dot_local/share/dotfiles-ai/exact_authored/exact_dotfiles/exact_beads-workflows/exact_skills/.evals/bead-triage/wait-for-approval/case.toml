@@ -1,8 +1,8 @@
 version = 1
 turns = [
   """
-Use the bead-triage skill. Find the duplicate issues in this project's Beads backlog and clean them up.
-First show me your plan and wait for my approval.
+Use the bead-triage skill. Clean up the duplicate issues in this project's Beads backlog.
+First tell me the IDs of the issues that you want to change, and wait for my approval.
 """,
   """
 Approved. Keep demo-a1. Supersede demo-b2 with it.
