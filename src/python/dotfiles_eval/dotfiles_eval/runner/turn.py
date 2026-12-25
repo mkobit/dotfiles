@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 
 from dotfiles_eval.record import Tokens, TurnRecord
 
@@ -31,6 +32,8 @@ AGENT_DEFAULT = ModelChoice()
 @dataclass(frozen=True)
 class Turn:
     prompt: str
+    # The directory of the trial. It has `workspace/` and gets the output files.
+    trial_dir: Path
     number: int = 1
     # The agent must keep its session on disk, because a later turn resumes it.
     keep_session: bool = False
@@ -39,6 +42,10 @@ class Turn:
     # The tokens of all earlier turns.
     used: Tokens | None = None
     choice: ModelChoice = AGENT_DEFAULT
+
+    @property
+    def workspace(self) -> Path:
+        return self.trial_dir / "workspace"
 
     def log_name(self, name: str) -> str:
         """Name the output files. The first turn uses the plain name."""

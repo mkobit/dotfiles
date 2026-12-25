@@ -12,6 +12,7 @@ from typing import Any
 
 from inspect_ai import Task, eval
 from inspect_ai.dataset import Sample
+from inspect_ai.log import EvalLog, EvalSample
 from inspect_ai.model import ChatMessageUser
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, scorer
 from inspect_ai.solver import Generate, TaskState, solver
@@ -19,12 +20,16 @@ from inspect_ai.util import SandboxEnvironmentSpec, sandbox
 
 from dotfiles_eval import checks
 from dotfiles_eval.record import RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
+from dotfiles_eval.report import TrialResult, exit_status, report
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
 from dotfiles_eval.schema import Mock, PortableCase, load_case
 
 # Has one directory for each turn, as the check engine reads it.
 TURNS_NAME = "turns"
+TRIALS_NAME = "trials"
+# Each guest uses memory of the host, and all trials share one membership limit.
+MAX_PARALLEL_TRIALS = 3
 
 
 @dataclass(frozen=True)
@@ -44,13 +49,27 @@ def _load(store: object) -> TrialRecord:
     return TrialRecord.model_validate_json(json.dumps(store))
 
 
+def _new_trial_dir(run: Path, epoch: int) -> Path:
+    """Copy the staged workspace for one attempt. A retry keeps the files of the attempt before it."""
+    trials = run / TRIALS_NAME
+    trials.mkdir(exist_ok=True)
+    trial = trials / str(epoch)
+    retry = 0
+    while trial.exists():
+        retry += 1
+        trial = trials / f"{epoch}-retry-{retry}"
+    trial.mkdir()
+    shutil.copytree(run / "workspace", trial / "workspace", symlinks=True)
+    return trial
+
+
 def _describe(error: Exception) -> str:
     return f"{type(error).__name__}: {error}"
 
 
-def _keep_turn(run: Path, part: TrialRecord, number: int) -> Path:
+def _keep_turn(trial_dir: Path, part: TrialRecord, number: int) -> Path:
     """Save the response and the calls of one turn for the check engine. Return the directory."""
-    directory = run / TURNS_NAME / str(number)
+    directory = trial_dir / TURNS_NAME / str(number)
     directory.mkdir(parents=True)
     if part.final_response is not None:
         (directory / "response.txt").write_text(part.final_response, encoding="utf-8")
@@ -63,7 +82,7 @@ def _keep_turn(run: Path, part: TrialRecord, number: int) -> Path:
 async def _run_turns(
     case: PortableCase,
     record: TrialRecord,
-    run: Path,
+    trial_dir: Path,
     execute: Callable[[Turn, TrialRecord], Awaitable[None]],
     snapshot: Callable[[Path], Awaitable[None]],
     choice: ModelChoice,
@@ -73,11 +92,11 @@ async def _run_turns(
     session_id = None
     for number, prompt in enumerate(prompts, 1):
         # A turn without a response must not leave the response of the turn before it.
-        (run / "response.txt").unlink(missing_ok=True)
+        (trial_dir / "response.txt").unlink(missing_ok=True)
         used = None
         if number > 1:
             used = Tokens.total([part.tokens or Tokens() for part in record.turn_records])
-        turn = Turn(prompt, number, len(prompts) > 1, session_id, used, choice)
+        turn = Turn(prompt, trial_dir, number, len(prompts) > 1, session_id, used, choice)
         # The adapter also reports the agent version, which belongs to the trial.
         part = TrialRecord()
         start = time.monotonic()
@@ -87,7 +106,7 @@ async def _run_turns(
                 raise RuntimeError(f"Turn {number} did not resume session {session_id}")
             if number < len(prompts) and part.session_id is None:
                 raise RuntimeError(f"Turn {number} did not report a session to resume")
-            directory = _keep_turn(run, part, number)
+            directory = _keep_turn(trial_dir, part, number)
             if case.needs_snapshots:
                 await snapshot(directory / "workspace")
         except Exception as error:
@@ -104,22 +123,24 @@ async def _run_on_host(
     execute: Callable[[Turn, TrialRecord], None],
     case: PortableCase,
     record: TrialRecord,
-    run: Path,
+    trial_dir: Path,
     choice: ModelChoice,
 ) -> None:
     async def in_thread(turn: Turn, part: TrialRecord) -> None:
         await asyncio.to_thread(execute, turn, part)
 
     async def snapshot(target: Path) -> None:
-        await asyncio.to_thread(shutil.copytree, run / "workspace", target, symlinks=True)
+        await asyncio.to_thread(shutil.copytree, trial_dir / "workspace", target, symlinks=True)
 
-    await _run_turns(case, record, run, in_thread, snapshot, choice)
+    await _run_turns(case, record, trial_dir, in_thread, snapshot, choice)
 
 
 async def _run_in_guest(
-    trial: GuestTrial, case: PortableCase, record: TrialRecord, workspace: Path, choice: ModelChoice
+    trial: GuestTrial, case: PortableCase, record: TrialRecord, trial_dir: Path, choice: ModelChoice
 ) -> None:
     guest = sandbox().as_type(GuestEnvironment)
+    guest.evidence_dir = trial_dir
+    workspace = trial_dir / "workspace"
     record.boundary = guest.boundary
     record.boundary_version = guest.version
 
@@ -129,7 +150,7 @@ async def _run_in_guest(
         finally:
             if trial.mocks:
                 # The guest keeps one list for all turns.
-                calls = await mocks.collect(guest, workspace.parent)
+                calls = await mocks.collect(guest, trial_dir)
                 part.mock_calls = calls[len(record.mock_calls or []) :]
 
     async def snapshot(target: Path) -> None:
@@ -140,7 +161,7 @@ async def _run_in_guest(
         if trial.mocks:
             await mocks.install(guest, trial.mocks)
         try:
-            await _run_turns(case, record, workspace.parent, execute, snapshot, choice)
+            await _run_turns(case, record, trial_dir, execute, snapshot, choice)
         except Exception:
             # Keep what the agent changed, but report why the agent run failed.
             try:
@@ -153,6 +174,32 @@ async def _run_in_guest(
         record.denied_requests = await guest.denied_requests()
 
 
+def _record_of(sample: EvalSample) -> TrialRecord:
+    """Return the record of the last attempt. A guest that did not start leaves only the error."""
+    if RECORD_KEY in sample.store:
+        return _load(sample.store[RECORD_KEY])
+    return TrialRecord(error=None if sample.error is None else sample.error.message)
+
+
+def _finish(logs: list[EvalLog], runner_name: str) -> int:
+    """Print the report and return the exit status."""
+    if not logs or logs[0].status != "success":
+        if logs and logs[0].error:
+            print(logs[0].error.message, file=sys.stderr)
+        print(f"Eval runner ({runner_name}) failed. Check the Inspect log.", file=sys.stderr)
+        return 2
+    samples = sorted(logs[0].samples or [], key=lambda sample: sample.epoch)
+    results = [
+        TrialResult(sample.epoch, _record_of(sample), sample.error is not None, len(sample.error_retries or []))
+        for sample in samples
+    ]
+    print(report(results))
+    for result in results:
+        if result.failed_to_run:
+            print(f"Trial {result.number} has a runner error: {result.record.error}", file=sys.stderr)
+    return exit_status(results)
+
+
 def evaluate_task(
     run: Path,
     case: str,
@@ -162,13 +209,15 @@ def evaluate_task(
     execute: Callable[[Turn, TrialRecord], None] | GuestTrial,
     agent_version: str | None = None,
     choice: ModelChoice = AGENT_DEFAULT,
+    trials: int = 1,
+    retries: int = 0,
 ) -> int:
-    """Run an agent callable and score its final workspace inside Inspect AI.
+    """Run an agent callable in each trial and score its final workspace inside Inspect AI.
 
     A plain `execute` runs on the host. A `GuestTrial` runs in a guest. `execute` runs one user turn and fills
     the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
+    Inspect runs a trial again only after an error, not after a failed check.
     """
-    workspace = run / "workspace"
     manifest = load_case((run / "case.toml").read_bytes())
 
     @solver
@@ -179,10 +228,12 @@ def evaluate_task(
             )
             start = time.monotonic()
             try:
+                trial_dir = await asyncio.to_thread(_new_trial_dir, run, state.epoch)
+                record.directory = trial_dir.relative_to(run).as_posix()
                 if isinstance(execute, GuestTrial):
-                    await _run_in_guest(execute, manifest, record, workspace, choice)
+                    await _run_in_guest(execute, manifest, record, trial_dir, choice)
                 else:
-                    await _run_on_host(execute, manifest, record, run, choice)
+                    await _run_on_host(execute, manifest, record, trial_dir, choice)
             except TimeoutError as error:
                 # Inspect treats this type as a sample limit and scores the trial.
                 record.error = _describe(error)
@@ -198,14 +249,17 @@ def evaluate_task(
         return solve
 
     def check_workspace(record: TrialRecord) -> Score:
-        response = run / "response.txt"
-        calls = run / mocks.CALLS_NAME
+        if record.directory is None:
+            raise RuntimeError("The trial has no directory")
+        trial_dir = run / record.directory
+        response = trial_dir / "response.txt"
+        calls = trial_dir / mocks.CALLS_NAME
         results = checks.run_checks(
             run / "case.toml",
-            workspace,
+            trial_dir / "workspace",
             response if response.exists() else None,
             calls if calls.exists() else None,
-            run / TURNS_NAME,
+            trial_dir / TURNS_NAME,
         )
         record.checks = results
         record.outcome = Outcome.PASS if all(result.passed for result in results) else Outcome.FAIL
@@ -246,20 +300,13 @@ def evaluate_task(
             log_dir=str(run / "logs"),
             log_format="eval",
             display="plain",
+            epochs=trials,
+            retry_on_error=retries,
+            # A trial with an error gets no score, and the other trials continue.
+            fail_on_error=False,
+            max_samples=MAX_PARALLEL_TRIALS,
+            max_sandboxes=MAX_PARALLEL_TRIALS,
         )
     finally:
         GuestEnvironment.destroy_leftovers()
-    samples = (logs[0].samples or []) if logs else []
-    if samples and RECORD_KEY in samples[0].store:
-        print(_load(samples[0].store[RECORD_KEY]).summary())
-    if not logs or logs[0].status != "success":
-        if logs and logs[0].error:
-            print(logs[0].error.message, file=sys.stderr)
-        print(f"Eval runner ({runner_name}) failed. Check the Inspect log and {runner_name}.stderr.", file=sys.stderr)
-        return 2
-    scores = (samples[0].scores or {}) if samples else {}
-    result = scores.get("workspace_checks")
-    if result is None or not isinstance(result.value, dict):
-        print("Inspect did not record a workspace score.", file=sys.stderr)
-        return 2
-    return 0 if all(value == CORRECT for value in result.value.values()) else 1
+    return _finish(logs, runner_name)

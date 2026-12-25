@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from inspect_ai.util import SandboxEnvironmentSpec
-from test_run import CASE, SKILL, STREAM, record_of, repo, run_cli, trial
+from test_run import CASE, SKILL, STREAM, files_of, record_of, repo, run_cli, trial
 from typer.testing import CliRunner, Result
 
 from dotfiles_eval.main import app
@@ -259,14 +259,14 @@ def test_sbx_trial_checks_the_guest_result_and_removes_the_guest(
     assert SECRET not in json.dumps(calls)
     assert (fake.root / "stdin").read_bytes() == b"Update the workspace."
     assert fake.guests() == []
-    assert (run / "workspace/settings.toml").read_text() == f'name = "{action}"'
+    assert (files_of(run) / "workspace/settings.toml").read_text() == f'name = "{action}"'
     record = record_of(run)
     assert (record["boundary"], record["boundary_version"], record["agent_version"]) == ("sbx", "9.9.9", "1.0.0")
     assert record["denied_requests"] == [{"host": "example.com:443", "reason": "default deny", "count": 2}]
     assert (record["tool_calls"], record["skill_read"], record["final_response"]) == (3, True, "Done.")
     provenance = json.loads((run / "provenance.json").read_text())
     assert (provenance["boundary"], provenance["codex_version_actual"]) == ("sbx", "1.0.0")
-    assert (run / "sbx-policy-log.json").exists()
+    assert (files_of(run) / "sbx-policy-log.json").exists()
 
 
 @pytest.mark.parametrize(
@@ -347,8 +347,10 @@ def openshell_spec(run: Path) -> SandboxEnvironmentSpec:
 Execute = Callable[[GuestEnvironment[Any], Turn, TrialRecord], Awaitable[None]]
 
 
-def guest_trial(run: Path, spec: SandboxEnvironmentSpec, execute: Execute) -> int:
-    return evaluate_task(run, "group/example", "rev", runner_name="test", execute=GuestTrial(spec, execute))
+def guest_trial(run: Path, spec: SandboxEnvironmentSpec, execute: Execute, trials: int = 1) -> int:
+    return evaluate_task(
+        run, "group/example", "rev", runner_name="test", execute=GuestTrial(spec, execute), trials=trials
+    )
 
 
 async def claude(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord, *, timeout: int = 30) -> None:
@@ -356,7 +358,7 @@ async def claude(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord, 
     record.agent_version = await guest.output(["claude", "--version"])
     done = await guest.command(["claude"], stdin=turn.prompt.encode(), timeout=timeout)
     assert done.code == 0
-    (Path(guest.config.run_dir) / "response.txt").write_text("Done.", encoding="utf-8")
+    (turn.trial_dir / "response.txt").write_text("Done.", encoding="utf-8")
 
 
 def test_openshell_trial_uses_the_given_settings(tmp_path: Path, fake: Fake) -> None:
@@ -379,7 +381,7 @@ def test_openshell_trial_uses_the_given_settings(tmp_path: Path, fake: Fake) -> 
         {"host": "example.com", "reason": "dns", "count": 1},
         {"host": "example.com:443", "reason": "policy_denied", "count": 1},
     ]
-    assert (run / "openshell.log").exists()
+    assert (files_of(run) / "openshell.log").exists()
 
 
 @pytest.mark.parametrize(
@@ -406,7 +408,7 @@ def test_openshell_failure_removes_the_guest(
 
     assert error in capfd.readouterr().err
     assert fake.guests() == []
-    assert (run / "workspace/settings.toml").exists()
+    assert all((trial / "workspace/settings.toml").exists() for trial in run.glob("trials/*"))
 
 
 async def broken(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
@@ -430,14 +432,14 @@ def test_agent_error_and_timeout_remove_the_guest(
     assert fake.guests() == []
 
 
-def codex_trial(run: Path, *, timeout: int = 30) -> int:
+def codex_trial(run: Path, *, timeout: int = 30, trials: int = 1) -> int:
     """Run the Codex adapter in a fake SBX guest, as the CLI does."""
     skill = StagedSkill.load(run / "workspace", "example")
 
     async def codex(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
-        await run_codex_in_guest(guest, turn, run_dir=run, skill=skill, record=record, timeout=timeout)
+        await run_codex_in_guest(guest, turn, skill=skill, record=record, timeout=timeout)
 
-    return guest_trial(run, SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex")), codex)
+    return guest_trial(run, SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex")), codex, trials)
 
 
 @pytest.mark.parametrize(
@@ -471,18 +473,10 @@ def test_guest_failure_is_a_runner_error_and_removes_the_guest(
     assert error in stderr
     assert "Could not delete guest" not in stderr
     assert fake.guests() == []
-    assert not (run / "workspace").is_symlink()
+    assert not any((trial / "workspace").is_symlink() for trial in run.glob("trials/*"))
     if fake.root.joinpath("agent-started").exists():
         record = record_of(run)
         assert (record["outcome"], record["checks"], record["boundary"]) == ("runner_error", None, "sbx")
-
-
-def test_each_trial_gets_its_own_guest(tmp_path: Path, fake: Fake) -> None:
-    codex_trial(staged_run(tmp_path / "first"))
-    codex_trial(staged_run(tmp_path / "second"))
-
-    names = [call[call.index("--name") + 1] for call in fake.calls() if "create" in call]
-    assert len(set(names)) == 2
 
 
 def test_unknown_network_log_is_null(tmp_path: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:

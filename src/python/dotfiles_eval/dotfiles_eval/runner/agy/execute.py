@@ -29,8 +29,6 @@ def run_agy(
     turn: Turn,
     *,
     isolated_root: Path,
-    run_dir: Path,
-    workspace: Path,
     env: dict[str, str],
     config: Config | None = None,
     timeout: int = 600,
@@ -40,6 +38,7 @@ def run_agy(
     Put `isolated_root` outside the repo, so that `agy` does not walk up and load the repo's AGENTS.md.
     Use the same one for all turns, because a resumed conversation keeps its paths.
     """
+    run_dir, workspace = turn.trial_dir, turn.workspace
     effective = config or Config()
     resume = [] if turn.session_id is None else ["--conversation", turn.session_id]
     command = ["agy", *effective.to_args(), *resume, "--print", turn.prompt]

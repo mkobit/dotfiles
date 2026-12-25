@@ -131,8 +131,8 @@ python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> 
 The turns directory has one directory for each turn, such as `1/`. Each one can have `workspace/`, `response.txt`, and `calls.jsonl`.
 
 ```sh
-# The run directory of a trial has this layout.
-python3 src/python/dotfiles_eval/dotfiles_eval/checks.py case.toml workspace response.txt --turns turns
+# A trial directory, such as trials/1, has this layout.
+python3 src/python/dotfiles_eval/dotfiles_eval/checks.py ../../case.toml workspace response.txt --turns turns
 ```
 
 It prints a JSON result for each check.

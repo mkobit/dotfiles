@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from test_guest import SECRET, Fake, cli_trial, fake
-from test_run import SKILL, SKILL_PATH, STAGED, ndjson, record_of, repo
+from test_run import SKILL, SKILL_PATH, STAGED, files_of, ndjson, record_of, repo
 
 from dotfiles_eval.record import TurnRecord
 from dotfiles_eval.runner import claude_events
@@ -80,7 +80,7 @@ def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake, action: str,
     assert code == exit_status, output
     assert fake.guests() == []
     assert SECRET not in json.dumps(fake.calls())
-    assert (run / "workspace/settings.toml").read_text() == f'name = "{action}"'
+    assert (files_of(run) / "workspace/settings.toml").read_text() == f'name = "{action}"'
     record = record_of(run)
     assert (record["boundary"], record["boundary_version"], record["agent_version"]) == ("openshell", "8.8.8", "2.0.0")
     assert (record["turns"], record["tool_calls"], record["failed_calls"]) == (1, 2, 1)
