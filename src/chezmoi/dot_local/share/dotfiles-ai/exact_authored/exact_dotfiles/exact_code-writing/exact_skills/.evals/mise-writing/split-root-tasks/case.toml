@@ -1,8 +1,8 @@
 version = 1
 prompt = """
-Use the mise-writing skill. Split the short tasks in this project's root
+Use the mise-writing skill. Split the short tasks in this project's shared
 Mise config into separate files for the check and build groups. Use Mise's
-config subfolder structure. Keep the shared setting in the root config,
+config subfolder structure. Keep the shared setting in the shared config,
 and preserve the task names and command strings.
 """
 
@@ -12,12 +12,12 @@ source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/
 
 [[checks]]
 type = "toml-absent"
-file = "mise.toml"
+file = ".mise/config.toml"
 key = ["tasks"]
 
 [[checks]]
 type = "toml-equals"
-file = "mise.toml"
+file = ".mise/config.toml"
 key = ["env", "DEMO_PROJECT"]
 value = "sample-catalog"
 
