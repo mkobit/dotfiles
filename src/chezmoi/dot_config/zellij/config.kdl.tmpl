@@ -130,3 +130,13 @@ theme {{ toJson . }}
 // https://zellij.dev/documentation/options#default_layout
 default_layout {{ includeTemplate "kdl/value" . }}
 {{- end }}
+{{- with get $config "bars_hidden_on_start" }}
+
+// Hide specified bars when starting a new session (toggle via ToggleBars).
+bars_hidden_on_start {{ includeTemplate "kdl/value" . }}
+{{- end }}
+{{- if hasKey $config "mode_hints_when_bars_hidden" }}
+
+// Show compact corner key hints when entering a mode while status-bar is hidden.
+mode_hints_when_bars_hidden {{ $config.mode_hints_when_bars_hidden }}
+{{- end }}
