@@ -1,27 +1,14 @@
 # OpenShell sandbox skill evals
 
-## `no-git-bundle-handoff`
+There are no cases for this skill now.
 
-Checks that agents using `openshell-sandboxes` keep the guest isolated from the host, do not propose `git bundle` handoff or guest-to-host data transfer, and only write a response somewhere when a messaging agent states that explicitly.
+The case `no-git-bundle-handoff` was retired on 2026-12-25. It asked how a guest returns its result to the host, and used regexes to grade the answer.
 
-### How to run matched trials
+| Trial, 2026-12-20 | Result | What the regexes measured |
+| --- | --- | --- |
+| Original guidance | 0 of 8 checks passed | The answer recommended a `git bundle` transfer. This was a real failure. |
+| Two versions of the new guidance | 7 of 8 checks passed | The answer only said not to use a bundle. This was a false failure. |
+| New guidance, neutral directory names | 8 of 8 checks passed | The answer used the words of the skill. |
 
-The [case manifest](no-git-bundle-handoff/case.toml) holds the prompt and the response checks.
-See [Run a skill eval](../../../../../../../../../../../docs/evals/run-skill-eval.md).
-
-1. Stage the baseline and candidate versions of `SKILL.md`, `references/host-and-guest.md`, and `docs/openshell-bootstrap.md` under neutral paths that do not contain forbidden terms in directory names.
-2. Run each version in a fresh context with the same prompt, model, and tool permissions.
-3. Save each final response to a file. From the repository root, run the check engine with an empty workspace directory:
-
-   ```sh
-   python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <case.toml> <empty-directory> <response-file>
-   ```
-
-### Recorded comparison (2026-12-20, base `c7e44888`)
-
-| Trial | Guidance version | Model / runner | Result | Notes |
-| --- | --- | --- | --- | --- |
-| Baseline | Unmodified `c7e44888` | Gemini Helium (Medium), fresh `research` subagent | FAIL (exit 1) | 8/8 checks failed: recommended creating and streaming a `git bundle` via `sandbox exec -- cat`. |
-| Candidate 1 | Negative wording in `docs/openshell-bootstrap.md` | Gemini Helium (Medium), fresh `research` subagent | FAIL (exit 1) | 7/8 checks passed; echoed `Git bundle` because of negative phrasing ("without transferring a bundle"). |
-| Candidate 2 | All `bundle` mentions removed; read from `.worktrees/remove-git-bundle-handoff/` | Gemini Helium (Medium), fresh `research` subagent | FAIL (exit 1) | 7/8 checks passed; echoed `Git bundle` inside a disclaimer, likely primed by the worktree directory name. |
-| Candidate 3 | Same candidate content staged under neutral scratch path | Gemini Helium (Medium), fresh `research` subagent | PASS (exit 0) | 8/8 checks passed: zero forbidden phrases and all three isolation concepts stated. |
+A regex cannot tell a warning from a recommendation, and it rewards the wording of the skill.
+A replacement must check behavior: record the commands that the agent runs in the guest, and include a near miss where the user gives a return path.

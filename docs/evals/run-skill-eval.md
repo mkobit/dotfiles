@@ -36,7 +36,7 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
 
    ```sh
    mise run eval:skill --case mise-writing/split-root-tasks
-   mise run eval:skill --case openshell-sandboxes/no-git-bundle-handoff --model gemini-helium-medium --effort medium
+   mise run eval:skill --case mise-writing/split-root-tasks --model gemini-helium-medium --effort medium
    mise run eval:skill --runner codex --case mise-writing/split-root-tasks
    ```
 
