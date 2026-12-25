@@ -3,7 +3,9 @@
 # Docs: https://zellij.dev/documentation/configuration
 
 [zellij.config]
+bars_hidden_on_start          = "status-bar"
 default_layout                = "zjstatus"
+mode_hints_when_bars_hidden   = true
 scrollback_lines_to_serialize = 75000
 show_startup_tips             = true
 theme                         = "tokyo-night"
@@ -38,7 +40,9 @@ location = "zellij:plugin-manager"
 location = "zellij:session-manager"
 
 [zellij.plugins.status-bar]
-location = "zellij:status-bar"
+location = "zellij:bars"
+[zellij.plugins.status-bar.config]
+role = "status-bar"
 
 [zellij.plugins.strider]
 location = "zellij:strider"
@@ -82,4 +86,7 @@ welcome_screen = true
                 floating true
                 close_on_exit true
             }
+        }"""
+"alt-slash-toggle-status-bar" = """bind "Alt /" {
+            ToggleBars "status-bar"
         }"""
