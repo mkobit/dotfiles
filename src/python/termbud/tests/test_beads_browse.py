@@ -132,8 +132,8 @@ def test_run_browse_auto_opened_does_not_lock_zellij_mode(monkeypatch: pytest.Mo
     assert ("switch-mode", "locked") in zellij_calls
 
 
-def test_owner_watchdog_aborts_when_owners_die(tmp_path: Path):
-    sock = tmp_path / "watchdog.sock"
+def test_owner_watchdog_aborts_when_owners_die(socket_dir: Path):
+    sock = socket_dir / "watchdog.sock"
     # Write a guaranteed-dead PID directly to the owners file.
     owners_path(sock).write_text(json.dumps([999_999_999]), encoding="utf-8")
 

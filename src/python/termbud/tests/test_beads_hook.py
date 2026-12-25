@@ -204,13 +204,15 @@ def test_handle_hook_auto_opens_unfocused_pane_when_socket_absent(monkeypatch: p
     assert active_owners(sock) == [os.getpid()]
 
 
-def test_handle_hook_reloads_existing_socket_without_spawning(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_handle_hook_reloads_existing_socket_without_spawning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, socket_dir: Path
+):
     monkeypatch.setenv("ZELLIJ", "0")
     monkeypatch.setenv("ZELLIJ_SESSION_NAME", "dev")
     monkeypatch.delenv("BEADS_ISSUE_PREFIX", raising=False)
     repo = _make_beads_repo(tmp_path)
     state = tmp_path / "state"
-    run = tmp_path / "run"
+    run = socket_dir
     sock = socket_path("dev", "proj-123", base_runtime_dir=run)
     received, _, thread = _start_unix_http_server(sock)
 
@@ -233,11 +235,13 @@ def test_handle_hook_reloads_existing_socket_without_spawning(monkeypatch: pytes
     assert "beads _list" in received[0]
 
 
-def test_handle_hook_close_sends_abort_only_when_last_owner_exits(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_handle_hook_close_sends_abort_only_when_last_owner_exits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, socket_dir: Path
+):
     monkeypatch.setenv("ZELLIJ", "0")
     monkeypatch.setenv("ZELLIJ_SESSION_NAME", "dev")
     repo = _make_beads_repo(tmp_path)
-    run = tmp_path / "run"
+    run = socket_dir
     sock = socket_path("dev", "proj-123", base_runtime_dir=run)
     register_owner(sock, os.getpid())
     register_owner(sock, os.getppid())
