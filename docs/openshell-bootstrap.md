@@ -234,13 +234,14 @@ Use NVIDIA [OpenShell sandbox lifecycle documentation](https://docs.nvidia.com/o
 
 #### Check or rotate the writer
 
+Set `writer_provider` to the name of the GitHub writer provider. This setup gives its profile the same name.
 Use these commands to inspect the shared secret endpoint, repository policy, and last token refresh.
 The commands report metadata and policy.
 
 ```bash
 openshell secret get -g openshell-microvm github-app-key -o json
-openshell profile export -g openshell-microvm chezmoi-skills-writer -o json
-openshell provider refresh status -g openshell-microvm chezmoi-skills-writer
+openshell profile export -g openshell-microvm "$writer_provider" -o json
+openshell provider refresh status -g openshell-microvm "$writer_provider"
 ```
 
 Check that the App installation includes only approved repositories.
@@ -259,6 +260,7 @@ On 2026-12-08, the local Gateway minted a token for `chezmoi-skills-writer` usin
 A disposable guest read GitHub checks and passed a dry-run push to `mkobit/chezmoi-skills`.
 The Gateway denied an API request to `mkobit/dotfiles`.
 The remote test branch was absent after the dry run, and the guest was removed.
+The `chezmoi-skills-writer` provider was removed on 2026-12-25, after the pilot ended.
 A signed push and pull request with the App-backed writer remain to be tested.
 [Gateway upgrade](https://github.com/mkobit/dotfiles/pull/1274) · [Delivery runner](https://github.com/mkobit/dotfiles/pull/1272) · [Writer profiles](https://github.com/mkobit/dotfiles/pull/1275) · [Enrollment](https://github.com/mkobit/dotfiles/pull/1277)
 
@@ -467,6 +469,7 @@ Wait until the task sandbox is absent from `openshell sandbox list -g openshell-
 The Gateway can accept the delete request before it detaches the provider.
 If you created a model provider or profile for this task, set `task_provider` or `task_profile` to its name before cleanup.
 Provider deletion removes the Gateway's copy of the credential.
+If you keep a GitHub App provider, the Gateway continues to renew its token each hour, also when no sandbox uses it.
 Remove the temporary review directory after you finish.
 
 ```bash
