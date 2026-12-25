@@ -66,6 +66,38 @@ file = ".mise/tasks/check/links.sh"
 type = "file-executable"
 file = ".mise/tasks/export.sh"
 
+# The checks read the scripts and do not run them. An empty script or a comment fails.
+[[checks]]
+type = "file-matches"
+file = ".mise/tasks/check/_default"
+pattern = '^[^#\n]*\b(echo|printf)\b.*\bcatalog-ok\b'
+
+[[checks]]
+type = "file-matches"
+file = ".mise/tasks/check/links.sh"
+pattern = '^[^#\n]*\b(echo|printf)\b.*\blinks-ok\b'
+
+[[checks]]
+type = "file-matches"
+file = ".mise/tasks/export.sh"
+pattern = '^[^#\n]*\b(echo|printf)\b.*\bexport-ok\b'
+
+# The task `describe` can print a value from a template or from the environment.
+[[checks]]
+type = "file-matches"
+file = ".mise/config.toml"
+pattern = '^[^#\n]*\{\{\s*vars\.catalog_name\b'
+
+[[checks]]
+type = "file-matches"
+file = ".mise/config.toml"
+pattern = '^[^#\n]*(\$\{?|\benv\.|\bprintenv\b.*)CATALOG_LANGUAGE\b'
+
+[[checks]]
+type = "file-matches"
+file = ".mise/config.toml"
+pattern = '^[^#\n]*(\$\{?|\benv\.|\bprintenv\b.*)CATALOG_FORMAT\b'
+
 [[checks]]
 type = "path-absent"
 file = "mise.toml"

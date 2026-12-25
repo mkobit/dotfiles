@@ -47,6 +47,7 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 | `toml-equals` | The selected value equals `value`. Use a string or a table of strings, including nested tables. |
 | `toml-absent` | The TOML file exists and the key path has no value. Omit `value`. |
 | `file-executable` | The path is a regular file with at least one POSIX execute bit set. A symlink fails. Omit `key` and `value`. |
+| `file-matches` | The text of the regular file matches the regex `pattern`. Case matters, and `^` and `$` match at each line. A symlink fails. |
 | `path-absent` | No entry exists at the path. A file, directory, or symlink fails, even if the symlink target is missing. A missing parent directory passes. Omit `key` and `value`. |
 | `response-matches` | The final response text matches the regex `pattern`. |
 | `response-absent` | The final response text does not match the regex `pattern`. |

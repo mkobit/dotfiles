@@ -72,6 +72,11 @@ class PatternModel(CaseModel):
         return value
 
 
+class FileMatches(PatternModel, TurnCheck):
+    type: Literal["file-matches"]
+    file: RelativePath
+
+
 class ResponseCheck(PatternModel, TurnCheck):
     ignore_case: bool = True
 
@@ -119,6 +124,7 @@ type Check = Annotated[
     TomlEquals
     | TomlAbsent
     | FileExecutable
+    | FileMatches
     | PathAbsent
     | ResponseMatches
     | ResponseAbsent
@@ -158,7 +164,8 @@ class PortableCase(CaseModel):
     @property
     def needs_snapshots(self) -> bool:
         """Whether a check reads the files after a turn that is not the last one."""
-        return any(isinstance(check, TomlCheck | FileExecutable | PathAbsent) and check.turn for check in self.checks)
+        files = TomlCheck | FileExecutable | FileMatches | PathAbsent
+        return any(isinstance(check, files) and check.turn for check in self.checks)
 
     @model_validator(mode="after")
     def _checked_commands_are_mocked(self) -> Self:
