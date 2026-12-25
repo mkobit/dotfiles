@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 # Change this when the same input can give a different result or output shape.
-ENGINE_VERSION = 3
+ENGINE_VERSION = 4
 CASE_FORMAT_VERSION = 1
 COMMAND = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 PATH = re.compile(r"^(?!(?:[^/]+/)*(?:[.]|[.][.]|[.]git)(?:/|$))[.A-Za-z0-9_-]+(?:/[.A-Za-z0-9_-]+)*(?![\s\S])")
@@ -30,6 +30,7 @@ FIELDS = {
     "toml-equals": {"file", "key", "value"},
     "toml-absent": {"file", "key"},
     "file-executable": {"file"},
+    "file-matches": {"file", "pattern"},
     "path-absent": {"file"},
     "response-matches": {"pattern", "ignore_case"},
     "response-absent": {"pattern", "ignore_case"},
@@ -167,7 +168,10 @@ def _file_check(check: dict[str, Any], workspace: Path) -> bool:
         raise ValueError("expected a regular file inside the workspace")
     if kind == "file-executable":
         return bool(mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
-    document = tomllib.loads((workspace / check["file"]).read_bytes().decode("utf-8"))
+    text = (workspace / check["file"]).read_bytes().decode("utf-8")
+    if kind == "file-matches":
+        return re.search(check["pattern"], text, re.MULTILINE) is not None
+    document = tomllib.loads(text)
     return _lookup(document, check["key"]) == (check["value"] if kind == "toml-equals" else None)
 
 
@@ -273,9 +277,11 @@ def _label(check: dict[str, Any]) -> str:
         return f"{check['type']} {names[0]} before {names[1]}"
     if "command" in check:
         return f"{check['type']} {check['command']} {check['pattern']!r}"
-    if "pattern" in check:
+    if "file" not in check:
         return f"{check['type']} {check['pattern']!r}"
     label = f"{check['type']} {check['file']}"
+    if "pattern" in check:
+        label += f" {check['pattern']!r}"
     if "key" in check:
         label += " " + ".".join(map(str, check["key"]))
     return label

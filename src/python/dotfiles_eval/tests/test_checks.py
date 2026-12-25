@@ -165,6 +165,16 @@ def test_toml_absent_rejects_a_symlink(tmp_path: Path) -> None:
     )
 
 
+def test_file_matches_reads_lines_of_a_regular_file(tmp_path: Path) -> None:
+    body = "\n[[checks]]\ntype = \"file-matches\"\nfile = \"task\"\npattern = '^echo done$'\n"
+    path = tmp_path / "task"
+    assert not grade_manifest(tmp_path, body), "a missing file must fail"
+    path.write_text("#!/bin/sh\necho done\n", encoding="utf-8")
+    assert grade_manifest(tmp_path, body)
+    path.write_text("#!/bin/sh\n# echo done\n", encoding="utf-8")
+    assert not grade_manifest(tmp_path, body)
+
+
 def test_response_checks_match_and_reject_patterns(tmp_path: Path) -> None:
     body = """
 [[checks]]
@@ -206,6 +216,8 @@ ignore_case = false
         'type = "response-matches"\npattern = "[unclosed"',
         'type = "response-absent"\npattern = ""',
         'type = "response-absent"\npattern = "a"\nignore_case = 1',
+        'type = "file-matches"\nfile = "task"',
+        'type = "file-matches"\nfile = "task"\npattern = "["',
         'type = "command-called"\ncommand = "../tool"\npattern = "a"',
         'type = "command-not-called"\ncommand = "tool"',
         'type = "command-not-called"\ncommand = "tool"\npattern = "["',
