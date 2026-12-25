@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from termbud.beads_hook import (
+    _reload_action_for,
     active_owners,
     handle_hook,
     load_mentions,
@@ -283,3 +284,11 @@ def test_main_emits_empty_json_for_agy_even_on_invalid_stdin(
 
 def test_send_fzf_action_returns_false_when_missing(tmp_path: Path):
     assert send_fzf_action(tmp_path / "missing.sock", "abort") is False
+
+
+def test_reload_action_quotes_paths_with_spaces(tmp_path: Path):
+    repo = tmp_path / "my repo"
+    scope = tmp_path / "my scope.scope"
+    action = _reload_action_for(repo, scope)
+    assert f"'{repo}'" in action
+    assert f"'{scope}'" in action

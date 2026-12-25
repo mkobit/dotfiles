@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -362,8 +363,8 @@ def _spawn_floating_browser(
 
 
 def _reload_action_for(repo_root: Path, scope_file: Path) -> str:
-    termbud_bin = _resolve_termbud_bin()
-    return f"reload({termbud_bin} beads _list --cwd {repo_root} --scope-file {scope_file})"
+    termbud_bin = shlex.quote(_resolve_termbud_bin())
+    return f"reload({termbud_bin} beads _list --cwd {shlex.quote(str(repo_root))} --scope-file {shlex.quote(str(scope_file))})"
 
 
 def notify_or_open_browser(

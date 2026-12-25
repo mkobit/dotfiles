@@ -32,6 +32,10 @@ export default function beadsCollector(pi: {
     sendHook({ cwd: cwdOf(ctx), event: "input", prompt: event.text ?? event.input ?? event });
   });
 
+  pi.on("tool_call", (event, ctx) => {
+    sendHook({ cwd: cwdOf(ctx), event: "tool_call", tool_input: event.input ?? event.args ?? event });
+  });
+
   pi.on("tool_result", (event, ctx) => {
     sendHook({ cwd: cwdOf(ctx), event: "tool_result", tool_input: event.input, tool_output: event.result ?? event.content });
   });

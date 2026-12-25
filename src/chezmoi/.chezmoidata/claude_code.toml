@@ -32,6 +32,13 @@ type = "command"
 command = "termbud-beads-hook --agent claude"
 async = true
 
+[[claude_code.settings.hooks.PreToolUse]]
+matcher = ""
+[[claude_code.settings.hooks.PreToolUse.hooks]]
+type = "command"
+command = "termbud-beads-hook --agent claude"
+async = true
+
 [[claude_code.settings.hooks.PostToolUse]]
 matcher = ""
 [[claude_code.settings.hooks.PostToolUse.hooks]]
