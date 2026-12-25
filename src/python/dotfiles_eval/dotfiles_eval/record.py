@@ -81,6 +81,8 @@ class TurnRecord(RecordModel):
     duration_seconds: float | None = None
     skill_read: bool | None = None
     final_response: str | None = None
+    # The models that the main agent used, in order of first use.
+    models: list[str] | None = None
     mock_calls: list[MockCall] | None = None
     # The agent session, which the next turn resumes.
     session_id: str | None = None
@@ -98,6 +100,9 @@ class TrialRecord(TurnRecord):
     boundary: str = "none"
     boundary_version: str | None = None
     agent_version: str | None = None
+    # What the user selected. `None` is the default of the agent.
+    selected_model: str | None = None
+    selected_effort: str | None = None
     denied_requests: list[DeniedRequest] | None = None
 
     def add_turn(self, turn: TurnRecord) -> None:
@@ -111,6 +116,9 @@ class TrialRecord(TurnRecord):
         reads = [t.skill_read for t in self.turn_records]
         self.skill_read = True if True in reads else None if None in reads else False
         self.final_response = turn.final_response
+        models = [t.models for t in self.turn_records if t.models is not None]
+        known = len(models) == len(self.turn_records)
+        self.models = list(dict.fromkeys(name for part in models for name in part)) if known else None
         self.session_id = turn.session_id
         calls = [t.mock_calls for t in self.turn_records if t.mock_calls is not None]
         self.mock_calls = [call for part in calls for call in part] if calls else None
@@ -127,6 +135,7 @@ class TrialRecord(TurnRecord):
         denied = None if self.denied_requests is None else len(self.denied_requests)
         boundary = self.boundary if self.boundary_version is None else f"{self.boundary} {self.boundary_version}"
         token_text = f"input {known(tokens.input_tokens)} (cached {known(tokens.cached_input_tokens)})"
+        models = None if self.models is None else ", ".join(self.models)
         lines = [
             "Trial record:",
             f"  outcome: {self.outcome.value.replace('_', ' ')}",
@@ -134,6 +143,7 @@ class TrialRecord(TurnRecord):
             f"  checks passed: {known(passed)}",
             f"  boundary: {boundary}",
             f"  agent version: {known(self.agent_version)}",
+            f"  model: {known(models)}, effort: {self.selected_effort or 'agent default'}",
             f"  denied network hosts: {known(denied)}",
             *([f"  calls to mocked commands: {len(self.mock_calls)}"] if self.mock_calls is not None else []),
             f"  turns: {known(self.turns)}",

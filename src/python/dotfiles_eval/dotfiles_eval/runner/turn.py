@@ -1,8 +1,31 @@
 """One user turn of a trial, as an adapter gets it."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 from dotfiles_eval.record import Tokens, TurnRecord
+
+
+class Effort(StrEnum):
+    """Reasoning effort levels. A CLI or a model can permit fewer."""
+
+    NONE = "none"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    XHIGH = "xhigh"
+    MAX = "max"
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    """What the user selected. `None` uses the default of the agent."""
+
+    model: str | None = None
+    effort: Effort | None = None
+
+
+AGENT_DEFAULT = ModelChoice()
 
 
 @dataclass(frozen=True)
@@ -15,6 +38,7 @@ class Turn:
     session_id: str | None = None
     # The tokens of all earlier turns.
     used: Tokens | None = None
+    choice: ModelChoice = AGENT_DEFAULT
 
     def log_name(self, name: str) -> str:
         """Name the output files. The first turn uses the plain name."""

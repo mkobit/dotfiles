@@ -42,9 +42,12 @@ async def run_claude_in_guest(
     session = [] if turn.keep_session else ["--no-session-persistence"]
     if turn.session_id is not None:
         session += ["--resume", turn.session_id]
+    choice = turn.choice
+    model = [] if choice.model is None else ["--model", choice.model]
+    effort = [] if choice.effort is None else ["--effort", choice.effort.value]
     await run_in_guest(
         guest,
-        [COMMAND[0], *session, *COMMAND[1:]],
+        [COMMAND[0], *session, *model, *effort, *COMMAND[1:]],
         turn,
         name="claude",
         label="claude",

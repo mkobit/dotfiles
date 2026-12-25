@@ -221,12 +221,14 @@ def cli(*args: str) -> list[str]:
     return [sys.executable, "-c", "from dotfiles_eval.main import entrypoint; entrypoint()", *args]
 
 
-def cli_trial(repo: Path, runner: str, guest: str, **env: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+def cli_trial(
+    repo: Path, runner: str, guest: str, *options: str, **env: str
+) -> tuple[subprocess.CompletedProcess[str], Path]:
     before = set((repo / ".scratch").glob("skill-eval.*"))
     # Keep the input open, as a terminal does. A trial that reads it does not finish.
     read_end, write_end = os.pipe()
     result = subprocess.run(
-        cli("--runner", runner, "--guest", guest, "--case", "group/example"),
+        cli("--runner", runner, "--guest", guest, "--case", "group/example", *options),
         cwd=repo,
         env=os.environ | env,
         stdin=read_end,
@@ -303,7 +305,7 @@ def test_interrupt_removes_the_guest(repo: Path, fake: Fake, env: dict[str, str]
         ("--runner", "codex", "--guest", "openshell"),
         ("--runner", "claude"),
         ("--runner", "claude", "--guest", "sbx"),
-        ("--runner", "claude", "--guest", "openshell", "--model", "sonnet"),
+        ("--runner", "claude", "--guest", "openshell", "--effort", "none"),
         ("--runner", "codex", "--guest", "sbx", "--login"),
     ],
 )

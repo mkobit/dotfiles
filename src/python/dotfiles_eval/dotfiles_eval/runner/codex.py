@@ -1,5 +1,6 @@
 """Execute one non-interactive trial using Codex CLI."""
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -22,11 +23,31 @@ GUEST_COMMAND = [
 ]
 
 
+# The event stream does not name the model, but the session file does.
+READ_SESSION = 'cat "${CODEX_HOME:-$HOME/.codex}"/sessions/*/*/*/rollout-*-"$1".jsonl'
+
+
 def _session(turn: Turn) -> list[str]:
     """The last arguments of `codex exec`. The prompt comes from standard input."""
-    keep = [] if turn.keep_session else ["--ephemeral"]
+    choice = turn.choice
+    model = [] if choice.model is None else ["--model", choice.model]
+    # Codex 0.179 has no `--effort`. Later versions accept this setting too.
+    effort = [] if choice.effort is None else ["-c", f'model_reasoning_effort="{choice.effort.value}"']
     resume = [] if turn.session_id is None else ["resume", turn.session_id]
-    return [*keep, *resume, "-"]
+    return [*model, *effort, *resume, "-"]
+
+
+def _models(session: str) -> list[str] | None:
+    """Return the model of the last turn in a session file, or `None` if the file does not show it."""
+    model = None
+    for line in session.splitlines():
+        try:
+            entry = json.loads(line)
+            if entry["type"] == "turn_context":
+                model = entry["payload"]["model"]
+        except ValueError, KeyError, TypeError:
+            continue
+    return [model] if isinstance(model, str) else None
 
 
 def _reader(turn: Turn, skill: StagedSkill, record: TrialRecord) -> ReadStream:
@@ -86,6 +107,9 @@ def run_codex(
             if code != 0:
                 process_problem = f"codex exec exited with status {code}"
     finish(run_dir, name, record, _reader(turn, skill, record), process_problem)
+    for path in Path(env["CODEX_HOME"], "sessions").rglob("rollout-*.jsonl"):
+        if path.stem.endswith(f"-{record.session_id}"):
+            record.models = _models(path.read_text(encoding="utf-8"))
 
 
 async def run_codex_in_guest(
@@ -110,3 +134,6 @@ async def run_codex_in_guest(
         read_stream=_reader(turn, skill, record),
         timeout=timeout,
     )
+    if record.session_id is not None:
+        session = await guest.command(["sh", "-c", READ_SESSION, "sh", record.session_id], login_shell=False)
+        record.models = _models(session.stdout.decode(errors="replace"))

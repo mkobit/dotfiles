@@ -15,7 +15,16 @@ from typing import Annotated
 import typer
 
 from dotfiles_eval import checks
-from dotfiles_eval.runner import MOCKS_NEED_A_GUEST, SUPPORTED_GUESTS, GuestKind, RunnerKind, agy, evaluate
+from dotfiles_eval.runner import (
+    MOCKS_NEED_A_GUEST,
+    SUPPORTED_GUESTS,
+    Effort,
+    GuestKind,
+    ModelChoice,
+    RunnerKind,
+    agy,
+    evaluate,
+)
 from dotfiles_eval.runner.guest import OpenShellConfig
 from dotfiles_eval.schema import CommandCheck, CommandOrder, ResponseCheck, load_case
 
@@ -154,6 +163,7 @@ def _execute_in_guest(
     *,
     runner: RunnerKind,
     guest: GuestKind,
+    choice: ModelChoice,
 ) -> int:
     """Run in a guest. The guest supplies the agent and its login, so the host ones are not used."""
 
@@ -179,7 +189,15 @@ def _execute_in_guest(
         }
     write_receipt(run, data)
     return evaluate(
-        run, case, revision, env, runner=runner, guest=guest, openshell=openshell, on_guest_version=record_version
+        run,
+        case,
+        revision,
+        env,
+        runner=runner,
+        choice=choice,
+        guest=guest,
+        openshell=openshell,
+        on_guest_version=record_version,
     )
 
 
@@ -192,6 +210,7 @@ def _execute_codex(
     data: dict[str, object],
     *,
     login: bool,
+    choice: ModelChoice,
 ) -> int:
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
     _record_codex_version(data, codex_version)
@@ -203,7 +222,7 @@ def _execute_codex(
     write_receipt(run, data)
     if login:
         return subprocess.run(["codex", "login"], cwd=run, env=env, check=False).returncode
-    return evaluate(run, case, revision, env, runner=RunnerKind.CODEX, agent_version=codex_version)
+    return evaluate(run, case, revision, env, runner=RunnerKind.CODEX, choice=choice, agent_version=codex_version)
 
 
 def _execute_agy(
@@ -213,10 +232,9 @@ def _execute_agy(
     env: dict[str, str],
     data: dict[str, object],
     *,
-    model: str | None,
-    effort: agy.Effort | None,
+    choice: ModelChoice,
 ) -> int:
-    agy_config = agy.Config(model=model, effort=effort)
+    agy_config = agy.Config(model=choice.model, effort=choice.effort)
     data["agy_version"] = command("agy", "--version")
     data["agy_config"] = agy_config.model_dump(mode="json")
     quota_before = agy.read_quota(env)
@@ -227,6 +245,7 @@ def _execute_agy(
         revision,
         env,
         runner=RunnerKind.AGY,
+        choice=choice,
         agy_config=agy_config,
         agent_version=str(data["agy_version"]),
     )
@@ -243,8 +262,8 @@ def main(
     case: Annotated[str, typer.Option(help="Case ID from --list")] = DEFAULT_CASE,
     runner: Annotated[RunnerKind, typer.Option(help="Agent CLI runner backend")] = RunnerKind.AGY,
     guest: Annotated[GuestKind, typer.Option(help="Disposable guest for the agent")] = GuestKind.NONE,
-    model: Annotated[str | None, typer.Option(help="Model ID for the agy runner")] = None,
-    effort: Annotated[agy.Effort | None, typer.Option(help="Reasoning effort for the agy runner")] = None,
+    model: Annotated[str | None, typer.Option(help="Model ID. The default is the default of the agent")] = None,
+    effort: Annotated[Effort | None, typer.Option(help="Reasoning effort")] = None,
     list_cases: Annotated[bool, typer.Option("--list", help="List cases at the selected revision")] = False,
     stage_only: Annotated[bool, typer.Option("--stage-only", help="Stage inputs without starting the agent")] = False,
     login: Annotated[
@@ -254,8 +273,8 @@ def main(
     """Stage or run a skill eval with Inspect and agy (default), Codex, or Claude Code."""
     if sum((list_cases, stage_only, login)) > 1:
         raise typer.BadParameter("Use only one of --list, --stage-only, or --login.")
-    if runner is not RunnerKind.AGY and (model is not None or effort is not None):
-        raise typer.BadParameter("--model and --effort are currently supported only for --runner agy.")
+    if runner is RunnerKind.CLAUDE and effort is Effort.NONE:
+        raise typer.BadParameter("Claude Code has no effort level 'none'.", param_hint="--effort")
     if login and runner is not RunnerKind.CODEX:
         raise typer.BadParameter("--login requires --runner codex.")
     if guest not in SUPPORTED_GUESTS[runner]:
@@ -294,14 +313,15 @@ def main(
     data["platform"] = {"os": platform.system(), "machine": platform.machine()}
     data["python"] = command(sys.executable, "--version")
 
+    choice = ModelChoice(model, effort)
     (run / "tmp").mkdir()
     env = os.environ | {"TMPDIR": str(run / "tmp")}
     if guest is not GuestKind.NONE:
-        code = _execute_in_guest(repo, run, case, revision, env, data, runner=runner, guest=guest)
+        code = _execute_in_guest(repo, run, case, revision, env, data, runner=runner, guest=guest, choice=choice)
     elif runner is RunnerKind.CODEX:
-        code = _execute_codex(run, scratch, case, revision, env, data, login=login)
+        code = _execute_codex(run, scratch, case, revision, env, data, login=login, choice=choice)
     else:
-        code = _execute_agy(run, case, revision, env, data, model=model, effort=effort)
+        code = _execute_agy(run, case, revision, env, data, choice=choice)
     raise typer.Exit(code)
 
 

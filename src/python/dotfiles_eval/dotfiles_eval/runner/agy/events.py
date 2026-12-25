@@ -16,6 +16,7 @@ class InitPayload(BaseModel):
     cwd: str
     tools: list[str]
     permission_mode: str
+    model: str | None = None
 
 
 class InitEvent(BaseModel):

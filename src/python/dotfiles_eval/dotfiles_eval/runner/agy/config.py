@@ -6,16 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-
-class Effort(StrEnum):
-    """Reasoning effort levels accepted by `agy --effort`."""
-
-    NONE = "none"
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-    XHIGH = "xhigh"
-    MAX = "max"
+from dotfiles_eval.runner.turn import Effort
 
 
 class OutputFormat(StrEnum):
