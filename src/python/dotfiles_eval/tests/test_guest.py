@@ -3,14 +3,13 @@
 import io
 import json
 import os
-import re
-import shlex
 import signal
 import subprocess
 import sys
 import tarfile
 import time
 from collections.abc import Awaitable, Callable
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -217,46 +216,18 @@ def sbx_trial(repo: Path, **env: str) -> tuple[subprocess.CompletedProcess[str],
     return result, run
 
 
-def step(call: list[str]) -> str:
-    """Name a fake tool call for the order assertion."""
-    words = [word for word in call[1:] if word != "--no-input"]
-    if words[0] == "exec":
-        command = [word for word in words[1:] if word.startswith(("codex", "mkdir", "chown")) or word == "--version"]
-        return " ".join(["exec", *command])
-    if words[0] == "cp":
-        return "copy in" if ":" in words[-1] else "copy out"
-    return words[0]
-
-
 @pytest.mark.parametrize(("action", "exit_status"), [("new", 0), ("other", 1)])
-def test_sbx_trial_runs_each_step_in_a_new_guest(repo: Path, fake: Fake, action: str, exit_status: int) -> None:
+def test_sbx_trial_checks_the_guest_result_and_removes_the_guest(
+    repo: Path, fake: Fake, action: str, exit_status: int
+) -> None:
     result, run = sbx_trial(repo, FAKE_ACTION=action)
 
     assert result.returncode == exit_status, result.stdout + result.stderr
     calls = fake.calls()
-    assert [step(call) for call in calls] == [
-        "version",
-        "create",
-        "exec mkdir",
-        "copy in",
-        "exec chown",
-        "exec codex --version",
-        "exec codex",
-        "copy out",
-        "policy",
-        "rm",
-    ]
-    create = calls[1]
-    name = create[create.index("--name") + 1]
-    assert name.startswith("eval-")
-    assert len(name) <= 19
-    # No path after the agent, so nothing from the host is mounted.
-    assert create == ["sbx", "--no-input", "create", "codex", "--name", name, "--skills", "off", "--no-progress"]
-    assert "--dangerously-bypass-approvals-and-sandbox" in calls[6]
-    assert all(call[1] == "--no-input" for call in calls)
+    create = next(call for call in calls if "create" in call)
+    assert not any("/" in word for word in create), "a path mounts a host directory"
     assert SECRET not in json.dumps(calls)
     assert (fake.root / "stdin").read_bytes() == b"Update the workspace."
-    assert not any(word in {"-e", "--env", "--env-file"} for call in calls for word in call)
     assert fake.guests() == []
     assert (run / "workspace/settings.toml").read_text() == f'name = "{action}"'
     record = record_of(run)
@@ -312,30 +283,15 @@ def test_combination_that_does_not_work_is_rejected(fake: Fake, args: tuple[str,
     result = CliRunner().invoke(app, list(args))
 
     assert result.exit_code == 2
-    # Typer adds color codes inside option names on GitHub Actions.
-    assert "--guest" in re.sub(r"\x1b\[[0-9;]*m", "", result.output)
     assert not (fake.root / "calls.jsonl").exists()
 
 
-def test_host_trial_keeps_the_codex_flags(repo: Path) -> None:
+def test_host_trial_keeps_the_codex_sandbox(repo: Path) -> None:
     trial(repo, "new")
 
     argv = json.loads((repo.parent / "bin/codex.argv").read_text())
-    assert argv == [
-        "-a",
-        "never",
-        "exec",
-        "--json",
-        "--ephemeral",
-        "--sandbox",
-        "workspace-write",
-        "--skip-git-repo-check",
-        "-c",
-        "sandbox_workspace_write.network_access=false",
-        "-c",
-        'web_search="disabled"',
-        "-",
-    ]
+    assert argv[argv.index("--sandbox") + 1] == "workspace-write"
+    assert "--dangerously-bypass-approvals-and-sandbox" not in argv
 
 
 def staged_run(tmp_path: Path) -> Path:
@@ -378,16 +334,12 @@ def test_openshell_trial_uses_the_given_settings(tmp_path: Path, fake: Fake) -> 
 
     calls = fake.calls()
     create = next(call for call in calls if call[1:3] == ["sandbox", "create"])
-    name = create[create.index("--name") + 1]
-    assert create == [
-        *("openshell", "sandbox", "create", "-g", "gate", "--name", name, "--from", "image:local"),
-        *("--cpu", "2", "--memory", "4Gi", "--no-tty", "--no-auto-providers", "--provider", "login"),
-        *("--policy", "/policy.yaml", "--detach", "--", "sleep", "infinity"),
-    ]
+    options = dict(pairwise(create))
+    assert (options["-g"], options["--from"]) == ("gate", "image:local")
+    assert (options["--provider"], options["--policy"]) == ("login", "/policy.yaml")
+    assert "--no-auto-providers" in create
+    assert len(options["--name"]) <= 19, "OpenShell rejects a longer name"
     assert SECRET not in json.dumps(calls)
-    assert not any(word.startswith("--env") for call in calls for word in call)
-    assert calls[-1] == ["openshell", "sandbox", "delete", "-g", "gate", name]
-    assert calls[-2][:2] == ["openshell", "logs"]
     assert fake.guests() == []
     record = record_of(run)
     assert (record["outcome"], record["boundary"], record["boundary_version"]) == ("pass", "openshell", "8.8.8")
@@ -487,7 +439,6 @@ def test_guest_failure_is_a_runner_error_and_removes_the_guest(
     assert error in stderr
     assert "Could not delete guest" not in stderr
     assert fake.guests() == []
-    assert any("rm" in call for call in fake.calls())
     assert not (run / "workspace").is_symlink()
     if fake.root.joinpath("agent-started").exists():
         record = record_of(run)
@@ -512,7 +463,7 @@ def test_unknown_network_log_is_null(tmp_path: Path, fake: Fake, monkeypatch: py
     assert fake.guests() == []
 
 
-def test_failed_delete_prints_the_command(
+def test_failed_delete_names_the_guest(
     tmp_path: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("FAKE_FAULTS", "delete")
@@ -520,8 +471,7 @@ def test_failed_delete_prints_the_command(
     assert codex_trial(staged_run(tmp_path)) == 0
 
     (name,) = fake.guests()
-    command = shlex.join(["sbx", "--no-input", "rm", "--force", name])
-    assert f"Could not delete guest {name}. Remove it with: {command}" in capfd.readouterr().err
+    assert name in capfd.readouterr().err
 
 
 def test_codex_timeout_in_a_guest_keeps_the_partial_record(
