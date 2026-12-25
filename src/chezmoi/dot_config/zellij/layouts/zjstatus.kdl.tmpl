@@ -1,5 +1,13 @@
 // https://zellij.dev/documentation/creating-a-layout
 layout {
 {{ includeTemplate "zellij/zjstatus_tab_template" . | indent 4 }}
-    tab
+    tab hide_floating_panes=true {
+        pane
+        floating_panes {
+            pane name="Beads" x="5%" y="5%" width="90%" height="90%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+                args "beads" "browse" "--listen-auto" "--stay-open"
+                close_on_exit true
+            }
+        }
+    }
 }

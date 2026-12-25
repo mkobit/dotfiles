@@ -199,3 +199,61 @@ def test_cli_beads_browse_rejects_invalid_scope():
     result = runner.invoke(app, ["beads", "browse", "--scope", "bogus"])
     assert result.exit_code == 2
     assert "invalid scope" in result.stderr
+
+
+def test_run_browse_listen_auto_derives_and_cleans_socket(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    repo = _make_beads_repo(tmp_path, project_id="proj-auto")
+    runtime = tmp_path / "runtime"
+    expected_sock = runtime / "beads-work-proj-auto.sock"
+    runtime.mkdir(parents=True)
+    expected_sock.write_text("stale", encoding="utf-8")
+
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_SESSION_NAME", "work")
+    monkeypatch.setattr("termbud.cli.beads.render_browse_lines", lambda *_a, **_kw: [])
+
+    captured_cmd: list[str] = []
+
+    def fake_run(cmd, **_kwargs):
+        captured_cmd.extend(cmd)
+        # Stale socket must be unlinked before fzf launches.
+        assert not expected_sock.exists()
+        expected_sock.write_text("active", encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr("termbud.cli.beads.subprocess.run", fake_run)
+
+    rc = run_browse(
+        cwd=repo,
+        listen_auto=True,
+        stay_open=True,
+        base_state_dir=tmp_path / "state",
+        base_runtime_dir=runtime,
+    )
+    assert rc == 0
+    assert "--listen" in captured_cmd
+    assert str(expected_sock) in captured_cmd
+    assert "--bind=esc:execute-silent(zellij action toggle-floating-panes)" in captured_cmd
+    assert "--bind=ctrl-q:abort" in captured_cmd
+    # Socket is cleaned up on exit.
+    assert not expected_sock.exists()
+
+
+def test_run_browse_stay_open_exits_zero_outside_beads_repo(tmp_path: Path):
+    non_beads = tmp_path / "plain"
+    non_beads.mkdir()
+    result = runner.invoke(app, ["beads", "browse", "--listen-auto", "--stay-open", "--cwd", str(non_beads)])
+    assert result.exit_code == 0
+    assert result.stderr == ""
+
+
+def test_run_browse_stay_open_skips_zellij_locked_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    repo = _make_beads_repo(tmp_path)
+    monkeypatch.setenv("ZELLIJ", "0")
+    zellij_calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: zellij_calls.append(a))
+    monkeypatch.setattr("termbud.cli.beads.render_browse_lines", lambda *_a, **_kw: [])
+    monkeypatch.setattr("termbud.cli.beads.subprocess.run", lambda *_a, **_kw: SimpleNamespace(returncode=0))
+
+    assert run_browse(cwd=repo, stay_open=True, base_state_dir=tmp_path / "state") == 0
+    assert zellij_calls == []
