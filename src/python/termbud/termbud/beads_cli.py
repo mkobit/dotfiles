@@ -17,6 +17,7 @@ from termbud.beads import (
     resolve_bd_cmd,
     resolve_prefix,
 )
+from termbud.beads_browse import SCOPES, cycle_scope, read_scope, render_browse_lines, run_browse
 from termbud.zellij import _platform_cmds, _zellij
 
 app = typer.Typer(help="Beads helpers and viewer commands")
@@ -302,3 +303,69 @@ def pick_pane_cmd(
         selected_id = selected.split("\t", 1)[0].strip()
         if selected_id:
             _run_show(bd_cmd, root, selected_id, watch=True, pager=False)
+
+
+@app.command("browse")
+def browse_cmd(
+    listen: Path | None = typer.Option(
+        None,
+        "--listen",
+        help="Unix domain socket path for live `fzf --listen` reload and abort actions",
+    ),
+    owner_pid: int | None = typer.Option(
+        None,
+        "--owner-pid",
+        help="Agent process PID owning this auto-opened pane (auto-closes when all owners exit)",
+    ),
+    cwd: Path | None = typer.Option(
+        None,
+        "--cwd",
+        help="Directory to resolve the Beads repository from (defaults to current directory)",
+    ),
+    scope: str = typer.Option(
+        "session",
+        "--scope",
+        help="Initial list scope: session, repo, or ready",
+    ),
+    auto_opened: bool = typer.Option(
+        False,
+        "--auto-opened",
+        help="Opened unfocused by a hook; skips switching Zellij to locked mode",
+    ),
+) -> None:
+    """Open an interactive live fzf browser for recently mentioned Beads issues."""
+    if scope not in SCOPES:
+        print(f"termbud: invalid scope {scope!r} (expected one of {', '.join(SCOPES)})", file=sys.stderr)
+        raise typer.Exit(2)
+
+    code = run_browse(
+        cwd=cwd,
+        listen=listen,
+        owner_pid=owner_pid,
+        scope=scope,
+        auto_opened=auto_opened,
+    )
+    if code not in {0, 130}:
+        raise typer.Exit(code)
+
+
+@app.command("_list", hidden=True)
+def list_cmd(
+    cwd: Path | None = typer.Option(None, "--cwd"),
+    scope: str = typer.Option("session", "--scope"),
+    scope_file: Path | None = typer.Option(None, "--scope-file"),
+    cycle_scope_flag: bool = typer.Option(False, "--cycle-scope"),
+) -> None:
+    """Emit tab-delimited fzf rows for `termbud beads browse` reload actions."""
+    root = find_beads_root(cwd=cwd)
+    if root is None:
+        raise typer.Exit(0)
+
+    if cycle_scope_flag and scope_file is not None:
+        effective_scope = cycle_scope(scope_file, current_default=scope)
+    else:
+        effective_scope = read_scope(scope_file, default=scope)
+
+    session_name = os.environ.get("ZELLIJ_SESSION_NAME", "").strip() or None
+    for line in render_browse_lines(root, scope=effective_scope, session_name=session_name):
+        print(line)

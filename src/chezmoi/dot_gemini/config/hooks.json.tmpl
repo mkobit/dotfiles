@@ -1,0 +1,30 @@
+{
+  "termbud-beads": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud-beads-hook --agent agy",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud-beads-hook --agent agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud-beads-hook --agent agy",
+        "timeout": 5
+      }
+    ]
+  }
+}

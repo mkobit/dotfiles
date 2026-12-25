@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from typer.testing import CliRunner
+
+from termbud.beads_browse import (
+    _start_owner_watchdog,
+    build_fzf_command,
+    cycle_scope,
+    format_relative_age,
+    render_browse_lines,
+    run_browse,
+)
+from termbud.beads_hook import append_mentions, owners_path
+from termbud.main import app
+
+runner = CliRunner()
+
+
+def _make_beads_repo(tmp_path: Path, *, project_id: str = "proj-browse") -> Path:
+    repo = tmp_path / "repo"
+    (repo / ".beads").mkdir(parents=True)
+    (repo / ".beads" / "config.yaml").write_text('issue-prefix: "dotfiles"\n', encoding="utf-8")
+    (repo / ".beads" / "metadata.json").write_text(
+        json.dumps({"project_id": project_id, "dolt_database": "dotfiles"}),
+        encoding="utf-8",
+    )
+    return repo
+
+
+def test_format_relative_age():
+    assert format_relative_age(95.0, now=100.0) == "5s"
+    assert format_relative_age(100.0, now=400.0) == "5m"
+    assert format_relative_age(100.0, now=7300.0) == "2h"
+    assert format_relative_age(0.0, now=172800.0) == "2d"
+
+
+def test_cycle_scope_rotates_and_persists(tmp_path: Path):
+    scope_file = tmp_path / "scope"
+    assert cycle_scope(scope_file, "session") == "repo"
+    assert cycle_scope(scope_file, "session") == "ready"
+    assert cycle_scope(scope_file, "session") == "session"
+
+
+def test_render_browse_lines_enriches_and_prunes_false_positives(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    repo = _make_beads_repo(tmp_path)
+    state = tmp_path / "state"
+    append_mentions(
+        "proj-browse",
+        [
+            {"ts": 900.0, "id": "dotfiles-8jv.1", "agent": "claude", "source": "prompt", "zellij_session": "dev"},
+            {"ts": 950.0, "id": "dotfiles-fake", "agent": "agy", "source": "tool", "zellij_session": "dev"},
+        ],
+        base_state_dir=state,
+    )
+
+    monkeypatch.setattr("termbud.beads_browse.resolve_bd_cmd", lambda _r: ["bd"])
+
+    def fake_run(cmd, **_kwargs):
+        assert cmd == ["bd", "-C", str(repo), "show", "--short", "dotfiles-fake", "dotfiles-8jv.1"]
+        return SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "◐ dotfiles-8jv.1 P2 Add shared Beads prefix resolver\n"
+                "Issue dotfiles-fake not found\n"
+                "Hint: this ID may have never existed\n"
+            ),
+        )
+
+    monkeypatch.setattr("termbud.beads_browse.subprocess.run", fake_run)
+    lines = render_browse_lines(repo, scope="session", session_name="dev", base_state_dir=state, now=1000.0)
+    assert len(lines) == 1
+    issue_id, display = lines[0].split("\t", 1)
+    assert issue_id == "dotfiles-8jv.1"
+    assert "Add shared Beads prefix resolver" in display
+    assert "[1m claude]" in display
+
+
+def test_render_browse_lines_ready_scope(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    repo = _make_beads_repo(tmp_path)
+    monkeypatch.setattr("termbud.beads_browse.resolve_bd_cmd", lambda _r: ["bd"])
+    monkeypatch.setattr(
+        "termbud.beads_browse.subprocess.run",
+        lambda *_a, **_kw: SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps([{"id": "dotfiles-8jv.2", "priority": 2, "title": "Collect Beads IDs"}]),
+        ),
+    )
+
+    lines = render_browse_lines(repo, scope="ready")
+    assert len(lines) == 1
+    assert lines[0].startswith("dotfiles-8jv.2\t")
+    assert "P2 Collect Beads IDs" in lines[0]
+
+
+def test_build_fzf_command_includes_listen_preview_and_binds(tmp_path: Path):
+    sock = tmp_path / "beads.sock"
+    scope_file = tmp_path / "beads.scope"
+    cmd = build_fzf_command(tmp_path, scope="session", scope_file=scope_file, listen=sock, copy_cmd="wl-copy")
+    assert cmd[0] == "fzf"
+    assert "--id-nth" in cmd
+    assert "--listen" in cmd
+    assert str(sock) in cmd
+    assert any(arg.startswith("--bind=enter:execute(") for arg in cmd)
+    assert any(arg.startswith("--bind=ctrl-y:execute-silent(") and "wl-copy" in arg for arg in cmd)
+    assert any(arg.startswith("--bind=ctrl-s:reload(") and "--cycle-scope" in arg for arg in cmd)
+    assert any(arg.startswith("--bind=ctrl-r:reload(") for arg in cmd)
+
+
+def test_run_browse_auto_opened_does_not_lock_zellij_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    repo = _make_beads_repo(tmp_path)
+    monkeypatch.setenv("ZELLIJ", "0")
+    zellij_calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.beads_browse._zellij", lambda *a: zellij_calls.append(a))
+    monkeypatch.setattr("termbud.beads_browse.render_browse_lines", lambda *_a, **_kw: [])
+    monkeypatch.setattr(
+        "termbud.beads_browse.subprocess.run",
+        lambda *_a, **_kw: SimpleNamespace(returncode=0),
+    )
+
+    assert run_browse(cwd=repo, auto_opened=True, base_state_dir=tmp_path / "state") == 0
+    assert zellij_calls == []
+
+    assert run_browse(cwd=repo, auto_opened=False, base_state_dir=tmp_path / "state") == 0
+    assert ("switch-mode", "locked") in zellij_calls
+
+
+def test_owner_watchdog_aborts_when_owners_die(tmp_path: Path):
+    sock = tmp_path / "watchdog.sock"
+    # Write a guaranteed-dead PID directly to the owners file.
+    owners_path(sock).write_text(json.dumps([999_999_999]), encoding="utf-8")
+
+    received: list[str] = []
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(sock))
+    server.listen(2)
+    server.settimeout(2.0)
+
+    def _serve() -> None:
+        try:
+            conn, _ = server.accept()
+            with conn:
+                data = conn.recv(4096).decode("utf-8", errors="replace")
+                received.append(data.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in data else "")
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+        except OSError:
+            pass
+        finally:
+            server.close()
+
+    srv_thread = threading.Thread(target=_serve, daemon=True)
+    srv_thread.start()
+
+    stop_event = threading.Event()
+    wd = _start_owner_watchdog(sock, stop_event, poll_interval=0.05)
+    wd.join(timeout=1.5)
+    srv_thread.join(timeout=1.5)
+    stop_event.set()
+    time.sleep(0.01)
+
+    assert received == ["abort"]
+
+
+def test_cli_beads_browse_rejects_invalid_scope():
+    result = runner.invoke(app, ["beads", "browse", "--scope", "bogus"])
+    assert result.exit_code == 2
+    assert "invalid scope" in result.stderr

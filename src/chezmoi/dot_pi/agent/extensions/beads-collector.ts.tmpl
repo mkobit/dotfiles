@@ -1,0 +1,46 @@
+import { spawn } from "node:child_process";
+
+const HOOK_BIN = "{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud-beads-hook";
+
+function sendHook(payload: Record<string, unknown>, close = false): void {
+  try {
+    const args = ["--agent", "pi", "--owner-pid", String(process.pid)];
+    if (close) {
+      args.push("--close");
+    }
+    const child = spawn(HOOK_BIN, args, {
+      stdio: ["pipe", "ignore", "ignore"],
+      detached: true,
+    });
+    child.on("error", () => {
+      // Fail open if termbud-beads-hook is not installed yet.
+    });
+    child.stdin.end(JSON.stringify(payload));
+    child.unref();
+  } catch {
+    // Never block Pi on collector failures.
+  }
+}
+
+export default function beadsCollector(pi: {
+  on: (event: string, handler: (event: Record<string, unknown>, ctx: Record<string, unknown>) => void) => void;
+}): void {
+  const cwdOf = (ctx: Record<string, unknown>): string =>
+    typeof ctx.cwd === "string" && ctx.cwd.length > 0 ? ctx.cwd : process.cwd();
+
+  pi.on("input", (event, ctx) => {
+    sendHook({ cwd: cwdOf(ctx), event: "input", prompt: event.text ?? event.input ?? event });
+  });
+
+  pi.on("tool_result", (event, ctx) => {
+    sendHook({ cwd: cwdOf(ctx), event: "tool_result", tool_input: event.input, tool_output: event.result ?? event.content });
+  });
+
+  pi.on("turn_end", (event, ctx) => {
+    sendHook({ cwd: cwdOf(ctx), event: "turn_end", message: event.message ?? event });
+  });
+
+  pi.on("session_shutdown", (_event, ctx) => {
+    sendHook({ cwd: cwdOf(ctx), event: "session_shutdown" }, true);
+  });
+}

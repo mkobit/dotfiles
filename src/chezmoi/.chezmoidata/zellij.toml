@@ -70,6 +70,12 @@ welcome_screen = true
 "cmd-t-new-tab" = """bind "Super t" {
             NewTab
         }"""
+"alt-b-beads-browse" = """bind "Alt b" {
+            Run "termbud" "beads" "browse" {
+                floating true
+                close_on_exit true
+            }
+        }"""
 "alt-shift-b-beads-pick-pane" = """bind "Alt B" {
             DumpScreen "/tmp/termbud_beads_scrollback.txt"
             Run "termbud" "beads" "pick-pane" "--from-file" "/tmp/termbud_beads_scrollback.txt" {
