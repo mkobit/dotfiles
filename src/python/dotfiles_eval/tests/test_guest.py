@@ -288,7 +288,8 @@ def test_stop_signal_removes_the_guest(
     repo: Path, fake: Fake, number: signal.Signals, state: tuple[dict[str, str], str]
 ) -> None:
     env, marker = state
-    terminal, output = os.openpty()
+    # Only the closed terminal needs a real one. macOS blocks an exit while a terminal has unread output.
+    terminal, output = os.openpty() if number == signal.SIGHUP else (None, subprocess.PIPE)
     # A shell starts a background job with SIGINT ignored.
     background = [] if number == signal.SIGINT else ["sh", "-c", 'trap "" INT; exec "$@"', "sh"]
     process = subprocess.Popen(
@@ -299,7 +300,8 @@ def test_stop_signal_removes_the_guest(
         stderr=output,
         start_new_session=True,
     )
-    os.close(output)
+    if terminal is not None:
+        os.close(output)
     try:
         deadline = time.monotonic() + 30
         while not (fake.root / marker).exists():
@@ -310,14 +312,12 @@ def test_stop_signal_removes_the_guest(
             # Ctrl-C sends the signal to the whole process group of the terminal.
             os.killpg(process.pid, number)
         else:
-            if number == signal.SIGHUP:
+            if terminal is not None:
                 os.close(terminal)
             process.send_signal(number)
-        process.wait(timeout=20)
+        process.communicate(timeout=20)
     finally:
         process.kill()
-        if number != signal.SIGHUP:
-            os.close(terminal)
 
     assert process.returncode != 0
     assert fake.guests() == []
