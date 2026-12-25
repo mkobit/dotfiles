@@ -73,6 +73,30 @@
    permissions maps, so claude_code.settings.permissions.remove would otherwise
    leak into the output settings.json. */ -}}
 {{- $settings = set $settings "permissions" (omit (dig "permissions" (dict) $settings) "remove") -}}
+{{- /* Resolve destination-relative hook commands (e.g. ".local/bin/...") against .chezmoi.destDir
+   since .chezmoidata/*.toml files are static data and cannot use template expressions directly. */ -}}
+{{- $resolvedHooks := dict -}}
+{{- range $event, $groups := dig "hooks" (dict) $settings -}}
+{{-   $resolvedGroups := list -}}
+{{-   range $group := $groups -}}
+{{-     $resolvedGroup := deepCopy $group -}}
+{{-     $resolvedGroupHooks := list -}}
+{{-     range $hook := dig "hooks" (list) $group -}}
+{{-       $resolvedHook := deepCopy $hook -}}
+{{-       $cmd := dig "command" "" $hook -}}
+{{-       if or (hasPrefix ".local/" $cmd) (hasPrefix ".claude/" $cmd) -}}
+{{-         $resolvedHook = set $resolvedHook "command" (printf "%s/%s" $.chezmoi.destDir $cmd) -}}
+{{-       end -}}
+{{-       $resolvedGroupHooks = append $resolvedGroupHooks $resolvedHook -}}
+{{-     end -}}
+{{-     $resolvedGroup = set $resolvedGroup "hooks" $resolvedGroupHooks -}}
+{{-     $resolvedGroups = append $resolvedGroups $resolvedGroup -}}
+{{-   end -}}
+{{-   $resolvedHooks = set $resolvedHooks $event $resolvedGroups -}}
+{{- end -}}
+{{- if gt (len $resolvedHooks) 0 -}}
+{{-   $settings = set $settings "hooks" $resolvedHooks -}}
+{{- end -}}
 {{- /* Privacy env is a chezmoi init decision (claude_code.privacy.enabled).
    Always drop the managed keys from the live env first so turning it off
    also removes stale values, then add them back when enabled. */ -}}
