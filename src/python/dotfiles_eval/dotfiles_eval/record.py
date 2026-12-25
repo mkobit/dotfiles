@@ -38,6 +38,12 @@ class Tokens(RecordModel):
     reasoning_output_tokens: int | None = None
 
 
+class DeniedRequest(RecordModel):
+    host: str
+    reason: str | None = None
+    count: int | None = None
+
+
 class TrialRecord(RecordModel):
     """What happened in one trial. The outcome stays a runner error until the checks give a result."""
 
@@ -51,6 +57,10 @@ class TrialRecord(RecordModel):
     duration_seconds: float | None = None
     skill_read: bool | None = None
     final_response: str | None = None
+    boundary: str = "none"
+    boundary_version: str | None = None
+    agent_version: str | None = None
+    denied_requests: list[DeniedRequest] | None = None
 
     def summary(self) -> str:
         def known(value: object) -> str:
@@ -61,12 +71,17 @@ class TrialRecord(RecordModel):
         read = None if self.skill_read is None else "yes" if self.skill_read else "no"
         duration = None if self.duration_seconds is None else f"{self.duration_seconds:.1f} s"
         response = None if self.final_response is None else f"{len(self.final_response)} characters"
+        denied = None if self.denied_requests is None else len(self.denied_requests)
+        boundary = self.boundary if self.boundary_version is None else f"{self.boundary} {self.boundary_version}"
         token_text = f"input {known(tokens.input_tokens)} (cached {known(tokens.cached_input_tokens)})"
         lines = [
             "Trial record:",
             f"  outcome: {self.outcome.value.replace('_', ' ')}",
             *([f"  error: {self.error}"] if self.error is not None else []),
             f"  checks passed: {known(passed)}",
+            f"  boundary: {boundary}",
+            f"  agent version: {known(self.agent_version)}",
+            f"  denied network hosts: {known(denied)}",
             f"  turns: {known(self.turns)}",
             f"  tool calls: {known(self.tool_calls)}, failed: {known(self.failed_calls)}",
             f"  tokens: {token_text}, output {known(tokens.output_tokens)}",
