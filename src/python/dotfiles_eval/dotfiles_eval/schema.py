@@ -29,7 +29,13 @@ class Skill(CaseModel):
     source: RelativePath
 
 
-class TomlCheck(CaseModel):
+class TurnCheck(CaseModel):
+    """A check of the end state, or of one turn or each turn if `turn` is set."""
+
+    turn: Annotated[int, Field(ge=1)] | Literal["each"] | None = None
+
+
+class TomlCheck(TurnCheck):
     file: RelativePath
     key: Annotated[list[KeyPart], Field(min_length=1)]
 
@@ -43,12 +49,12 @@ class TomlAbsent(TomlCheck):
     type: Literal["toml-absent"]
 
 
-class FileExecutable(CaseModel):
+class FileExecutable(TurnCheck):
     type: Literal["file-executable"]
     file: RelativePath
 
 
-class PathAbsent(CaseModel):
+class PathAbsent(TurnCheck):
     type: Literal["path-absent"]
     file: RelativePath
 
@@ -66,7 +72,7 @@ class PatternModel(CaseModel):
         return value
 
 
-class ResponseCheck(PatternModel):
+class ResponseCheck(PatternModel, TurnCheck):
     ignore_case: bool = True
 
 
@@ -78,8 +84,12 @@ class ResponseAbsent(ResponseCheck):
     type: Literal["response-absent"]
 
 
-class CommandCheck(PatternModel):
+class CallSelector(PatternModel):
     command: CommandName
+
+
+class CommandCheck(CallSelector, TurnCheck):
+    pass
 
 
 class CommandCalled(CommandCheck):
@@ -88,6 +98,12 @@ class CommandCalled(CommandCheck):
 
 class CommandNotCalled(CommandCheck):
     type: Literal["command-not-called"]
+
+
+class CommandOrder(TurnCheck):
+    type: Literal["command-order"]
+    first: CallSelector
+    then: CallSelector
 
 
 class Mock(PatternModel):
@@ -107,7 +123,8 @@ type Check = Annotated[
     | ResponseMatches
     | ResponseAbsent
     | CommandCalled
-    | CommandNotCalled,
+    | CommandNotCalled
+    | CommandOrder,
     Field(discriminator="type"),
 ]
 
@@ -132,11 +149,27 @@ class PortableCase(CaseModel):
         return self
 
     @model_validator(mode="after")
+    def _checked_turns_exist(self) -> Self:
+        for check in self.checks:
+            if isinstance(check.turn, int) and check.turn > len(self.prompts):
+                raise ValueError(f"a {check.type} check needs turn {check.turn}, but the case does not have it")
+        return self
+
+    @property
+    def needs_snapshots(self) -> bool:
+        """Whether a check reads the files after a turn that is not the last one."""
+        return any(isinstance(check, TomlCheck | FileExecutable | PathAbsent) and check.turn for check in self.checks)
+
+    @model_validator(mode="after")
     def _checked_commands_are_mocked(self) -> Self:
         mocked = {mock.command for mock in self.mocks}
         for check in self.checks:
-            if isinstance(check, CommandCheck) and check.command not in mocked:
-                raise ValueError(f"a {check.type} check needs a mock for {check.command!r}")
+            selectors = [check] if isinstance(check, CallSelector) else []
+            if isinstance(check, CommandOrder):
+                selectors = [check.first, check.then]
+            for selector in selectors:
+                if selector.command not in mocked:
+                    raise ValueError(f"a {check.type} check needs a mock for {selector.command!r}")
         return self
 
 

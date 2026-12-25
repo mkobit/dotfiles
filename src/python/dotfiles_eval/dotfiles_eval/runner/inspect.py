@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import shutil
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -20,7 +21,10 @@ from dotfiles_eval import checks
 from dotfiles_eval.record import RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
 from dotfiles_eval.runner.turn import Turn
-from dotfiles_eval.schema import Mock, load_case
+from dotfiles_eval.schema import Mock, PortableCase, load_case
+
+# Has one directory for each turn, as the check engine reads it.
+TURNS_NAME = "turns"
 
 
 @dataclass(frozen=True)
@@ -44,10 +48,27 @@ def _describe(error: Exception) -> str:
     return f"{type(error).__name__}: {error}"
 
 
+def _keep_turn(run: Path, part: TrialRecord, number: int) -> Path:
+    """Save the response and the calls of one turn for the check engine. Return the directory."""
+    directory = run / TURNS_NAME / str(number)
+    directory.mkdir(parents=True)
+    if part.final_response is not None:
+        (directory / "response.txt").write_text(part.final_response, encoding="utf-8")
+    if part.mock_calls is not None:
+        lines = [call.model_dump_json() + "\n" for call in part.mock_calls]
+        (directory / mocks.CALLS_NAME).write_text("".join(lines), encoding="utf-8")
+    return directory
+
+
 async def _run_turns(
-    prompts: list[str], record: TrialRecord, run: Path, execute: Callable[[Turn, TrialRecord], Awaitable[None]]
+    case: PortableCase,
+    record: TrialRecord,
+    run: Path,
+    execute: Callable[[Turn, TrialRecord], Awaitable[None]],
+    snapshot: Callable[[Path], Awaitable[None]],
 ) -> None:
     """Send each user turn to one agent session. An error stops the trial, because later turns need the session."""
+    prompts = case.prompts
     session_id = None
     for number, prompt in enumerate(prompts, 1):
         # A turn without a response must not leave the response of the turn before it.
@@ -65,6 +86,9 @@ async def _run_turns(
                 raise RuntimeError(f"Turn {number} did not resume session {session_id}")
             if number < len(prompts) and part.session_id is None:
                 raise RuntimeError(f"Turn {number} did not report a session to resume")
+            directory = _keep_turn(run, part, number)
+            if case.needs_snapshots:
+                await snapshot(directory / "workspace")
         except Exception as error:
             part.error = _describe(error)
             raise
@@ -76,15 +100,18 @@ async def _run_turns(
 
 
 async def _run_on_host(
-    execute: Callable[[Turn, TrialRecord], None], prompts: list[str], record: TrialRecord, run: Path
+    execute: Callable[[Turn, TrialRecord], None], case: PortableCase, record: TrialRecord, run: Path
 ) -> None:
     async def in_thread(turn: Turn, part: TrialRecord) -> None:
         await asyncio.to_thread(execute, turn, part)
 
-    await _run_turns(prompts, record, run, in_thread)
+    async def snapshot(target: Path) -> None:
+        await asyncio.to_thread(shutil.copytree, run / "workspace", target, symlinks=True)
+
+    await _run_turns(case, record, run, in_thread, snapshot)
 
 
-async def _run_in_guest(trial: GuestTrial, prompts: list[str], record: TrialRecord, workspace: Path) -> None:
+async def _run_in_guest(trial: GuestTrial, case: PortableCase, record: TrialRecord, workspace: Path) -> None:
     guest = sandbox().as_type(GuestEnvironment)
     record.boundary = guest.boundary
     record.boundary_version = guest.version
@@ -98,11 +125,15 @@ async def _run_in_guest(trial: GuestTrial, prompts: list[str], record: TrialReco
                 calls = await mocks.collect(guest, workspace.parent)
                 part.mock_calls = calls[len(record.mock_calls or []) :]
 
+    async def snapshot(target: Path) -> None:
+        target.mkdir()
+        await guest.copy_out(target)
+
     try:
         if trial.mocks:
             await mocks.install(guest, trial.mocks)
         try:
-            await _run_turns(prompts, record, workspace.parent, execute)
+            await _run_turns(case, record, workspace.parent, execute, snapshot)
         except Exception:
             # Keep what the agent changed, but report why the agent run failed.
             try:
@@ -130,7 +161,7 @@ def evaluate_task(
     the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
     """
     workspace = run / "workspace"
-    prompts = load_case((run / "case.toml").read_bytes()).prompts
+    manifest = load_case((run / "case.toml").read_bytes())
 
     @solver
     def agent_cli():
@@ -139,9 +170,9 @@ def evaluate_task(
             start = time.monotonic()
             try:
                 if isinstance(execute, GuestTrial):
-                    await _run_in_guest(execute, prompts, record, workspace)
+                    await _run_in_guest(execute, manifest, record, workspace)
                 else:
-                    await _run_on_host(execute, prompts, record, run)
+                    await _run_on_host(execute, manifest, record, run)
             except TimeoutError as error:
                 # Inspect treats this type as a sample limit and scores the trial.
                 record.error = _describe(error)
@@ -164,6 +195,7 @@ def evaluate_task(
             workspace,
             response if response.exists() else None,
             calls if calls.exists() else None,
+            run / TURNS_NAME,
         )
         record.checks = results
         record.outcome = Outcome.PASS if all(result.passed for result in results) else Outcome.FAIL
@@ -194,7 +226,7 @@ def evaluate_task(
         logs = eval(
             Task(
                 name=case.replace("/", "-"),
-                dataset=[Sample(id=case, input=[ChatMessageUser(content=prompt) for prompt in prompts])],
+                dataset=[Sample(id=case, input=[ChatMessageUser(content=prompt) for prompt in manifest.prompts])],
                 solver=agent_cli(),
                 scorer=workspace_checks(),
                 sandbox=execute.sandbox if isinstance(execute, GuestTrial) else None,

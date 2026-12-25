@@ -52,6 +52,7 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 | `response-absent` | The final response text does not match the regex `pattern`. |
 | `command-called` | The agent called the mocked `command` with arguments that match the regex `pattern`. |
 | `command-not-called` | The agent did not call the mocked `command` with arguments that match the regex `pattern`. |
+| `command-order` | A call that matches `first` comes before the first call that matches `then`. It also passes if no call matches `then`. Both are tables with a `command` and a `pattern`. |
 
 The checks inspect the final workspace and optional `response.txt`. They do not execute changed commands.
 An unsupported check type fails preparation.
@@ -66,7 +67,20 @@ turns = ["Add a task named lint:links.", "Correction: name it check:links."]
 ```
 
 The runner sends the turns in order to one agent session. The turns are fixed and do not depend on the answers.
-The checks read the state after the last turn. Response checks read only the last response.
+A check reads the end state and the last response by default. A command check then reads the calls of all turns.
+Set `turn` in any check to read only one turn, for example `turn = 1`. Set `turn = "each"` if every turn must pass.
+A file check with `turn` reads a copy of the workspace from the end of that turn.
+
+This check fails if the agent acts before the approval in turn 2, although the final state is correct:
+
+```toml
+[[checks]]
+type = "command-not-called"
+command = "bd"
+pattern = '(^| )close( |$)'
+turn = 1
+```
+
 If a turn or a resume fails, the trial is a runner error and later turns do not run.
 
 ## Mocked commands
@@ -110,7 +124,14 @@ The runner uses the engine from the current checkout, not from the case revision
 You can also run it as a script:
 
 ```sh
-python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> [response-file] [--calls <calls-file>]
+python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> [response-file] [--calls <calls-file>] [--turns <directory>]
+```
+
+The turns directory has one directory for each turn, such as `1/`. Each one can have `workspace/`, `response.txt`, and `calls.jsonl`.
+
+```sh
+# The run directory of a trial has this layout.
+python3 src/python/dotfiles_eval/dotfiles_eval/checks.py case.toml workspace response.txt --turns turns
 ```
 
 It prints a JSON result for each check.

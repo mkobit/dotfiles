@@ -209,6 +209,11 @@ ignore_case = false
         'type = "command-called"\ncommand = "../tool"\npattern = "a"',
         'type = "command-not-called"\ncommand = "tool"',
         'type = "command-not-called"\ncommand = "tool"\npattern = "["',
+        'type = "command-order"\nfirst = { command = "tool", pattern = "a" }',
+        'type = "command-order"\nfirst = { command = "tool" }\nthen = { command = "tool", pattern = "a" }',
+        'type = "path-absent"\nfile = "task"\nturn = 0',
+        'type = "path-absent"\nfile = "task"\nturn = 2',
+        'type = "path-absent"\nfile = "task"\nturn = "last"',
     ],
 )
 def test_schema_and_engine_reject_the_same_checks(tmp_path: Path, check: str) -> None:
