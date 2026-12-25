@@ -20,7 +20,7 @@ from typer.testing import CliRunner, Result
 
 from dotfiles_eval.main import app
 from dotfiles_eval.record import StagedSkill, TrialRecord
-from dotfiles_eval.runner import GuestTrial, evaluate_task
+from dotfiles_eval.runner import Arm, GuestTrial, evaluate_task
 from dotfiles_eval.runner.codex import run_codex_in_guest
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, SbxConfig
 from dotfiles_eval.runner.guest.openshell import extract_workspace
@@ -349,7 +349,12 @@ Execute = Callable[[GuestEnvironment[Any], Turn, TrialRecord], Awaitable[None]]
 
 def guest_trial(run: Path, spec: SandboxEnvironmentSpec, execute: Execute, trials: int = 1) -> int:
     return evaluate_task(
-        run, "group/example", "rev", runner_name="test", execute=GuestTrial(spec, execute), trials=trials
+        run,
+        "group/example",
+        "rev",
+        [Arm("candidate", run, GuestTrial(spec, execute))],
+        runner_name="test",
+        trials=trials,
     )
 
 

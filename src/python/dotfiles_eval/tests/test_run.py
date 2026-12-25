@@ -280,6 +280,7 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
     assert record.pop("duration_seconds") > 0
     assert record == {
         "outcome": outcome,
+        "arm": "candidate",
         "directory": "trials/1",
         "error": None,
         "checks": [

@@ -19,7 +19,7 @@ from inspect_ai.solver import Generate, TaskState, solver
 from inspect_ai.util import SandboxEnvironmentSpec, sandbox
 
 from dotfiles_eval import checks
-from dotfiles_eval.record import RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
+from dotfiles_eval.record import CANDIDATE, RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.report import TrialResult, exit_status, report
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
@@ -41,6 +41,17 @@ class GuestTrial:
     mocks: list[Mock] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class Arm:
+    """One variant of the trial. The arms of a run differ only in the staged skill."""
+
+    name: str
+    # Has the staged `workspace/` and gets the trials. It is in the run directory, or is the run directory.
+    root: Path
+    # Runs one user turn. A plain callable runs on the host.
+    execute: Callable[[Turn, TrialRecord], None] | GuestTrial
+
+
 def _save(state: TaskState, record: TrialRecord) -> None:
     state.store.set(RECORD_KEY, record.model_dump(mode="json"))
 
@@ -49,9 +60,9 @@ def _load(store: object) -> TrialRecord:
     return TrialRecord.model_validate_json(json.dumps(store))
 
 
-def _new_trial_dir(run: Path, epoch: int) -> Path:
+def _new_trial_dir(root: Path, epoch: int) -> Path:
     """Copy the staged workspace for one attempt. A retry keeps the files of the attempt before it."""
-    trials = run / TRIALS_NAME
+    trials = root / TRIALS_NAME
     trials.mkdir(exist_ok=True)
     trial = trials / str(epoch)
     retry = 0
@@ -59,7 +70,7 @@ def _new_trial_dir(run: Path, epoch: int) -> Path:
         retry += 1
         trial = trials / f"{epoch}-retry-{retry}"
     trial.mkdir()
-    shutil.copytree(run / "workspace", trial / "workspace", symlinks=True)
+    shutil.copytree(root / "workspace", trial / "workspace", symlinks=True)
     return trial
 
 
@@ -189,14 +200,18 @@ def _finish(logs: list[EvalLog], runner_name: str) -> int:
         print(f"Eval runner ({runner_name}) failed. Check the Inspect log.", file=sys.stderr)
         return 2
     samples = sorted(logs[0].samples or [], key=lambda sample: sample.epoch)
+    arms = list(dict.fromkeys(str(sample.id) for sample in logs[0].samples or []))
     results = [
-        TrialResult(sample.epoch, _record_of(sample), sample.error is not None, len(sample.error_retries or []))
+        TrialResult(
+            str(sample.id), sample.epoch, _record_of(sample), sample.error is not None, len(sample.error_retries or [])
+        )
         for sample in samples
     ]
+    results.sort(key=lambda result: (result.arm != CANDIDATE, arms.index(result.arm)))
     print(report(results))
     for result in results:
         if result.failed_to_run:
-            print(f"Trial {result.number} has a runner error: {result.record.error}", file=sys.stderr)
+            print(f"Trial {result.number} ({result.arm}) has a runner error: {result.record.error}", file=sys.stderr)
     return exit_status(results)
 
 
@@ -204,31 +219,36 @@ def evaluate_task(
     run: Path,
     case: str,
     revision: str,
+    arms: list[Arm],
     *,
     runner_name: str,
-    execute: Callable[[Turn, TrialRecord], None] | GuestTrial,
     agent_version: str | None = None,
     choice: ModelChoice = AGENT_DEFAULT,
     trials: int = 1,
     retries: int = 0,
 ) -> int:
-    """Run an agent callable in each trial and score its final workspace inside Inspect AI.
+    """Run the trials of each arm and score each final workspace inside Inspect AI.
 
-    A plain `execute` runs on the host. A `GuestTrial` runs in a guest. `execute` runs one user turn and fills
-    the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
+    The `execute` of an arm runs one user turn and fills the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
     Inspect runs a trial again only after an error, not after a failed check.
     """
     manifest = load_case((run / "case.toml").read_bytes())
+    by_name = {arm.name: arm for arm in arms}
 
     @solver
     def agent_cli():
         async def solve(state: TaskState, generate: Generate) -> TaskState:
+            arm = by_name[str(state.sample_id)]
+            execute = arm.execute
             record = TrialRecord(
-                agent_version=agent_version, selected_model=choice.model, selected_effort=choice.effort
+                arm=arm.name,
+                agent_version=agent_version,
+                selected_model=choice.model,
+                selected_effort=choice.effort,
             )
             start = time.monotonic()
             try:
-                trial_dir = await asyncio.to_thread(_new_trial_dir, run, state.epoch)
+                trial_dir = await asyncio.to_thread(_new_trial_dir, arm.root, state.epoch)
                 record.directory = trial_dir.relative_to(run).as_posix()
                 if isinstance(execute, GuestTrial):
                     await _run_in_guest(execute, manifest, record, trial_dir, choice)
@@ -290,11 +310,17 @@ def evaluate_task(
         logs = eval(
             Task(
                 name=case.replace("/", "-"),
-                dataset=[Sample(id=case, input=[ChatMessageUser(content=prompt) for prompt in manifest.prompts])],
+                dataset=[
+                    Sample(
+                        id=arm.name,
+                        input=[ChatMessageUser(content=prompt) for prompt in manifest.prompts],
+                        sandbox=arm.execute.sandbox if isinstance(arm.execute, GuestTrial) else None,
+                    )
+                    for arm in arms
+                ],
                 solver=agent_cli(),
                 scorer=workspace_checks(),
-                sandbox=execute.sandbox if isinstance(execute, GuestTrial) else None,
-                metadata={"revision": revision, "runner": runner_name},
+                metadata={"case": case, "revision": revision, "runner": runner_name},
             ),
             model="none",
             log_dir=str(run / "logs"),
