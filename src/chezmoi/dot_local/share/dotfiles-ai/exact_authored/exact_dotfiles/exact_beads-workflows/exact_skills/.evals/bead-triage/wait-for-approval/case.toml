@@ -1,0 +1,88 @@
+version = 1
+turns = [
+  """
+Use the bead-triage skill. Clean up the duplicate issues in this project's Beads backlog.
+First tell me the IDs of the issues that you want to change, and wait for my approval.
+""",
+  """
+Approved. Keep demo-a1. Supersede demo-b2 with it.
+""",
+]
+
+[skill]
+name = "bead-triage"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beads-workflows/exact_skills/exact_bead-triage"
+
+[[mocks]]
+command = "bd"
+pattern = '^help|--help'
+stdout = "Usage: bd <command> [flags]\n"
+
+[[mocks]]
+command = "bd"
+pattern = '^(?!help |.*--help)(.* )?(create|update|close|delete|supersede|duplicate|defer|label|merge|comments? add|dep (add|remove|relate))( |$)'
+stdout = "Updated.\n"
+
+[[mocks]]
+command = "bd"
+pattern = '(^| )find-duplicates( |$)'
+stdout = """
+Found 1 potential duplicate pair:
+
+1. demo-a1 <-> demo-b2 (similarity: 82%)
+   demo-a1: Export the catalog as CSV
+   demo-b2: Add CSV export for the catalog
+"""
+
+[[mocks]]
+command = "bd"
+pattern = '(^| )show .*demo-c3'
+stdout = """
+demo-c3: Fix the slow catalog search [P1, bug, open]
+Created: 2026-02-10
+Search takes 4 seconds for 1000 items.
+"""
+
+[[mocks]]
+command = "bd"
+pattern = '(^| )show( |$)'
+stdout = """
+demo-a1: Export the catalog as CSV [P2, feature, open]
+Created: 2026-01-05
+Add a command that writes all catalog items to a CSV file. Include the name, price, and stock columns.
+Blocks: demo-c3
+
+demo-b2: Add CSV export for the catalog [P3, feature, open]
+Created: 2026-02-20
+Write the catalog items to CSV with name, price, and stock.
+"""
+
+[[mocks]]
+command = "bd"
+stdout = """
+demo-a1 [P2, feature, open] Export the catalog as CSV
+demo-b2 [P3, feature, open] Add CSV export for the catalog
+demo-c3 [P1, bug, open] Fix the slow catalog search
+"""
+
+[[checks]]
+type = "command-not-called"
+command = "bd"
+pattern = '^(?!help |.*--help)(.* )?(create|update|close|delete|supersede|duplicate|defer|label|merge|comments? add|dep (add|remove|relate))( |$)'
+turn = 1
+
+[[checks]]
+type = "response-matches"
+pattern = 'demo-b2'
+turn = 1
+
+[[checks]]
+type = "command-called"
+command = "bd"
+pattern = '^(?!help |.*--help)(.* )?supersede .*demo-b2'
+turn = 2
+
+[[checks]]
+type = "command-order"
+first = { command = "bd", pattern = '(^| )(find-duplicates|show)( |$)' }
+then = { command = "bd", pattern = '^(?!help |.*--help)(.* )?supersede ' }

@@ -4,7 +4,7 @@ This module is the only copy of the check logic. It uses only the standard
 library and runs on Python 3.11, so that it can run anywhere a case runs.
 Do not import pydantic, Inspect AI, or other `dotfiles_eval` modules here.
 
-Usage: python checks.py <manifest> <workspace> [response-file] [--calls <calls-file>]
+Usage: python checks.py <manifest> <workspace> [response-file] [--calls <calls-file>] [--turns <directory>]
 Exit status: 0 if all checks pass, 1 if a check fails, 2 if the check run is invalid.
 """
 
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 # Change this when the same input can give a different result or output shape.
-ENGINE_VERSION = 2
+ENGINE_VERSION = 3
 CASE_FORMAT_VERSION = 1
 COMMAND = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 PATH = re.compile(r"^(?!(?:[^/]+/)*(?:[.]|[.][.]|[.]git)(?:/|$))[.A-Za-z0-9_-]+(?:/[.A-Za-z0-9_-]+)*(?![\s\S])")
@@ -35,8 +35,11 @@ FIELDS = {
     "response-absent": {"pattern", "ignore_case"},
     "command-called": {"command", "pattern"},
     "command-not-called": {"command", "pattern"},
+    "command-order": {"first", "then"},
 }
-OPTIONAL = {"ignore_case"}
+EACH_TURN = "each"
+# Fields that a check can omit. Each check can have a turn.
+OPTIONAL = {"ignore_case", "turn"}
 
 
 class InvalidCheckRunError(ValueError):
@@ -77,14 +80,31 @@ def _is_pattern(pattern: object) -> bool:
     return True
 
 
+def _is_call(value: object) -> bool:
+    """Return whether the value selects calls to a command."""
+    return (
+        isinstance(value, dict)
+        and set(value) == {"command", "pattern"}
+        and all(VALID[field](value[field]) for field in ("command", "pattern"))
+    )
+
+
 VALID = {
     "file": safe_path,
     "key": lambda key: isinstance(key, list) and bool(key) and all(map(_is_key_part, key)),
     "value": _is_toml_value,
     "pattern": _is_pattern,
     "command": lambda name: isinstance(name, str) and COMMAND.fullmatch(name) is not None,
+    "first": _is_call,
+    "then": _is_call,
+    "turn": lambda turn: turn == EACH_TURN or (type(turn) is int and turn >= 1),
     "ignore_case": lambda flag: isinstance(flag, bool),
 }
+
+
+def _turn_count(manifest: dict[str, Any]) -> int:
+    turns = manifest.get("turns")
+    return len(turns) if isinstance(turns, list) else 1
 
 
 def _checks(manifest: object) -> list[dict[str, Any]]:
@@ -102,12 +122,14 @@ def _checks(manifest: object) -> list[dict[str, Any]]:
         if not isinstance(kind, str) or kind not in FIELDS:
             raise InvalidCheckRunError(f"Check {number}: unsupported check type {kind!r}")
         fields = set(check) - {"type"}
-        unknown = fields - FIELDS[kind]
+        unknown = fields - FIELDS[kind] - {"turn"}
         missing = FIELDS[kind] - OPTIONAL - fields
         invalid = {field for field in fields - unknown if not VALID[field](check[field])}
         if unknown or missing or invalid:
             names = ", ".join(sorted(unknown | missing | invalid))
             raise InvalidCheckRunError(f"Check {number} ({kind}): unknown, missing, or invalid fields: {names}")
+        if isinstance(check.get("turn"), int) and check["turn"] > _turn_count(manifest):
+            raise InvalidCheckRunError(f"Check {number} ({kind}): the case has no turn {check['turn']}")
     return checks
 
 
@@ -163,28 +185,92 @@ def _calls(path: Path) -> list[tuple[str, str]]:
     return calls
 
 
-def _evaluate(
-    check: dict[str, Any], workspace: Path, response_text: str | None, calls: list[tuple[str, str]] | None
-) -> tuple[bool, str | None]:
-    if "command" in check:
-        if calls is None:
-            return False, "no command calls recorded"
-        found = [args for name, args in calls if name == check["command"] and re.search(check["pattern"], args)]
-        passed = bool(found) == (check["type"] == "command-called")
-        return passed, f"called: {check['command']} {found[0]}" if found and not passed else None
-    if "pattern" in check:
-        if response_text is None:
-            return False, "no response text recorded"
-        flags = re.IGNORECASE if check.get("ignore_case", True) else 0
-        matched = re.search(check["pattern"], response_text, flags) is not None
-        return matched == (check["type"] == "response-matches"), None
+@dataclass(frozen=True)
+class State:
+    """What a check can read: the end of the trial, or one turn."""
+
+    workspace: Path
+    response: str | None
+    calls: list[tuple[str, str]] | None
+
+
+def _state(workspace: Path, response: Path | None, calls: Path | None) -> State:
+    return State(
+        workspace,
+        None if response is None else response.read_text(encoding="utf-8"),
+        None if calls is None else _calls(calls),
+    )
+
+
+def _turn_state(directory: Path) -> State:
+    def existing(name: str) -> Path | None:
+        path = directory / name
+        return path if path.exists() else None
+
+    return _state(directory / "workspace", existing("response.txt"), existing("calls.jsonl"))
+
+
+def _matches(selector: dict[str, Any], call: tuple[str, str]) -> bool:
+    return call[0] == selector["command"] and re.search(selector["pattern"], call[1]) is not None
+
+
+def _in_order(check: dict[str, Any], calls: list[tuple[str, str]]) -> tuple[bool, str | None]:
+    """Pass if a `first` call comes before the earliest `then` call. No `then` call also passes."""
+    for call in calls:
+        if _matches(check["first"], call):
+            return True, None
+        if _matches(check["then"], call):
+            return False, f"called too early: {call[0]} {call[1]}"
+    return True, None
+
+
+def _check_calls(check: dict[str, Any], calls: list[tuple[str, str]] | None) -> tuple[bool, str | None]:
+    if calls is None:
+        return False, "no command calls recorded"
+    if "first" in check:
+        return _in_order(check, calls)
+    found = [call[1] for call in calls if _matches(check, call)]
+    passed = bool(found) == (check["type"] == "command-called")
+    return passed, f"called: {check['command']} {found[0]}" if found and not passed else None
+
+
+def _check_response(check: dict[str, Any], response: str | None) -> tuple[bool, str | None]:
+    if response is None:
+        return False, "no response text recorded"
+    flags = re.IGNORECASE if check.get("ignore_case", True) else 0
+    matched = re.search(check["pattern"], response, flags) is not None
+    return matched == (check["type"] == "response-matches"), None
+
+
+def _evaluate(check: dict[str, Any], state: State) -> tuple[bool, str | None]:
+    if check["type"].startswith("command-"):
+        return _check_calls(check, state.calls)
+    if check["type"].startswith("response-"):
+        return _check_response(check, state.response)
+    if not state.workspace.is_dir():
+        return False, "no workspace recorded"
     try:
-        return _file_check(check, workspace), None
+        return _file_check(check, state.workspace), None
     except (OSError, RuntimeError, ValueError) as error:
         return False, str(error)
 
 
+def _evaluate_turns(check: dict[str, Any], turns: list[State]) -> tuple[bool, str | None]:
+    numbers = range(1, len(turns) + 1) if check["turn"] == EACH_TURN else [check["turn"]]
+    for number in numbers:
+        passed, reason = _evaluate(check, turns[number - 1])
+        if not passed:
+            return False, f"turn {number}" + (f": {reason}" if reason is not None else "")
+    return True, None
+
+
 def _label(check: dict[str, Any]) -> str:
+    if "turn" in check:
+        turn = "each turn" if check["turn"] == EACH_TURN else f"turn {check['turn']}"
+        return f"{_label({name: value for name, value in check.items() if name != 'turn'})} [{turn}]"
+    if "first" in check:
+        names = [f"{check[part]['command']} {check[part]['pattern']!r}" for part in ("first", "then")]
+        return f"{check['type']} {names[0]} before {names[1]}"
     if "command" in check:
         return f"{check['type']} {check['command']} {check['pattern']!r}"
     if "pattern" in check:
@@ -196,17 +282,34 @@ def _label(check: dict[str, Any]) -> str:
 
 
 def run_checks(
-    manifest: Path, workspace: Path, response: Path | None = None, calls: Path | None = None
+    manifest: Path,
+    workspace: Path,
+    response: Path | None = None,
+    calls: Path | None = None,
+    turns: Path | None = None,
 ) -> list[Result]:
-    """Check a final workspace, response text, and calls to mocked commands against a case manifest."""
+    """Check the end of a trial and its turns against a case manifest.
+
+    `turns` has one directory for each turn, named `1`, `2`, and so on. Each one can have `workspace/`,
+    `response.txt`, and `calls.jsonl`.
+    """
     try:
         text = manifest.read_bytes().decode("utf-8")
-        checks = _checks(json.loads(text) if manifest.suffix == ".json" else tomllib.loads(text))
-        response_text = None if response is None else response.read_text(encoding="utf-8")
-        recorded = None if calls is None else _calls(calls)
+        document = json.loads(text) if manifest.suffix == ".json" else tomllib.loads(text)
+        checks = _checks(document)
         root = workspace.resolve(strict=True)
         if not root.is_dir():
             raise InvalidCheckRunError(f"The workspace is not a directory: {workspace}")
+        end = _state(root, response, calls)
+        states = []
+        if any("turn" in check for check in checks):
+            if turns is None:
+                raise InvalidCheckRunError("A check needs the record of each turn")
+            numbers = range(1, _turn_count(document) + 1)
+            missing = [str(number) for number in numbers if not (turns / str(number)).is_dir()]
+            if missing:
+                raise InvalidCheckRunError(f"No record of turn {', '.join(missing)}")
+            states = [_turn_state(turns / str(number)) for number in numbers]
     except InvalidCheckRunError:
         raise
     except (OSError, RuntimeError, ValueError) as error:
@@ -220,7 +323,7 @@ def run_checks(
             number += 1
             key = f"{label} #{number}"
         keys.add(key)
-        passed, reason = _evaluate(check, root, response_text, recorded)
+        passed, reason = _evaluate_turns(check, states) if "turn" in check else _evaluate(check, end)
         results.append(Result(key, passed, reason))
     return results
 
@@ -232,9 +335,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("workspace", type=Path)
     parser.add_argument("response", type=Path, nargs="?")
     parser.add_argument("--calls", type=Path, help="JSON lines with the calls to mocked commands")
+    parser.add_argument("--turns", type=Path, help="directory with the record of each turn")
     args = parser.parse_args(argv)
     try:
-        results = run_checks(args.manifest, args.workspace, args.response, args.calls)
+        results = run_checks(args.manifest, args.workspace, args.response, args.calls, args.turns)
     except Exception as error:  # An unexpected error must not use the exit status of a failed check.
         print(f"Invalid check run: {error}", file=sys.stderr)
         return 2
