@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict
 from dotfiles_eval.checks import Result
 
 RECORD_KEY = "trial_record"
+# The arm with the skill from the selected revision. Other arms compare with it.
+CANDIDATE = "candidate"
 # Shorter lines, such as `---`, also occur in the output of commands that do not read the skill.
 MIN_SKILL_LINE = 8
 
@@ -95,6 +97,7 @@ class TrialRecord(TurnRecord):
     """
 
     outcome: Outcome = Outcome.RUNNER_ERROR
+    arm: str = CANDIDATE
     # Where the files of this trial are, relative to the run directory.
     directory: str | None = None
     checks: list[Result] | None = None
@@ -177,10 +180,14 @@ class StagedSkill:
 
     path: str
     lines: frozenset[str]
+    # False in an arm that runs without the skill.
+    present: bool = True
 
     @classmethod
     def load(cls, workspace: Path, name: str) -> Self:
         path = f".agents/skills/{name}/SKILL.md"
+        if not (workspace / path).exists():
+            return cls(path, frozenset(), present=False)
         text = (workspace / path).read_text(encoding="utf-8")
         return cls(path, frozenset(line.strip() for line in text.splitlines() if len(line.strip()) >= MIN_SKILL_LINE))
 

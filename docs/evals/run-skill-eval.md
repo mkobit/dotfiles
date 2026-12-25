@@ -86,6 +86,30 @@ The report gives the number of trials that passed, the number of runner errors, 
 A trial that ends with a runner error is not in the pass counts.
 The command exits with 0 if all trials passed, 2 if a trial has a runner error after its retries, or 1 if a check failed in a trial.
 
+## Compare versions of a skill
+
+`--compare` runs one or more other arms next to the candidate, which is the skill at `--rev`.
+All arms use the same case, fixture, agent, and options. Only the staged skill differs. Each arm runs the number of trials in `--trials`.
+
+| Value | Skill in the arm | What it shows |
+| --- | --- | --- |
+| A Git revision, such as `origin/main` | The skill at that revision | The effect of a change to the skill |
+| `without-skill` | None | If the model needs the skill |
+| `same` | The candidate | The differences that occur with no change |
+
+```sh
+mise run eval:skill --runner codex --guest sbx --case mise-writing/default-project-layout --trials 3 --compare without-skill --compare same
+```
+
+The report gives the pass count of each arm, the checks with a different pass count, and the median turns, tool calls, tokens, and seconds.
+Compare a difference with the difference that `same` shows before you call it an effect. A small number of trials shows only large effects.
+Runner errors are not in the medians.
+
+A prompt that names the skill also names it in the `without-skill` arm. The agent can then use time to look for the skill.
+
+The files of an arm are in `arms/<arm>/`, with the same layout as the run directory.
+The exit status uses the checks of the candidate only, because other arms can fail as expected. A runner error in any arm gives 2.
+
 ## Guest trials
 
 `--guest` selects the boundary around the agent. The default is `none`, which runs the agent on the host.
@@ -131,6 +155,7 @@ A field has the same meaning for all runners.
 | Field | Definition |
 | --- | --- |
 | `outcome` | `pass`, `fail`, or `runner_error`. |
+| `arm` | `candidate`, or the name of the [comparison arm](#compare-versions-of-a-skill). |
 | `directory` | The directory of the trial, relative to the run directory. |
 | `error` | The reason for a runner error. |
 | `checks` | The key, result, and reason of each check. `null` if the checks did not run. |

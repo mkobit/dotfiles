@@ -26,7 +26,7 @@ from dotfiles_eval.runner import (
     evaluate,
 )
 from dotfiles_eval.runner.guest import OpenShellConfig
-from dotfiles_eval.schema import CommandCheck, CommandOrder, ResponseCheck, load_case
+from dotfiles_eval.schema import CommandCheck, CommandOrder, PortableCase, ResponseCheck, load_case
 
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
@@ -37,6 +37,9 @@ OPENSHELL_GATEWAY = "openshell-microvm"
 OPENSHELL_IMAGE = "dotfiles-openshell-sandbox:local"
 CLAUDE_PROVIDER = "claude-dispatch"
 CLAUDE_POLICY = "src/openshell/policies/agents/claude.yaml"
+# Values of --compare that are not a revision.
+WITHOUT_SKILL = "without-skill"
+SAME = "same"
 CASE_PATH = r"([a-z0-9-]+(?:/[a-z0-9-]+)*)/case[.]toml"
 
 
@@ -51,6 +54,11 @@ def tree(repo: Path, revision: str, directory: str) -> dict[str, str]:
         metadata, name = entry.decode().split("\t", 1)
         result[name] = metadata.split()[0]
     return result
+
+
+def tree_id(repo: Path, revision: str, directory: str) -> str:
+    """Return the Git object of a directory, or an empty text if the revision does not have it."""
+    return command("git", "ls-tree", "-d", "--object-only", revision, "--", directory, cwd=repo)
 
 
 def discover(repo: Path, revision: str) -> dict[str, str]:
@@ -70,59 +78,71 @@ def discover(repo: Path, revision: str) -> dict[str, str]:
     return cases
 
 
-def stage(repo: Path, revision: str, case_id: str, case_dir: str, run: Path) -> dict[str, object]:
-    files = {}
-    hashes = {}
+class Source:
+    """Read files from Git and keep the hash of each one."""
 
-    def read(source: str) -> bytes:
-        data = subprocess.check_output(["git", "show", f"{revision}:{source}"], cwd=repo)
-        hashes[source] = hashlib.sha256(data).hexdigest()
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+        self.hashes: dict[str, str] = {}
+
+    def read(self, revision: str, path: str) -> bytes:
+        data = subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=self.repo)
+        self.hashes[path] = hashlib.sha256(data).hexdigest()
         return data
 
-    manifest = read(f"{case_dir}/case.toml")
-    case = load_case(manifest)
-    (run / "case.toml").write_bytes(manifest)
-    codex_version = tomllib.loads(read(CODEX_CATALOG).decode())["bin"]["codex"]["version"]
+
+def stage_workspace(
+    source: Source, revision: str, skill_revision: str | None, case_dir: str, case: PortableCase, root: Path
+) -> None:
+    """Copy the fixture and the skill to `root/workspace`. Without a skill revision, copy only the fixture."""
     skill = case.skill
     workspace = f"{case_dir}/workspace"
-    skill_source = skill.source
     if (
-        workspace == skill_source
-        or workspace.startswith(skill_source + "/")
-        or skill_source.startswith(workspace + "/")
+        workspace == skill.source
+        or workspace.startswith(skill.source + "/")
+        or skill.source.startswith(workspace + "/")
     ):
         raise ValueError("The fixture and skill source directories must not overlap")
-    fixture = tree(repo, revision, workspace)
-    skill_files = tree(repo, revision, skill_source)
+    (root / "workspace").mkdir(parents=True)
+    fixture = tree(source.repo, revision, workspace)
+    skill_files = {} if skill_revision is None else tree(source.repo, skill_revision, skill.source)
     needs_fixture = any(not isinstance(check, ResponseCheck | CommandCheck | CommandOrder) for check in case.checks)
-    if (needs_fixture and not fixture) or f"{skill_source}/SKILL.md" not in skill_files:
-        raise ValueError("The workspace needs fixture files and the skill needs SKILL.md")
-    for source, mode in sorted((fixture | skill_files).items()):
-        in_fixture = source in fixture
-        prefix = workspace if in_fixture else skill_source
-        relative = source.removeprefix(prefix + "/")
+    if needs_fixture and not fixture:
+        raise ValueError("The workspace needs fixture files")
+    if skill_revision is not None and f"{skill.source}/SKILL.md" not in skill_files:
+        raise ValueError(f"The skill needs {skill.source}/SKILL.md at {skill_revision}")
+    targets = set()
+    for path, mode in sorted((fixture | skill_files).items()):
+        in_fixture = path in fixture
+        relative = path.removeprefix((workspace if in_fixture else skill.source) + "/")
         if not checks.safe_path(relative) or mode != "100644":
-            raise ValueError(f"Expected a regular text file at {source}")
+            raise ValueError(f"Expected a regular text file at {path}")
         if in_fixture:
             if relative.split("/", 1)[0] == ".agents":
                 raise ValueError(f"Reserved fixture path: {relative}")
         else:
             relative = "/".join(part.removeprefix("exact_") for part in relative.split("/"))
             if not checks.safe_path(relative):
-                raise ValueError(f"Invalid skill path after removing source attributes: {source}")
+                raise ValueError(f"Invalid skill path after removing source attributes: {path}")
             relative = f".agents/skills/{skill.name}/{relative}"
-        target = f"workspace/{relative}"
-        if target in files.values():
+        if relative in targets:
             raise ValueError(f"Duplicate workspace path: {relative}")
-        files[source] = target
-
-    for source, destination in files.items():
-        data = read(source)
-        if destination.startswith("workspace/") and ("\0" in data.decode()):
-            raise ValueError(f"Expected text in {source}")
-        target = run / destination
+        targets.add(relative)
+        data = source.read(revision if in_fixture or skill_revision is None else skill_revision, path)
+        if "\0" in data.decode():
+            raise ValueError(f"Expected text in {path}")
+        target = root / "workspace" / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
+
+
+def stage(repo: Path, revision: str, case_id: str, case_dir: str, run: Path) -> dict[str, object]:
+    source = Source(repo)
+    manifest = source.read(revision, f"{case_dir}/case.toml")
+    case = load_case(manifest)
+    (run / "case.toml").write_bytes(manifest)
+    codex_version = tomllib.loads(source.read(revision, CODEX_CATALOG).decode())["bin"]["codex"]["version"]
+    stage_workspace(source, revision, revision, case_dir, case, run)
     return {
         "case": case_id,
         "revision": revision,
@@ -131,8 +151,36 @@ def stage(repo: Path, revision: str, case_id: str, case_dir: str, run: Path) -> 
             "sha256": hashlib.sha256(Path(checks.__file__).read_bytes()).hexdigest(),
         },
         "codex_version": codex_version,
-        "inputs_sha256": hashes,
+        "inputs_sha256": source.hashes,
     }
+
+
+def stage_other_arms(
+    repo: Path, revision: str, case_dir: str, run: Path, compare: list[str], data: dict[str, object]
+) -> dict[str, Path]:
+    """Stage an arm for each `--compare` value. Return the directory of each arm by its name."""
+    case = load_case((run / "case.toml").read_bytes())
+    arms: dict[str, Path] = {}
+    receipt = {}
+    for value in compare:
+        name = value
+        skill_revision = {WITHOUT_SKILL: None, SAME: revision}.get(value)
+        if value not in {WITHOUT_SKILL, SAME}:
+            skill_revision = command(
+                "git", "rev-parse", "--verify", "--end-of-options", f"{value}^{{commit}}", cwd=repo
+            )
+            name = f"rev-{skill_revision[:12]}"
+            if tree_id(repo, skill_revision, case.skill.source) == tree_id(repo, revision, case.skill.source):
+                raise ValueError(f"The skill is the same at {value}. Use --compare {SAME} to measure the noise.")
+        if name in arms:
+            raise ValueError(f"--compare has the arm {name} more than one time")
+        arms[name] = run / "arms" / name
+        source = Source(repo)
+        stage_workspace(source, revision, skill_revision, case_dir, case, arms[name])
+        receipt[name] = {"skill_revision": skill_revision, "inputs_sha256": source.hashes}
+    if receipt:
+        data["other_arms"] = receipt
+    return arms
 
 
 def write_receipt(run: Path, data: dict[str, object]) -> None:
@@ -166,6 +214,7 @@ def _execute_in_guest(
     choice: ModelChoice,
     trials: int,
     retries: int,
+    other_arms: dict[str, Path],
 ) -> int:
     """Run in a guest. The guest supplies the agent and its login, so the host ones are not used."""
 
@@ -202,6 +251,7 @@ def _execute_in_guest(
         on_guest_version=record_version,
         trials=trials,
         retries=retries,
+        other_arms=other_arms,
     )
 
 
@@ -217,6 +267,7 @@ def _execute_codex(
     choice: ModelChoice,
     trials: int,
     retries: int,
+    other_arms: dict[str, Path],
 ) -> int:
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
     _record_codex_version(data, codex_version)
@@ -238,6 +289,7 @@ def _execute_codex(
         agent_version=codex_version,
         trials=trials,
         retries=retries,
+        other_arms=other_arms,
     )
 
 
@@ -251,6 +303,7 @@ def _execute_agy(
     choice: ModelChoice,
     trials: int,
     retries: int,
+    other_arms: dict[str, Path],
 ) -> int:
     agy_config = agy.Config(model=choice.model, effort=choice.effort)
     data["agy_version"] = command("agy", "--version")
@@ -268,6 +321,7 @@ def _execute_agy(
         agent_version=str(data["agy_version"]),
         trials=trials,
         retries=retries,
+        other_arms=other_arms,
     )
     quota_after = agy.read_quota(env)
     if quota_before is not None and quota_after is not None:
@@ -288,6 +342,10 @@ def main(
     retries: Annotated[
         int, typer.Option(min=0, help="Times to run a trial again after a runner error. A failed check has no retry")
     ] = 0,
+    compare: Annotated[
+        list[str] | None,
+        typer.Option(help="Also run an arm: without-skill, same, or a Git revision of the skill. Repeat for more arms"),
+    ] = None,
     list_cases: Annotated[bool, typer.Option("--list", help="List cases at the selected revision")] = False,
     stage_only: Annotated[bool, typer.Option("--stage-only", help="Stage inputs without starting the agent")] = False,
     login: Annotated[
@@ -325,6 +383,7 @@ def main(
     print(f"Eval files: {run}", flush=True)
     data = stage(repo, revision, case, cases[case], run)
     data["wrapper_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    other_arms = stage_other_arms(repo, revision, cases[case], run, compare or [], data)
     write_receipt(run, data)
     if stage_only:
         return
@@ -355,13 +414,26 @@ def main(
             choice=choice,
             trials=trials,
             retries=retries,
+            other_arms=other_arms,
         )
     elif runner is RunnerKind.CODEX:
         code = _execute_codex(
-            run, scratch, case, revision, env, data, login=login, choice=choice, trials=trials, retries=retries
+            run,
+            scratch,
+            case,
+            revision,
+            env,
+            data,
+            login=login,
+            choice=choice,
+            trials=trials,
+            retries=retries,
+            other_arms=other_arms,
         )
     else:
-        code = _execute_agy(run, case, revision, env, data, choice=choice, trials=trials, retries=retries)
+        code = _execute_agy(
+            run, case, revision, env, data, choice=choice, trials=trials, retries=retries, other_arms=other_arms
+        )
     raise typer.Exit(code)
 
 

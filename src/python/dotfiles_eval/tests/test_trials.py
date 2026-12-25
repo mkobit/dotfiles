@@ -10,7 +10,7 @@ from test_guest import Fake, codex_trial, fake, staged_run
 from test_run import sample_of
 
 from dotfiles_eval.record import TrialRecord
-from dotfiles_eval.runner import evaluate_task
+from dotfiles_eval.runner import Arm, evaluate_task
 from dotfiles_eval.runner.turn import Turn
 
 __all__ = ["fake"]
@@ -30,7 +30,13 @@ def run_trials(run: Path, act: Callable[[str, int], str], *, trials: int, retrie
         (turn.trial_dir / "response.txt").write_text("Done.", encoding="utf-8")
 
     code = evaluate_task(
-        run, "group/example", "rev", runner_name="test", execute=execute, trials=trials, retries=retries
+        run,
+        "group/example",
+        "rev",
+        [Arm("candidate", run, execute)],
+        runner_name="test",
+        trials=trials,
+        retries=retries,
     )
     return code, attempts
 
