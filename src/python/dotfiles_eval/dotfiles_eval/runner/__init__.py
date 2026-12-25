@@ -14,7 +14,7 @@ from dotfiles_eval.runner.claude import run_claude_in_guest
 from dotfiles_eval.runner.codex import run_codex, run_codex_in_guest
 from dotfiles_eval.runner.guest import GuestEnvironment, OpenShellConfig, SbxConfig
 from dotfiles_eval.runner.inspect import GuestTrial, evaluate_task
-from dotfiles_eval.runner.turn import Turn
+from dotfiles_eval.runner.turn import AGENT_DEFAULT, Effort, ModelChoice, Turn
 from dotfiles_eval.schema import load_case
 
 
@@ -56,6 +56,7 @@ def evaluate(
     env: dict[str, str],
     *,
     runner: RunnerKind = RunnerKind.AGY,
+    choice: ModelChoice = AGENT_DEFAULT,
     agy_config: agy.Config | None = None,
     guest: GuestKind = GuestKind.NONE,
     openshell: OpenShellConfig | None = None,
@@ -116,7 +117,7 @@ def evaluate(
         execute = execute_agy if runner is RunnerKind.AGY else execute_codex
     with TemporaryDirectory(prefix="dotfiles-eval-ws.", ignore_cleanup_errors=True) as isolated_root:
         return evaluate_task(
-            run, case, revision, runner_name=runner.value, execute=execute, agent_version=agent_version
+            run, case, revision, runner_name=runner.value, execute=execute, agent_version=agent_version, choice=choice
         )
 
 
@@ -124,8 +125,10 @@ __all__ = [
     "MOCKS_NEED_A_GUEST",
     "SUPPORTED_GUESTS",
     "DeniedActionError",
+    "Effort",
     "GuestKind",
     "GuestTrial",
+    "ModelChoice",
     "RunnerKind",
     "agy",
     "evaluate",

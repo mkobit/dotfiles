@@ -6,7 +6,13 @@
 import re
 
 from dotfiles_eval.record import StagedSkill, Tokens, TurnRecord
-from dotfiles_eval.runner.agy.events import StepUpdateEvent, StepUpdatePayload, extract_result, parse_stream_line
+from dotfiles_eval.runner.agy.events import (
+    InitEvent,
+    StepUpdateEvent,
+    StepUpdatePayload,
+    extract_result,
+    parse_stream_line,
+)
 
 READ_OUTPUT = re.compile(r"\d+ lines?, \d+ bytes")
 
@@ -35,6 +41,7 @@ def fill_record(data: bytes, skill: StagedSkill, record: TurnRecord) -> None:
     tools = [e.step_update for e in events if isinstance(e, StepUpdateEvent) and e.step_update.tool_name is not None]
     record.tool_calls = len({step.step_index for step in tools})
     record.skill_read = any(_reads_skill(step, skill) for step in tools)
+    record.models = [e.init.model for e in events if isinstance(e, InitEvent) and e.init.model is not None] or None
     result = extract_result(events)
     if result is None:
         return

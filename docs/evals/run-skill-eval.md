@@ -36,14 +36,15 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
 
    ```sh
    mise run eval:skill --case mise-writing/split-root-tasks
-   mise run eval:skill --case mise-writing/split-root-tasks --model gemini-helium-medium --effort medium
+   mise run eval:skill --case mise-writing/split-root-tasks --model <model> --effort medium
    mise run eval:skill --runner codex --case mise-writing/split-root-tasks
    ```
 
    To run without Mise, use
    `uv run --frozen --isolated --no-dev --package dotfiles-eval dotfiles-eval --case <case-id>`.
    `--runner` defaults to `agy` (no environment variable override).
-   `--model` and `--effort` (`none`, `low`, `medium`, `high`, `xhigh`, `max`) apply only to `--runner agy`.
+   `--model` and `--effort` (`none`, `low`, `medium`, `high`, `xhigh`, `max`) work with all runners. A runner or a model can permit fewer effort levels.
+   Without them, the agent uses its default, which can change between trials. Set both when you compare trials.
    [Inspect AI](https://inspect.aisi.org.uk/) records the trial with `model="none"`.
    The selected CLI makes the model calls. The [check engine](portable-case-format.md#check-engine) checks the final workspace and, when `response.txt` exists, the final response text.
 
@@ -124,6 +125,8 @@ A field has the same meaning for all runners.
 | `boundary` | `none`, `sbx`, or `openshell`. |
 | `boundary_version` | Version of the guest tool. `null` on the host. |
 | `agent_version` | Version of the agent command that ran. |
+| `models` | The models that the main agent used. Models of subagents are not in the list. |
+| `selected_model`, `selected_effort` | The values of `--model` and `--effort`. `null` means the default of the agent. |
 | `denied_requests` | Host, reason, and count of each denied network request. `null` on the host, or if the runner cannot read the log. |
 | `mock_calls` | The command and arguments of each call to a [mocked command](portable-case-format.md#mocked-commands). `null` if the case has no mocks. |
 

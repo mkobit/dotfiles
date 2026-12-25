@@ -20,7 +20,7 @@ from inspect_ai.util import SandboxEnvironmentSpec, sandbox
 from dotfiles_eval import checks
 from dotfiles_eval.record import RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
-from dotfiles_eval.runner.turn import Turn
+from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
 from dotfiles_eval.schema import Mock, PortableCase, load_case
 
 # Has one directory for each turn, as the check engine reads it.
@@ -66,6 +66,7 @@ async def _run_turns(
     run: Path,
     execute: Callable[[Turn, TrialRecord], Awaitable[None]],
     snapshot: Callable[[Path], Awaitable[None]],
+    choice: ModelChoice,
 ) -> None:
     """Send each user turn to one agent session. An error stops the trial, because later turns need the session."""
     prompts = case.prompts
@@ -76,7 +77,7 @@ async def _run_turns(
         used = None
         if number > 1:
             used = Tokens.total([part.tokens or Tokens() for part in record.turn_records])
-        turn = Turn(prompt, number, len(prompts) > 1, session_id, used)
+        turn = Turn(prompt, number, len(prompts) > 1, session_id, used, choice)
         # The adapter also reports the agent version, which belongs to the trial.
         part = TrialRecord()
         start = time.monotonic()
@@ -100,7 +101,11 @@ async def _run_turns(
 
 
 async def _run_on_host(
-    execute: Callable[[Turn, TrialRecord], None], case: PortableCase, record: TrialRecord, run: Path
+    execute: Callable[[Turn, TrialRecord], None],
+    case: PortableCase,
+    record: TrialRecord,
+    run: Path,
+    choice: ModelChoice,
 ) -> None:
     async def in_thread(turn: Turn, part: TrialRecord) -> None:
         await asyncio.to_thread(execute, turn, part)
@@ -108,10 +113,12 @@ async def _run_on_host(
     async def snapshot(target: Path) -> None:
         await asyncio.to_thread(shutil.copytree, run / "workspace", target, symlinks=True)
 
-    await _run_turns(case, record, run, in_thread, snapshot)
+    await _run_turns(case, record, run, in_thread, snapshot, choice)
 
 
-async def _run_in_guest(trial: GuestTrial, case: PortableCase, record: TrialRecord, workspace: Path) -> None:
+async def _run_in_guest(
+    trial: GuestTrial, case: PortableCase, record: TrialRecord, workspace: Path, choice: ModelChoice
+) -> None:
     guest = sandbox().as_type(GuestEnvironment)
     record.boundary = guest.boundary
     record.boundary_version = guest.version
@@ -133,7 +140,7 @@ async def _run_in_guest(trial: GuestTrial, case: PortableCase, record: TrialReco
         if trial.mocks:
             await mocks.install(guest, trial.mocks)
         try:
-            await _run_turns(case, record, workspace.parent, execute, snapshot)
+            await _run_turns(case, record, workspace.parent, execute, snapshot, choice)
         except Exception:
             # Keep what the agent changed, but report why the agent run failed.
             try:
@@ -154,6 +161,7 @@ def evaluate_task(
     runner_name: str,
     execute: Callable[[Turn, TrialRecord], None] | GuestTrial,
     agent_version: str | None = None,
+    choice: ModelChoice = AGENT_DEFAULT,
 ) -> int:
     """Run an agent callable and score its final workspace inside Inspect AI.
 
@@ -166,13 +174,15 @@ def evaluate_task(
     @solver
     def agent_cli():
         async def solve(state: TaskState, generate: Generate) -> TaskState:
-            record = TrialRecord(agent_version=agent_version)
+            record = TrialRecord(
+                agent_version=agent_version, selected_model=choice.model, selected_effort=choice.effort
+            )
             start = time.monotonic()
             try:
                 if isinstance(execute, GuestTrial):
-                    await _run_in_guest(execute, manifest, record, workspace)
+                    await _run_in_guest(execute, manifest, record, workspace, choice)
                 else:
-                    await _run_on_host(execute, manifest, record, run)
+                    await _run_on_host(execute, manifest, record, run, choice)
             except TimeoutError as error:
                 # Inspect treats this type as a sample limit and scores the trial.
                 record.error = _describe(error)

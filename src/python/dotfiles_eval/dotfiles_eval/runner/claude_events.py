@@ -62,6 +62,7 @@ class Trace:
     results: dict[str, ToolResult] = field(default_factory=dict)
     parents: set[str] = field(default_factory=set)
     finals: list[ResultEvent] = field(default_factory=list)
+    models: list[str] = field(default_factory=list)
 
     def add(self, event: dict[str, Any]) -> None:
         if event["type"] == "result":
@@ -69,6 +70,8 @@ class Trace:
         elif event["type"] in {"assistant", "user"}:
             if event.get("parent_tool_use_id") is not None:
                 self.parents.add(event["parent_tool_use_id"])
+            elif event["type"] == "assistant":
+                self._add_model(event)
             for block in _blocks(event):
                 if block.get("type") == "tool_use":
                     call = ToolUse.model_validate(block)
@@ -76,6 +79,13 @@ class Trace:
                 elif block.get("type") == "tool_result":
                     result = ToolResult.model_validate(block)
                     self.results[result.tool_use_id] = result
+
+    def _add_model(self, event: dict[str, Any]) -> None:
+        message = event.get("message")
+        model = message.get("model") if isinstance(message, dict) else None
+        # Claude Code writes some messages itself, for example an API error.
+        if isinstance(model, str) and model != "<synthetic>" and model not in self.models:
+            self.models.append(model)
 
 
 def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | None:
@@ -108,6 +118,7 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
     # A subagent call is a wrapper around the calls of the subagent.
     actions = [key for key in trace.calls if key not in trace.parents]
     record.turns = len(completed)
+    record.models = trace.models or None
     record.tool_calls = len(actions)
     record.failed_calls = sum(trace.results[key].is_error is True for key in actions if key in trace.results)
     record.skill_read = any(
