@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -9,7 +10,9 @@ from pathlib import Path
 import httpx2
 import pytest
 
+from bin_updater import renovate_publish
 from bin_updater.catalog_guard import DATA, validate_annotation, validate_diff, validate_update
+from bin_updater.renovate_generate import changed_catalogs, fill_catalog
 from bin_updater.sync import sync
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -371,3 +374,80 @@ def test_runtime_annotations_match_upstream_tags():
         pattern = annotation.strip().removeprefix(prefix).replace("(?<version>", "(?P<version>")
         match = re.fullmatch(pattern, tag)
         assert match and match["version"] == version
+
+
+def respond_with_release(request):
+    url = str(request.url)
+    if url == RELEASE_URL:
+        asset = {"id": 12, "name": ASSET_NAME, "size": 3, "browser_download_url": ASSET_URL, "updated_at": OLD}
+        return json_response(release("v0.76.0", [asset]))
+    assert url == ASSET_URL
+    return httpx2.Response(200, stream=httpx2.ByteStream(b"abc"))
+
+
+@pytest.mark.parametrize(
+    ("candidate", "expected"),
+    [
+        (UPDATED, UPDATED.replace("a" * 64, HASH)),
+        (UPDATED.replace("junegunn/fzf", "example/wrong"), UPDATED.replace("a" * 64, HASH)),
+        (UPDATED.replace("a" * 64, "b" * 64), UPDATED.replace("a" * 64, HASH)),
+        (UPDATED.replace("a" * 64, HASH), None),
+    ],
+    ids=["version only", "changed source", "wrong checksum", "already complete"],
+)
+def test_renovate_branch_gets_trusted_catalog_with_verified_checksums(checkout, candidate, expected):
+    path, baseline = checkout
+    path.write_text(candidate)
+    head = commit("Update fzf")
+    git("update-ref", "refs/remotes/origin/renovate/pilot-fzf", head)
+    git("update-ref", "refs/remotes/origin/someone/else", head)
+    git("reset", "-q", "--hard", baseline)
+
+    assert changed_catalogs(baseline) == [("renovate/pilot-fzf", head, PATH)]
+    with httpx2.Client(transport=httpx2.MockTransport(respond_with_release)) as client:
+        assert fill_catalog(baseline, head, PATH, client, None) == expected
+    assert path.read_text() == PIN
+
+
+@pytest.mark.parametrize("failure", [None, "extra edit", "main branch", "other path", "newer version on branch"])
+def test_only_a_verified_catalog_goes_to_its_renovate_branch(checkout, monkeypatch, failure):
+    _, baseline = checkout
+    update: renovate_publish.Update = {
+        "branch": "renovate/pilot-fzf",
+        "path": PATH,
+        "content": UPDATED.replace("a" * 64, HASH),
+    }
+    on_branch = UPDATED
+    if failure == "extra edit":
+        update["content"] = update["content"].replace("junegunn/fzf", "example/wrong")
+    if failure == "main branch":
+        update["branch"] = "main"
+    if failure == "other path":
+        update["path"] = ".github/workflows/ci.yml"
+    if failure == "newer version on branch":
+        on_branch = PIN.replace("0.75.0", "0.77.0")
+    writes = []
+
+    def gh_api(*_args, body=None):
+        if body is not None:
+            writes.append(body)
+        return {"content": base64.b64encode(on_branch.encode()).decode(), "sha": "blob"}
+
+    monkeypatch.setattr(renovate_publish, "gh_api", gh_api)
+    if failure is not None:
+        with pytest.raises(ValueError):
+            renovate_publish.publish(update, baseline, "owner/repo")
+        assert writes == []
+        return
+    renovate_publish.publish(update, baseline, "owner/repo")
+    assert [(body["branch"], base64.b64decode(body["content"]).decode()) for body in writes] == [
+        ("renovate/pilot-fzf", update["content"])
+    ]
+
+
+def test_each_binary_catalog_has_one_updater():
+    live = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]["includePaths"]
+    policy = tomllib.loads((ROOT / DATA / "bin-updates.toml").read_text())["bin_updates"]
+    assert {path for path in live if path.startswith(f"{DATA}/bin/")} == {
+        f"{DATA}/bin/{name}.toml" for name in policy["renovate_tools"]
+    }

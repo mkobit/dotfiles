@@ -61,6 +61,27 @@ def test_main_skips_non_github_release_tool(tmp_path: Path) -> None:
     assert "Skipping chafa" in result.stdout
 
 
+def test_main_leaves_renovate_tools_to_renovate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("mine", "theirs"):
+        (tmp_path / f"{name}.toml").write_text(
+            f'[bin.{name}]\nversion = "1.0.0"\n[bin.{name}.github_releases]\nrepo = "org/{name}"\n'
+            f'filename_format = "{name}"\n[bin.{name}.github_releases.platforms]\nlinux_amd64 = "x"\n',
+            encoding="utf-8",
+        )
+    policy = {"minimum_release_age": "7d", "renovate_tools": ["theirs"]}
+    monkeypatch.setattr("bin_updater.main.load_policy", lambda _source: policy)
+    updated: list[str] = []
+
+    def run_updates(catalogs, _client, dry_run=False):
+        updated.extend(catalog.name for catalog in catalogs)
+        return []
+
+    monkeypatch.setattr("bin_updater.main.run_updates", run_updates)
+    for selection in (["--all"], ["--tool", "theirs"]):
+        assert runner.invoke(app, [*selection, "--catalog-dir", str(tmp_path)]).exit_code == 0
+    assert updated == ["mine"]
+
+
 @pytest.mark.parametrize("stdout", ['{"bin_updates": {"minimum_release_age": "5d"}}', "not JSON", None])
 def test_load_policy_uses_chezmoi_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stdout: str | None) -> None:
     def run(

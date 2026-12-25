@@ -81,6 +81,10 @@ def main(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from None
 
+    for name in sorted({catalog.name for catalog in catalogs} & set(policy.get("renovate_tools", []))):
+        typer.echo(f"Skipping {name}: Renovate updates it")
+        catalogs = [catalog for catalog in catalogs if catalog.name != name]
+
     with HttpxReleaseClient(token=auth_token) as client:
         results = [
             *run_updates(catalogs, client, dry_run=dry_run),

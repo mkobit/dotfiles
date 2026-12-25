@@ -5,7 +5,7 @@
 Both pilots use the [repository configuration](../../.github/renovate.json) for dependency extraction and release policy.
 Each pilot also loads a checked-in global configuration that controls what Renovate can do with its token.
 The dry run uses [config.ts](config.ts) to force dry-run mode and allow the catalog helper with a read-only token.
-The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins and to allow no post-upgrade commands.
+The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins and the mise binary catalog, and to allow no post-upgrade commands.
 Keep these two global configurations separate so a change to the dry-run helper or its command allowlist cannot grant that helper access to the live token.
 
 ## Dry-run image
@@ -73,12 +73,14 @@ See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/dep
 
 The [Renovate live pilot](../../.github/workflows/renovate-live.yml) runs on Tuesdays at 14:23 UTC.
 You can also dispatch it from `main`.
-It can open one PR at a time with the `dependencies` label.
+It can have two open PRs with the `dependencies` label: one for the uv runtime pins and one for the mise binary catalog.
 It groups the uv runtime pins and refreshes the mise lock.
+See [Catalog checksums](#catalog-checksums) for the mise binary.
 Both Renovate auto-merge settings are off.
 The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.
 The 21-day release age filter and the repository's required CI checks still apply.
 The dry run, Dependabot, and the binary updater stay active during this pilot.
+The binary updater skips the catalogs in `renovate_tools` in the [update policy](../chezmoi/.chezmoidata/bin-updates.toml), so each catalog has one updater.
 
 The existing `renovate` environment permits only `main`.
 Before the first run, install a dedicated GitHub App on `mkobit/dotfiles` only.
@@ -92,10 +94,23 @@ The workflow disables GitHub Actions cache access and loads no artifacts from ot
 GitHub locks the checkout and token actions to the commits in [actions.lock](../../.github/workflows/actions.lock).
 The workflow requests a repository-scoped token after checkout, image download, and the current-main check.
 
-To verify the pilot, confirm that the run opens exactly one PR under `renovate/pilot-`.
+To verify the pilot, confirm that the run opens at most one PR for each group under `renovate/pilot-`.
 Check that the dedicated App is the author and that the PR has the `dependencies` label and no auto-merge request.
-Check that the PR changes only the uv pin in `.mise/config.toml`, the uv pin in `src/chezmoi/.chezmoidata/mise_global_tools.toml`, and the uv entries in `.mise/mise.lock`.
+Check that the uv PR changes only the uv pin in `.mise/config.toml`, the uv pin in `src/chezmoi/.chezmoidata/mise_global_tools.toml`, and the uv entries in `.mise/mise.lock`.
 Check that both pins and the lock use the same version, that the lock contains entries for all seven platforms, and that the required CI checks run.
+Check that the mise PR changes only the version and the four checksums in `src/chezmoi/.chezmoidata/bin/mise.toml`.
 These checks are part of the pilot review.
 A successful run with no eligible update does not verify PR publication.
 To pause the pilot, disable the live workflow in GitHub Actions.
+
+### Catalog checksums
+
+Renovate changes only the version in a binary catalog. Three jobs keep the write token away from downloaded files:
+
+1. `publish` runs Renovate with the App token. It opens the PR with the new version.
+2. `checksums` has read access only. For each catalog on a `renovate/pilot-` branch, it puts the new version in the catalog from trusted `main`, checks the release age, downloads each platform file, and calculates the checksums.
+3. `publish-checksums` has an App token with only Contents write access. It downloads no release files. It accepts only a new version and its checksums, and commits the catalog to the same branch.
+
+If the second or third job fails, the PR keeps the old checksums and the **Validate catalog updates** check fails. Do not merge a PR with that failure. Dispatch the live pilot again after you fix the cause.
+
+To move another catalog to Renovate, add its path and rule to [config-live.json](config-live.json) and its name to `renovate_tools` in the same PR.

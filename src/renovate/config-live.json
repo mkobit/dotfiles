@@ -22,26 +22,34 @@
     "dependencyDashboard": {
       "enabled": false
     },
-    "prConcurrentLimit": 1,
-    "branchConcurrentLimit": 1,
-    "prHourlyLimit": 1,
+    "prConcurrentLimit": 2,
+    "branchConcurrentLimit": 2,
+    "prHourlyLimit": 2,
     "branchPrefix": "renovate/pilot-",
     "labels": ["dependencies"],
     "enabledManagers": ["mise", "custom.regex"],
     "includePaths": [
       ".mise/config.toml",
       ".mise/mise.lock",
+      "src/chezmoi/.chezmoidata/bin/mise.toml",
       "src/chezmoi/.chezmoidata/mise_global_tools.toml"
     ],
     "packageRules": [
       {
-        "matchDepNames": ["!uv", "!astral-sh/uv"],
+        "matchDepNames": ["!uv", "!astral-sh/uv", "!jdx/mise"],
         "enabled": false
       },
       {
         "matchDepNames": ["uv", "astral-sh/uv"],
         "groupName": "uv runtime pins",
         "minimumGroupSize": 2,
+        "minimumReleaseAge": "21d",
+        "minimumReleaseAgeBehaviour": "timestamp-required",
+        "internalChecksFilter": "strict"
+      },
+      {
+        "matchDepNames": ["jdx/mise"],
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/mise.toml"],
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"
