@@ -43,6 +43,9 @@ SUPPORTED_GUESTS = {
     RunnerKind.CLAUDE: (GuestKind.OPENSHELL,),
 }
 
+# On the host, an agent that goes around a mock can reach the real service.
+MOCKS_NEED_A_GUEST = "A case with mocks needs a guest. Use --guest."
+
 
 def evaluate(
     run: Path,
@@ -59,7 +62,8 @@ def evaluate(
 ) -> int:
     """Execute one eval trial using the selected runner backend."""
     workspace = run / "workspace"
-    skill = StagedSkill.load(workspace, load_case((run / "case.toml").read_bytes()).skill.name)
+    manifest = load_case((run / "case.toml").read_bytes())
+    skill = StagedSkill.load(workspace, manifest.skill.name)
 
     def execute_agy(prompt: str, record: TrialRecord) -> None:
         try:
@@ -85,20 +89,23 @@ def evaluate(
 
     if guest not in SUPPORTED_GUESTS[runner]:
         raise ValueError(f"The {runner.value} runner cannot run in the {guest.value} guest")
+    if manifest.mocks and guest is GuestKind.NONE:
+        raise ValueError(MOCKS_NEED_A_GUEST)
     if guest is GuestKind.SBX:
         execute = GuestTrial(
-            SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex")), execute_in_guest
+            SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex")), execute_in_guest, manifest.mocks
         )
     elif guest is GuestKind.OPENSHELL:
         if openshell is None:
             raise ValueError("The openshell guest needs its settings")
-        execute = GuestTrial(SandboxEnvironmentSpec("openshell", openshell), execute_in_guest)
+        execute = GuestTrial(SandboxEnvironmentSpec("openshell", openshell), execute_in_guest, manifest.mocks)
     else:
         execute = execute_agy if runner is RunnerKind.AGY else execute_codex
     return evaluate_task(run, case, revision, runner_name=runner.value, execute=execute, agent_version=agent_version)
 
 
 __all__ = [
+    "MOCKS_NEED_A_GUEST",
     "SUPPORTED_GUESTS",
     "DeniedActionError",
     "GuestKind",

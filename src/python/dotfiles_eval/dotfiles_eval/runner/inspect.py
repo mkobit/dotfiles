@@ -5,7 +5,7 @@ import json
 import sys
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,8 @@ from inspect_ai.util import SandboxEnvironmentSpec, sandbox
 
 from dotfiles_eval import checks
 from dotfiles_eval.record import RECORD_KEY, Outcome, TrialRecord
-from dotfiles_eval.runner.guest import GuestEnvironment, GuestError
+from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
+from dotfiles_eval.schema import Mock
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class GuestTrial:
 
     sandbox: SandboxEnvironmentSpec
     execute: Callable[[GuestEnvironment[Any], str, TrialRecord], Awaitable[None]]
+    mocks: list[Mock] = field(default_factory=list)
 
 
 def _save(state: TaskState, record: TrialRecord) -> None:
@@ -45,8 +47,14 @@ async def _run_in_guest(trial: GuestTrial, prompt: str, record: TrialRecord, wor
     record.boundary = guest.boundary
     record.boundary_version = guest.version
     try:
+        if trial.mocks:
+            await mocks.install(guest, trial.mocks)
         try:
-            await trial.execute(guest, prompt, record)
+            try:
+                await trial.execute(guest, prompt, record)
+            finally:
+                if trial.mocks:
+                    record.mock_calls = await mocks.collect(guest, workspace.parent)
         except Exception:
             # Keep what the agent changed, but report why the agent run failed.
             try:
@@ -101,7 +109,13 @@ def evaluate_task(
 
     def check_workspace(record: TrialRecord) -> Score:
         response = run / "response.txt"
-        results = checks.run_checks(run / "case.toml", workspace, response if response.exists() else None)
+        calls = run / mocks.CALLS_NAME
+        results = checks.run_checks(
+            run / "case.toml",
+            workspace,
+            response if response.exists() else None,
+            calls if calls.exists() else None,
+        )
         record.checks = results
         record.outcome = Outcome.PASS if all(result.passed for result in results) else Outcome.FAIL
         lines = []

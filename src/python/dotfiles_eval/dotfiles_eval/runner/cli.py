@@ -32,7 +32,7 @@ async def run_in_guest(
     process_problem = None
     try:
         done = await guest.command(
-            command,
+            [*guest.agent_prefix, *command],
             cwd=GUEST_WORKSPACE,
             env=env,
             stdin=prompt.encode(),

@@ -281,6 +281,7 @@ def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int,
         "boundary_version": None,
         "agent_version": "1.0.0",
         "denied_requests": None,
+        "mock_calls": None,
     }
     assert (run / "response.txt").read_text(encoding="utf-8") == "Done."
     assert f"outcome: {outcome}" in result.stdout

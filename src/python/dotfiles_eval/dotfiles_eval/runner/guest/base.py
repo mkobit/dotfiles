@@ -100,6 +100,8 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         # OpenShell permits 19 characters.
         self.name = f"eval-{secrets.token_hex(6)}"
         self.version: str | None = None
+        # Goes before the agent command, for example to change its `PATH`.
+        self.agent_prefix: list[str] = []
         self._created = False
         self._denied: list[DeniedRequest] | None = None
 

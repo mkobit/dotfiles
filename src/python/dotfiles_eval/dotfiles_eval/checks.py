@@ -4,12 +4,14 @@ This module is the only copy of the check logic. It uses only the standard
 library and runs on Python 3.11, so that it can run anywhere a case runs.
 Do not import pydantic, Inspect AI, or other `dotfiles_eval` modules here.
 
-Usage: python checks.py <manifest> <workspace> [response-file]
+Usage: python checks.py <manifest> <workspace> [response-file] [--calls <calls-file>]
 Exit status: 0 if all checks pass, 1 if a check fails, 2 if the check run is invalid.
 """
 
+import argparse
 import json
 import re
+import shlex
 import stat
 import sys
 import tomllib
@@ -18,8 +20,9 @@ from pathlib import Path
 from typing import Any
 
 # Change this when the same input can give a different result or output shape.
-ENGINE_VERSION = 1
+ENGINE_VERSION = 2
 CASE_FORMAT_VERSION = 1
+COMMAND = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 PATH = re.compile(r"^(?!(?:[^/]+/)*(?:[.]|[.][.]|[.]git)(?:/|$))[.A-Za-z0-9_-]+(?:/[.A-Za-z0-9_-]+)*(?![\s\S])")
 MAX_KEY_INDEX = 65535
 
@@ -30,7 +33,10 @@ FIELDS = {
     "path-absent": {"file"},
     "response-matches": {"pattern", "ignore_case"},
     "response-absent": {"pattern", "ignore_case"},
+    "command-called": {"command", "pattern"},
+    "command-not-called": {"command", "pattern"},
 }
+OPTIONAL = {"ignore_case"}
 
 
 class InvalidCheckRunError(ValueError):
@@ -76,6 +82,7 @@ VALID = {
     "key": lambda key: isinstance(key, list) and bool(key) and all(map(_is_key_part, key)),
     "value": _is_toml_value,
     "pattern": _is_pattern,
+    "command": lambda name: isinstance(name, str) and COMMAND.fullmatch(name) is not None,
     "ignore_case": lambda flag: isinstance(flag, bool),
 }
 
@@ -96,7 +103,7 @@ def _checks(manifest: object) -> list[dict[str, Any]]:
             raise InvalidCheckRunError(f"Check {number}: unsupported check type {kind!r}")
         fields = set(check) - {"type"}
         unknown = fields - FIELDS[kind]
-        missing = FIELDS[kind] - {"ignore_case"} - fields
+        missing = FIELDS[kind] - OPTIONAL - fields
         invalid = {field for field in fields - unknown if not VALID[field](check[field])}
         if unknown or missing or invalid:
             names = ", ".join(sorted(unknown | missing | invalid))
@@ -142,7 +149,29 @@ def _file_check(check: dict[str, Any], workspace: Path) -> bool:
     return _lookup(document, check["key"]) == (check["value"] if kind == "toml-equals" else None)
 
 
-def _evaluate(check: dict[str, Any], workspace: Path, response_text: str | None) -> tuple[bool, str | None]:
+def _calls(path: Path) -> list[tuple[str, str]]:
+    """Read the name and the shell-quoted arguments of each call to a mocked command."""
+    calls = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        call = json.loads(line)
+        if not isinstance(call, dict) or not isinstance(call.get("command"), str):
+            raise InvalidCheckRunError("The calls file has an invalid line")
+        args = call.get("args")
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            raise InvalidCheckRunError("The calls file has an invalid line")
+        calls.append((call["command"], shlex.join(args)))
+    return calls
+
+
+def _evaluate(
+    check: dict[str, Any], workspace: Path, response_text: str | None, calls: list[tuple[str, str]] | None
+) -> tuple[bool, str | None]:
+    if "command" in check:
+        if calls is None:
+            return False, "no command calls recorded"
+        found = [args for name, args in calls if name == check["command"] and re.search(check["pattern"], args)]
+        passed = bool(found) == (check["type"] == "command-called")
+        return passed, f"called: {check['command']} {found[0]}" if found and not passed else None
     if "pattern" in check:
         if response_text is None:
             return False, "no response text recorded"
@@ -156,6 +185,8 @@ def _evaluate(check: dict[str, Any], workspace: Path, response_text: str | None)
 
 
 def _label(check: dict[str, Any]) -> str:
+    if "command" in check:
+        return f"{check['type']} {check['command']} {check['pattern']!r}"
     if "pattern" in check:
         return f"{check['type']} {check['pattern']!r}"
     label = f"{check['type']} {check['file']}"
@@ -164,12 +195,15 @@ def _label(check: dict[str, Any]) -> str:
     return label
 
 
-def run_checks(manifest: Path, workspace: Path, response: Path | None = None) -> list[Result]:
-    """Check a final workspace and optional response text against a case manifest."""
+def run_checks(
+    manifest: Path, workspace: Path, response: Path | None = None, calls: Path | None = None
+) -> list[Result]:
+    """Check a final workspace, response text, and calls to mocked commands against a case manifest."""
     try:
         text = manifest.read_bytes().decode("utf-8")
         checks = _checks(json.loads(text) if manifest.suffix == ".json" else tomllib.loads(text))
         response_text = None if response is None else response.read_text(encoding="utf-8")
+        recorded = None if calls is None else _calls(calls)
         root = workspace.resolve(strict=True)
         if not root.is_dir():
             raise InvalidCheckRunError(f"The workspace is not a directory: {workspace}")
@@ -186,18 +220,21 @@ def run_checks(manifest: Path, workspace: Path, response: Path | None = None) ->
             number += 1
             key = f"{label} #{number}"
         keys.add(key)
-        passed, reason = _evaluate(check, root, response_text)
+        passed, reason = _evaluate(check, root, response_text, recorded)
         results.append(Result(key, passed, reason))
     return results
 
 
 def main(argv: list[str]) -> int:
     """Print the result of each check as JSON and return the exit status."""
-    if len(argv) not in (2, 3):
-        print("Usage: checks.py <manifest> <workspace> [response-file]", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(prog="checks.py")
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("workspace", type=Path)
+    parser.add_argument("response", type=Path, nargs="?")
+    parser.add_argument("--calls", type=Path, help="JSON lines with the calls to mocked commands")
+    args = parser.parse_args(argv)
     try:
-        results = run_checks(Path(argv[0]), Path(argv[1]), Path(argv[2]) if len(argv) == 3 else None)
+        results = run_checks(args.manifest, args.workspace, args.response, args.calls)
     except Exception as error:  # An unexpected error must not use the exit status of a failed check.
         print(f"Invalid check run: {error}", file=sys.stderr)
         return 2

@@ -33,7 +33,7 @@ SECRET = "host-only-value"
 # One script acts as `sbx` and `openshell`. A guest is a directory that stands for `/tmp/eval`.
 FAKE_TOOL = f"""\
 #!{sys.executable}
-import json, os, shutil, sys, tarfile, time
+import json, os, shutil, subprocess, sys, tarfile, time
 from pathlib import Path
 
 tool = Path(sys.argv[0]).name
@@ -77,6 +77,8 @@ def agent(box):
         received.write(sys.stdin.buffer.read())
     action = os.environ.get("FAKE_ACTION", "new")
     workspace = box / "workspace"
+    for line in json.loads(os.environ.get("FAKE_COMMANDS", "[]")):
+        subprocess.run(line, stdout=sys.stderr)
     if action == "link-workspace":
         shutil.rmtree(workspace)
         workspace.symlink_to(root)
@@ -91,6 +93,16 @@ def agent(box):
 
 def run(name, command):
     box = guest(name)
+    # The guest paths are in `/tmp`. Keep them in the directory that stands for the guest.
+    paths = {{"/tmp/eval": str(box), "/tmp/claude-config": str(box / "profile")}}
+    command = [part.replace("/tmp/eval", paths["/tmp/eval"]).replace("/tmp/claude-config", paths["/tmp/claude-config"])
+               for part in command]
+    if command[0] == "sh" and any(part in ("codex", "claude") for part in command):
+        os.environ["PATH"] = command[3] + os.pathsep + os.environ["PATH"]
+        fail("exec", 125)
+        agent(box)
+    if command[0] in ("sh", "cat", "chmod"):
+        raise SystemExit(subprocess.run(command).returncode)
     if command[0] in ("mkdir", "chown"):
         return
     if command[1:] == ["--version"]:

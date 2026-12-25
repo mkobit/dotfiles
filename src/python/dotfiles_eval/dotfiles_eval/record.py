@@ -44,6 +44,13 @@ class DeniedRequest(RecordModel):
     count: int | None = None
 
 
+class MockCall(RecordModel):
+    """One call that the agent made to a mocked command."""
+
+    command: str
+    args: list[str]
+
+
 class TrialRecord(RecordModel):
     """What happened in one trial. The outcome stays a runner error until the checks give a result."""
 
@@ -61,6 +68,7 @@ class TrialRecord(RecordModel):
     boundary_version: str | None = None
     agent_version: str | None = None
     denied_requests: list[DeniedRequest] | None = None
+    mock_calls: list[MockCall] | None = None
 
     def summary(self) -> str:
         def known(value: object) -> str:
@@ -82,6 +90,7 @@ class TrialRecord(RecordModel):
             f"  boundary: {boundary}",
             f"  agent version: {known(self.agent_version)}",
             f"  denied network hosts: {known(denied)}",
+            *([f"  calls to mocked commands: {len(self.mock_calls)}"] if self.mock_calls is not None else []),
             f"  turns: {known(self.turns)}",
             f"  tool calls: {known(self.tool_calls)}, failed: {known(self.failed_calls)}",
             f"  tokens: {token_text}, output {known(tokens.output_tokens)}",

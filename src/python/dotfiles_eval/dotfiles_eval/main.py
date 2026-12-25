@@ -15,9 +15,9 @@ from typing import Annotated
 import typer
 
 from dotfiles_eval import checks
-from dotfiles_eval.runner import SUPPORTED_GUESTS, GuestKind, RunnerKind, agy, evaluate
+from dotfiles_eval.runner import MOCKS_NEED_A_GUEST, SUPPORTED_GUESTS, GuestKind, RunnerKind, agy, evaluate
 from dotfiles_eval.runner.guest import OpenShellConfig
-from dotfiles_eval.schema import ResponseCheck, load_case
+from dotfiles_eval.schema import CommandCheck, ResponseCheck, load_case
 
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
@@ -86,7 +86,7 @@ def stage(repo: Path, revision: str, case_id: str, case_dir: str, run: Path) -> 
         raise ValueError("The fixture and skill source directories must not overlap")
     fixture = tree(repo, revision, workspace)
     skill_files = tree(repo, revision, skill_source)
-    needs_fixture = any(not isinstance(check, ResponseCheck) for check in case.checks)
+    needs_fixture = any(not isinstance(check, ResponseCheck | CommandCheck) for check in case.checks)
     if (needs_fixture and not fixture) or f"{skill_source}/SKILL.md" not in skill_files:
         raise ValueError("The workspace needs fixture files and the skill needs SKILL.md")
     for source, mode in sorted((fixture | skill_files).items()):
@@ -286,6 +286,8 @@ def main(
     write_receipt(run, data)
     if stage_only:
         return
+    if guest is GuestKind.NONE and not login and load_case((run / "case.toml").read_bytes()).mocks:
+        raise typer.BadParameter(MOCKS_NEED_A_GUEST, param_hint="--guest")
 
     data["runner"] = runner.value
     data["boundary"] = guest.value

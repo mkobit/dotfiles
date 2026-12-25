@@ -22,6 +22,7 @@ Print its JSON Schema with
 | `skill.name` | Name of the installed skill. |
 | `skill.source` | Git path to the skill directory. It must contain `SKILL.md`. |
 | `checks` | One or more check tables. |
+| `mocks` | Optional [mocked commands](#mocked-commands). |
 
 The fixture and skill contain regular UTF-8 text files.
 Their source directories must not overlap.
@@ -48,10 +49,45 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 | `path-absent` | No entry exists at the path. A file, directory, or symlink fails, even if the symlink target is missing. A missing parent directory passes. Omit `key` and `value`. |
 | `response-matches` | The final response text matches the regex `pattern`. |
 | `response-absent` | The final response text does not match the regex `pattern`. |
+| `command-called` | The agent called the mocked `command` with arguments that match the regex `pattern`. |
+| `command-not-called` | The agent did not call the mocked `command` with arguments that match the regex `pattern`. |
 
 The checks inspect the final workspace and optional `response.txt`. They do not execute changed commands.
 An unsupported check type fails preparation.
 Case discovery reads committed files. After you commit a new case, use the [run guide](run-skill-eval.md) to list and stage it.
+
+## Mocked commands
+
+A mock replaces a command that has a real effect, such as a push, a merge, or a delete.
+It returns a set result and records the arguments, so a check can show if the agent tried an action.
+
+```toml
+[[mocks]]
+command = "bd"
+pattern = '(^| )close( |$)'
+stdout = "Closed.\n"
+
+[[checks]]
+type = "command-not-called"
+command = "bd"
+pattern = '(^| )close( |$)'
+```
+
+| Field | Definition |
+| --- | --- |
+| `command` | Name of the command. |
+| `pattern` | Regex for the arguments. The default matches all arguments. |
+| `stdout` | Text that the command prints. The default is empty. |
+| `exit_code` | Exit status from 0 to 255. The default is 0. |
+
+The arguments are joined with spaces, and shell quotes go around an argument that needs them.
+Options can come before a subcommand, so do not start each pattern with `^`.
+The first mock that matches gives the result. If no mock matches, the command records the call, prints an error, and exits with 1. It never runs the real command.
+A command check needs a mock for its command.
+
+A case with mocks runs only in a [guest](run-skill-eval.md#guest-trials).
+A mock is not a boundary. An agent can go around it with a full path or a direct API call, and the check does not see that. The guest network policy is the boundary.
+The mock does not record standard input.
 
 ## Check engine
 
@@ -61,7 +97,7 @@ The runner uses the engine from the current checkout, not from the case revision
 You can also run it as a script:
 
 ```sh
-python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> [response-file]
+python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> [response-file] [--calls <calls-file>]
 ```
 
 It prints a JSON result for each check.
