@@ -97,6 +97,35 @@
 {{- if gt (len $resolvedHooks) 0 -}}
 {{-   $settings = set $settings "hooks" $resolvedHooks -}}
 {{- end -}}
+{{- /* Strip retired termbud-beads-hook entries from live hooks so chezmoi apply removes them cleanly
+   while preserving any other user or plugin hooks. */ -}}
+{{- if hasKey $config "hooks" -}}
+{{-   $cleanedHooks := dict -}}
+{{-   range $event, $groups := dig "hooks" (dict) $config -}}
+{{-     $keptGroups := list -}}
+{{-     range $group := $groups -}}
+{{-       $keptGroupHooks := list -}}
+{{-       range $hook := dig "hooks" (list) $group -}}
+{{-         $cmd := dig "command" "" $hook -}}
+{{-         if not (contains "termbud-beads-hook" $cmd) -}}
+{{-           $keptGroupHooks = append $keptGroupHooks $hook -}}
+{{-         end -}}
+{{-       end -}}
+{{-       if gt (len $keptGroupHooks) 0 -}}
+{{-         $keptGroup := set (deepCopy $group) "hooks" $keptGroupHooks -}}
+{{-         $keptGroups = append $keptGroups $keptGroup -}}
+{{-       end -}}
+{{-     end -}}
+{{-     if gt (len $keptGroups) 0 -}}
+{{-       $cleanedHooks = set $cleanedHooks $event $keptGroups -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if gt (len $cleanedHooks) 0 -}}
+{{-     $config = set $config "hooks" $cleanedHooks -}}
+{{-   else -}}
+{{-     $config = unset $config "hooks" -}}
+{{-   end -}}
+{{- end -}}
 {{- /* Privacy env is a chezmoi init decision (claude_code.privacy.enabled).
    Always drop the managed keys from the live env first so turning it off
    also removes stale values, then add them back when enabled. */ -}}

@@ -25,41 +25,6 @@ failIfUnavailable = false
 type = "command"
 command = "statusline claude render"
 
-[[claude_code.settings.hooks.UserPromptSubmit]]
-matcher = ""
-[[claude_code.settings.hooks.UserPromptSubmit.hooks]]
-type = "command"
-command = ".local/bin/dotfiles/termbud-beads-hook --agent claude"
-async = true
-
-[[claude_code.settings.hooks.PreToolUse]]
-matcher = ""
-[[claude_code.settings.hooks.PreToolUse.hooks]]
-type = "command"
-command = ".local/bin/dotfiles/termbud-beads-hook --agent claude"
-async = true
-
-[[claude_code.settings.hooks.PostToolUse]]
-matcher = ""
-[[claude_code.settings.hooks.PostToolUse.hooks]]
-type = "command"
-command = ".local/bin/dotfiles/termbud-beads-hook --agent claude"
-async = true
-
-[[claude_code.settings.hooks.Stop]]
-matcher = ""
-[[claude_code.settings.hooks.Stop.hooks]]
-type = "command"
-command = ".local/bin/dotfiles/termbud-beads-hook --agent claude"
-async = true
-
-[[claude_code.settings.hooks.SessionEnd]]
-matcher = ""
-[[claude_code.settings.hooks.SessionEnd.hooks]]
-type = "command"
-command = ".local/bin/dotfiles/termbud-beads-hook --agent claude --close"
-timeout = 5
-
 # permissions.allow/.deny is computed at render time from
 # ai.command_policy.commands (.chezmoidata/ai/command_policy/*.toml) —
 # see dot_claude/modify_settings.json. (Previously this table set
