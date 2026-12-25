@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import threading
 import time
@@ -336,6 +337,7 @@ def test_run_browse_watch_panes_reloads_live_and_stops_cleanly(
 
 
 def test_cli_beads_browse_help_includes_watch_panes():
-    result = runner.invoke(app, ["beads", "browse", "--help"])
+    result = runner.invoke(app, ["beads", "browse", "--help"], env={"NO_COLOR": "1", "TERM": "dumb"})
     assert result.exit_code == 0
-    assert "--watch-panes" in result.stdout
+    plain = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", result.stdout)
+    assert "--watch-panes" in plain
