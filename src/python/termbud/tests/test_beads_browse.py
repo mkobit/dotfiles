@@ -114,6 +114,10 @@ def test_build_fzf_command_includes_listen_preview_and_binds(monkeypatch: pytest
     assert cmd[header_idx + 1] == "Enter open · ^d deps · ^v show · ^b md · ^y copy · ^s scope · ^r reload"
     preview_idx = cmd.index("--preview")
     assert cmd[preview_idx + 1] == f"bd -C {tmp_path} show --id={{1}}"
+    preview_win_idx = cmd.index("--preview-window")
+    assert cmd[preview_win_idx + 1] == "down:60%:wrap"
+    layout_idx = cmd.index("--layout")
+    assert cmd[layout_idx + 1] == "reverse"
     assert f"--bind=ctrl-d:change-preview(bd -C {tmp_path} dep tree {{1}} --direction=both)" in cmd
     assert f"--bind=ctrl-v:change-preview(bd -C {tmp_path} show --id={{1}})" in cmd
     assert (

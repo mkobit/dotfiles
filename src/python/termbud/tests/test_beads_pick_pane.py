@@ -65,6 +65,10 @@ def test_pick_pane_fzf_args_includes_preview_toggles_and_copy_bind(tmp_path):
     assert args[header_idx + 1] == "Enter open · ^d deps · ^v show · ^b md · ^y copy"
     preview_idx = args.index("--preview")
     assert args[preview_idx + 1] == f"bd -C {tmp_path} show --id={{1}}"
+    preview_win_idx = args.index("--preview-window")
+    assert args[preview_win_idx + 1] == "down:60%:wrap"
+    layout_idx = args.index("--layout")
+    assert args[layout_idx + 1] == "reverse"
     assert f"--bind=ctrl-d:change-preview(bd -C {tmp_path} dep tree {{1}} --direction=both)" in args
     assert f"--bind=ctrl-v:change-preview(bd -C {tmp_path} show --id={{1}})" in args
     assert (

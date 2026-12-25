@@ -187,7 +187,7 @@ def _fzf_preview_args(bd_cmd: Sequence[str], root: Path) -> list[str]:
         "--preview",
         show_preview,
         "--preview-window",
-        "right:55%:wrap",
+        "down:60%:wrap",
         f"--bind=ctrl-d:change-preview({deps_preview})",
         f"--bind=ctrl-v:change-preview({show_preview})",
         f"--bind=ctrl-b:change-preview({md_preview})",
