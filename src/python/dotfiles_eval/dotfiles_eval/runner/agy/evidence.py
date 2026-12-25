@@ -9,7 +9,6 @@ from dotfiles_eval.record import StagedSkill, Tokens, TrialRecord
 from dotfiles_eval.runner.agy.events import StepUpdateEvent, StepUpdatePayload, extract_result, parse_stream_line
 
 READ_OUTPUT = re.compile(r"\d+ lines?, \d+ bytes")
-COMMAND_SUCCESS = "Command exited with code 0."
 
 
 def _reads_skill(step: StepUpdatePayload, skill: StagedSkill) -> bool:
@@ -20,7 +19,7 @@ def _reads_skill(step: StepUpdatePayload, skill: StagedSkill) -> bool:
         return False
     if step.tool_name == "read_file":
         return str(parameters.get("Path", "")).endswith(f"/{skill.path}") and bool(READ_OUTPUT.match(output))
-    return output.startswith(COMMAND_SUCCESS) and skill.shown_by(str(parameters.get("CommandLine", "")), output)
+    return skill.shown_by(str(parameters.get("CommandLine", "")), output)
 
 
 def fill_record(data: bytes, skill: StagedSkill, record: TrialRecord) -> None:

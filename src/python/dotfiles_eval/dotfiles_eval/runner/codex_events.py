@@ -93,11 +93,7 @@ def read_stream(data: bytes, skill: StagedSkill, record: TrialRecord) -> str | N
     record.failed_calls = sum(item.failed for item in actions)
     record.tokens = _total(usage)
     record.skill_read = any(
-        item.type == "command_execution"
-        and item.status == "completed"
-        and not item.failed
-        and skill.shown_by(item.command, item.aggregated_output)
-        for item in actions
+        item.type == "command_execution" and skill.shown_by(item.command, item.aggregated_output) for item in actions
     )
     # Older versions omit the phase. Then only a completed turn shows that the last message is the answer.
     finals = [m.text for m in messages.values() if m.phase == "final_answer" or (m.phase is None and turns)]

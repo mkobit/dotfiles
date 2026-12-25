@@ -106,5 +106,8 @@ class StagedSkill:
         return cls(path, frozenset(line.strip() for line in text.splitlines() if len(line.strip()) >= MIN_SKILL_LINE))
 
     def shown_by(self, command: str, output: str) -> bool:
-        """Return whether a successful command named the file and printed some of its text."""
+        """Return whether a command named the file and printed some of its text.
+
+        The exit status is not evidence, because a later part of a compound command can fail.
+        """
         return self.path in command and any(line in output for line in self.lines)

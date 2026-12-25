@@ -306,6 +306,34 @@ def test_skill_is_not_read(repo: Path, events: list[dict[str, object]]) -> None:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
+def test_skill_read_counts_when_a_later_command_part_fails(repo: Path) -> None:
+    events = command(1, f"cat {SKILL_PATH}; false", SKILL, exit_code=1)
+
+    _, run = trial(repo, "new", stream=ndjson(*events, message(9, "Done.", "final_answer"), TURN))
+
+    record = record_of(run)
+    assert (record["skill_read"], record["failed_calls"]) == (True, 1)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
+@pytest.mark.parametrize(
+    ("output", "read"),
+    [
+        (f"Command exited with code 1.\n{SKILL}", True),
+        ("Command exited with code 1.\ncat: No such file or directory", False),
+    ],
+)
+def test_agy_skill_read_uses_the_output_of_a_failed_command(repo: Path, output: str, read: bool) -> None:
+    info = {"name": "run_command", "parameters": {"CommandLine": f"cat {SKILL_PATH}; false"}, "output": output}
+    update = {"conversation_id": "c", "step_index": 1, "state": "DONE", "step_type": "tool"}
+    step = {"event": "step_update", "step_update": update | {"tool_name": "run_command", "tool_info": info}}
+
+    _, run = trial(repo, "{}", "agy", stream=ndjson(step))
+
+    assert record_of(run)["skill_read"] is read
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
 def test_tool_call_without_an_inner_action_is_one_call(repo: Path) -> None:
     stream = ndjson(
         item("tool_call", 1, "item.started", tool="other"),
