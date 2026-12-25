@@ -37,6 +37,25 @@ class Tokens(RecordModel):
     output_tokens: int | None = None
     reasoning_output_tokens: int | None = None
 
+    @classmethod
+    def total(cls, usage: list[Self]) -> Self | None:
+        """Add counts. A count that one item did not report stays unknown."""
+        if not usage:
+            return None
+        totals = {}
+        for name in cls.model_fields:
+            values = [getattr(tokens, name) for tokens in usage]
+            totals[name] = None if None in values else sum(values)
+        return cls(**totals)
+
+    def minus(self, other: Self) -> Self:
+        """Subtract counts. A count that is unknown on one side stays unknown."""
+        counts = {}
+        for name in type(self).model_fields:
+            mine, theirs = getattr(self, name), getattr(other, name)
+            counts[name] = None if mine is None or theirs is None else mine - theirs
+        return type(self)(**counts)
+
 
 class DeniedRequest(RecordModel):
     host: str
@@ -51,12 +70,10 @@ class MockCall(RecordModel):
     args: list[str]
 
 
-class TrialRecord(RecordModel):
-    """What happened in one trial. The outcome stays a runner error until the checks give a result."""
+class TurnRecord(RecordModel):
+    """What the agent did after one user turn. The adapter fills it."""
 
-    outcome: Outcome = Outcome.RUNNER_ERROR
     error: str | None = None
-    checks: list[Result] | None = None
     turns: int | None = None
     tool_calls: int | None = None
     failed_calls: int | None = None
@@ -64,11 +81,39 @@ class TrialRecord(RecordModel):
     duration_seconds: float | None = None
     skill_read: bool | None = None
     final_response: str | None = None
+    mock_calls: list[MockCall] | None = None
+    # The agent session, which the next turn resumes.
+    session_id: str | None = None
+
+
+class TrialRecord(TurnRecord):
+    """What happened in one trial. The outcome stays a runner error until the checks give a result.
+
+    The fields of `TurnRecord` cover all turns. `turn_records` has the values of each turn.
+    """
+
+    outcome: Outcome = Outcome.RUNNER_ERROR
+    checks: list[Result] | None = None
+    turn_records: list[TurnRecord] = []
     boundary: str = "none"
     boundary_version: str | None = None
     agent_version: str | None = None
     denied_requests: list[DeniedRequest] | None = None
-    mock_calls: list[MockCall] | None = None
+
+    def add_turn(self, turn: TurnRecord) -> None:
+        """Keep the record of one turn and update the values for all turns."""
+        self.turn_records = [*self.turn_records, turn]
+        self.turns = _sum([t.turns for t in self.turn_records])
+        self.tool_calls = _sum([t.tool_calls for t in self.turn_records])
+        self.failed_calls = _sum([t.failed_calls for t in self.turn_records])
+        usage = [t.tokens for t in self.turn_records if t.tokens is not None]
+        self.tokens = Tokens.total(usage) if len(usage) == len(self.turn_records) else None
+        reads = [t.skill_read for t in self.turn_records]
+        self.skill_read = True if True in reads else None if None in reads else False
+        self.final_response = turn.final_response
+        self.session_id = turn.session_id
+        calls = [t.mock_calls for t in self.turn_records if t.mock_calls is not None]
+        self.mock_calls = [call for part in calls for call in part] if calls else None
 
     def summary(self) -> str:
         def known(value: object) -> str:
@@ -98,7 +143,19 @@ class TrialRecord(RecordModel):
             f"  skill read: {known(read)}",
             f"  final response: {known(response)}",
         ]
+        if len(self.turn_records) > 1:
+            lines += [
+                f"  turn {number}: tool calls {known(turn.tool_calls)}, "
+                f"output tokens {known(turn.tokens.output_tokens if turn.tokens else None)}, "
+                f"response {known(None if turn.final_response is None else len(turn.final_response))} characters"
+                for number, turn in enumerate(self.turn_records, 1)
+            ]
         return "\n".join(lines)
+
+
+def _sum(values: list[int | None]) -> int | None:
+    known = [value for value in values if value is not None]
+    return sum(known) if len(known) == len(values) else None
 
 
 @dataclass(frozen=True)

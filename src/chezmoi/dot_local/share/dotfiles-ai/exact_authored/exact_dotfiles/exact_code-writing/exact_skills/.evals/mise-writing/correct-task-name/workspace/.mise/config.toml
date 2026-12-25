@@ -1,0 +1,5 @@
+[env]
+DEMO_PROJECT = "sample-catalog"
+
+[tasks."check:format"]
+run = "echo 'format-ok'"

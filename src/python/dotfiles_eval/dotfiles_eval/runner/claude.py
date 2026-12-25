@@ -7,6 +7,7 @@ from dotfiles_eval.record import StagedSkill, TrialRecord
 from dotfiles_eval.runner.claude_events import CONFIG_DIR, read_stream
 from dotfiles_eval.runner.cli import run_in_guest
 from dotfiles_eval.runner.guest import GUEST_WORKSPACE, GuestEnvironment, GuestError
+from dotfiles_eval.runner.turn import Turn
 
 COMMAND = [
     "claude",
@@ -14,7 +15,6 @@ COMMAND = [
     "--output-format",
     "stream-json",
     "--verbose",
-    "--no-session-persistence",
     "--strict-mcp-config",
     # The guest is the boundary, so Claude Code can run without approvals.
     "--dangerously-skip-permissions",
@@ -28,7 +28,7 @@ LINK_SKILL = 'mkdir -p "$1" && ln -s "$2" "$1/"'
 
 async def run_claude_in_guest(
     guest: GuestEnvironment[Any],
-    prompt: str,
+    turn: Turn,
     *,
     run_dir: Path,
     skill: StagedSkill,
@@ -37,15 +37,15 @@ async def run_claude_in_guest(
 ) -> None:
     """Run `claude --print` with a new profile that has only the staged skill."""
     record.agent_version = (await guest.output(["claude", "--version"])).removesuffix(" (Claude Code)")
-    source = f"{GUEST_WORKSPACE}/{Path(skill.path).parent}"
-    linked = await guest.command(["sh", "-c", LINK_SKILL, "sh", f"{CONFIG_DIR}/skills", source], login_shell=False)
-    if linked.code:
-        detail = linked.stderr.decode(errors="replace").strip()
-        raise GuestError(f"Cannot add the skill to the Claude Code profile: {detail}")
+    if turn.session_id is None:
+        await _link_skill(guest, skill)
+    session = [] if turn.keep_session else ["--no-session-persistence"]
+    if turn.session_id is not None:
+        session += ["--resume", turn.session_id]
     await run_in_guest(
         guest,
-        COMMAND,
-        prompt,
+        [COMMAND[0], *session, *COMMAND[1:]],
+        turn,
         name="claude",
         label="claude",
         run_dir=run_dir,
@@ -54,3 +54,11 @@ async def run_claude_in_guest(
         env={"CLAUDE_CONFIG_DIR": CONFIG_DIR},
         timeout=timeout,
     )
+
+
+async def _link_skill(guest: GuestEnvironment[Any], skill: StagedSkill) -> None:
+    source = f"{GUEST_WORKSPACE}/{Path(skill.path).parent}"
+    linked = await guest.command(["sh", "-c", LINK_SKILL, "sh", f"{CONFIG_DIR}/skills", source], login_shell=False)
+    if linked.code:
+        detail = linked.stderr.decode(errors="replace").strip()
+        raise GuestError(f"Cannot add the skill to the Claude Code profile: {detail}")

@@ -2,7 +2,6 @@
 
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -10,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from dotfiles_eval.runner.agy.config import Config
 from dotfiles_eval.runner.agy.events import DeniedAction, ResultPayload, extract_result, parse_stream
 from dotfiles_eval.runner.agy.quota import TokenUsage
+from dotfiles_eval.runner.turn import Turn
 
 
 class ExecutionSummary(BaseModel):
@@ -26,21 +26,26 @@ class ExecutionSummary(BaseModel):
 
 
 def run_agy(
-    prompt: str,
+    turn: Turn,
     *,
+    isolated_root: Path,
     run_dir: Path,
     workspace: Path,
     env: dict[str, str],
     config: Config | None = None,
     timeout: int = 600,
 ) -> ExecutionSummary:
-    """Run `agy --print` from a temp cwd outside the repo, saving events, stderr, and response text."""
+    """Run `agy --print` in `isolated_root`, saving events, stderr, and response text.
+
+    Put `isolated_root` outside the repo, so that `agy` does not walk up and load the repo's AGENTS.md.
+    Use the same one for all turns, because a resumed conversation keeps its paths.
+    """
     effective = config or Config()
-    command = ["agy", *effective.to_args(), "--print", prompt]
-    events_path = run_dir / "agy.jsonl"
-    stderr_path = run_dir / "agy.stderr"
-    # Stage outside the repo so `agy` does not walk up and load the repo's AGENTS.md.
-    isolated_root = Path(tempfile.mkdtemp(prefix="dotfiles-eval-ws."))
+    resume = [] if turn.session_id is None else ["--conversation", turn.session_id]
+    command = ["agy", *effective.to_args(), *resume, "--print", turn.prompt]
+    name = turn.log_name("agy")
+    events_path = run_dir / f"{name}.jsonl"
+    stderr_path = run_dir / f"{name}.stderr"
     isolated_workspace = isolated_root / "workspace"
     try:
         shutil.copytree(workspace, isolated_workspace, symlinks=True)
@@ -58,7 +63,7 @@ def run_agy(
         if isolated_workspace.exists():
             shutil.rmtree(workspace, ignore_errors=True)
             shutil.copytree(isolated_workspace, workspace, symlinks=True)
-        shutil.rmtree(isolated_root, ignore_errors=True)
+            shutil.rmtree(isolated_workspace)
     events = parse_stream(events_path.read_text(encoding="utf-8"))
     result: ResultPayload | None = extract_result(events)
     if result is None:

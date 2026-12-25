@@ -5,7 +5,7 @@
 
 import re
 
-from dotfiles_eval.record import StagedSkill, Tokens, TrialRecord
+from dotfiles_eval.record import StagedSkill, Tokens, TurnRecord
 from dotfiles_eval.runner.agy.events import StepUpdateEvent, StepUpdatePayload, extract_result, parse_stream_line
 
 READ_OUTPUT = re.compile(r"\d+ lines?, \d+ bytes")
@@ -22,7 +22,7 @@ def _reads_skill(step: StepUpdatePayload, skill: StagedSkill) -> bool:
     return skill.shown_by(str(parameters.get("CommandLine", "")), output)
 
 
-def fill_record(data: bytes, skill: StagedSkill, record: TrialRecord) -> None:
+def fill_record(data: bytes, skill: StagedSkill, record: TurnRecord) -> None:
     """Record what the stream shows. Lines that do not parse are not evidence."""
     events = []
     for line in data.decode(errors="replace").splitlines():
@@ -41,6 +41,7 @@ def fill_record(data: bytes, skill: StagedSkill, record: TrialRecord) -> None:
     usage = result.usage
     record.turns = result.num_turns
     record.final_response = result.response
+    record.session_id = result.conversation_id
     # `agy` counts cache reads apart from the input. The record counts them as part of the input.
     record.tokens = Tokens(
         input_tokens=usage.input_tokens + usage.cache_read_tokens,

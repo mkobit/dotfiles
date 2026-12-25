@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from inspect_ai.util import SandboxEnvironmentSpec
@@ -13,6 +14,7 @@ from dotfiles_eval.runner.claude import run_claude_in_guest
 from dotfiles_eval.runner.codex import run_codex, run_codex_in_guest
 from dotfiles_eval.runner.guest import GuestEnvironment, OpenShellConfig, SbxConfig
 from dotfiles_eval.runner.inspect import GuestTrial, evaluate_task
+from dotfiles_eval.runner.turn import Turn
 from dotfiles_eval.schema import load_case
 
 
@@ -65,24 +67,35 @@ def evaluate(
     manifest = load_case((run / "case.toml").read_bytes())
     skill = StagedSkill.load(workspace, manifest.skill.name)
 
-    def execute_agy(prompt: str, record: TrialRecord) -> None:
+    def execute_agy(turn: Turn, record: TrialRecord) -> None:
         try:
-            summary = agy.run_agy(prompt, run_dir=run, workspace=workspace, env=env, config=agy_config)
+            summary = agy.run_agy(
+                turn,
+                isolated_root=Path(isolated_root),
+                run_dir=run,
+                workspace=workspace,
+                env=env,
+                config=agy_config,
+            )
         finally:
-            events = run / "agy.jsonl"
+            events = run / f"{turn.log_name('agy')}.jsonl"
             if events.exists():
                 agy.fill_record(events.read_bytes(), skill, record)
+                turn.remove_earlier_tokens(record)
+                if record.turns is not None:
+                    # agy counts the turns of the full conversation.
+                    record.turns -= turn.number - 1
         if summary.denied_actions:
             names = ", ".join(denied.display_name or denied.action for denied in summary.denied_actions)
-            raise DeniedActionError(f"agy denied these actions: {names}. See agy.jsonl and agy.stderr.")
+            raise DeniedActionError(f"agy denied these actions: {names}. See {turn.log_name('agy')}.jsonl.")
 
-    def execute_codex(prompt: str, record: TrialRecord) -> None:
-        run_codex(prompt, run_dir=run, workspace=workspace, env=env, skill=skill, record=record)
+    def execute_codex(turn: Turn, record: TrialRecord) -> None:
+        run_codex(turn, run_dir=run, workspace=workspace, env=env, skill=skill, record=record)
 
-    async def execute_in_guest(sandbox: GuestEnvironment[Any], prompt: str, record: TrialRecord) -> None:
+    async def execute_in_guest(sandbox: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
         run_agent = run_claude_in_guest if runner is RunnerKind.CLAUDE else run_codex_in_guest
         try:
-            await run_agent(sandbox, prompt, run_dir=run, skill=skill, record=record)
+            await run_agent(sandbox, turn, run_dir=run, skill=skill, record=record)
         finally:
             if on_guest_version is not None and record.agent_version is not None:
                 on_guest_version(record.agent_version)
@@ -101,7 +114,10 @@ def evaluate(
         execute = GuestTrial(SandboxEnvironmentSpec("openshell", openshell), execute_in_guest, manifest.mocks)
     else:
         execute = execute_agy if runner is RunnerKind.AGY else execute_codex
-    return evaluate_task(run, case, revision, runner_name=runner.value, execute=execute, agent_version=agent_version)
+    with TemporaryDirectory(prefix="dotfiles-eval-ws.", ignore_cleanup_errors=True) as isolated_root:
+        return evaluate_task(
+            run, case, revision, runner_name=runner.value, execute=execute, agent_version=agent_version
+        )
 
 
 __all__ = [

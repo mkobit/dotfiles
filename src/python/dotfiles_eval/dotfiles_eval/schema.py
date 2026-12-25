@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from dotfiles_eval.checks import CASE_FORMAT_VERSION, COMMAND, MAX_KEY_INDEX, PATH
 
 type RelativePath = Annotated[str, StringConstraints(pattern=PATH)]
+type Prompt = Annotated[str, StringConstraints(pattern=r"\S")]
 type CommandName = Annotated[str, StringConstraints(pattern=rf"^{COMMAND.pattern}$")]
 type TomlValue = str | dict[str, TomlValue]
 type KeyPart = str | Annotated[int, Field(ge=0, le=MAX_KEY_INDEX)]
@@ -113,10 +114,22 @@ type Check = Annotated[
 
 class PortableCase(CaseModel):
     version: Annotated[int, Field(ge=CASE_FORMAT_VERSION, le=CASE_FORMAT_VERSION)]
-    prompt: Annotated[str, StringConstraints(pattern=r"\S")]
+    prompt: Prompt | None = None
+    turns: Annotated[list[Prompt], Field(min_length=2)] | None = None
     skill: Skill
     checks: Annotated[list[Check], Field(min_length=1)]
     mocks: list[Mock] = []
+
+    @property
+    def prompts(self) -> list[str]:
+        """The user turns, in order."""
+        return self.turns if self.turns is not None else [self.prompt or ""]
+
+    @model_validator(mode="after")
+    def _one_prompt_source(self) -> Self:
+        if (self.prompt is None) == (self.turns is None):
+            raise ValueError("a case needs either prompt or turns")
+        return self
 
     @model_validator(mode="after")
     def _checked_commands_are_mocked(self) -> Self:

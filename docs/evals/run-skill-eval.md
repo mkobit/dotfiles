@@ -60,6 +60,7 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    ```
 
    The run directory also contains the final `workspace/`, `provenance.json`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex, or `claude.jsonl` / `claude.stderr` for Claude Code).
+   Later [user turns](portable-case-format.md#user-turns) have their own files, such as `codex.turn-2.jsonl`.
    `provenance.json` records the version and SHA-256 of the check engine.
    The command prints a short [trial record](#trial-record).
    It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
@@ -111,13 +112,15 @@ A field has the same meaning for all runners.
 | `outcome` | `pass`, `fail`, or `runner_error`. |
 | `error` | The reason for a runner error. |
 | `checks` | The key, result, and reason of each check. `null` if the checks did not run. |
+| `turn_records` | The values of each user turn: error, calls, tokens, duration, `skill_read`, response, and session ID. The other fields cover all turns. |
+| `session_id` | The agent session that the runner resumes for the next turn. |
 | `turns` | Completed prompt turns. It is not the number of model calls. |
 | `tool_calls` | Actions, such as commands and file changes. A wrapper around an action is not a second call. |
 | `failed_calls` | Actions that failed or that the agent declined. A failed command is not a runner error. `null` for `agy`. |
 | `tokens` | Input, cached input, cache write input, output, and reasoning output. Input includes cached tokens. Output includes reasoning tokens. |
 | `duration_seconds` | Time that the runner measured for the agent command. |
 | `skill_read` | Whether the agent read the staged `SKILL.md`. |
-| `final_response` | The final answer. |
+| `final_response` | The final answer of the last turn. |
 | `boundary` | `none`, `sbx`, or `openshell`. |
 | `boundary_version` | Version of the guest tool. `null` on the host. |
 | `agent_version` | Version of the agent command that ran. |

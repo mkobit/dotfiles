@@ -8,6 +8,7 @@ These portable cases apply the `mise-writing` skill to synthetic projects. See [
 | [Add missing lockfile](add-missing-lockfile/case.toml) | Produces a lockfile for an existing tool without changing its pin. |
 | [Default project layout](default-project-layout/case.toml) | Puts shared config, a profile, and file tasks under `.mise/` without the listed root alternatives. Checks a template variable, shared and profile environment values, and a task-only environment value. Checks executable paths for a group entry task, a task under that group, and a flat task outside the group. |
 | [Task graph](task-graph/case.toml) | Checks the required `prepare` → `render` → `verify` chain, the ordering-only `report` edge, and the single source declared for `mise watch render`. |
+| [Correct task name](correct-task-name/case.toml) | Two user turns. Applies a correction of a task name and keeps the command and the other config. |
 
 The checks read the final files. They do not run tasks or start a watcher. They do not prove that mise discovers the tasks and profile, that the task scripts produce the requested output, that the shared setting is in effect, or that the watcher responds to edits.
 
