@@ -24,7 +24,7 @@
 
   [mise.global_tools.uv]
   # renovate: datasource=github-releases depName=astral-sh/uv extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
-  version = "0.13.10"
+  version = "0.13.13"
 
   # Native Linux installation; WSL uses the Windows client instead.
   [mise.global_tools.ollama]
