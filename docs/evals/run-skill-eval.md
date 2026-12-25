@@ -144,7 +144,8 @@ For each trial, the runner:
 
 The runner does not copy the host environment into the guest, and it does not answer approval requests.
 A guest failure is a runner error (exit 2). If the runner cannot delete a guest, it prints the guest name and the command to remove it.
-If you stop the runner with a signal other than Ctrl-C, check `sbx ls` or `openshell sandbox list -g openshell-microvm` for `eval-` guests.
+The runner also deletes its guests after Ctrl-C, SIGTERM, or a closed terminal.
+SIGKILL or a stopped computer leaves the guests. Then check `sbx ls` or `openshell sandbox list -g openshell-microvm` for `eval-` guests.
 
 ## Trial record
 
