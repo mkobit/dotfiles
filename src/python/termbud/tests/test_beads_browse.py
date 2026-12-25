@@ -101,7 +101,8 @@ def test_render_browse_lines_ready_scope(monkeypatch: pytest.MonkeyPatch, tmp_pa
     assert "P2 Collect Beads IDs" in lines[0]
 
 
-def test_build_fzf_command_includes_listen_preview_and_binds(tmp_path: Path):
+def test_build_fzf_command_includes_listen_preview_and_binds(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setattr("termbud.cli.beads._resolve_bat_bin", lambda: "/usr/bin/bat")
     sock = tmp_path / "beads.sock"
     scope_file = tmp_path / "beads.scope"
     cmd = build_fzf_command(tmp_path, scope="session", scope_file=scope_file, listen=sock, copy_cmd="wl-copy")
@@ -109,10 +110,31 @@ def test_build_fzf_command_includes_listen_preview_and_binds(tmp_path: Path):
     assert "--id-nth" in cmd
     assert "--listen" in cmd
     assert str(sock) in cmd
+    header_idx = cmd.index("--header")
+    assert cmd[header_idx + 1] == "Enter open · ^d deps · ^v show · ^b md · ^y copy · ^s scope · ^r reload"
+    preview_idx = cmd.index("--preview")
+    assert cmd[preview_idx + 1] == f"bd -C {tmp_path} show --id={{1}}"
+    assert f"--bind=ctrl-d:change-preview(bd -C {tmp_path} dep tree {{1}} --direction=both)" in cmd
+    assert f"--bind=ctrl-v:change-preview(bd -C {tmp_path} show --id={{1}})" in cmd
+    assert (
+        f"--bind=ctrl-b:change-preview(bd -C {tmp_path} show --id={{1}} --no-color"
+        " | /usr/bin/bat -l markdown --style=plain --color=always)"
+    ) in cmd
     assert any(arg.startswith("--bind=enter:execute(") for arg in cmd)
     assert any(arg.startswith("--bind=ctrl-y:execute-silent(") and "wl-copy" in arg for arg in cmd)
     assert any(arg.startswith("--bind=ctrl-s:reload(") and "--cycle-scope" in arg for arg in cmd)
     assert any(arg.startswith("--bind=ctrl-r:reload(") for arg in cmd)
+
+
+def test_build_fzf_command_ctrl_b_falls_back_when_bat_missing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setattr("termbud.cli.beads._resolve_bat_bin", lambda: None)
+    repo = tmp_path / "my repo"
+    repo.mkdir()
+    scope_file = tmp_path / "beads.scope"
+    cmd = build_fzf_command(repo, scope="session", scope_file=scope_file, copy_cmd="wl-copy")
+    expected_show = f"bd -C '{repo}' show --id={{1}}"
+    assert f"--bind=ctrl-b:change-preview({expected_show})" in cmd
+    assert f"--bind=ctrl-d:change-preview(bd -C '{repo}' dep tree {{1}} --direction=both)" in cmd
 
 
 def test_run_browse_auto_opened_does_not_lock_zellij_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

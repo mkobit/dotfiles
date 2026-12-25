@@ -58,13 +58,28 @@ def test_enrich_bead_ids_preserves_order_and_prunes_false_positives(tmp_path):
     ]
 
 
-def test_pick_pane_fzf_args_includes_preview_and_copy_bind(tmp_path):
-    args = _pick_pane_fzf_args(["bd"], tmp_path, "wl-copy")
+def test_pick_pane_fzf_args_includes_preview_toggles_and_copy_bind(tmp_path):
+    with patch("termbud.cli.beads._resolve_bat_bin", return_value="/usr/local/bin/bat"):
+        args = _pick_pane_fzf_args(["bd"], tmp_path, "wl-copy")
+    header_idx = args.index("--header")
+    assert args[header_idx + 1] == "Enter open · ^d deps · ^v show · ^b md · ^y copy"
     preview_idx = args.index("--preview")
     assert args[preview_idx + 1] == f"bd -C {tmp_path} show --id={{1}}"
+    assert f"--bind=ctrl-d:change-preview(bd -C {tmp_path} dep tree {{1}} --direction=both)" in args
+    assert f"--bind=ctrl-v:change-preview(bd -C {tmp_path} show --id={{1}})" in args
+    assert (
+        f"--bind=ctrl-b:change-preview(bd -C {tmp_path} show --id={{1}} --no-color"
+        " | /usr/local/bin/bat -l markdown --style=plain --color=always)"
+    ) in args
     assert any("ctrl-y:execute-silent(printf '%s' {1} | wl-copy)" in arg for arg in args)
     assert "--with-nth" in args
     assert "2.." in args
+
+
+def test_pick_pane_fzf_args_ctrl_b_falls_back_without_bat(tmp_path):
+    with patch("termbud.cli.beads._resolve_bat_bin", return_value=None):
+        args = _pick_pane_fzf_args(["bd"], tmp_path, "wl-copy")
+    assert f"--bind=ctrl-b:change-preview(bd -C {tmp_path} show --id={{1}})" in args
 
 
 def test_format_picker_input_tab_delimited():

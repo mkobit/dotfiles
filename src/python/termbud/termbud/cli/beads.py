@@ -166,27 +166,51 @@ def _enrich_bead_ids(
     return [(bid, by_id[bid]) for bid in ids if bid in by_id]
 
 
+def _resolve_bat_bin() -> str | None:
+    return shutil.which("bat")
+
+
+def _fzf_preview_args(bd_cmd: Sequence[str], root: Path) -> list[str]:
+    """Build shared fzf preview and toggle bindings (`^d` deps, `^v` show, `^b` md)."""
+    bd_base = shlex.join([*bd_cmd, "-C", str(root)])
+    show_preview = f"{bd_base} show --id={{1}}"
+    deps_preview = f"{bd_base} dep tree {{1}} --direction=both"
+    bat_bin = _resolve_bat_bin()
+    if bat_bin is not None:
+        md_preview = (
+            f"{bd_base} show --id={{1}} --no-color | {shlex.quote(bat_bin)} -l markdown --style=plain --color=always"
+        )
+    else:
+        md_preview = show_preview
+
+    return [
+        "--preview",
+        show_preview,
+        "--preview-window",
+        "right:55%:wrap",
+        f"--bind=ctrl-d:change-preview({deps_preview})",
+        f"--bind=ctrl-v:change-preview({show_preview})",
+        f"--bind=ctrl-b:change-preview({md_preview})",
+    ]
+
+
 def _pick_pane_fzf_args(
     bd_cmd: Sequence[str],
     root: Path,
     copy_cmd: str,
 ) -> list[str]:
-    preview_cmd = f"{shlex.join([*bd_cmd, '-C', str(root), 'show'])} --id={{1}}"
     return [
         "fzf",
         "--ansi",
         "--prompt",
         "beads> ",
         "--header",
-        "enter: open  ctrl-y: copy id  esc: quit",
+        "Enter open · ^d deps · ^v show · ^b md · ^y copy",
         "--delimiter",
         "\t",
         "--with-nth",
         "2..",
-        "--preview",
-        preview_cmd,
-        "--preview-window",
-        "right:55%:wrap",
+        *_fzf_preview_args(bd_cmd, root),
         f"--bind=ctrl-y:execute-silent(printf '%s' {{1}} | {copy_cmd})",
         "--no-multi",
         "--layout",
@@ -366,6 +390,7 @@ def build_fzf_command(
     scope_file: Path,
     listen: Path | None = None,
     copy_cmd: str | None = None,
+    bd_cmd: Sequence[str] | None = None,
 ) -> list[str]:
     """Construct the `fzf` argv for `termbud beads browse`."""
     termbud_bin = shlex.quote(_resolve_termbud_bin())
@@ -373,11 +398,11 @@ def build_fzf_command(
     scope_q = shlex.quote(str(scope_file))
     _, default_copy = platform_cmds()
     effective_copy = copy_cmd or default_copy
+    effective_bd = bd_cmd or ("bd",)
 
     list_cmd = f"{termbud_bin} beads _list --cwd {root_q} --scope-file {scope_q}"
     cycle_cmd = f"{termbud_bin} beads _list --cwd {root_q} --scope-file {scope_q} --cycle-scope"
     show_cmd = f"{termbud_bin} beads show {{1}} --no-watch --pager --cwd {root_q}"
-    preview_cmd = f"bd -C {root_q} show --id={{1}}"
 
     args = [
         "fzf",
@@ -394,11 +419,8 @@ def build_fzf_command(
         "--prompt",
         f"beads ({scope})> ",
         "--header",
-        "enter: details  ctrl-y: copy id  ctrl-s: scope  ctrl-r: reload  esc: close",
-        "--preview",
-        preview_cmd,
-        "--preview-window",
-        "right:55%:wrap",
+        "Enter open · ^d deps · ^v show · ^b md · ^y copy · ^s scope · ^r reload",
+        *_fzf_preview_args(effective_bd, root),
         f"--bind=enter:execute({show_cmd})",
         f"--bind=ctrl-y:execute-silent(printf '%s' {{1}} | {effective_copy})",
         f"--bind=ctrl-r:reload({list_cmd})+refresh-preview",
@@ -454,7 +476,14 @@ def run_browse(
         session_name=session_name,
         base_state_dir=base_state_dir,
     )
-    fzf_cmd = build_fzf_command(root, scope=scope, scope_file=scope_file, listen=listen)
+    bd_cmd = resolve_bd_cmd(root)
+    fzf_cmd = build_fzf_command(
+        root,
+        scope=scope,
+        scope_file=scope_file,
+        listen=listen,
+        bd_cmd=bd_cmd,
+    )
     try:
         result = subprocess.run(
             fzf_cmd,
