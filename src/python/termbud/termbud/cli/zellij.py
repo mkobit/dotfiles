@@ -1,8 +1,8 @@
+from __future__ import annotations
+
 import atexit
-import contextlib
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import NamedTuple, TypedDict
 
 import typer
+
+from termbud.lib.zellij import platform_cmds as _platform_cmds
+from termbud.lib.zellij import zellij_action as _zellij
 
 app = typer.Typer(help="Zellij subcommands")
 
@@ -39,16 +42,12 @@ _BUILTIN_PATTERNS: list[Pattern] = [
     },
     {
         "label": "url",
-        # Non-http(s) schemes: file, ftp, ssh, git, etc.
         "regex": r'(?<!\w)(?!https?://)[a-zA-Z][a-zA-Z0-9+.-]*://[^\s<>"\']+[^\s<>"\',.:;!?)\']',
         "url": "{match}",
         "prefix": "",
     },
     {
         "label": "path",
-        # Absolute and home-relative paths. Negative lookbehind avoids matching
-        # paths that are already part of a scheme:// URL. Trailing bracket/punct
-        # chars are excluded via the final character class.
         "regex": r'(?<![/:\w])((?:~|\.{1,2})?/[^\s<>"\',:;`|&\\]*[^\s<>"\',:;`|&\\()[\]{}.!?,])',
         "url": "{match}",
         "prefix": "",
@@ -102,16 +101,6 @@ def _fmt(label: str, display: str, label_width: int = 4) -> str:
     return f"{_DIM_CYAN}{label:>{label_width}}{_RESET}  {display}"
 
 
-def _platform_cmds() -> tuple[str, str]:
-    if sys.platform == "darwin":
-        return "open", "pbcopy"
-    if "microsoft" in os.uname().release.lower():
-        return "wslview", "clip.exe"
-    if bool(os.environ.get("WAYLAND_DISPLAY")) or shutil.which("wl-copy") is not None:
-        return "xdg-open", "wl-copy"
-    return "xdg-open", "xclip -selection clipboard"
-
-
 def _editor_cmd() -> str:
     return os.environ.get("VISUAL") or os.environ.get("EDITOR") or "nvim"
 
@@ -147,11 +136,6 @@ def _format_lines(matches: list[Match]) -> str:
     )
 
 
-def _zellij(*args: str) -> None:
-    with contextlib.suppress(OSError):
-        subprocess.run(["zellij", "action", *args], capture_output=True, check=False)
-
-
 @app.command("history-search")
 def history_search(
     from_file: Path | None = typer.Option(
@@ -169,16 +153,7 @@ def history_search(
     source_pane_id: str | None = typer.Option(None, "--source-pane-id", hidden=True),
     full: bool = typer.Option(False, "--full", help="Capture full scrollback with --source-pane-id"),
 ) -> None:
-    """Scrollback pattern picker — runs inside a Zellij floating pane.
-
-    Invoke via DumpScreen keybind (config.kdl):
-
-        DumpScreen "/tmp/termbud_scrollback.txt"
-        Run "termbud" "zellij" "history-search" "--from-file" "/tmp/termbud_scrollback.txt" {
-            floating true
-            close_on_exit true
-        }
-    """
+    """Scrollback pattern picker — runs inside a Zellij floating pane."""
     if "ZELLIJ" not in os.environ:
         print("termbud: must be run inside a Zellij session", file=sys.stderr)
         raise typer.Exit(1)
@@ -240,7 +215,5 @@ def history_search(
     if result.stdout:
         parts = result.stdout.strip().split("\t")
         yank = parts[2] if len(parts) >= 3 else ""
-        # Write-back requires source pane ID; blocked by Zellij #4993 (ZELLIJ_ORIGIN_PANE_ID not
-        # exposed in Run-spawned panes) and #4136 (focus-previous-pane broken in floating panes).
         if yank and source_pane_id is not None:
             _zellij("write-chars", "--pane-id", source_pane_id, yank)

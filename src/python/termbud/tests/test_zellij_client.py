@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from termbud.beads_watch import PaneBeadsWatcher, mentions_feed_path
-from termbud.main import app
-from termbud.zellij_client import (
+from termbud.lib.beads import mentions_path
+from termbud.lib.zellij import (
     InitialStateEvent,
+    PaneBeadsWatcher,
     PaneClosedEvent,
     PaneCommandChangedEvent,
     PaneCwdChangedEvent,
@@ -31,6 +31,7 @@ from termbud.zellij_client import (
     parse_panes_json,
     parse_subscribe_line,
 )
+from termbud.main import app
 
 runner = CliRunner()
 
@@ -213,7 +214,7 @@ def test_zellij_client_actions_build_expected_commands(monkeypatch: pytest.Monke
             return subprocess.CompletedProcess(cmd, 0, stdout="screen text\n", stderr="")
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    monkeypatch.setattr("termbud.zellij_client.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.lib.zellij.subprocess.run", fake_run)
 
     client = ZellijClient(session="dev")
     created = client.new_pane(
@@ -283,7 +284,7 @@ def test_zellij_client_raises_on_nonzero_exit(monkeypatch: pytest.MonkeyPatch) -
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="no active session")
 
-    monkeypatch.setattr("termbud.zellij_client.subprocess.run", fake_run)
+    monkeypatch.setattr("termbud.lib.zellij.subprocess.run", fake_run)
     client = ZellijClient()
     with pytest.raises(ZellijError, match="no active session"):
         client.close_pane("terminal_99")
@@ -310,7 +311,7 @@ def test_stream_events_and_subscribe_terminate_on_early_stop(monkeypatch: pytest
         created_procs.append(proc)
         return proc
 
-    monkeypatch.setattr("termbud.zellij_client.subprocess.Popen", fake_popen)
+    monkeypatch.setattr("termbud.lib.zellij.subprocess.Popen", fake_popen)
     client = ZellijClient()
 
     stream = client.stream_events(event_types=("pane_opened", "session_ending"))
@@ -374,7 +375,7 @@ def test_pane_beads_watcher_scan_once_extracts_and_deduplicates(
     # Second scan of unchanged pane text produces no duplicate feed writes.
     assert watcher.scan_once() == []
 
-    feed_file = mentions_feed_path("proj-abc", state_dir=state_dir)
+    feed_file = mentions_path("proj-abc", base_state_dir=state_dir)
     records = [json.loads(line) for line in feed_file.read_text(encoding="utf-8").splitlines()]
     assert records == [
         {
@@ -430,7 +431,7 @@ def test_pane_beads_watcher_live_watch_handles_events_and_streams(
     watcher.watch()
 
     # Wait briefly for the background subscription thread to flush.
-    feed_file = mentions_feed_path("proj-live", state_dir=state_dir)
+    feed_file = mentions_path("proj-live", base_state_dir=state_dir)
     for _ in range(50):
         if feed_file.exists():
             break

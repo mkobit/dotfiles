@@ -6,12 +6,13 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 _ANSI_ESCAPE = re.compile(r"\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 _CONFIG_PREFIX_RE = re.compile(r"^(?:issue-prefix|issue_prefix)\s*:\s*(.*)$")
+_SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9_.-]+")
 
 
 def default_prefix_cache_path() -> Path:
@@ -19,6 +20,87 @@ def default_prefix_cache_path() -> Path:
     xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
     base = Path(xdg_cache) if xdg_cache else Path.home() / ".cache"
     return base / "termbud" / "beads-prefixes.json"
+
+
+def state_dir() -> Path:
+    """Return the XDG state directory for Beads mention feeds (`$XDG_STATE_HOME/termbud/beads`)."""
+    xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
+    return base / "termbud" / "beads"
+
+
+def safe_token(value: str) -> str:
+    """Sanitize a string into a safe filename token."""
+    cleaned = _SAFE_NAME_RE.sub("_", value.strip())
+    return cleaned or "default"
+
+
+def mentions_path(project_id: str, *, base_state_dir: Path | None = None) -> Path:
+    """Return the append-only NDJSON mentions path for `project_id`."""
+    root = base_state_dir if base_state_dir is not None else state_dir()
+    return root / f"{safe_token(project_id)}.jsonl"
+
+
+def append_mentions(
+    project_id: str,
+    records: Sequence[Mapping[str, Any]],
+    *,
+    base_state_dir: Path | None = None,
+) -> None:
+    """Atomically append NDJSON mention records for `project_id`."""
+    if not records:
+        return
+    path = mentions_path(project_id, base_state_dir=base_state_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = "".join(json.dumps(record, separators=(",", ":")) + "\n" for record in records).encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(fd, payload)
+    finally:
+        os.close(fd)
+
+
+def load_mentions(
+    project_id: str,
+    *,
+    session_name: str | None = None,
+    max_entries: int = 200,
+    base_state_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Load deduplicated recent Bead mention records ordered newest-first."""
+    path = mentions_path(project_id, base_state_dir=base_state_dir)
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError, UnicodeError:
+        return []
+
+    latest_by_id: dict[str, dict[str, Any]] = {}
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        issue_id = rec.get("id")
+        if not isinstance(issue_id, str) or not issue_id:
+            continue
+        if session_name is not None and rec.get("zellij_session") != session_name:
+            continue
+        prev = latest_by_id.get(issue_id)
+        ts = rec.get("ts")
+        prev_ts = prev.get("ts") if prev is not None else None
+        if prev is None or (isinstance(ts, (int, float)) and (not isinstance(prev_ts, (int, float)) or ts >= prev_ts)):
+            latest_by_id[issue_id] = rec
+
+    ordered = sorted(
+        latest_by_id.values(),
+        key=lambda item: float(item["ts"]) if isinstance(item.get("ts"), (int, float)) else 0.0,
+        reverse=True,
+    )
+    return ordered[:max_entries]
 
 
 def resolve_bd_cmd(cwd: Path) -> list[str] | None:
@@ -108,7 +190,6 @@ def _strip_yaml_scalar(raw: str) -> str:
         end = value.find(quote, 1)
         if end != -1:
             return value[1:end].strip()
-    # Strip trailing inline comments for unquoted scalars.
     comment_idx = value.find(" #")
     if comment_idx != -1:
         value = value[:comment_idx].strip()

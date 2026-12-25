@@ -1,8 +1,8 @@
 import typer
 
-from termbud.beads_cli import app as beads_app
-from termbud.watch import app as watch_app
-from termbud.zellij import app as zellij_app
+from termbud.cli.beads import app as beads_app
+from termbud.cli.watch import app as watch_app
+from termbud.cli.zellij import app as zellij_app
 
 app = typer.Typer(help="Terminal caddy tool")
 

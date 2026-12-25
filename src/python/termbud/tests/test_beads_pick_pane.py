@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 from typer.testing import CliRunner
 
-from termbud.beads import extract_recent_bead_ids
-from termbud.beads_cli import _enrich_bead_ids, _format_picker_input, _pick_pane_fzf_args
+from termbud.cli.beads import _enrich_bead_ids, _format_picker_input, _pick_pane_fzf_args
+from termbud.lib.beads import extract_recent_bead_ids
 from termbud.main import app
 
 runner = CliRunner()
@@ -38,7 +38,7 @@ def test_enrich_bead_ids_preserves_order_and_prunes_false_positives(tmp_path):
         stdout=fake_stdout,
         stderr="Issue demo-zzz not found\n",
     )
-    with patch("termbud.beads_cli.subprocess.run", return_value=completed) as mock_run:
+    with patch("termbud.cli.beads.subprocess.run", return_value=completed) as mock_run:
         entries = _enrich_bead_ids(["bd"], tmp_path, ["demo-c2d.2", "demo-zzz", "demo-a1b"])
 
     assert entries == [
@@ -98,10 +98,10 @@ def test_pick_pane_cli_dumps_screen_enriches_and_opens_selected(tmp_path, monkey
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     with (
-        patch("termbud.beads_cli.resolve_bd_cmd", return_value=["bd"]),
-        patch("termbud.beads_cli._platform_cmds", return_value=("xdg-open", "wl-copy")),
-        patch("termbud.beads_cli._zellij"),
-        patch("termbud.beads_cli.subprocess.run", side_effect=fake_run),
+        patch("termbud.cli.beads.resolve_bd_cmd", return_value=["bd"]),
+        patch("termbud.cli.beads.platform_cmds", return_value=("xdg-open", "wl-copy")),
+        patch("termbud.cli.beads.zellij_action"),
+        patch("termbud.cli.beads.subprocess.run", side_effect=fake_run),
     ):
         result = runner.invoke(app, ["beads", "pick-pane", "--cwd", str(repo)])
 
@@ -122,8 +122,8 @@ def test_pick_pane_cli_visible_only_omits_full_flag(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     with (
-        patch("termbud.beads_cli.resolve_bd_cmd", return_value=["bd"]),
-        patch("termbud.beads_cli.subprocess.run", side_effect=fake_run),
+        patch("termbud.cli.beads.resolve_bd_cmd", return_value=["bd"]),
+        patch("termbud.cli.beads.subprocess.run", side_effect=fake_run),
     ):
         result = runner.invoke(app, ["beads", "pick-pane", "--cwd", str(repo), "--visible-only"])
 
@@ -146,9 +146,9 @@ def test_pick_pane_cli_from_file_works_without_zellij_env(tmp_path, monkeypatch)
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     with (
-        patch("termbud.beads_cli.resolve_bd_cmd", return_value=["bd"]),
-        patch("termbud.beads_cli._platform_cmds", return_value=("xdg-open", "wl-copy")),
-        patch("termbud.beads_cli.subprocess.run", side_effect=fake_run),
+        patch("termbud.cli.beads.resolve_bd_cmd", return_value=["bd"]),
+        patch("termbud.cli.beads.platform_cmds", return_value=("xdg-open", "wl-copy")),
+        patch("termbud.cli.beads.subprocess.run", side_effect=fake_run),
     ):
         result = runner.invoke(
             app,
@@ -167,7 +167,7 @@ def test_pick_pane_cli_exits_nonzero_outside_beads_repo(tmp_path):
 def test_pick_pane_cli_exits_nonzero_without_zellij_or_from_file(tmp_path, monkeypatch):
     repo = _make_beads_repo(tmp_path, prefix="demo")
     monkeypatch.delenv("ZELLIJ", raising=False)
-    with patch("termbud.beads_cli.resolve_bd_cmd", return_value=["bd"]):
+    with patch("termbud.cli.beads.resolve_bd_cmd", return_value=["bd"]):
         result = runner.invoke(app, ["beads", "pick-pane", "--cwd", str(repo)])
     assert result.exit_code == 1
     assert "Zellij" in result.output

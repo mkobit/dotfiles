@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from termbud.beads_hook import (
+from termbud.hooks.beads import (
     _reload_action_for,
     active_owners,
     handle_hook,
@@ -73,7 +73,7 @@ def test_beads_hook_module_has_no_typer_or_rich_imports():
         [
             sys.executable,
             "-c",
-            "import sys, termbud.beads_hook; assert 'typer' not in sys.modules and 'rich' not in sys.modules",
+            "import sys, termbud.hooks.beads; assert 'typer' not in sys.modules and 'rich' not in sys.modules",
         ],
         env=env,
         capture_output=True,
@@ -87,7 +87,7 @@ def test_handle_hook_ignores_non_beads_repo(monkeypatch: pytest.MonkeyPatch, tmp
     plain = tmp_path / "plain"
     plain.mkdir()
     monkeypatch.setattr(
-        "termbud.beads.subprocess.run",
+        "termbud.lib.beads.subprocess.run",
         lambda *_a, **_kw: subprocess.CompletedProcess([], 128, "", ""),
     )
     ids = handle_hook(
@@ -185,7 +185,7 @@ def test_handle_hook_auto_opens_unfocused_pane_when_socket_absent(monkeypatch: p
     def fake_popen(cmd, **_kwargs):
         spawned.append(list(cmd))
 
-    monkeypatch.setattr("termbud.beads_hook.subprocess.Popen", fake_popen)
+    monkeypatch.setattr("termbud.hooks.beads.subprocess.Popen", fake_popen)
 
     ids = handle_hook(
         {"cwd": str(repo), "prompt": "Look at dotfiles-8jv.2"},
@@ -215,7 +215,7 @@ def test_handle_hook_reloads_existing_socket_without_spawning(monkeypatch: pytes
     received, _, thread = _start_unix_http_server(sock)
 
     spawned: list[Any] = []
-    monkeypatch.setattr("termbud.beads_hook.subprocess.Popen", lambda *a, **kw: spawned.append(a))
+    monkeypatch.setattr("termbud.hooks.beads.subprocess.Popen", lambda *a, **kw: spawned.append(a))
 
     ids = handle_hook(
         {"cwd": str(repo), "prompt": "Reload dotfiles-8jv.2"},
@@ -244,7 +244,7 @@ def test_handle_hook_close_sends_abort_only_when_last_owner_exits(monkeypatch: p
 
     # Removing one live owner while another remains does NOT send abort.
     aborts: list[str] = []
-    monkeypatch.setattr("termbud.beads_hook.send_fzf_action", lambda _s, action, **_kw: aborts.append(action) or True)
+    monkeypatch.setattr("termbud.hooks.beads.send_fzf_action", lambda _s, action, **_kw: aborts.append(action) or True)
     handle_hook(
         {"cwd": str(repo)},
         agent="claude",

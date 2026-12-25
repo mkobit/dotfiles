@@ -10,7 +10,7 @@ dependencies = [
 
 [project.scripts]
 termbud = "termbud.main:app"
-termbud-beads-hook = "termbud.beads_hook:main"
+termbud-beads-hook = "termbud.hooks.beads:main"
 
 [build-system]
 requires = ["hatchling"]

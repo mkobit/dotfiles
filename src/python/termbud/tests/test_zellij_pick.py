@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from termbud.zellij import (
+from termbud.cli.zellij import (
     Match,
     Pattern,
     _editor_cmd,
