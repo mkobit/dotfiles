@@ -135,6 +135,7 @@ flowchart LR
    * Verify dry-run logs detect updates across `uv`, `docker`, `mise_global_tools.toml`, binary catalogs (`agy`, `codex`, `fzf`, `claude`), and AI plugins (`egm`) with matching cooldowns (`openshell`/`sbx` `2d`, `agy`/`codex` `5d`, `claude` `7d`, `gh-actions-lock` `10d`, `zellij` `14d`, `fzf`/`gh-stack`/`mise` `21d`, `bkt` `60d`, `uv` `14d`, `docker` `14d`/`21d`) and release series.
 4. **Phase 3 — Live PR parity and single-PR cutover**
    * Validate live PRs (`automerge: false`) on `fzf`, `claude`, `egm`, `uv`, and a deliberate failing `postUpgradeTasks` case (confirming the independent required CI check blocks merge).
+   * Live runs do not use `postUpgradeTasks`. [Separate jobs](../../src/renovate/README.md#catalog-checksums) calculate and commit the checksums, so the write token stays away from downloaded files. `mise` is the first catalog that uses them.
    * Remove `uv` and `docker` from `.github/dependabot.yml` and disable `.github/workflows/binary-tool-updates.yml` in one cutover PR.
    * **Rollback:** Disable the Renovate workflow schedule, re-enable `binary-tool-updates.yml`, and restore `uv`/`docker` in `.github/dependabot.yml`.
 5. **Phase 4 — Selective `platformAutomerge: true`**

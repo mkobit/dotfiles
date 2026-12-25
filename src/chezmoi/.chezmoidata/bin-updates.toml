@@ -1,6 +1,8 @@
 [bin_updates]
 minimum_release_age = "7d"
 mise_minimum_release_age = "21d"
+# The live Renovate workflow updates these catalogs. The daily updater skips them.
+renovate_tools = ["mise"]
 
 [bin_updates.tools]
 agy = "5d"

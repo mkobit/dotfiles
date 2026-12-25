@@ -61,3 +61,80 @@ jobs:
           --env RENOVATE_TOKEN
           --env RENOVATE_CONFIG_FILE=/opt/renovate-config.json
           "$RENOVATE_IMAGE"
+
+  checksums:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: none
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      # The full history includes the branches that the previous job pushed.
+      - name: Check out trusted main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Install the checksum tool
+        run: uv sync --package bin-updater --frozen --no-dev
+
+      - name: Download the releases and fill the checksums
+        env:
+          BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          uv run --frozen --no-sync --package bin-updater
+          python -m bin_updater.renovate_generate --output "$RUNNER_TEMP/catalog-updates.json"
+
+      - name: Upload the verified catalogs
+        id: upload
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: catalog-updates-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/catalog-updates.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  publish-checksums:
+    if: ${{ !cancelled() && needs.checksums.outputs.artifact-id != '' }}
+    needs: checksums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    cache-mode: none
+    environment: renovate
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download the verified catalogs
+        uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ needs.checksums.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/catalog-updates
+
+      - name: Create the Renovate installation token
+        id: app-token
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: mkobit
+          repositories: dotfiles
+          permission-contents: write
+
+      - name: Commit the checksums to the Renovate branches
+        env:
+          BIN_UPDATER_TRUSTED_MAIN: ${{ github.sha }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PYTHONPATH: src/python/bin_updater
+        run: python3 -m bin_updater.renovate_publish "$RUNNER_TEMP/catalog-updates/catalog-updates.json"
