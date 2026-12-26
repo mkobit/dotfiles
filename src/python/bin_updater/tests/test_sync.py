@@ -563,6 +563,20 @@ def test_renovate_updates_each_mise_tool():
         assert dependency in renovate, tool
 
 
+def test_renovate_updates_each_repository_mise_tool_after_the_cooldown():
+    rules = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]["packageRules"]
+    path = ".mise/config.toml"
+    disabled = next(r for r in rules if r.get("enabled") is False and path in r["matchFileNames"])
+    for tool in tomllib.loads((ROOT / path).read_text())["tools"]:
+        assert f"!{tool}" in disabled["matchDepNames"], tool
+        ages = [
+            (rule["minimumReleaseAge"], rule["minimumReleaseAgeBehaviour"])
+            for rule in rules
+            if tool in rule.get("matchDepNames", []) and path in rule.get("matchFileNames", [path])
+        ]
+        assert ages[-1] == ("21d", "timestamp-required"), tool
+
+
 PLUGIN_PATH = f"{DATA}/ai/plugins/demo.toml"
 PLUGIN_PIN = f"""[ai.plugins.demo]
 version = "1.0.0"
