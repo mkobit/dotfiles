@@ -1,8 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "automerge": false,
-  "prConcurrentLimit": 3,
-  "prHourlyLimit": 1,
   "internalChecksFilter": "strict",
   "minimumReleaseAge": "21d",
   "includePaths": [

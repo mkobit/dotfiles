@@ -71,9 +71,14 @@ See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/dep
 
 ## Live PR pilot
 
-The [Renovate live pilot](../../.github/workflows/renovate-live.yml) runs on Tuesdays at 14:23 UTC.
-You can also dispatch it from `main`.
+The [Renovate live pilot](../../.github/workflows/renovate-live.yml) runs daily at 14:23 UTC.
+It opens new PRs on Tuesdays only, except for SBX, which can get a PR each day.
+On the other days it does not change the open PRs of the other groups.
+A PR with a merge conflict waits until Tuesday or a manual run.
+You can also dispatch it from `main`; a manual run opens and updates PRs for all groups.
 It can have 12 open PRs with the `dependencies` label.
+This limit does not stop the SBX PR.
+Keep the PR limits and the schedule out of `force` in the live config, because a forced value wins over a package rule.
 It groups the uv runtime pins and refreshes the mise lock.
 See [Catalog checksums](#catalog-checksums) for the binary catalogs and [Python dependencies](#python-dependencies) for `uv.lock`.
 Both Renovate auto-merge settings are off.
@@ -119,7 +124,7 @@ Look at the changes to indirect dependencies before you merge.
 
 ### Catalog checksums
 
-`agy`, `claude`, `codex`, `mise`, and `pi` each get their own PR.
+`agy`, `claude`, `codex`, `mise`, `pi`, and `sbx` each get their own PR.
 The other catalogs are in two groups:
 
 - `simple command-line tools`: tools that can use auto-merge later. Auto-merge is off now.
