@@ -228,6 +228,27 @@ async def _run_in_guest(
         record.denied_requests = await guest.denied_requests()
 
 
+async def _run_trial(
+    execute: Callable[[Turn, TrialRecord], None] | GuestTrial,
+    case: PortableCase,
+    record: TrialRecord,
+    trial_dir: Path,
+    choice: ModelChoice,
+    command_guest: OpenShellConfig | None,
+) -> None:
+    """Run the agent, then the commands of the checks on the files that it left."""
+    if isinstance(execute, GuestTrial):
+        await _run_in_guest(execute, case, record, trial_dir, choice)
+    else:
+        await _run_on_host(execute, case, record, trial_dir, choice)
+    if command_guest is not None and case.guest_commands:
+        await commands.run_commands(command_guest, case.guest_commands, trial_dir)
+
+
+def _existing(path: Path) -> Path | None:
+    return path if path.exists() else None
+
+
 def _record_of(sample: EvalSample) -> TrialRecord:
     """Return the record of the last attempt. A guest that did not start leaves only the error."""
     if RECORD_KEY in sample.store:
@@ -305,12 +326,7 @@ def evaluate_task(
                     return state
                 trial_dir = await asyncio.to_thread(_new_trial_dir, arm.root, state.epoch)
                 record.directory = trial_dir.relative_to(run).as_posix()
-                if isinstance(execute, GuestTrial):
-                    await _run_in_guest(execute, manifest, record, trial_dir, choice)
-                else:
-                    await _run_on_host(execute, manifest, record, trial_dir, choice)
-                if command_guest is not None and manifest.guest_commands:
-                    await commands.run_commands(command_guest, manifest.guest_commands, trial_dir)
+                await _run_trial(execute, manifest, record, trial_dir, choice, command_guest)
             except Exception as error:
                 limit = limit_behind(error)
                 record.error = _describe(limit or error)
@@ -333,16 +349,13 @@ def evaluate_task(
         if record.directory is None:
             raise RuntimeError("The trial has no directory")
         trial_dir = run / record.directory
-        response = trial_dir / "response.txt"
-        calls = trial_dir / mocks.CALLS_NAME
-        guest_results = trial_dir / commands.DIRECTORY / commands.RESULTS_NAME
         results = checks.run_checks(
             run / "case.toml",
             trial_dir / "workspace",
-            response if response.exists() else None,
-            calls if calls.exists() else None,
+            _existing(trial_dir / "response.txt"),
+            _existing(trial_dir / mocks.CALLS_NAME),
             trial_dir / TURNS_NAME,
-            guest_results if guest_results.exists() else None,
+            _existing(trial_dir / commands.DIRECTORY / commands.RESULTS_NAME),
         )
         record.checks = results
         record.outcome = Outcome.PASS if all(result.passed for result in results) else Outcome.FAIL

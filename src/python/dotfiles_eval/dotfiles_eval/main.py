@@ -222,7 +222,9 @@ def _command_guest(repo: Path, run: Path) -> OpenShellConfig:
     try:
         command("openshell", "sandbox", "list", "-g", OPENSHELL_GATEWAY, "--names")
     except (OSError, subprocess.CalledProcessError) as error:
-        raise ValueError(f"This case runs commands in an OpenShell guest, but OpenShell is not ready: {error}") from error
+        raise ValueError(
+            f"This case runs commands in an OpenShell guest, but OpenShell is not ready: {error}"
+        ) from error
     config = _openshell_guest(repo, run, COMMAND_POLICY, None)
     return config.model_copy(update={"cpu": "1", "memory": "1Gi"})
 
@@ -469,7 +471,16 @@ def main(
         )
     else:
         code = _execute_agy(
-            run, case, revision, env, data, choice=choice, trials=trials, retries=retries, other_arms=other_arms, command_guest=command_guest
+            run,
+            case,
+            revision,
+            env,
+            data,
+            choice=choice,
+            trials=trials,
+            retries=retries,
+            other_arms=other_arms,
+            command_guest=command_guest,
         )
     raise typer.Exit(code)
 

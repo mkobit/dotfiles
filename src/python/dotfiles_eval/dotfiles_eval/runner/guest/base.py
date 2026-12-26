@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -273,7 +273,7 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
 
     @classmethod
     @asynccontextmanager
-    async def opened(cls, config: C, evidence_dir: Path) -> AsyncIterator[Self]:
+    async def opened(cls, config: C, evidence_dir: Path) -> AsyncGenerator[Self]:
         """Start a guest that Inspect does not manage, and delete it on each exit path."""
         guest = cls(config)
         guest.evidence_dir = evidence_dir
