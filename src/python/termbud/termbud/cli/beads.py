@@ -11,7 +11,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -389,8 +389,191 @@ class _PaneLister(Protocol):
     def list_panes(self, *, all_fields: bool = True) -> list[PaneSummary]: ...
 
 
+class _ToggleZellijClient(_PaneLister, Protocol):
+    def focus_pane_id(self, pane_id: str) -> None: ...
+
+    def new_pane(
+        self,
+        command: Sequence[str] = (),
+        *,
+        floating: bool = False,
+        no_focus: bool = False,
+        close_on_exit: bool = False,
+        cwd: Path | str | None = None,
+        name: str | None = None,
+        direction: str | None = None,
+        x: str | int | None = None,
+        y: str | int | None = None,
+        width: str | int | None = None,
+        height: str | int | None = None,
+        pinned: bool | None = None,
+        tab_id: str | int | None = None,
+    ) -> str: ...
+
+
 def _normalize_terminal_pane_id(pane_id: str) -> str:
     return pane_id.strip().removeprefix("terminal_")
+
+
+def _pane_cwd(pane: PaneSummary) -> Path | None:
+    if pane.cwd is not None and pane.cwd.strip():
+        return Path(pane.cwd)
+    raw_pane_cwd = pane.raw.get("pane_cwd")
+    if isinstance(raw_pane_cwd, str) and raw_pane_cwd.strip():
+        return Path(raw_pane_cwd.strip())
+    cmd_state = pane.raw.get("command_state")
+    if isinstance(cmd_state, Mapping):
+        cwd_info = cmd_state.get("cwd")
+        if isinstance(cwd_info, Mapping):
+            path_val = cwd_info.get("path")
+            if isinstance(path_val, str) and path_val.strip():
+                return Path(path_val.strip())
+    return None
+
+
+def _is_beads_browser_pane(pane: PaneSummary) -> bool:
+    if pane.is_plugin or pane.exited:
+        return False
+    if pane.title.strip() == "Beads":
+        return True
+    cmd_candidates: list[str] = [pane.command or ""]
+    for key in ("pane_command", "terminal_command"):
+        val = pane.raw.get(key)
+        if isinstance(val, str):
+            cmd_candidates.append(val)
+        elif isinstance(val, list):
+            cmd_candidates.append(" ".join(str(part) for part in val))
+    cmd_state = pane.raw.get("command_state")
+    if isinstance(cmd_state, Mapping):
+        running = cmd_state.get("running")
+        if isinstance(running, Mapping):
+            cmd_obj = running.get("command")
+            if isinstance(cmd_obj, Mapping) and isinstance(cmd_obj.get("text"), str):
+                cmd_candidates.append(cmd_obj["text"])
+    return any("beads browse" in cmd for cmd in cmd_candidates)
+
+
+def _active_tab_id_from_cli() -> str | None:
+    try:
+        res = subprocess.run(
+            ["zellij", "action", "list-tabs", "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        tabs = json.loads(res.stdout) if res.returncode == 0 and res.stdout.strip() else None
+    except OSError, json.JSONDecodeError:
+        return None
+    if not isinstance(tabs, list):
+        return None
+    for tab in tabs:
+        if isinstance(tab, Mapping) and tab.get("active") is True:
+            tab_id = tab.get("tab_id")
+            if isinstance(tab_id, int) and not isinstance(tab_id, bool):
+                return str(tab_id)
+            if isinstance(tab_id, str) and tab_id.strip():
+                return tab_id.strip()
+    return None
+
+
+def _resolve_current_tab_id(panes: Sequence[PaneSummary], current_pane_id: str | None) -> str | None:
+    if current_pane_id is not None and current_pane_id:
+        norm_current = _normalize_terminal_pane_id(current_pane_id)
+        for pane in panes:
+            if (
+                not pane.is_plugin
+                and _normalize_terminal_pane_id(pane.pane_id) == norm_current
+                and pane.tab_id is not None
+                and pane.tab_id
+            ):
+                return pane.tab_id
+    active_tab = _active_tab_id_from_cli()
+    if active_tab is not None:
+        return active_tab
+    for pane in panes:
+        if not pane.is_plugin and not pane.exited and pane.is_focused and pane.tab_id is not None and pane.tab_id:
+            return pane.tab_id
+    return None
+
+
+def toggle_beads_drawer(
+    *,
+    cwd: Path | None = None,
+    pane_id: str | None = None,
+    client: _ToggleZellijClient | None = None,
+) -> str:
+    """Toggle, focus, or spawn the right-side Beads drawer in the active Zellij tab.
+
+    Returns one of: `"not-in-zellij"`, `"toggled-floating"`, `"focused-embedded"`,
+    `"no-beads-repo"`, or `"spawned"`.
+    """
+    if "ZELLIJ" not in os.environ:
+        return "not-in-zellij"
+
+    zellij: _ToggleZellijClient = client if client is not None else ZellijClient()
+    try:
+        panes = zellij.list_panes(all_fields=True)
+    except ZellijError, OSError:
+        panes = []
+
+    current_pane_id = pane_id if pane_id is not None else (os.environ.get("ZELLIJ_PANE_ID", "").strip() or None)
+    current_tab_id = _resolve_current_tab_id(panes, current_pane_id)
+    tab_panes = [
+        pane
+        for pane in panes
+        if not pane.is_plugin and not pane.exited and (current_tab_id is None or pane.tab_id == current_tab_id)
+    ]
+
+    for pane in tab_panes:
+        if _is_beads_browser_pane(pane):
+            if pane.is_floating:
+                zellij_action("toggle-floating-panes")
+                return "toggled-floating"
+            with contextlib.suppress(ZellijError, OSError):
+                zellij.focus_pane_id(pane.pane_id)
+            return "focused-embedded"
+
+    resolved_cwd: Path | None = cwd
+    if resolved_cwd is None:
+        norm_current = (
+            _normalize_terminal_pane_id(current_pane_id) if current_pane_id is not None and current_pane_id else None
+        )
+        focused_candidates = [pane for pane in tab_panes if pane.is_focused]
+        if norm_current is not None:
+            focused_candidates.sort(key=lambda p: _normalize_terminal_pane_id(p.pane_id) == norm_current)
+        for pane in focused_candidates:
+            candidate = _pane_cwd(pane)
+            if candidate is not None:
+                resolved_cwd = candidate
+                break
+    if resolved_cwd is None:
+        resolved_cwd = Path.cwd()
+
+    root = find_beads_root(resolved_cwd)
+    if root is None:
+        return "no-beads-repo"
+
+    with contextlib.suppress(ZellijError, OSError):
+        zellij.new_pane(
+            [
+                _resolve_termbud_bin(),
+                "beads",
+                "browse",
+                "--listen-auto",
+                "--stay-open",
+                "--watch-panes",
+            ],
+            floating=True,
+            no_focus=True,
+            close_on_exit=True,
+            name="Beads",
+            x="65%",
+            y="2%",
+            width="34%",
+            height="94%",
+            cwd=root,
+        )
+    return "spawned"
 
 
 def is_pane_floating(
@@ -472,7 +655,7 @@ def build_fzf_command(
         "--prompt",
         f"beads ({scope})> ",
         "--header",
-        "Enter open · ^d deps · ^v show · ^b md · ^y copy · ^s scope · ^r reload",
+        "Enter open · ^d deps · ^v show · ^b md · ^y copy\n^s scope · ^r reload · Esc hide/clear · ^q close",
         *_fzf_preview_args(effective_bd, root),
         f"--bind=enter:execute({show_cmd})",
         f"--bind=ctrl-y:execute-silent(printf '%s' {{1}} | {effective_copy})",
@@ -803,6 +986,18 @@ def browse_cmd(
     )
     if code not in {0, 130}:
         raise typer.Exit(code)
+
+
+@app.command("toggle")
+def toggle_cmd(
+    cwd: Path | None = typer.Option(
+        None,
+        "--cwd",
+        help="Directory to resolve the Beads repository from when spawning a new drawer",
+    ),
+) -> None:
+    """Toggle, focus, or spawn the right-side Beads drawer in the active Zellij tab."""
+    toggle_beads_drawer(cwd=cwd)
 
 
 @app.command("_esc", hidden=True)

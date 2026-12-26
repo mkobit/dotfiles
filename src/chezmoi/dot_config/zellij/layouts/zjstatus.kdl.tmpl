@@ -4,8 +4,8 @@ layout {
     tab hide_floating_panes=true {
         pane
         floating_panes {
-            pane name="Beads" x="5%" y="5%" width="90%" height="90%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
-                args "beads" "browse" "--listen-auto" "--stay-open"
+            pane name="Beads" x="65%" y="2%" width="34%" height="94%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+                args "beads" "browse" "--listen-auto" "--stay-open" "--watch-panes"
                 close_on_exit true
             }
         }

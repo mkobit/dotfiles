@@ -9,7 +9,7 @@ layout {
             }
             pane stacked=true size="30%" {
                 pane name="Beads" expanded=true command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
-                    args "beads" "browse" "--listen-auto" "--stay-open"
+                    args "beads" "browse" "--listen-auto" "--stay-open" "--watch-panes"
                     close_on_exit true
                 }
                 pane name="PRs" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {

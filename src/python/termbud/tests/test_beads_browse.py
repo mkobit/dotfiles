@@ -20,6 +20,7 @@ from termbud.cli.beads import (
     is_pane_floating,
     render_browse_lines,
     run_browse,
+    toggle_beads_drawer,
 )
 from termbud.hooks.beads import owners_path, socket_path
 from termbud.lib.beads import append_mentions
@@ -115,7 +116,10 @@ def test_build_fzf_command_includes_listen_preview_and_binds(monkeypatch: pytest
     assert "--listen" in cmd
     assert str(sock) in cmd
     header_idx = cmd.index("--header")
-    assert cmd[header_idx + 1] == "Enter open · ^d deps · ^v show · ^b md · ^y copy · ^s scope · ^r reload"
+    assert (
+        cmd[header_idx + 1]
+        == "Enter open · ^d deps · ^v show · ^b md · ^y copy\n^s scope · ^r reload · Esc hide/clear · ^q close"
+    )
     preview_idx = cmd.index("--preview")
     assert cmd[preview_idx + 1] == f"bd -C {tmp_path} show --id={{1}}"
     preview_win_idx = cmd.index("--preview-window")
@@ -343,6 +347,168 @@ def test_cli_beads_esc_floating_vs_embedded(monkeypatch: pytest.MonkeyPatch):
     assert embedded_res.exit_code == 0
     assert embedded_res.stdout.strip() == "clear-query"
     assert actions == []
+
+
+class _FakeToggleZellijClient:
+    def __init__(self, panes: list[PaneSummary]) -> None:
+        self._panes = panes
+        self.focused: list[str] = []
+        self.spawned: list[dict[str, object]] = []
+
+    def list_panes(self, *, all_fields: bool = True) -> list[PaneSummary]:
+        return list(self._panes)
+
+    def focus_pane_id(self, pane_id: str) -> None:
+        self.focused.append(pane_id)
+
+    def new_pane(
+        self,
+        command=(),
+        *,
+        floating: bool = False,
+        no_focus: bool = False,
+        close_on_exit: bool = False,
+        cwd=None,
+        name=None,
+        direction=None,
+        x=None,
+        y=None,
+        width=None,
+        height=None,
+        pinned=None,
+        tab_id=None,
+    ) -> str:
+        self.spawned.append(
+            {
+                "command": list(command),
+                "floating": floating,
+                "no_focus": no_focus,
+                "close_on_exit": close_on_exit,
+                "cwd": cwd,
+                "name": name,
+                "x": x,
+                "y": y,
+                "width": width,
+                "height": height,
+            }
+        )
+        return "terminal_99"
+
+
+def test_toggle_beads_drawer_toggles_existing_floating_pane(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "10")
+    actions: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: actions.append(a))
+
+    client = _FakeToggleZellijClient(
+        [
+            PaneSummary(pane_id="10", tab_id="1", is_focused=True, is_floating=False, title="zsh"),
+            PaneSummary(pane_id="11", tab_id="1", is_floating=True, title="Beads"),
+        ]
+    )
+    assert toggle_beads_drawer(client=client) == "toggled-floating"
+    assert actions == [("toggle-floating-panes",)]
+    assert client.focused == []
+    assert client.spawned == []
+
+
+def test_toggle_beads_drawer_focuses_existing_embedded_pane_by_command(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "10")
+    actions: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: actions.append(a))
+
+    client = _FakeToggleZellijClient(
+        [
+            PaneSummary(pane_id="10", tab_id="1", is_focused=True, is_floating=False, title="host"),
+            PaneSummary(
+                pane_id="12",
+                tab_id="1",
+                is_floating=False,
+                title="custom",
+                raw={"terminal_command": "termbud beads browse --listen-auto --stay-open"},
+            ),
+        ]
+    )
+    assert toggle_beads_drawer(client=client) == "focused-embedded"
+    assert client.focused == ["12"]
+    assert actions == []
+    assert client.spawned == []
+
+
+def test_toggle_beads_drawer_spawns_right_side_pane_when_missing_in_current_tab(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    repo = _make_beads_repo(tmp_path)
+    subdir = repo / "sub"
+    subdir.mkdir()
+
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "20")
+    monkeypatch.setattr("termbud.cli.beads._resolve_termbud_bin", lambda: "/usr/local/bin/termbud")
+    actions: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: actions.append(a))
+
+    # Beads pane exists only in tab 0; current tab is tab 2 with no Beads pane.
+    client = _FakeToggleZellijClient(
+        [
+            PaneSummary(pane_id="1", tab_id="0", is_floating=True, title="Beads"),
+            PaneSummary(
+                pane_id="20",
+                tab_id="2",
+                is_focused=True,
+                is_floating=False,
+                title="zsh",
+                raw={"command_state": {"cwd": {"path": str(subdir)}}},
+            ),
+        ]
+    )
+    assert toggle_beads_drawer(client=client) == "spawned"
+    assert actions == []
+    assert client.focused == []
+    assert len(client.spawned) == 1
+    call = client.spawned[0]
+    assert call["command"] == [
+        "/usr/local/bin/termbud",
+        "beads",
+        "browse",
+        "--listen-auto",
+        "--stay-open",
+        "--watch-panes",
+    ]
+    assert call["floating"] is True
+    assert call["no_focus"] is True
+    assert call["close_on_exit"] is True
+    assert call["name"] == "Beads"
+    assert call["x"] == "65%"
+    assert call["y"] == "2%"
+    assert call["width"] == "34%"
+    assert call["height"] == "94%"
+    assert call["cwd"] == repo
+
+
+def test_toggle_beads_drawer_exits_quietly_outside_beads_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.setenv("ZELLIJ", "0")
+    monkeypatch.setenv("ZELLIJ_PANE_ID", "30")
+    actions: list[tuple[str, ...]] = []
+    monkeypatch.setattr("termbud.cli.beads.zellij_action", lambda *a: actions.append(a))
+
+    client = _FakeToggleZellijClient(
+        [PaneSummary(pane_id="30", tab_id="3", is_focused=True, is_floating=False, cwd=str(plain))]
+    )
+    assert toggle_beads_drawer(client=client) == "no-beads-repo"
+    assert actions == []
+    assert client.spawned == []
+
+
+def test_cli_beads_toggle_outside_zellij_exits_zero(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("ZELLIJ", raising=False)
+    res = runner.invoke(app, ["beads", "toggle"])
+    assert res.exit_code == 0
+    assert res.stderr == ""
 
 
 def test_run_browse_stay_open_exits_zero_outside_beads_repo(tmp_path: Path):
