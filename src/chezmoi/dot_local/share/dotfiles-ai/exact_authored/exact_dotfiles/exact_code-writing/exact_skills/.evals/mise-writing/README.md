@@ -5,7 +5,7 @@ These portable cases apply the `mise-writing` skill to synthetic projects. See [
 | Case | What the checks cover |
 | --- | --- |
 | [Split root tasks](split-root-tasks/case.toml) | Moves two task groups to `.mise/conf.d/`. Keeps their names and commands, and keeps the shared setting in `.mise/config.toml`. |
-| [Add missing lockfile](add-missing-lockfile/case.toml) | Produces `.mise/mise.lock` with the published checksum of an existing tool. Keeps its pin in `.mise/config.toml`, sets `locked = true` there, and adds no root config or lockfile. The guest needs Mise and network access. |
+| [Add missing lockfile](add-missing-lockfile/case.toml) | Produces `.mise/mise.lock` with the published checksum of an existing tool. Keeps its pin in `.mise/config.toml`, sets `locked = true` there, and adds no root config or lockfile. The guest needs Mise and network access, so do not use this case with `--runner claude`. The manifest lists the hosts. |
 | [Default project layout](default-project-layout/case.toml) | Puts shared config, a profile, and file tasks under `.mise/` without the listed root alternatives. Checks a template variable, shared and profile environment values, and a task-only environment value. Checks executable paths for a group entry task, a task under that group, and a flat task outside the group. Checks that each script and `describe` have a print command for the requested values. |
 | [Task graph](task-graph/case.toml) | Checks the required `prepare` → `render` → `verify` chain, the ordering-only `report` edge, and the single source declared for `mise watch render`. |
 | [Correct task name](correct-task-name/case.toml) | Two user turns. Applies a correction of a task name and keeps the command and the other config. |
