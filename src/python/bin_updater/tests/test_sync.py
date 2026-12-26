@@ -168,24 +168,60 @@ def test_sync_version_only_checkout(checkout, failure):
             assert path.read_text() == UPDATED
 
 
-def test_sync_ignores_checksums_of_unpacked_files(checkout):
-    path, baseline = checkout
-    path.write_text(UPDATED)
+def sync_with_manifest(baseline, manifest, digest):
+    """Sync a release that has one checksum file and one asset, with the digest from the GitHub API."""
 
     def respond(request):
         url = str(request.url)
         if url == RELEASE_URL:
             assets = [
                 {"id": 11, "name": "fzf.sha256sum", "size": 3, "browser_download_url": MANIFEST_URL, "updated_at": OLD},
-                {"id": 12, "name": ASSET_NAME, "size": 3, "browser_download_url": ASSET_URL, "updated_at": OLD},
+                {"id": 12, "name": ASSET_NAME, "size": 3, "browser_download_url": ASSET_URL, "updated_at": OLD}
+                | ({} if digest is None else {"digest": digest}),
             ]
             return json_response(release("v0.76.0", assets))
-        body = f"{'0' * 64}  target/release/fzf\n".encode() if url == MANIFEST_URL else b"abc"
-        return httpx2.Response(200, stream=httpx2.ByteStream(body))
+        return httpx2.Response(200, stream=httpx2.ByteStream(manifest.encode() if url == MANIFEST_URL else b"abc"))
 
     with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
         sync(PATH, baseline, client)
-    assert path.read_text() == UPDATED.replace("a" * 64, HASH)
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        f"{'0' * 64}  dist/{ASSET_NAME}\n",
+        f"SHA256 ({ASSET_NAME}) = {'0' * 64}\n",
+        "<!DOCTYPE html><html><body>Not found</body></html>\n",
+        f"{HASH}  {ASSET_NAME.replace('0.76.0', '0.75.0')}\n",
+        f"{'0' * 64}  target/release/fzf\n",
+    ],
+    ids=["other directory", "BSD format", "HTML error page", "older version", "unpacked binary"],
+)
+def test_checksum_file_must_name_the_asset(checkout, manifest):
+    path, baseline = checkout
+    path.write_text(UPDATED)
+    with pytest.raises(ValueError, match="manifest checksum mismatch"):
+        sync_with_manifest(baseline, manifest, f"sha256:{HASH}")
+    assert path.read_text() == UPDATED
+
+
+@pytest.mark.parametrize("listed", [False, True])
+@pytest.mark.parametrize("digest", [f"sha256:{'0' * 64}", None, f"sha256:{HASH}"], ids=["wrong", "missing", "correct"])
+def test_download_must_match_the_github_digest(checkout, listed, digest):
+    path, _ = checkout
+    if listed:
+        Path(DATA, "bin-updates.toml").write_text(POLICY + 'unpacked_checksum_tools = ["fzf"]\n')
+    baseline = commit("Policy") if listed else git("rev-parse", "HEAD")
+    path.write_text(UPDATED)
+    # Only a listed tool can have a checksum file that does not name the asset. It then needs a digest.
+    manifest = f"{'0' * 64}  target/release/fzf\n" if listed else f"{HASH}  {ASSET_NAME}\n"
+    if digest == f"sha256:{HASH}" or (digest is None and not listed):
+        sync_with_manifest(baseline, manifest, digest)
+        assert path.read_text() == UPDATED.replace("a" * 64, HASH)
+    else:
+        with pytest.raises(ValueError, match="digest mismatch"):
+            sync_with_manifest(baseline, manifest, digest)
+        assert path.read_text() == UPDATED
 
 
 @pytest.mark.parametrize(

@@ -26,6 +26,9 @@ renovate_tools = [
   "zellij",
   "zoxide",
 ]
+# These releases publish checksums of the unpacked binary, not of the downloaded file.
+# The checksum job compares the download with the digest from the GitHub API instead.
+unpacked_checksum_tools = ["zellij"]
 
 [bin_updates.tools]
 agy = "5d"
