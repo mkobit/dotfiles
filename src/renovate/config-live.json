@@ -27,9 +27,9 @@
     "dependencyDashboard": {
       "enabled": false
     },
-    "prConcurrentLimit": 6,
-    "branchConcurrentLimit": 6,
-    "prHourlyLimit": 6,
+    "prConcurrentLimit": 12,
+    "branchConcurrentLimit": 12,
+    "prHourlyLimit": 12,
     "branchPrefix": "renovate/pilot-",
     "labels": ["dependencies"],
     "enabledManagers": ["mise", "custom.regex", "pep621"],
@@ -39,17 +39,26 @@
       "uv.lock",
       ".mise/config.toml",
       ".mise/mise.lock",
+      "src/chezmoi/.chezmoidata/bin/agy.toml",
       "src/chezmoi/.chezmoidata/bin/bat.toml",
       "src/chezmoi/.chezmoidata/bin/btop.toml",
+      "src/chezmoi/.chezmoidata/bin/claude.toml",
+      "src/chezmoi/.chezmoidata/bin/codex.toml",
       "src/chezmoi/.chezmoidata/bin/eza.toml",
       "src/chezmoi/.chezmoidata/bin/fd.toml",
       "src/chezmoi/.chezmoidata/bin/fzf.toml",
+      "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml",
+      "src/chezmoi/.chezmoidata/bin/gh-stack.toml",
+      "src/chezmoi/.chezmoidata/bin/hadolint.toml",
       "src/chezmoi/.chezmoidata/bin/jq.toml",
       "src/chezmoi/.chezmoidata/bin/mise.toml",
+      "src/chezmoi/.chezmoidata/bin/nvim.toml",
+      "src/chezmoi/.chezmoidata/bin/pi.toml",
       "src/chezmoi/.chezmoidata/bin/ripgrep.toml",
       "src/chezmoi/.chezmoidata/bin/shellcheck.toml",
       "src/chezmoi/.chezmoidata/bin/starship.toml",
       "src/chezmoi/.chezmoidata/bin/watchexec.toml",
+      "src/chezmoi/.chezmoidata/bin/zellij.toml",
       "src/chezmoi/.chezmoidata/bin/zoxide.toml",
       "src/chezmoi/.chezmoidata/mise_global_tools.toml"
     ],
@@ -75,9 +84,46 @@
         "internalChecksFilter": "strict"
       },
       {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/*.toml"],
-        "matchDepNames": ["!jdx/mise"],
-        "groupName": "command-line tools"
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/agy.toml", "src/chezmoi/.chezmoidata/bin/codex.toml"],
+        "minimumReleaseAge": "5d"
+      },
+      {
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/claude.toml"],
+        "minimumReleaseAge": "7d"
+      },
+      {
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml"],
+        "minimumReleaseAge": "10d"
+      },
+      {
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/zellij.toml"],
+        "minimumReleaseAge": "14d"
+      },
+      {
+        "matchFileNames": [
+          "src/chezmoi/.chezmoidata/bin/bat.toml",
+          "src/chezmoi/.chezmoidata/bin/btop.toml",
+          "src/chezmoi/.chezmoidata/bin/eza.toml",
+          "src/chezmoi/.chezmoidata/bin/fd.toml",
+          "src/chezmoi/.chezmoidata/bin/jq.toml",
+          "src/chezmoi/.chezmoidata/bin/ripgrep.toml",
+          "src/chezmoi/.chezmoidata/bin/shellcheck.toml",
+          "src/chezmoi/.chezmoidata/bin/watchexec.toml"
+        ],
+        "groupName": "simple command-line tools"
+      },
+      {
+        "matchFileNames": [
+          "src/chezmoi/.chezmoidata/bin/fzf.toml",
+          "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml",
+          "src/chezmoi/.chezmoidata/bin/gh-stack.toml",
+          "src/chezmoi/.chezmoidata/bin/hadolint.toml",
+          "src/chezmoi/.chezmoidata/bin/nvim.toml",
+          "src/chezmoi/.chezmoidata/bin/starship.toml",
+          "src/chezmoi/.chezmoidata/bin/zellij.toml",
+          "src/chezmoi/.chezmoidata/bin/zoxide.toml"
+        ],
+        "groupName": "other command-line tools"
       },
       {
         "matchManagers": ["pep621"],

@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from fnmatch import fnmatch
 from pathlib import Path
 
 import httpx2
@@ -12,6 +13,7 @@ import pytest
 
 from bin_updater import renovate_publish
 from bin_updater.catalog_guard import DATA, validate_annotation, validate_diff, validate_update
+from bin_updater.policy import configured_age
 from bin_updater.renovate_generate import changed_catalogs, fill_catalog
 from bin_updater.sync import sync
 
@@ -105,7 +107,8 @@ def test_unsafe_input_fails_before_download(checkout, failure):
 
 
 @pytest.mark.parametrize(
-    "failure", [None, "redirect", "recent asset", "manifest mismatch", "oversize", "asset id changed"]
+    "failure",
+    [None, "redirect", "recent asset", "manifest mismatch", "manifest omits asset", "oversize", "asset id changed"],
 )
 def test_sync_version_only_checkout(checkout, failure):
     path, baseline = checkout
@@ -142,7 +145,8 @@ def test_sync_version_only_checkout(checkout, failure):
             return json_response(release("v0.76.0", assets))
         if url == MANIFEST_URL:
             checksum = "0" * 64 if failure == "manifest mismatch" else HASH.upper()
-            return httpx2.Response(200, stream=httpx2.ByteStream(f"{checksum}  {ASSET_NAME}\n".encode()))
+            name = "checksums.txt" if failure == "manifest omits asset" else ASSET_NAME
+            return httpx2.Response(200, stream=httpx2.ByteStream(f"{checksum}  {name}\n".encode()))
         assert url == ASSET_URL
         if failure == "redirect":
             return httpx2.Response(302, headers={"location": "https://github.com.example.org/asset"})
@@ -162,6 +166,26 @@ def test_sync_version_only_checkout(checkout, failure):
             with pytest.raises((ValueError, OSError)):
                 sync(PATH, baseline, client, github_api_token="test-token")
             assert path.read_text() == UPDATED
+
+
+def test_sync_ignores_checksums_of_unpacked_files(checkout):
+    path, baseline = checkout
+    path.write_text(UPDATED)
+
+    def respond(request):
+        url = str(request.url)
+        if url == RELEASE_URL:
+            assets = [
+                {"id": 11, "name": "fzf.sha256sum", "size": 3, "browser_download_url": MANIFEST_URL, "updated_at": OLD},
+                {"id": 12, "name": ASSET_NAME, "size": 3, "browser_download_url": ASSET_URL, "updated_at": OLD},
+            ]
+            return json_response(release("v0.76.0", assets))
+        body = f"{'0' * 64}  target/release/fzf\n".encode() if url == MANIFEST_URL else b"abc"
+        return httpx2.Response(200, stream=httpx2.ByteStream(body))
+
+    with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
+        sync(PATH, baseline, client)
+    assert path.read_text() == UPDATED.replace("a" * 64, HASH)
 
 
 @pytest.mark.parametrize(
@@ -451,3 +475,17 @@ def test_each_binary_catalog_has_one_updater():
     assert {path for path in live if path.startswith(f"{DATA}/bin/")} == {
         f"{DATA}/bin/{name}.toml" for name in policy["renovate_tools"]
     }
+
+
+def test_renovate_and_the_checksum_job_use_the_same_cooldown():
+    rules = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]["packageRules"]
+    policy = tomllib.loads((ROOT / DATA / "bin-updates.toml").read_text())["bin_updates"]
+    for name in policy["renovate_tools"]:
+        path = f"{DATA}/bin/{name}.toml"
+        # Renovate applies the rules in order, so the last match wins.
+        ages = [
+            rule["minimumReleaseAge"]
+            for rule in rules
+            if "minimumReleaseAge" in rule and any(fnmatch(path, glob) for glob in rule.get("matchFileNames", []))
+        ]
+        assert ages[-1] == configured_age(policy, name), name

@@ -162,6 +162,9 @@ def binary_hashes(
     if manifest is not None:
         mature(manifest["updated_at"], cooldown)
         published = parse_checksum_manifest(downloads.fetch_text(manifest["browser_download_url"]))
+        if not published.keys() & by_name.keys():
+            # Zellij publishes checksums of the unpacked binary. They do not apply to the release assets.
+            manifest = None
     hashes = {}
     checked = set()
     if manifest is not None:
