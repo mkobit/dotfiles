@@ -46,5 +46,6 @@ pattern = '^preview-ok$'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "env", "--json"]
+# `mise env` stops on a config that the new home of the guest does not trust.
+run = ["sh", "-c", 'MISE_TRUSTED_CONFIG_PATHS=$PWD mise env --json']
 pattern = '"DEMO_PROJECT": "sample-catalog"'
