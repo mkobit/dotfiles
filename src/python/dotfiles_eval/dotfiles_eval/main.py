@@ -38,6 +38,7 @@ OPENSHELL_GATEWAY = "openshell-microvm"
 OPENSHELL_IMAGE = "dotfiles-openshell-sandbox:local"
 CLAUDE_PROVIDER = "claude-dispatch"
 CLAUDE_POLICY = "src/openshell/policies/agents/claude.yaml"
+COMMAND_POLICY = "src/openshell/policies/evals/check-command.yaml"
 # Values of --compare that are not a revision.
 WITHOUT_SKILL = "without-skill"
 SAME = "same"
@@ -199,6 +200,33 @@ def hash_package(directory: Path) -> dict[str, str]:
     }
 
 
+def _openshell_guest(repo: Path, run: Path, policy: str, provider: str | None) -> OpenShellConfig:
+    return OpenShellConfig(
+        run_dir=str(run),
+        gateway=OPENSHELL_GATEWAY,
+        image=OPENSHELL_IMAGE,
+        provider=provider,
+        policy=str(repo / policy),
+    )
+
+
+def _describe_guest(config: OpenShellConfig) -> dict[str, object]:
+    policy = Path(config.policy).read_bytes()
+    return config.model_dump(mode="json", exclude={"run_dir", "policy"}) | {
+        "policy_sha256": hashlib.sha256(policy).hexdigest()
+    }
+
+
+def _command_guest(repo: Path, run: Path) -> OpenShellConfig:
+    """Return the settings of the guest for `guest-command` checks. Fail now, not after the agent used its limit."""
+    try:
+        command("openshell", "sandbox", "list", "-g", OPENSHELL_GATEWAY, "--names")
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(f"This case runs commands in an OpenShell guest, but OpenShell is not ready: {error}") from error
+    config = _openshell_guest(repo, run, COMMAND_POLICY, None)
+    return config.model_copy(update={"cpu": "1", "memory": "1Gi"})
+
+
 def _record_codex_version(data: dict[str, object], codex_version: str) -> None:
     data["codex_version_actual"] = codex_version
     if codex_version != data["codex_version"]:
@@ -219,6 +247,7 @@ def _execute_in_guest(
     trials: int,
     retries: int,
     other_arms: dict[str, Path],
+    command_guest: OpenShellConfig | None,
 ) -> int:
     """Run in a guest. The guest supplies the agent and its login, so the host ones are not used."""
 
@@ -231,17 +260,8 @@ def _execute_in_guest(
 
     openshell = None
     if guest is GuestKind.OPENSHELL:
-        policy = repo / CLAUDE_POLICY
-        openshell = OpenShellConfig(
-            run_dir=str(run),
-            gateway=OPENSHELL_GATEWAY,
-            image=OPENSHELL_IMAGE,
-            provider=CLAUDE_PROVIDER,
-            policy=str(policy),
-        )
-        data["openshell"] = openshell.model_dump(mode="json", exclude={"run_dir", "policy"}) | {
-            "policy_sha256": hashlib.sha256(policy.read_bytes()).hexdigest()
-        }
+        openshell = _openshell_guest(repo, run, CLAUDE_POLICY, CLAUDE_PROVIDER)
+        data["openshell"] = _describe_guest(openshell)
     write_receipt(run, data)
     with stop_signals_interrupt():
         return evaluate(
@@ -257,6 +277,7 @@ def _execute_in_guest(
             trials=trials,
             retries=retries,
             other_arms=other_arms,
+            command_guest=command_guest,
         )
 
 
@@ -273,6 +294,7 @@ def _execute_codex(
     trials: int,
     retries: int,
     other_arms: dict[str, Path],
+    command_guest: OpenShellConfig | None,
 ) -> int:
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
     _record_codex_version(data, codex_version)
@@ -295,6 +317,7 @@ def _execute_codex(
         trials=trials,
         retries=retries,
         other_arms=other_arms,
+        command_guest=command_guest,
     )
 
 
@@ -309,6 +332,7 @@ def _execute_agy(
     trials: int,
     retries: int,
     other_arms: dict[str, Path],
+    command_guest: OpenShellConfig | None,
 ) -> int:
     agy_config = agy.Config(model=choice.model, effort=choice.effort)
     data["agy_version"] = command("agy", "--version")
@@ -327,6 +351,7 @@ def _execute_agy(
         trials=trials,
         retries=retries,
         other_arms=other_arms,
+        command_guest=command_guest,
     )
     quota_after = agy.read_quota(env)
     if quota_before is not None and quota_after is not None:
@@ -392,8 +417,13 @@ def main(
     write_receipt(run, data)
     if stage_only:
         return
-    if guest is GuestKind.NONE and not login and load_case((run / "case.toml").read_bytes()).mocks:
+    manifest = load_case((run / "case.toml").read_bytes())
+    if guest is GuestKind.NONE and not login and manifest.mocks:
         raise typer.BadParameter(MOCKS_NEED_A_GUEST, param_hint="--guest")
+    command_guest = None
+    if manifest.guest_commands and not login:
+        command_guest = _command_guest(repo, run)
+        data["command_guest"] = _describe_guest(command_guest)
 
     data["runner"] = runner.value
     data["trials"] = trials
@@ -420,6 +450,7 @@ def main(
             trials=trials,
             retries=retries,
             other_arms=other_arms,
+            command_guest=command_guest,
         )
     elif runner is RunnerKind.CODEX:
         code = _execute_codex(
@@ -434,10 +465,11 @@ def main(
             trials=trials,
             retries=retries,
             other_arms=other_arms,
+            command_guest=command_guest,
         )
     else:
         code = _execute_agy(
-            run, case, revision, env, data, choice=choice, trials=trials, retries=retries, other_arms=other_arms
+            run, case, revision, env, data, choice=choice, trials=trials, retries=retries, other_arms=other_arms, command_guest=command_guest
         )
     raise typer.Exit(code)
 

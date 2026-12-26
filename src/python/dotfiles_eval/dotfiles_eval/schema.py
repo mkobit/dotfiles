@@ -16,7 +16,7 @@ from dotfiles_eval.checks import CASE_FORMAT_VERSION, COMMAND, MAX_KEY_INDEX, PA
 type RelativePath = Annotated[str, StringConstraints(pattern=PATH)]
 type Prompt = Annotated[str, StringConstraints(pattern=r"\S")]
 type CommandName = Annotated[str, StringConstraints(pattern=rf"^{COMMAND.pattern}$")]
-type TomlValue = str | dict[str, TomlValue]
+type TomlValue = str | bool | dict[str, TomlValue]
 type KeyPart = str | Annotated[int, Field(ge=0, le=MAX_KEY_INDEX)]
 
 
@@ -89,6 +89,15 @@ class ResponseAbsent(ResponseCheck):
     type: Literal["response-absent"]
 
 
+class GuestCommand(PatternModel):
+    """A command that runs on a copy of the final workspace, in a guest with no login and no network."""
+
+    type: Literal["guest-command"]
+    run: Annotated[list[Annotated[str, StringConstraints(min_length=1)]], Field(min_length=1)]
+    # Only the end state has a guest for commands.
+    turn: None = None
+
+
 class CallSelector(PatternModel):
     command: CommandName
 
@@ -130,7 +139,8 @@ type Check = Annotated[
     | ResponseAbsent
     | CommandCalled
     | CommandNotCalled
-    | CommandOrder,
+    | CommandOrder
+    | GuestCommand,
     Field(discriminator="type"),
 ]
 
@@ -169,6 +179,12 @@ class PortableCase(CaseModel):
             if isinstance(check.turn, int) and check.turn > len(self.prompts):
                 raise ValueError(f"a {check.type} check needs turn {check.turn}, but the case does not have it")
         return self
+
+    @property
+    def guest_commands(self) -> list[list[str]]:
+        """The commands to run in a guest, in order. Checks of the same command share one run."""
+        runs = [check.run for check in self.checks if isinstance(check, GuestCommand)]
+        return [run for number, run in enumerate(runs) if run not in runs[:number]]
 
     @property
     def needs_snapshots(self) -> bool:

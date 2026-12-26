@@ -65,6 +65,7 @@ def evaluate(
     trials: int = 1,
     retries: int = 0,
     other_arms: dict[str, Path] | None = None,
+    command_guest: OpenShellConfig | None = None,
 ) -> int:
     """Execute the eval trials using the selected runner backend.
 
@@ -138,6 +139,7 @@ def evaluate(
             choice=choice,
             trials=trials,
             retries=retries,
+            command_guest=command_guest,
         )
 
 

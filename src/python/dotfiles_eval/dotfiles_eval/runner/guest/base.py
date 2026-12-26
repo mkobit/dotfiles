@@ -13,9 +13,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, override
+from typing import Any, ClassVar, Self, override
 
 import anyio
 from anyio.lowlevel import checkpoint_if_cancelled
@@ -268,6 +270,19 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
             cls.live.pop(guest.name, None)
             if code != 0:
                 guest._report_delete_failure()
+
+    @classmethod
+    @asynccontextmanager
+    async def opened(cls, config: C, evidence_dir: Path) -> AsyncIterator[Self]:
+        """Start a guest that Inspect does not manage, and delete it on each exit path."""
+        guest = cls(config)
+        guest.evidence_dir = evidence_dir
+        try:
+            await guest._start()
+            yield guest
+        finally:
+            if guest.name in cls.live:
+                await guest.destroy()
 
     # Inspect's extension contract.
 

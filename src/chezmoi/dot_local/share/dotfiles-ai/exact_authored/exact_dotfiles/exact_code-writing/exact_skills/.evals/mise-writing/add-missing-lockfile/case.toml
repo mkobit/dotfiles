@@ -16,6 +16,12 @@ value = "1.7.1"
 
 [[checks]]
 type = "toml-equals"
+file = ".mise/config.toml"
+key = ["settings", "locked"]
+value = true
+
+[[checks]]
+type = "toml-equals"
 file = ".mise/mise.lock"
 key = ["tools", "jq", 0, "version"]
 value = "1.7.1"

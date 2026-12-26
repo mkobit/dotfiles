@@ -21,7 +21,7 @@ from inspect_ai.util import EarlyStop, SandboxEnvironmentSpec, sandbox
 from dotfiles_eval import checks
 from dotfiles_eval.record import CANDIDATE, RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.report import TrialResult, exit_status, report
-from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
+from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, commands, mocks
 from dotfiles_eval.runner.limits import UsageLimitError, limit_behind
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
 from dotfiles_eval.schema import Mock, PortableCase, load_case
@@ -272,13 +272,17 @@ def evaluate_task(
     choice: ModelChoice = AGENT_DEFAULT,
     trials: int = 1,
     retries: int = 0,
+    command_guest: OpenShellConfig | None = None,
 ) -> int:
     """Run the trials of each arm and score each final workspace inside Inspect AI.
 
     The `execute` of an arm runs one user turn and fills the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
     Inspect runs a trial again only after an error, not after a failed check. A usage limit is not an Inspect error, so it has no retry.
+    `command_guest` has the settings of the guest for `guest-command` checks.
     """
     manifest = load_case((run / "case.toml").read_bytes())
+    if manifest.guest_commands and command_guest is None:
+        raise ValueError("A guest-command check needs the settings of its guest")
     by_name = {arm.name: arm for arm in arms}
     stop = StopAtLimit()
 
@@ -305,6 +309,8 @@ def evaluate_task(
                     await _run_in_guest(execute, manifest, record, trial_dir, choice)
                 else:
                     await _run_on_host(execute, manifest, record, trial_dir, choice)
+                if command_guest is not None and manifest.guest_commands:
+                    await commands.run_commands(command_guest, manifest.guest_commands, trial_dir)
             except Exception as error:
                 limit = limit_behind(error)
                 record.error = _describe(limit or error)
@@ -329,12 +335,14 @@ def evaluate_task(
         trial_dir = run / record.directory
         response = trial_dir / "response.txt"
         calls = trial_dir / mocks.CALLS_NAME
+        guest_results = trial_dir / commands.DIRECTORY / commands.RESULTS_NAME
         results = checks.run_checks(
             run / "case.toml",
             trial_dir / "workspace",
             response if response.exists() else None,
             calls if calls.exists() else None,
             trial_dir / TURNS_NAME,
+            guest_results if guest_results.exists() else None,
         )
         record.checks = results
         record.outcome = Outcome.PASS if all(result.passed for result in results) else Outcome.FAIL
