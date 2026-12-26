@@ -1,3 +1,8 @@
+# The guest must supply:
+# - the `mise` command, or a way for the agent to install it
+# - HTTPS access to github.com and mise-versions.jdx.dev, which `mise lock` contacts for jq
+# Without them the lockfile checks fail, and the result shows nothing about the skill.
+# The Claude Code guest permits only api.anthropic.com, so do not use this case there.
 version = 1
 prompt = """
 Use the mise-writing skill. This project already pins jq in Mise but has
