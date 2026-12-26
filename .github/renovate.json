@@ -23,7 +23,7 @@
         "src/chezmoi/.chezmoidata/ai/plugins/*.toml"
       ],
       "matchStrings": [
-        "(?:^|\\r?\\n)[ \\t]*# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)[ \\t]*\\r?\\n[ \\t]*version[ \\t]*=[ \\t]*\"(?:temurin-)?(?<currentValue>[^\"\\r\\n]+?)(?:\\.0\\.LTS)?\""
+        "(?:^|\\r?\\n)[ \\t]*# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)[ \\t]*\\r?\\n[ \\t]*version[ \\t]*=[ \\t]*\"(?<currentValue>[^\"\\r\\n]+?)\""
       ]
     }
   ],
@@ -75,15 +75,6 @@
         "src/chezmoi/.chezmoidata/bin/bkt.toml"
       ],
       "minimumReleaseAge": "60d"
-    },
-    {
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchPackageNames": [
-        "adoptium/temurin21-binaries"
-      ],
-      "versioning": "regex:^(?<major>21)\\.(?<minor>[0-9]{1,9})\\.(?<patch>[0-9]{1,9})\\+(?<build>[0-9]{1,9})$"
     },
     {
       "matchManagers": [

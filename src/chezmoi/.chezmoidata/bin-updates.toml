@@ -1,6 +1,5 @@
 [bin_updates]
 minimum_release_age = "21d"
-mise_minimum_release_age = "21d"
 # The live Renovate workflow updates these catalogs. The daily updater skips them.
 renovate_tools = [
   "agy",
@@ -46,11 +45,3 @@ gh-stack = "21d"
 mise = "14d"
 openshell = "2d"
 sbx = "2d"
-
-# The daily updater handles only the mise tool below. Renovate updates the others.
-# The request selects the mise backend and release series.
-# If the pattern has capture groups, compare those parts as the numeric version.
-[bin_updates.mise.java]
-request = "java@temurin-21"
-version_pattern = 'temurin-(21\.[0-9]{1,9}\.[0-9]{1,9})\+([0-9]{1,9})\.0\.LTS'
-release_notes_url = "https://adoptium.net/temurin/releases/?version=21"

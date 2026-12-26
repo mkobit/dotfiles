@@ -25,8 +25,7 @@ def load_policy(source: Path = DEFAULT_SOURCE) -> Mapping[str, Any]:
     return policy
 
 
-def configured_age(policy: Mapping[str, Any], tool: str, *, mise: bool = False) -> str | int:
-    key = "mise_minimum_release_age" if mise else "minimum_release_age"
-    age = policy.get("tools", {}).get(tool, policy[key])
+def configured_age(policy: Mapping[str, Any], tool: str) -> str | int:
+    age = policy.get("tools", {}).get(tool, policy["minimum_release_age"])
     parse_cooldown_to_seconds(age)
     return age
