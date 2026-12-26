@@ -33,15 +33,21 @@ def test_zellij_config_valid(host):
 
 
 def test_zellij_rendered_config_alt_b_toggles_floating_drawer(repo_root: Path, tmp_path: Path):
-    """Verify Alt b toggles floating panes instead of spawning duplicate Beads browsers."""
+    """Verify Alt b invokes smart termbud beads toggle without stacking duplicate browsers."""
     cli = ChezmoiCli(config="/dev/null", config_format="toml", source=repo_root, destination=tmp_path)
     rendered = cli.cat(tmp_path / ".config" / "zellij" / "config.kdl").run(check=True).stdout
 
-    alt_b_match = re.search(r'bind\s+"Alt b"\s*\{([^}]*)\}', rendered, flags=re.DOTALL)
+    alt_b_match = re.search(
+        r'bind\s+"Alt b"\s*\{(.*?)\n\s*\}',
+        rendered,
+        flags=re.DOTALL,
+    )
     assert alt_b_match is not None, f'Expected `bind "Alt b"` block in rendered config.kdl:\n{rendered}'
     alt_b_body = alt_b_match.group(1)
-    assert "ToggleFloatingPanes" in alt_b_body
-    assert "Run " not in alt_b_body
+    assert 'Run "termbud" "beads" "toggle"' in alt_b_body
+    assert "in_place true" in alt_b_body
+    assert "close_on_exit true" in alt_b_body
+    assert "floating true" not in alt_b_body
 
     if shutil.which("zellij") is not None:
         config_file = tmp_path / "config.kdl"

@@ -74,9 +74,12 @@ welcome_screen = true
 "cmd-t-new-tab" = """bind "Super t" {
             NewTab
         }"""
-# Toggle the pre-placed floating Beads drawer (zjstatus layout) instead of stacking duplicates.
+# Toggle the right-side Beads drawer without opening a blank shell or stacking duplicates.
 "alt-b-beads-browse" = """bind "Alt b" {
-            ToggleFloatingPanes
+            Run "termbud" "beads" "toggle" {
+                in_place true
+                close_on_exit true
+            }
         }"""
 "alt-shift-b-beads-pick-pane" = """bind "Alt B" {
             DumpScreen "/tmp/termbud_beads_scrollback.txt"

@@ -46,8 +46,8 @@ def test_rendered_zjstatus_layout_keeps_hidden_floating_beads_drawer(repo_root: 
 
     assert "tab hide_floating_panes=true" in content
     assert "floating_panes {" in content
-    assert 'pane name="Beads"' in content
-    assert 'args "beads" "browse" "--listen-auto" "--stay-open"' in content
+    assert 'pane name="Beads" x="65%" y="2%" width="34%" height="94%"' in content
+    assert 'args "beads" "browse" "--listen-auto" "--stay-open" "--watch-panes"' in content
     assert "close_on_exit true" in content
 
     if shutil.which("zellij") is not None:
@@ -76,7 +76,7 @@ def test_rendered_project_layout_70_30_split_with_stay_open_beads(repo_root: Pat
     )
     assert beads_block is not None, f"Expected Beads pane block in rendered project.kdl:\n{content}"
     beads_body = beads_block.group(1)
-    assert 'args "beads" "browse" "--listen-auto" "--stay-open"' in beads_body
+    assert 'args "beads" "browse" "--listen-auto" "--stay-open" "--watch-panes"' in beads_body
     assert "close_on_exit true" in beads_body
 
     if shutil.which("zellij") is not None:
