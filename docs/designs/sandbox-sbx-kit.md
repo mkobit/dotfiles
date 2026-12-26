@@ -79,7 +79,7 @@ CLI introspection (`sbx --help`, `sbx settings --help`, `sbx settings ls --forma
 - No `~/.config/github-apps/*.pem` is referenced or copied anywhere in `.sbx/kit/` or `.sbx/sbxenv.yaml`.
 - Network policy in [`.sbx/kit/spec.yaml`](../../.sbx/kit/spec.yaml) allows only toolchain domains (`github.com`, `api.github.com`, `*.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `mise.jdx.dev`, plus OS package mirrors during install). Agent API domains stay scoped to each built-in agent workload kit.
 - Legacy OpenShell Group A (`sign-commit.py`, `task-checkpoint.py`), Group B (`delivery.py`, `github-askpass`, `github-delivery-profile.py`), Group C (`sidekick.py`, `github-check.py`), and unused pilot/helper scripts (`pilots/chezmoi-skills/run.py`, `pilots/chezmoi-skills/setup.sh`, `agy-openshell-auth-init`, `openshell-doctor`, `openshell-enroll-github-app`) were removed with explicit approval. No `agent-workflows` skills were deleted.
-- Repository rulesets `28133808` and `7471743` on `mkobit/dotfiles` stay at `required_approving_review_count: 0` to avoid admin bypass friction; `mkobit-agent-dev` self-merge already returns `HTTP 405`.
+- Repository rulesets `28133808` and `7471743` on `mkobit/dotfiles` stay at `required_approving_review_count: 0` to avoid admin bypass friction. They do not stop an `author` token from merging its own pull request (see [merge approval and merge gate](sandbox-github-app.md#merge-approval-and-merge-gate)).
 
 ## Verified vs. unverified matrix
 

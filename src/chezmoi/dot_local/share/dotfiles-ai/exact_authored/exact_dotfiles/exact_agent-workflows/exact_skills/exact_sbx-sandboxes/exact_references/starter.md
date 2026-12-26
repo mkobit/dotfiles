@@ -36,8 +36,19 @@ The global network policy denies all hosts that no kit declares, so the kit is n
 
 ## Give GitHub access
 
-Use `--profile read` unless the task opens a pull request.
-An `author` token may be able to merge to the default branch if that branch needs no approval, so tell the worker not to merge.
+Select the profile and the prompt text for the task:
+
+| Task | Profile | Put this in the prompt |
+| --- | --- | --- |
+| Read only | `read` | Nothing |
+| Open a pull request | `author` | Do not merge, and do not enable auto-merge. |
+| Open and merge a pull request | `author` | You may merge this pull request with `gh pr merge --auto --squash`. |
+
+`read` is the default.
+Permit a merge only when the user says so, and only in a repository that has required checks.
+Without required checks, `gh pr merge --auto` merges immediately, before CI finishes.
+GitHub uses the same write permission for a push and a merge, so the `author` token does not enforce this difference.
+Only the repository rules can: if an author must not be able to merge, require an approving review from a different identity.
 
 ```sh
 sbx secret set github --sandbox "$task" --command "$(command -v github-app-mint-token) --repo $repo --profile read"
