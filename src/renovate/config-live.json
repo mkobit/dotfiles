@@ -44,14 +44,17 @@
       "src/chezmoi/.chezmoidata/ai/plugins/egm.toml",
       "src/chezmoi/.chezmoidata/bin/agy.toml",
       "src/chezmoi/.chezmoidata/bin/bat.toml",
+      "src/chezmoi/.chezmoidata/bin/betterleaks.toml",
       "src/chezmoi/.chezmoidata/bin/btop.toml",
       "src/chezmoi/.chezmoidata/bin/claude.toml",
       "src/chezmoi/.chezmoidata/bin/codex.toml",
+      "src/chezmoi/.chezmoidata/bin/delta.toml",
       "src/chezmoi/.chezmoidata/bin/eza.toml",
       "src/chezmoi/.chezmoidata/bin/fd.toml",
       "src/chezmoi/.chezmoidata/bin/fzf.toml",
       "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml",
       "src/chezmoi/.chezmoidata/bin/gh-stack.toml",
+      "src/chezmoi/.chezmoidata/bin/gh.toml",
       "src/chezmoi/.chezmoidata/bin/hadolint.toml",
       "src/chezmoi/.chezmoidata/bin/jq.toml",
       "src/chezmoi/.chezmoidata/bin/mise.toml",
@@ -69,7 +72,7 @@
     "packageRules": [
       {
         "matchFileNames": [".mise/config.toml", "src/chezmoi/.chezmoidata/mise_global_tools.toml"],
-        "matchDepNames": ["!uv", "!astral-sh/uv", "!python", "!oven-sh/bun", "!node"],
+        "matchDepNames": ["!uv", "!astral-sh/uv", "!python", "!oven-sh/bun", "!node", "!ollama/ollama"],
         "enabled": false
       },
       {
@@ -85,6 +88,13 @@
         "matchFileNames": ["src/chezmoi/.chezmoidata/mise_global_tools.toml"],
         "matchDepNames": ["python", "oven-sh/bun", "node"],
         "groupName": "language runtimes",
+        "minimumReleaseAge": "21d",
+        "minimumReleaseAgeBehaviour": "timestamp-required",
+        "internalChecksFilter": "strict"
+      },
+      {
+        "matchFileNames": ["src/chezmoi/.chezmoidata/mise_global_tools.toml"],
+        "matchDepNames": ["ollama/ollama"],
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"
@@ -126,9 +136,12 @@
       },
       {
         "matchFileNames": [
+          "src/chezmoi/.chezmoidata/bin/betterleaks.toml",
+          "src/chezmoi/.chezmoidata/bin/delta.toml",
           "src/chezmoi/.chezmoidata/bin/fzf.toml",
           "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml",
           "src/chezmoi/.chezmoidata/bin/gh-stack.toml",
+          "src/chezmoi/.chezmoidata/bin/gh.toml",
           "src/chezmoi/.chezmoidata/bin/hadolint.toml",
           "src/chezmoi/.chezmoidata/bin/nvim.toml",
           "src/chezmoi/.chezmoidata/bin/starship.toml",

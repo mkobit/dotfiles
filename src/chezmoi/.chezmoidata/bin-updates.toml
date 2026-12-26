@@ -6,13 +6,16 @@ renovate_tools = [
   "agy",
   "ai-plugin-egm",
   "bat",
+  "betterleaks",
   "btop",
   "claude",
   "codex",
+  "delta",
   "eza",
   "fd",
   "fzf",
   "gh-actions-lock",
+  "gh",
   "gh-stack",
   "hadolint",
   "jq",
@@ -42,15 +45,10 @@ mise = "14d"
 openshell = "2d"
 sbx = "2d"
 
-# The daily updater handles only the mise tools below. Renovate updates the others.
-# Each request selects the mise backend and release series.
+# The daily updater handles only the mise tool below. Renovate updates the others.
+# The request selects the mise backend and release series.
 # If the pattern has capture groups, compare those parts as the numeric version.
 [bin_updates.mise.java]
 request = "java@temurin-21"
 version_pattern = 'temurin-(21\.[0-9]{1,9}\.[0-9]{1,9})\+([0-9]{1,9})\.0\.LTS'
 release_notes_url = "https://adoptium.net/temurin/releases/?version=21"
-
-[bin_updates.mise.ollama]
-request = "ollama"
-version_pattern = '[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}'
-release_notes_url = "https://github.com/ollama/ollama/releases/tag/v{version}"
