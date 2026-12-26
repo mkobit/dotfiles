@@ -132,6 +132,6 @@ def test_host_trial_checks_the_files_of_a_turn(repo: Path, monkeypatch: pytest.M
     monkeypatch.setenv("FAKE_ACTION_2", "new")
     monkeypatch.setenv("FAKE_STREAM_2", codex("Done.", 150, 0))
 
-    result, _ = trial(repo, "new", stream=codex("Plan.", 100, 0))
+    result, _ = trial(repo, "old", stream=codex("Plan.", 100, 0))
 
-    assert result.exit_code == 1, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr

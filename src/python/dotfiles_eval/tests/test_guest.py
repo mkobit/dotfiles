@@ -439,6 +439,8 @@ def test_openshell_trial_uses_the_given_settings(tmp_path: Path, fake: Fake) -> 
     ("faults", "error"),
     [
         ("create", "fake create failure"),
+        ("copy-in", "fake copy-in failure"),
+        ("copy-out", "fake copy-out failure"),
         ("fifo", "special file"),
     ],
 )
@@ -487,11 +489,12 @@ def codex_trial(run: Path, *, timeout: int = 30, trials: int = 1) -> int:
     ("env", "error"),
     [
         ({"FAKE_FAULTS": "create"}, "fake create failure"),
+        ({"FAKE_FAULTS": "copy-in"}, "fake copy-in failure"),
         ({"FAKE_FAULTS": "copy-out"}, "fake copy-out failure"),
         ({"FAKE_FAULTS": "exec"}, "exit 125"),
         ({"FAKE_ACTION": "link-workspace"}, "not a directory"),
     ],
-    ids=["create", "copy-out", "connection", "linked-workspace"],
+    ids=["create", "copy-in", "copy-out", "connection", "linked-workspace"],
 )
 def test_guest_failure_is_a_runner_error_and_removes_the_guest(
     tmp_path: Path,

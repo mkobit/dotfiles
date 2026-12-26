@@ -123,7 +123,7 @@ def test_command_that_does_not_finish_fails_the_check(repo: Path, fake: Fake, mo
     monkeypatch.setattr(commands, "TIMEOUT", 1)
 
     slow = guest_check("echo changed > settings.toml; sleep 5; echo ok")
-    after = guest_check("grep -q new settings.toml && echo ok")
+    after = guest_check("grep -q new settings.toml && echo changed > settings.toml && echo ok")
     result, run = cli_trial(with_checks(repo, slow, after), "codex", "sbx")
 
     assert result.exit_code == 1, result.stdout + result.stderr
