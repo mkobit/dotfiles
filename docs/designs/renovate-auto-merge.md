@@ -79,7 +79,9 @@ A binary that is not in the allow list is manual.
 * `integration (ubuntu-24.04-arm)`
 * `Validate catalog updates`
 
-`Validate catalog updates` stops a merge when a PR changes a version without its checksums or changes other catalog fields.
+`Validate catalog updates` stops a merge when a PR changes a version without its checksums.
+On updater branches (`renovate/` and `automation/`), it also stops a merge when a PR changes other catalog fields.
+Auto-merge can apply only to updater branches.
 The ruleset has no bypass actor.
 
 These criteria from the earlier design are not necessary:
