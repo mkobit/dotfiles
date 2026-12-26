@@ -57,10 +57,11 @@ ENABLE_TOOL_SEARCH = "true"
 # Applied to settings.json env only when claude_code.privacy.enabled is true
 # (a chezmoi init decision; see .chezmoi.toml.tmpl). When it is false, these
 # keys are removed from the live file. Facts only; do not toggle here.
-# CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC also turns off the Artifact tool,
-# PR status checks, release notes, and plugin background runs.
+# Do not add CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC or
+# CLAUDE_CODE_DISABLE_FEATURE_FLAGS: each one stops `claude remote-control`.
+# The keys below turn off each data upload separately.
+# https://code.claude.com/docs/en/remote-control#requirements
 [claude_code.privacy_env]
-CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
 CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = "1"
 DISABLE_ERROR_REPORTING = "1"
 # Also disables /bug and /share, which upload transcripts via the same path.

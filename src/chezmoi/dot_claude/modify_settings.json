@@ -134,6 +134,8 @@
 {{- range $key, $_ := $privacyEnv -}}
 {{-   $liveEnv = unset $liveEnv $key -}}
 {{- end -}}
+{{- /* Retired from privacy_env because it blocks remote control; remove the value from earlier applies. */ -}}
+{{- $liveEnv = unset $liveEnv "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" -}}
 {{- $config = set $config "env" $liveEnv -}}
 {{- if dig "claude_code" "privacy" "enabled" false . -}}
 {{-   $settings = mergeOverwrite $settings (dict "env" (deepCopy $privacyEnv)) -}}
