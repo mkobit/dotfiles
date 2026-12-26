@@ -2,7 +2,7 @@ name: Renovate live pilot
 
 on:
   schedule:
-    # Renovate opens most PRs on Tuesdays only. See the schedule in config-live.json.
+    # Renovate opens and updates most PRs on Tuesdays only. See the schedule in config-live.json.
     - cron: '23 14 * * *'
   workflow_dispatch:
 

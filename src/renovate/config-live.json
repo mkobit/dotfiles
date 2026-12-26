@@ -16,6 +16,7 @@
     "UV_PYTHON_PREFERENCE": "only-system"
   },
   "schedule": ["* * * * 2"],
+  "updateNotScheduled": false,
   "prConcurrentLimit": 12,
   "branchConcurrentLimit": 12,
   "prHourlyLimit": 12,

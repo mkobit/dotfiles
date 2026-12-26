@@ -73,8 +73,9 @@ See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/dep
 
 The [Renovate live pilot](../../.github/workflows/renovate-live.yml) runs daily at 14:23 UTC.
 It opens new PRs on Tuesdays only, except for SBX, which can get a PR each day.
-On the other days it can also update a PR that is open.
-You can also dispatch it from `main`; a manual run opens PRs for all groups.
+On the other days it does not change the open PRs of the other groups.
+A PR with a merge conflict waits until Tuesday or a manual run.
+You can also dispatch it from `main`; a manual run opens and updates PRs for all groups.
 It can have 12 open PRs with the `dependencies` label.
 This limit does not stop the SBX PR.
 Keep the PR limits and the schedule out of `force` in the live config, because a forced value wins over a package rule.
