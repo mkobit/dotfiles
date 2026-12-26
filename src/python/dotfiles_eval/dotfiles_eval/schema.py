@@ -140,6 +140,8 @@ class PortableCase(CaseModel):
     prompt: Prompt | None = None
     turns: Annotated[list[Prompt], Field(min_length=2)] | None = None
     skill: Skill
+    # Other skills that the agent can select. They are staged beside `skill` in each arm.
+    alternatives: list[Skill] = []
     checks: Annotated[list[Check], Field(min_length=1)]
     mocks: list[Mock] = []
 
@@ -152,6 +154,13 @@ class PortableCase(CaseModel):
     def _one_prompt_source(self) -> Self:
         if (self.prompt is None) == (self.turns is None):
             raise ValueError("a case needs either prompt or turns")
+        return self
+
+    @model_validator(mode="after")
+    def _skill_names_are_unique(self) -> Self:
+        names = [skill.name for skill in (self.skill, *self.alternatives)]
+        if len(names) != len(set(names)):
+            raise ValueError("the skill and its alternatives need different names")
         return self
 
     @model_validator(mode="after")

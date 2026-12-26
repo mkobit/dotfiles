@@ -100,8 +100,9 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
     record.tool_calls = len(actions)
     record.failed_calls = sum(item.failed for item in actions)
     record.tokens = Tokens.total(usage)
-    record.skill_read = any(
-        item.type == "command_execution" and skill.shown_by(item.command, item.aggregated_output) for item in actions
+    commands = [item for item in actions if item.type == "command_execution"]
+    record.add_skill_reads(
+        skill, lambda staged: any(staged.shown_by(item.command, item.aggregated_output) for item in commands)
     )
     record.final_response = _final_response(list(messages.values()), completed=turns > 0)
     raise_codex_limit(failures)

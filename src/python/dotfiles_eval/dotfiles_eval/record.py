@@ -4,6 +4,7 @@ A field is `None` when the agent did not report it. Zero is an observed count.
 The record is in the sample store of the Inspect log, at `RECORD_KEY`.
 """
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -81,13 +82,20 @@ class TurnRecord(RecordModel):
     failed_calls: int | None = None
     tokens: Tokens | None = None
     duration_seconds: float | None = None
+    # Whether the agent read the skill under test, and the names of all staged skills that it read.
     skill_read: bool | None = None
+    skills_loaded: list[str] | None = None
     final_response: str | None = None
     # The models that the main agent used, in order of first use.
     models: list[str] | None = None
     mock_calls: list[MockCall] | None = None
     # The agent session, which the next turn resumes.
     session_id: str | None = None
+
+    def add_skill_reads(self, skill: StagedSkill, shows: Callable[[StagedSkill], bool]) -> None:
+        """Record which staged skills the event stream shows."""
+        self.skill_read = shows(skill)
+        self.skills_loaded = [staged.name for staged in (skill, *skill.alternatives) if shows(staged)]
 
 
 class TrialRecord(TurnRecord):
@@ -120,6 +128,9 @@ class TrialRecord(TurnRecord):
         self.tokens = Tokens.total(usage) if len(usage) == len(self.turn_records) else None
         reads = [t.skill_read for t in self.turn_records]
         self.skill_read = True if True in reads else None if None in reads else False
+        loaded = [t.skills_loaded for t in self.turn_records]
+        names = list(dict.fromkeys(name for part in loaded for name in part or []))
+        self.skills_loaded = names if names or None not in loaded else None
         self.final_response = turn.final_response
         models = [t.models for t in self.turn_records if t.models is not None]
         known = len(models) == len(self.turn_records)
@@ -135,6 +146,7 @@ class TrialRecord(TurnRecord):
         tokens = self.tokens or Tokens()
         passed = None if self.checks is None else f"{sum(c.passed for c in self.checks)} of {len(self.checks)}"
         read = None if self.skill_read is None else "yes" if self.skill_read else "no"
+        loaded = None if self.skills_loaded is None else ", ".join(self.skills_loaded) or "none seen"
         duration = None if self.duration_seconds is None else f"{self.duration_seconds:.1f} s"
         response = None if self.final_response is None else f"{len(self.final_response)} characters"
         denied = None if self.denied_requests is None else len(self.denied_requests)
@@ -157,6 +169,7 @@ class TrialRecord(TurnRecord):
             f"  tokens: {token_text}, output {known(tokens.output_tokens)}",
             f"  duration: {known(duration)}",
             f"  skill read: {known(read)}",
+            f"  staged skills loaded: {known(loaded)}",
             f"  final response: {known(response)}",
         ]
         if len(self.turn_records) > 1:
@@ -182,14 +195,22 @@ class StagedSkill:
     lines: frozenset[str]
     # False in an arm that runs without the skill.
     present: bool = True
+    # The other staged skills that the agent can select.
+    alternatives: tuple[StagedSkill, ...] = ()
+
+    @property
+    def name(self) -> str:
+        return Path(self.path).parent.name
 
     @classmethod
-    def load(cls, workspace: Path, name: str) -> Self:
+    def load(cls, workspace: Path, name: str, alternatives: Iterable[str] = ()) -> Self:
+        others = tuple(cls.load(workspace, other) for other in alternatives)
         path = f".agents/skills/{name}/SKILL.md"
         if not (workspace / path).exists():
-            return cls(path, frozenset(), present=False)
+            return cls(path, frozenset(), present=False, alternatives=others)
         text = (workspace / path).read_text(encoding="utf-8")
-        return cls(path, frozenset(line.strip() for line in text.splitlines() if len(line.strip()) >= MIN_SKILL_LINE))
+        lines = frozenset(line.strip() for line in text.splitlines() if len(line.strip()) >= MIN_SKILL_LINE)
+        return cls(path, lines, alternatives=others)
 
     def shown_by(self, command: str, output: str) -> bool:
         """Return whether a command named the file and printed some of its text.

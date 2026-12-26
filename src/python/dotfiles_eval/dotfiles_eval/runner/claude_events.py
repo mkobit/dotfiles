@@ -5,7 +5,6 @@ Claude Code changes often. Unknown event types, unknown content blocks, and extr
 
 import json
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -134,9 +133,8 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
     record.models = trace.models or None
     record.tool_calls = len(actions)
     record.failed_calls = sum(trace.results[key].is_error is True for key in actions if key in trace.results)
-    record.skill_read = any(
-        _shows_skill(call, trace.results[key], skill) for key, call in trace.calls.items() if key in trace.results
-    )
+    answered = [(call, trace.results[key]) for key, call in trace.calls.items() if key in trace.results]
+    record.add_skill_reads(skill, lambda staged: any(_shows_skill(call, result, staged) for call, result in answered))
     if trace.finals:
         record.tokens = _tokens(trace.finals[-1].usage)
         record.session_id = trace.finals[-1].session_id
@@ -155,7 +153,7 @@ def _blocks(event: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _shows_skill(call: ToolUse, result: ToolResult, skill: StagedSkill) -> bool:
     if call.name == "Skill":
-        return result.is_error is not True and call.input.get("skill") == Path(skill.path).parent.name
+        return result.is_error is not True and call.input.get("skill") == skill.name
     source = str(call.input.get("file_path") or call.input.get("command") or "")
     return skill.shown_by(source.replace(f"{CONFIG_DIR}/skills/", ".agents/skills/"), result.text)
 

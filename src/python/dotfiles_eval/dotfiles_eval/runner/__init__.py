@@ -77,7 +77,9 @@ def evaluate(
         raise ValueError(MOCKS_NEED_A_GUEST)
 
     def make_arm(name: str, root: Path) -> Arm:
-        skill = StagedSkill.load(root / "workspace", manifest.skill.name)
+        skill = StagedSkill.load(
+            root / "workspace", manifest.skill.name, [other.name for other in manifest.alternatives]
+        )
 
         def execute_agy(turn: Turn, record: TrialRecord) -> None:
             trial_root = isolated_root / name / turn.trial_dir.name
