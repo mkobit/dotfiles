@@ -1,4 +1,11 @@
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
+
+from chezmoi_cli import ChezmoiCli
 
 
 @pytest.mark.integration
@@ -23,6 +30,31 @@ def test_zellij_config_valid(host):
     """Verify zellij accepts the deployed config."""
     result = host.run("zellij setup --check")
     assert result.rc == 0, f"zellij config is invalid.\nstderr: {result.stderr}\nstdout: {result.stdout}"
+
+
+def test_zellij_rendered_config_alt_b_toggles_floating_drawer(repo_root: Path, tmp_path: Path):
+    """Verify Alt b toggles floating panes instead of spawning duplicate Beads browsers."""
+    cli = ChezmoiCli(config="/dev/null", config_format="toml", source=repo_root, destination=tmp_path)
+    rendered = cli.cat(tmp_path / ".config" / "zellij" / "config.kdl").run(check=True).stdout
+
+    alt_b_match = re.search(r'bind\s+"Alt b"\s*\{([^}]*)\}', rendered, flags=re.DOTALL)
+    assert alt_b_match is not None, f'Expected `bind "Alt b"` block in rendered config.kdl:\n{rendered}'
+    alt_b_body = alt_b_match.group(1)
+    assert "ToggleFloatingPanes" in alt_b_body
+    assert "Run " not in alt_b_body
+
+    if shutil.which("zellij") is not None:
+        config_file = tmp_path / "config.kdl"
+        config_file.write_text(rendered, encoding="utf-8")
+        check = subprocess.run(
+            ["zellij", "--config", str(config_file), "setup", "--check"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert check.returncode == 0, (
+            f"Rendered zellij config is invalid.\nstderr: {check.stderr}\nstdout: {check.stdout}"
+        )
 
 
 @pytest.mark.integration

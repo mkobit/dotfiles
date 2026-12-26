@@ -13,7 +13,7 @@ import threading
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import typer
 
@@ -34,6 +34,7 @@ from termbud.lib.beads import (
 from termbud.lib.zellij import (
     PaneBeadMention,
     PaneBeadsWatcher,
+    PaneSummary,
     ZellijClient,
     ZellijError,
     platform_cmds,
@@ -384,6 +385,56 @@ def _resolve_termbud_bin() -> str:
     return shutil.which("termbud") or "termbud"
 
 
+class _PaneLister(Protocol):
+    def list_panes(self, *, all_fields: bool = True) -> list[PaneSummary]: ...
+
+
+def _normalize_terminal_pane_id(pane_id: str) -> str:
+    return pane_id.strip().removeprefix("terminal_")
+
+
+def is_pane_floating(
+    pane_id: str | None = None,
+    *,
+    client: _PaneLister | None = None,
+) -> bool:
+    """Return True if the current (or given) Zellij terminal pane is floating."""
+    raw_id = pane_id if pane_id is not None else os.environ.get("ZELLIJ_PANE_ID", "")
+    target_id = _normalize_terminal_pane_id(raw_id)
+    if not target_id:
+        return False
+
+    zellij = client if client is not None else ZellijClient()
+    try:
+        panes = zellij.list_panes(all_fields=False)
+    except ZellijError, OSError:
+        return False
+
+    for pane in panes:
+        if pane.is_plugin:
+            continue
+        if _normalize_terminal_pane_id(pane.pane_id) == target_id:
+            return pane.is_floating
+    return False
+
+
+def handle_stay_open_esc(
+    pane_id: str | None = None,
+    *,
+    client: _PaneLister | None = None,
+) -> str:
+    """Handle `Esc` in `--stay-open` mode.
+
+    Hides floating panes only when this terminal pane is currently floating;
+    otherwise returns `clear-query` so embedded panes never toggle unrelated
+    floating panes.
+    """
+    if "ZELLIJ" in os.environ and is_pane_floating(pane_id, client=client):
+        zellij_action("hide-floating-panes")
+        return ""
+    return "clear-query"
+
+
 def build_fzf_command(
     root: Path,
     *,
@@ -430,7 +481,7 @@ def build_fzf_command(
     ]
     if stay_open:
         if "ZELLIJ" in os.environ:
-            args.append("--bind=esc:execute-silent(zellij action toggle-floating-panes)")
+            args.append(f"--bind=esc:transform({termbud_bin} beads _esc)")
         else:
             args.append("--bind=esc:clear-query")
         args.append("--bind=ctrl-q:abort")
@@ -724,7 +775,10 @@ def browse_cmd(
     stay_open: bool = typer.Option(
         False,
         "--stay-open",
-        help="Pre-placed layout drawer mode: exit 0 outside Beads repos, hide floating pane on Esc, and skip locking Zellij mode",
+        help=(
+            "Pre-placed layout mode: exit 0 outside Beads repos, hide on Esc when floating "
+            "(clear query when embedded), and skip locking Zellij mode"
+        ),
     ),
     watch_panes: bool = typer.Option(
         False,
@@ -749,6 +803,16 @@ def browse_cmd(
     )
     if code not in {0, 130}:
         raise typer.Exit(code)
+
+
+@app.command("_esc", hidden=True)
+def esc_cmd(
+    pane_id: str | None = typer.Option(None, "--pane-id"),
+) -> None:
+    """Handle Esc in `--stay-open` mode: hide if floating, else emit `clear-query`."""
+    action = handle_stay_open_esc(pane_id=pane_id)
+    if action:
+        print(action)
 
 
 @app.command("_list", hidden=True)

@@ -1,4 +1,11 @@
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
+
+from chezmoi_cli import ChezmoiCli
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -22,3 +29,61 @@ def test_zellij_layout_valid(host, layout_name, chezmoi_dest):
     result = host.run(f"zellij --layout {layout_path} setup --check")
     assert result.rc == 0, f"Zellij layout '{layout_name}' is invalid.\nstderr: {result.stderr}"
     assert result.stdout, f"Zellij layout '{layout_name}' validation returned no output."
+
+
+def _render_layout(repo_root: Path, tmp_path: Path, name: str) -> Path:
+    cli = ChezmoiCli(config="/dev/null", config_format="toml", source=repo_root, destination=tmp_path)
+    rendered = cli.cat(tmp_path / ".config" / "zellij" / "layouts" / f"{name}.kdl").run(check=True).stdout
+    layout_file = tmp_path / f"{name}.kdl"
+    layout_file.write_text(rendered, encoding="utf-8")
+    return layout_file
+
+
+def test_rendered_zjstatus_layout_keeps_hidden_floating_beads_drawer(repo_root: Path, tmp_path: Path):
+    """Verify zjstatus layout keeps the hidden floating Beads drawer and passes zellij validation."""
+    layout_file = _render_layout(repo_root, tmp_path, "zjstatus")
+    content = layout_file.read_text(encoding="utf-8")
+
+    assert "tab hide_floating_panes=true" in content
+    assert "floating_panes {" in content
+    assert 'pane name="Beads"' in content
+    assert 'args "beads" "browse" "--listen-auto" "--stay-open"' in content
+    assert "close_on_exit true" in content
+
+    if shutil.which("zellij") is not None:
+        check = subprocess.run(
+            ["zellij", "--layout", str(layout_file), "setup", "--check"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert check.returncode == 0, f"Rendered zjstatus.kdl is invalid.\nstderr: {check.stderr}"
+
+
+def test_rendered_project_layout_70_30_split_with_stay_open_beads(repo_root: Path, tmp_path: Path):
+    """Verify project layout uses a 70/30 split with embedded --stay-open Beads pane."""
+    layout_file = _render_layout(repo_root, tmp_path, "project")
+    content = layout_file.read_text(encoding="utf-8")
+
+    assert 'pane split_direction="vertical"' in content
+    assert 'pane stacked=true size="70%"' in content
+    assert 'pane stacked=true size="30%"' in content
+
+    beads_block = re.search(
+        r'pane name="Beads"[^\{]*\{([^}]*)\}',
+        content,
+        flags=re.DOTALL,
+    )
+    assert beads_block is not None, f"Expected Beads pane block in rendered project.kdl:\n{content}"
+    beads_body = beads_block.group(1)
+    assert 'args "beads" "browse" "--listen-auto" "--stay-open"' in beads_body
+    assert "close_on_exit true" in beads_body
+
+    if shutil.which("zellij") is not None:
+        check = subprocess.run(
+            ["zellij", "--layout", str(layout_file), "setup", "--check"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert check.returncode == 0, f"Rendered project.kdl is invalid.\nstderr: {check.stderr}"
