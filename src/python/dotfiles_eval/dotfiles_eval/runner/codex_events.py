@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from dotfiles_eval.record import StagedSkill, Tokens, TurnRecord
+from dotfiles_eval.runner.limits import raise_codex_limit
 
 # Item types that are one action. A `tool_call` item can be a wrapper around these.
 ACTIONS = frozenset({"command_execution", "file_change", "mcp_tool_call", "web_search", "collab_tool_call"})
@@ -40,8 +41,12 @@ class Failure(EventModel):
 
 
 def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | None:
-    """Fill the record from the stream. Return why the stream is not a complete trial, if it is not."""
+    """Fill the record from the stream. Return why the stream is not a complete trial, if it is not.
+
+    Raise `UsageLimitError` after that if the account has no more usage.
+    """
     problems: list[str] = []
+    failures: list[str] = []
     events = 0
     turns = 0
     usage: list[Tokens] = []
@@ -66,7 +71,8 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
                 if event.get("usage") is not None:
                     usage.append(Tokens.model_validate(_known(event["usage"])))
             elif kind == "turn.failed":
-                problems.append(f"Codex turn failed: {Failure.model_validate(event.get('error')).message}")
+                failures.append(Failure.model_validate(event.get("error")).message)
+                problems.append(f"Codex turn failed: {failures[-1]}")
             elif kind in {"item.started", "item.updated", "item.completed"}:
                 raw = event.get("item")
                 item_type = raw.get("type") if isinstance(raw, dict) else None
@@ -98,6 +104,7 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
         item.type == "command_execution" and skill.shown_by(item.command, item.aggregated_output) for item in actions
     )
     record.final_response = _final_response(list(messages.values()), completed=turns > 0)
+    raise_codex_limit(failures)
     return ". ".join(problems) or None
 
 

@@ -52,9 +52,11 @@ async def run_in_guest(
 
 def finish(run_dir: Path, name: str, record: TurnRecord, read_stream: ReadStream, process_problem: str | None) -> None:
     """Fill the record, save the final response, and raise if the trial is not complete."""
-    stream_problem = read_stream((run_dir / f"{name}.jsonl").read_bytes())
-    if record.final_response is not None:
-        (run_dir / "response.txt").write_text(record.final_response, encoding="utf-8")
+    try:
+        stream_problem = read_stream((run_dir / f"{name}.jsonl").read_bytes())
+    finally:
+        if record.final_response is not None:
+            (run_dir / "response.txt").write_text(record.final_response, encoding="utf-8")
     problems = [problem for problem in (stream_problem, process_problem) if problem is not None]
     if problems:
         raise AgentError(". ".join(problems) + f". See {name}.jsonl and {name}.stderr.")

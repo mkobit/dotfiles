@@ -13,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, override
@@ -36,6 +38,10 @@ GUEST_ROOT = "/tmp/eval"  # noqa: S108 -- a path in the disposable guest, not on
 GUEST_WORKSPACE = f"{GUEST_ROOT}/workspace"
 CREATE_TIMEOUT = 600
 STEP_TIMEOUT = 120
+
+
+# Gets the error of a guest that did not start. Inspect does not log that error if the retry does not run.
+on_start_error: ContextVar[Callable[[Exception], None] | None] = ContextVar("on_start_error", default=None)
 
 
 class GuestError(SandboxUnavailableError):
@@ -289,7 +295,10 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         guest = cls(config)  # ty: ignore[invalid-argument-type]
         try:
             await guest._start()
-        except BaseException:
+        except BaseException as error:
+            report = on_start_error.get()
+            if report is not None and isinstance(error, Exception):
+                report(error)
             if guest.name in cls.live:
                 await guest.destroy()
             raise
