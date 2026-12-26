@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 # Change this when the same input can give a different result or output shape.
-ENGINE_VERSION = 4
+ENGINE_VERSION = 5
 CASE_FORMAT_VERSION = 1
 COMMAND = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 PATH = re.compile(r"^(?!(?:[^/]+/)*(?:[.]|[.][.]|[.]git)(?:/|$))[.A-Za-z0-9_-]+(?:/[.A-Za-z0-9_-]+)*(?![\s\S])")
@@ -68,7 +68,7 @@ def _is_key_part(part: object) -> bool:
 def _is_toml_value(value: object) -> bool:
     if isinstance(value, dict):
         return all(isinstance(name, str) and _is_toml_value(item) for name, item in value.items())
-    return isinstance(value, str)
+    return isinstance(value, str | bool)
 
 
 def _is_pattern(pattern: object) -> bool:
@@ -145,6 +145,13 @@ def _lookup(value: object, key: list[str | int]) -> object:
     return value
 
 
+def _same_value(actual: object, expected: object) -> bool:
+    """Compare TOML values and their types. In Python, `True == 1`, but the TOML values are different."""
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(_same_value(actual[name], expected[name]) for name in expected)
+    return type(actual) is type(expected) and actual == expected
+
+
 def _entry_mode(workspace: Path, file: str) -> int | None:
     """Read the entry mode without following symlinks in the relative path."""
     parts = Path(file).parts
@@ -171,8 +178,8 @@ def _file_check(check: dict[str, Any], workspace: Path) -> bool:
     text = (workspace / check["file"]).read_bytes().decode("utf-8")
     if kind == "file-matches":
         return re.search(check["pattern"], text, re.MULTILINE) is not None
-    document = tomllib.loads(text)
-    return _lookup(document, check["key"]) == (check["value"] if kind == "toml-equals" else None)
+    found = _lookup(tomllib.loads(text), check["key"])
+    return _same_value(found, check["value"]) if kind == "toml-equals" else found is None
 
 
 def _calls(path: Path) -> list[tuple[str, str]]:

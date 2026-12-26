@@ -154,6 +154,29 @@ key = ["tasks", "publish"]
     assert not grade_manifest(tmp_path, checks)
 
 
+@pytest.mark.parametrize(
+    ("document", "expected", "passed"),
+    [
+        ("locked = true", "true", True),
+        ("locked = false", "false", True),
+        ("locked = false", "true", False),
+        ("", "false", False),
+        ("locked = 1", "true", False),
+        ("locked = 0", "false", False),
+        ('locked = "true"', "true", False),
+        ("locked = true", '"true"', False),
+        ("locked = { ci = true }", "{ ci = true }", True),
+        ("locked = { ci = 1 }", "{ ci = true }", False),
+        ("locked = { ci = true, dev = true }", "{ ci = true }", False),
+    ],
+)
+def test_toml_equals_compares_booleans_by_type(tmp_path: Path, document: str, expected: str, passed: bool) -> None:
+    (tmp_path / "settings.toml").write_text(document, encoding="utf-8")
+    check = f'\n[[checks]]\ntype = "toml-equals"\nfile = "settings.toml"\nkey = ["locked"]\nvalue = {expected}\n'
+
+    assert grade_manifest(tmp_path, check) is passed
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Requires symlinks")
 def test_toml_absent_rejects_a_symlink(tmp_path: Path) -> None:
     target = tmp_path / "real.toml"
