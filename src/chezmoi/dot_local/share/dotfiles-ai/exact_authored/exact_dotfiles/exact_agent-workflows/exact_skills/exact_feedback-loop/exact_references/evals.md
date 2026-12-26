@@ -8,12 +8,20 @@ Give the author the behavior to test and ask for an observable check and a plaus
 Use the current model for routine fixture edits or when a stronger author is unavailable.
 This preference applies only to authoring; keep the trial and judge settings separate.
 
-Use a short, natural prompt and the smallest synthetic fixture that makes the expected action observable. Put hints, expected results, and checks outside the agent's inputs unless they belong in the real task.
-
-- **Selection:** Use requests that should select the skill and similar requests that should not. Do not name the skill in a case that tests implicit selection. Check what the host selected and loaded.
+- **Selection:** Use requests that should select the skill and similar requests that should not. Check what the host selected and loaded.
 - **Behavior:** Make the intended skill or subagent instructions available and check what the agent did or produced. For a subagent, run the actual role on the target host and verify its invocation. An emulation can test the prompt but does not verify native invocation.
 
-Use exact checks for observable results such as a file, a structured value, or a recorded action. Check the grader with known good and known bad outputs. For a qualitative decision, write a rubric with observable criteria and calibrate the judge against human-reviewed examples, including a near miss. Give the judge only the rubric and necessary synthetic evidence. Allow an inconclusive result if the evidence is insufficient.
+Use exact checks for observable results such as a file, a structured value, or a recorded action. For a qualitative decision, write a rubric and calibrate the judge against human-reviewed examples, including a near miss. Give the judge only the rubric and necessary synthetic evidence.
+
+## Check the case before a trial
+
+A weak case gives a result that looks valid but does not measure the behavior. Correct each item that is not true:
+
+- [ ] The prompt is a request that a user would type. It does not reveal the expected result or the checks, and it does not name the skill if the case tests implicit selection.
+- [ ] The fixture is synthetic and has only what the decision needs. Its file names and text do not reveal the answer, unless the real task would.
+- [ ] The checks pass for each acceptable result, also with other wording or another method. They fail for a known bad result and for the unchanged fixture, unless no change is the correct result.
+- [ ] Each judge criterion tests one observable claim, and the judge can answer that the evidence is inconclusive.
+- [ ] If the result can change between runs, the plan has repeated trials and reports pass counts. One pass does not show that the behavior is reliable.
 
 ## Compare versions
 
