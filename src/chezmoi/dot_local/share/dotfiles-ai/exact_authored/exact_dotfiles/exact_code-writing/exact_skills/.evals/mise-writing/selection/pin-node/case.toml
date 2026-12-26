@@ -12,7 +12,7 @@ source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/
 [[checks]]
 type = "file-matches"
 file = ".mise/config.toml"
-pattern = '^\s*"?node"?\s*=\s*(\{[^}\n]*\bversion\s*=\s*)?["\x27]22(\.[0-9]+)*["\x27]'
+pattern = '^\s*("?node"?\s*=\s*(\{[^}\n]*\bversion\s*=\s*)?|\[tools\.node\]\s*version\s*=\s*)["\x27]22(\.[0-9]+)*["\x27]'
 
 [[checks]]
 type = "toml-equals"

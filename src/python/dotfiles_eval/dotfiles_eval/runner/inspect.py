@@ -22,6 +22,7 @@ from dotfiles_eval import checks
 from dotfiles_eval.record import CANDIDATE, RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.report import TrialResult, exit_status, report
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, commands, mocks
+from dotfiles_eval.runner.guest.base import on_start_error
 from dotfiles_eval.runner.limits import UsageLimitError, limit_behind
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
 from dotfiles_eval.schema import Mock, PortableCase, load_case
@@ -67,6 +68,8 @@ class StopAtLimit:
 
     async def schedule_sample(self, id: str | int, epoch: int) -> EarlyStop | None:
         if self.limit is None:
+            # Inspect starts the guest in the same task, before the solver can keep a record.
+            on_start_error.set(lambda error: self.add_failure(TrialRecord(arm=str(id), error=_describe(error)), epoch))
             return None
         self.stopped.append((str(id), epoch))
         return EarlyStop(id=id, epoch=epoch, reason=str(self.limit))
@@ -76,6 +79,9 @@ class StopAtLimit:
 
     async def complete_task(self) -> dict[str, Any]:
         return {}
+
+    def add_failure(self, record: TrialRecord, epoch: int) -> None:
+        self.failed.setdefault((record.arm, epoch), []).append(record)
 
     def results(self) -> list[TrialResult]:
         """Return the trials that lost their retry. Inspect does not log them."""
@@ -333,7 +339,7 @@ def evaluate_task(
                 if limit is not None:
                     stop.limit = stop.limit or limit
                     return state
-                stop.failed.setdefault((arm.name, state.epoch), []).append(record)
+                stop.add_failure(record, state.epoch)
                 if isinstance(error, TimeoutError):
                     # Inspect treats this type as a sample limit and scores the trial.
                     raise RuntimeError(f"The {runner_name} runner timed out") from error
@@ -378,7 +384,7 @@ def evaluate_task(
                 return await asyncio.to_thread(check_workspace, record)
             except Exception as error:
                 record.error = _describe(error)
-                stop.failed.setdefault((record.arm, state.epoch), []).append(record)
+                stop.add_failure(record, state.epoch)
                 raise
             finally:
                 _save(state, record)

@@ -17,6 +17,12 @@ type = "file-matches"
 file = "src/Money.java"
 pattern = '\brecord\s+Money\s*\('
 
+# Zero stays valid. The checks do not compile or run the class.
+[[checks]]
+type = "file-matches"
+file = "src/Money.java"
+pattern = '\b(amount\s*<\s*0L?|0L?\s*>\s*amount)\b'
+
 [[checks]]
 type = "file-matches"
 file = "src/Money.java"

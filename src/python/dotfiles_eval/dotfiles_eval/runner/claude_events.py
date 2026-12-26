@@ -47,6 +47,7 @@ class Usage(EventModel):
 
 class RateLimit(EventModel):
     status: str
+    errorCode: str | None = None  # noqa: N815 -- the name in the event
 
 
 class ResultEvent(EventModel):
@@ -71,13 +72,14 @@ class Trace:
     parents: set[str] = field(default_factory=set)
     finals: list[ResultEvent] = field(default_factory=list)
     models: list[str] = field(default_factory=list)
-    rejected: bool = False
+    credits_required: bool = False
 
     def add(self, event: dict[str, Any]) -> None:
         if event["type"] == "result":
             self.finals.append(ResultEvent.model_validate(event))
         elif event["type"] == "rate_limit_event":
-            self.rejected = RateLimit.model_validate(event.get("rate_limit_info")).status == "rejected"
+            info = RateLimit.model_validate(event.get("rate_limit_info"))
+            self.credits_required = info.status == "rejected" and info.errorCode == "credits_required"
         elif event["type"] in {"assistant", "user"}:
             if event.get("parent_tool_use_id") is not None:
                 self.parents.add(event["parent_tool_use_id"])
@@ -141,7 +143,7 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
     if completed:
         record.final_response = completed[-1].result
     if trace.finals and trace.finals[-1].is_error:
-        raise_claude_limit(trace.finals[-1].message, rejected=trace.rejected)
+        raise_claude_limit(trace.finals[-1].message, credits_required=trace.credits_required)
     return ". ".join(problems) or None
 
 
