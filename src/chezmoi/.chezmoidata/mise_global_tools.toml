@@ -29,4 +29,4 @@
   # Native Linux installation; WSL uses the Windows client instead.
   [mise.global_tools.ollama]
   # renovate: datasource=github-releases depName=ollama/ollama extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
-  version = "0.40.20"
+  version = "0.40.21"
