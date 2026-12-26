@@ -59,7 +59,7 @@ The runner mounts the global config from its trusted checkout read-only and star
 
 In a diagnostic dry run, verify extraction and lookup for uv, Docker images, mise global tools, the `agy`, `codex`, `fzf`, and Claude catalogs, and the egm plugin.
 Compare detected releases and age filters with the [update policy](../chezmoi/.chezmoidata/bin-updates.toml) and the [repository configuration](../../.github/renovate.json).
-Check the configured mise release series and the 21-day uv and 14- or 21-day Docker cooldowns.
+Check the configured mise release series and the 21-day uv and Docker cooldowns.
 A dependency can have no eligible newer release.
 Record the extraction and lookup evidence for it when that happens.
 
