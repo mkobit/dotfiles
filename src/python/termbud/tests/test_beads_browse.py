@@ -118,24 +118,34 @@ def test_build_fzf_command_includes_listen_preview_and_binds(monkeypatch: pytest
     header_idx = cmd.index("--header")
     assert (
         cmd[header_idx + 1]
-        == "Enter open · ^d deps · ^v show · ^b md · ^y copy\n^s scope · ^r reload · Esc hide/clear · ^q close"
+        == "Enter open · ^d deps · ^v show · ^b md · ^/ layout · ^y copy\n^s scope · ^r reload · Esc hide/clear · ^q close"
     )
     preview_idx = cmd.index("--preview")
     assert cmd[preview_idx + 1] == f"bd -C {tmp_path} show --id={{1}}"
     preview_win_idx = cmd.index("--preview-window")
-    assert cmd[preview_win_idx + 1] == "down:60%:wrap"
+    assert cmd[preview_win_idx + 1] == "right:55%:wrap,<45(down:60%:wrap)"
+    preview2_idx = cmd.index("--preview2")
+    assert cmd[preview2_idx + 1] == f"bd -C {tmp_path} dep tree {{1}} --direction=both"
+    preview2_win_idx = cmd.index("--preview2-window")
+    assert cmd[preview2_win_idx + 1] == "40%:wrap:hidden"
+    preview2_label_idx = cmd.index("--preview2-label")
+    assert cmd[preview2_label_idx + 1] == " deps "
     layout_idx = cmd.index("--layout")
     assert cmd[layout_idx + 1] == "reverse"
-    assert f"--bind=ctrl-d:change-preview(bd -C {tmp_path} dep tree {{1}} --direction=both)" in cmd
+    assert "--bind=ctrl-d:toggle-preview2" in cmd
     assert f"--bind=ctrl-v:change-preview(bd -C {tmp_path} show --id={{1}})" in cmd
     assert (
         f"--bind=ctrl-b:change-preview(bd -C {tmp_path} show --id={{1}} --no-color"
         " | /usr/bin/bat -l markdown --style=plain --color=always)"
     ) in cmd
+    assert "--bind=ctrl-/:change-preview-window(right:55%:wrap|down:60%:wrap|hidden)" in cmd
+    assert "--bind=alt-j:preview2-down,alt-k:preview2-up" in cmd
     assert any(arg.startswith("--bind=enter:execute(") for arg in cmd)
     assert any(arg.startswith("--bind=ctrl-y:execute-silent(") and "wl-copy" in arg for arg in cmd)
     assert any(arg.startswith("--bind=ctrl-s:reload(") and "--cycle-scope" in arg for arg in cmd)
-    assert any(arg.startswith("--bind=ctrl-r:reload(") for arg in cmd)
+    assert any(
+        arg.startswith("--bind=ctrl-r:reload(") and arg.endswith("+refresh-preview+refresh-preview2") for arg in cmd
+    )
 
 
 def test_build_fzf_command_ctrl_b_falls_back_when_bat_missing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -146,7 +156,9 @@ def test_build_fzf_command_ctrl_b_falls_back_when_bat_missing(monkeypatch: pytes
     cmd = build_fzf_command(repo, scope="session", scope_file=scope_file, copy_cmd="wl-copy")
     expected_show = f"bd -C '{repo}' show --id={{1}}"
     assert f"--bind=ctrl-b:change-preview({expected_show})" in cmd
-    assert f"--bind=ctrl-d:change-preview(bd -C '{repo}' dep tree {{1}} --direction=both)" in cmd
+    preview2_idx = cmd.index("--preview2")
+    assert cmd[preview2_idx + 1] == f"bd -C '{repo}' dep tree {{1}} --direction=both"
+    assert "--bind=ctrl-d:toggle-preview2" in cmd
 
 
 def test_run_browse_auto_opened_does_not_lock_zellij_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -478,7 +490,7 @@ def test_toggle_beads_drawer_spawns_right_side_pane_when_missing_in_current_tab(
         "--watch-panes",
     ]
     assert call["floating"] is True
-    assert call["no_focus"] is True
+    assert call["no_focus"] is False
     assert call["close_on_exit"] is True
     assert call["name"] == "Beads"
     assert call["x"] == "65%"

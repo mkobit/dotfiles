@@ -173,7 +173,7 @@ def _resolve_bat_bin() -> str | None:
 
 
 def _fzf_preview_args(bd_cmd: Sequence[str], root: Path) -> list[str]:
-    """Build shared fzf preview and toggle bindings (`^d` deps, `^v` show, `^b` md)."""
+    """Build shared fzf preview and toggle bindings (`^d` deps, `^v` show, `^b` md, `^/` layout)."""
     bd_base = shlex.join([*bd_cmd, "-C", str(root)])
     show_preview = f"{bd_base} show --id={{1}}"
     deps_preview = f"{bd_base} dep tree {{1}} --direction=both"
@@ -188,11 +188,20 @@ def _fzf_preview_args(bd_cmd: Sequence[str], root: Path) -> list[str]:
     return [
         "--preview",
         show_preview,
+        # <45 preview cols corresponds to ~<82 pane cols at 55% width.
         "--preview-window",
-        "down:60%:wrap",
-        f"--bind=ctrl-d:change-preview({deps_preview})",
+        "right:55%:wrap,<45(down:60%:wrap)",
+        "--preview2",
+        deps_preview,
+        "--preview2-window",
+        "40%:wrap:hidden",
+        "--preview2-label",
+        " deps ",
+        "--bind=ctrl-d:toggle-preview2",
         f"--bind=ctrl-v:change-preview({show_preview})",
         f"--bind=ctrl-b:change-preview({md_preview})",
+        "--bind=ctrl-/:change-preview-window(right:55%:wrap|down:60%:wrap|hidden)",
+        "--bind=alt-j:preview2-down,alt-k:preview2-up",
     ]
 
 
@@ -207,7 +216,7 @@ def _pick_pane_fzf_args(
         "--prompt",
         "beads> ",
         "--header",
-        "Enter open · ^d deps · ^v show · ^b md · ^y copy",
+        "Enter open · ^d deps · ^v show · ^b md · ^/ layout · ^y copy",
         "--delimiter",
         "\t",
         "--with-nth",
@@ -564,7 +573,7 @@ def toggle_beads_drawer(
                 "--watch-panes",
             ],
             floating=True,
-            no_focus=True,
+            no_focus=False,
             close_on_exit=True,
             name="Beads",
             x="65%",
@@ -655,11 +664,11 @@ def build_fzf_command(
         "--prompt",
         f"beads ({scope})> ",
         "--header",
-        "Enter open · ^d deps · ^v show · ^b md · ^y copy\n^s scope · ^r reload · Esc hide/clear · ^q close",
+        "Enter open · ^d deps · ^v show · ^b md · ^/ layout · ^y copy\n^s scope · ^r reload · Esc hide/clear · ^q close",
         *_fzf_preview_args(effective_bd, root),
         f"--bind=enter:execute({show_cmd})",
         f"--bind=ctrl-y:execute-silent(printf '%s' {{1}} | {effective_copy})",
-        f"--bind=ctrl-r:reload({list_cmd})+refresh-preview",
+        f"--bind=ctrl-r:reload({list_cmd})+refresh-preview+refresh-preview2",
         f"--bind=ctrl-s:reload({cycle_cmd})",
     ]
     if stay_open:

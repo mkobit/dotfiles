@@ -62,19 +62,27 @@ def test_pick_pane_fzf_args_includes_preview_toggles_and_copy_bind(tmp_path):
     with patch("termbud.cli.beads._resolve_bat_bin", return_value="/usr/local/bin/bat"):
         args = _pick_pane_fzf_args(["bd"], tmp_path, "wl-copy")
     header_idx = args.index("--header")
-    assert args[header_idx + 1] == "Enter open · ^d deps · ^v show · ^b md · ^y copy"
+    assert args[header_idx + 1] == "Enter open · ^d deps · ^v show · ^b md · ^/ layout · ^y copy"
     preview_idx = args.index("--preview")
     assert args[preview_idx + 1] == f"bd -C {tmp_path} show --id={{1}}"
     preview_win_idx = args.index("--preview-window")
-    assert args[preview_win_idx + 1] == "down:60%:wrap"
+    assert args[preview_win_idx + 1] == "right:55%:wrap,<45(down:60%:wrap)"
+    preview2_idx = args.index("--preview2")
+    assert args[preview2_idx + 1] == f"bd -C {tmp_path} dep tree {{1}} --direction=both"
+    preview2_win_idx = args.index("--preview2-window")
+    assert args[preview2_win_idx + 1] == "40%:wrap:hidden"
+    preview2_label_idx = args.index("--preview2-label")
+    assert args[preview2_label_idx + 1] == " deps "
     layout_idx = args.index("--layout")
     assert args[layout_idx + 1] == "reverse"
-    assert f"--bind=ctrl-d:change-preview(bd -C {tmp_path} dep tree {{1}} --direction=both)" in args
+    assert "--bind=ctrl-d:toggle-preview2" in args
     assert f"--bind=ctrl-v:change-preview(bd -C {tmp_path} show --id={{1}})" in args
     assert (
         f"--bind=ctrl-b:change-preview(bd -C {tmp_path} show --id={{1}} --no-color"
         " | /usr/local/bin/bat -l markdown --style=plain --color=always)"
     ) in args
+    assert "--bind=ctrl-/:change-preview-window(right:55%:wrap|down:60%:wrap|hidden)" in args
+    assert "--bind=alt-j:preview2-down,alt-k:preview2-up" in args
     assert any("ctrl-y:execute-silent(printf '%s' {1} | wl-copy)" in arg for arg in args)
     assert "--with-nth" in args
     assert "2.." in args

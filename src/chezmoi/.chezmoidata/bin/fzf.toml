@@ -1,6 +1,6 @@
 [bin.fzf]
 # renovate: datasource=github-releases depName=junegunn/fzf extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
-version = "0.75.0"
+version = "0.77.0"
 
 # fzf filename uses {os}_{arch} directly — not a target triple
 [bin.fzf.github_releases]
@@ -21,10 +21,10 @@ linux_amd64  = ""
 linux_arm64  = ""
 
 [bin.fzf.github_releases.checksums]
-darwin_arm64 = "1e76698eb481436e42119bea6aa6e2bd9552ff090789d769c286e3c3a4e0ded6"
-darwin_amd64 = "8fa67fa874468b8e73ecad2df82cc110026f45d10605128aaac6b191262d2844"
-linux_amd64  = "0d6640f83582d991cf429754baad64b07e3a4e439a6019670f4b91da1314141c"
-linux_arm64  = "bd0717badb6a5620387e014bb94209aac4d9eab6ab77b5348eabb0833aeb4d59"
+darwin_arm64 = "f43e590fdba241a84b4414fce7d81dba0dce74fd03a4e58ce27f9598940d9483"
+darwin_amd64 = "92b032c369b1170cb11bb6794b22587c5b5f9526b199d61c03f64738cf393a46"
+linux_amd64  = "20d43040c0e5f188a0c7b24590dd77b7a8ad511dadd37407312ecbdeb7a28831"
+linux_arm64  = "9411e9793b2f01e355b01ff20e9ebf31eed485b8ff85c9fd9ce0e8ef22f52c3e"
 
 [bin.fzf.homebrew]
 name = "fzf"
