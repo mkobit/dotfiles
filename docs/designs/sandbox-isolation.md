@@ -182,6 +182,10 @@ Probes on `2026-12-25` used a disposable host agent with one test key and a mixi
 SBX prints that the change needs a daemon restart. The script does not restart the daemon, because a restart stops all sandboxes and the probe shows that new connections are blocked without one.
 `sbx settings get --json ssh.agentForwardingEnabled` states that a connection that is already open stays active, so restart the daemon after the first apply if a guest was running.
 
+SBX cannot read this setting without a Docker sign-in (`administrator settings are unavailable`).
+On a signed-out host, `chezmoi apply` shows a warning and forwarding stays on.
+Run `sbx login`, then `chezmoi apply`, before you create a guest.
+
 ### Recommendation
 
 Select **SBX `0.57.0`** as the primary autonomous coding sandbox runtime for the target operating model: a simple, user-facing tool that can provision ~10 disposable sandboxes coordinating over a shared Beads backlog and lightweight message board, without enterprise gateway complexity.

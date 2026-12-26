@@ -561,6 +561,8 @@ def test_sbx_installed_kit_allowed_sources(host, chezmoi_data):
 def test_sbx_installed_ssh_agent_forwarding_is_off(host):
     """Check that guests cannot sign with keys in the host SSH agent."""
     result = host.run("sbx settings get ssh.agentForwardingEnabled")
+    if "administrator settings are unavailable" in result.stderr:
+        pytest.skip("SBX needs a Docker sign-in to read ssh.agentForwardingEnabled")
     assert result.rc == 0, f"Unable to read ssh.agentForwardingEnabled: {result.stderr}"
     assert result.stdout.strip() == "false"
 

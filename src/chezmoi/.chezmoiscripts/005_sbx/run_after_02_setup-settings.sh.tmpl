@@ -22,7 +22,7 @@ fi
 apply_setting() {
     local key="$1" desired="$2" current
     if ! current="$("$SBX" settings get "$key" </dev/null)"; then
-        log_warn "Unable to read ${key}. Skipping SBX settings configuration."
+        log_warn "Unable to read ${key}, so its value did not change. If SBX is signed out, run sbx login, then chezmoi apply."
         return 0
     fi
     if [[ "${current//[[:space:]]/}" == "$desired" ]]; then
