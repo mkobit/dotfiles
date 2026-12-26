@@ -1,10 +1,16 @@
-"""Run an agent process on the host, and kill it when the run stops."""
+"""Run an agent process on the host, and kill it and its children when the run stops."""
 
+import os
+import signal
 import subprocess
+from contextlib import suppress
 from pathlib import Path
+from threading import Event, Lock
 from typing import BinaryIO
 
+_lock = Lock()
 _running: set[subprocess.Popen[bytes]] = set()
+_stopped = Event()
 
 
 def run_agent(
@@ -17,21 +23,64 @@ def run_agent(
     timeout: float,
     input: bytes | None = None,
 ) -> int:
-    """Run the agent to its end and return the exit status. A timeout kills it."""
-    stdin = None if input is None else subprocess.PIPE
-    with subprocess.Popen(command, cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr) as process:
+    """Run the agent to its end and return the exit status. A timeout kills it and its children.
+
+    The agent gets its own session, so Ctrl-C reaches only this process, which then stops the agent.
+    It has no terminal and does not get the input of this process, so it cannot prompt or wait for the user.
+    """
+    stdin = subprocess.DEVNULL if input is None else subprocess.PIPE
+    with _lock:
+        if _stopped.is_set():
+            raise RuntimeError("The run stopped before the agent started")
+        process = subprocess.Popen(
+            command, cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr, start_new_session=True
+        )
         _running.add(process)
+    with process:
         try:
             process.communicate(input, timeout=timeout)
         except BaseException:
-            process.kill()
+            _kill(process)
             raise
         finally:
-            _running.discard(process)
+            with _lock:
+                _running.discard(process)
         return process.returncode
 
 
 def stop_agents() -> None:
-    """Kill the agents. They run in threads, which a cancel cannot stop, and the program waits for the threads."""
-    for process in list(_running):
-        process.kill()
+    """Kill the agents and let no other agent start in this process.
+
+    They run in threads, which a cancel cannot stop, and the program waits for the threads.
+    """
+    with _lock:
+        _stopped.set()
+        for process in _running:
+            _kill(process)
+
+
+def _kill(process: subprocess.Popen[bytes]) -> None:
+    if os.name == "posix":
+        # Codex starts commands in their own process groups. Find them first, because a killed parent loses its children.
+        children = _descendants(process.pid)
+        with suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        for pid in children:
+            with suppress(ProcessLookupError, PermissionError):
+                os.kill(pid, signal.SIGKILL)
+    process.kill()
+
+
+def _descendants(root: int) -> list[int]:
+    try:
+        listed = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=False).stdout
+    except OSError:
+        return []
+    children: dict[int, list[int]] = {}
+    for line in listed.splitlines():
+        pid, parent = map(int, line.split())
+        children.setdefault(parent, []).append(pid)
+    found = [root]
+    for pid in found:
+        found += children.get(pid, [])
+    return found[1:]

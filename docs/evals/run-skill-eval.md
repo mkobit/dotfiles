@@ -71,7 +71,9 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    Later [user turns](portable-case-format.md#user-turns) have their own files, such as `codex.turn-2.jsonl`.
    `turns/1/` and the directories after it keep what the [check engine](portable-case-format.md#check-engine) reads for each turn.
    A case with [mocked commands](portable-case-format.md#mocked-commands) also has `calls.jsonl`. A guest trial has its network log, `sbx-policy-log.json` or `openshell.log`.
-   A case with [command checks](#command-checks) also has `guest-commands/` with the results and the network log of that guest.
+   A case with [command checks](#command-checks) also has `guest-commands/` with the results and one directory for each check guest.
+   The directory name is the number of the first command in that guest, and the directory has the network log, such as `guest-commands/1/openshell.log`.
+   After a command that reaches its time limit, the next command gets a new guest.
    `provenance.json` records the version and SHA-256 of the check engine.
    The command prints a short [trial record](#trial-record).
    It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
@@ -164,7 +166,7 @@ For each trial, the runner:
 
 The runner does not copy the host environment into the guest, and it does not answer approval requests.
 A guest failure is a runner error (exit 2). If the runner cannot delete a guest, it prints the guest name and the command to remove it.
-The runner also deletes its guests after Ctrl-C, SIGTERM, or a closed terminal.
+The runner also deletes its guests after Ctrl-C, SIGTERM, or a closed terminal. In a host trial, it kills the agent and its child processes.
 SIGKILL or a stopped computer leaves the guests. Then check `sbx ls` or `openshell sandbox list -g openshell-microvm` for `eval-` guests.
 
 ## Command checks
