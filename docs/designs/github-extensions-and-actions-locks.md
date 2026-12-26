@@ -154,8 +154,7 @@ Retain its existing update schedule and groups.
 Replace supported action SHA references with full release tags and commit the corresponding native lockfile.
 Review any change from the current execution commits.
 Keep separate SHA pins for references that native locks do not cover.
-Preserve the existing untagged `jdx/mise-action` commit and include it in the lock.
-No full release tag identifies that commit, and an eligible older release would remove its existing cache-hang fix.
+Pin `jdx/mise-action` to a full release tag too. It used an untagged commit until a release with the necessary cache-hang fix met the 21-day policy.
 
 The local composite action `.github/actions/setup-mise/action.yml` calls `jdx/mise-action`.
 Its callers include `ci.yml` and `upgrade-bin-tools.yml`.
