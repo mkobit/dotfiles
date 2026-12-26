@@ -31,7 +31,7 @@ It does not install agent binaries, override `entrypoint`, or inject credentials
 | Agent | Status | Launch path | Notes |
 | --- | --- | --- | --- |
 | `codex` | Active initial runner | `sbx env create .sbx/sbxenv.yaml --name dotfiles-private-guest` (or `sbx create codex --kit ./.sbx/kit`) | Default `agent:` in [`.sbx/sbxenv.yaml`](../../.sbx/sbxenv.yaml). Built-in kit (`schemaVersion: "3"`, `kind: sandbox`) provisions `codex-cli` and `/home/agent/.codex/auth.json` via stored OAuth credentials. |
-| `claude` | Supported with shared mixin | `sbx create claude --kit ./.sbx/kit` (or local `sbxenv.yaml` override with `agent: claude`) | Verified via `sbx env plan` and `sbx kit inspect docker.io/sbx/claude:latest`. Ready for the returning Claude subscription. |
+| `claude` | Starts with shared mixin; no supported membership login | `sbx create claude --kit ./.sbx/kit` (or local `sbxenv.yaml` override with `agent: claude`) | Verified via `sbx env plan` and `sbx kit inspect docker.io/sbx/claude:latest`. SBX `0.57.0` has no host-side Claude login (see [membership logins in guests](../evals/guest-logins.md)). |
 | `shell` | Supported for debugging | `sbx create shell --kit ./.sbx/kit` | Verified via `sbx env plan` and `sbx kit inspect docker.io/sbx/shell:latest`. |
 | `agy` | Planned placeholder only | Not enabled yet | Blocked on upstream login, file-binding, and file-copying issues. See [AGY shell boundary](sandbox-isolation.md#agy-shell-boundary). |
 
