@@ -93,6 +93,16 @@ The report gives the number of trials that passed, the number of runner errors, 
 A trial that ends with a runner error is not in the pass counts.
 The command exits with 0 if all trials passed, 2 if a trial has a runner error after its retries, or 1 if a check failed in a trial.
 
+### Usage limits
+
+If Codex or Claude Code reports that the account has no more usage, the run starts no more trials and no more retries, in all arms.
+Trials that already run can finish, and completed results stay in the report.
+A trial that stopped at the limit, or that lost its retry, is a runner error, so the command exits with 2.
+
+The report gives the message of the agent, the trials that did not start, and the reset time if the message has one.
+The reset time is in the time zone of the agent's environment, which can be different in a guest.
+A short server throttle is a normal runner error and does not stop the run. The runner does not detect a usage limit of `agy`.
+
 ## Compare versions of a skill
 
 `--compare` runs one or more other arms next to the candidate, which is the skill at `--rev`.
