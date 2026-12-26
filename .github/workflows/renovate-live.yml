@@ -2,7 +2,8 @@ name: Renovate live pilot
 
 on:
   schedule:
-    - cron: '23 14 * * 2'
+    # Renovate opens most PRs on Tuesdays only. See the schedule in config-live.json.
+    - cron: '23 14 * * *'
   workflow_dispatch:
 
 permissions:
@@ -54,13 +55,15 @@ jobs:
       - name: Run the live pilot
         env:
           RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
+          # A command-line schedule replaces all configured schedules, so a manual run includes every group.
+          SCHEDULE: ${{ github.event_name == 'workflow_dispatch' && 'at any time' || '' }}
         run: >-
           docker container run --rm --init --pull=never
           --cap-drop=ALL --security-opt=no-new-privileges
           --mount "type=bind,source=$GITHUB_WORKSPACE/src/renovate/config-live.json,target=/opt/renovate-config.json,readonly"
           --env RENOVATE_TOKEN
           --env RENOVATE_CONFIG_FILE=/opt/renovate-config.json
-          "$RENOVATE_IMAGE"
+          "$RENOVATE_IMAGE" ${SCHEDULE:+"--schedule=$SCHEDULE"}
 
   checksums:
     needs: publish

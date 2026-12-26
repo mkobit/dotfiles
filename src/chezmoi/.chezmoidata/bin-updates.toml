@@ -19,6 +19,7 @@ renovate_tools = [
   "nvim",
   "pi",
   "ripgrep",
+  "sbx",
   "shellcheck",
   "starship",
   "watchexec",

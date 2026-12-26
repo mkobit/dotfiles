@@ -15,6 +15,10 @@
     "UV_PYTHON_DOWNLOADS": "never",
     "UV_PYTHON_PREFERENCE": "only-system"
   },
+  "schedule": ["* * * * 2"],
+  "prConcurrentLimit": 12,
+  "branchConcurrentLimit": 12,
+  "prHourlyLimit": 12,
   "force": {
     "automerge": false,
     "platformAutomerge": false,
@@ -27,9 +31,6 @@
     "dependencyDashboard": {
       "enabled": false
     },
-    "prConcurrentLimit": 12,
-    "branchConcurrentLimit": 12,
-    "prHourlyLimit": 12,
     "branchPrefix": "renovate/pilot-",
     "labels": ["dependencies"],
     "enabledManagers": ["mise", "custom.regex", "pep621"],
@@ -55,6 +56,7 @@
       "src/chezmoi/.chezmoidata/bin/nvim.toml",
       "src/chezmoi/.chezmoidata/bin/pi.toml",
       "src/chezmoi/.chezmoidata/bin/ripgrep.toml",
+      "src/chezmoi/.chezmoidata/bin/sbx.toml",
       "src/chezmoi/.chezmoidata/bin/shellcheck.toml",
       "src/chezmoi/.chezmoidata/bin/starship.toml",
       "src/chezmoi/.chezmoidata/bin/watchexec.toml",
@@ -98,6 +100,14 @@
       {
         "matchFileNames": ["src/chezmoi/.chezmoidata/bin/zellij.toml"],
         "minimumReleaseAge": "14d"
+      },
+      {
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/sbx.toml"],
+        "minimumReleaseAge": "2d",
+        "schedule": ["at any time"],
+        "prConcurrentLimit": 0,
+        "branchConcurrentLimit": 0,
+        "prHourlyLimit": 0
       },
       {
         "matchFileNames": [
