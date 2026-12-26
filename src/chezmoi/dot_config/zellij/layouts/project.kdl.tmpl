@@ -2,19 +2,19 @@
 layout {
 {{ includeTemplate "zellij/zjstatus_tab_template" . | indent 4 }}
     tab focus=true {
-        pane split_direction="vertical" {
-            pane stacked=true size="70%" {
-                pane name="host" expanded=true focus=true
-                pane name="guest (openshell)"
-            }
-            pane stacked=true size="30%" {
-                pane name="Beads" expanded=true command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+        pane split_direction="horizontal" {
+            pane split_direction="vertical" size="30%" {
+                pane name="Beads" size="75%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
                     args "beads" "browse" "--listen-auto" "--stay-open" "--watch-panes"
                     close_on_exit true
                 }
-                pane name="PRs" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
+                pane name="PRs" size="25%" command="{{ .chezmoi.destDir }}/.local/bin/dotfiles/termbud" {
                     args "watch" "prs"
                 }
+            }
+            pane stacked=true size="70%" focus=true {
+                pane name="host" expanded=true focus=true
+                pane name="guest (openshell)"
             }
         }
     }

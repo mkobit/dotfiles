@@ -40,11 +40,12 @@ def _render_layout(repo_root: Path, tmp_path: Path, name: str) -> Path:
 
 
 def test_rendered_zjstatus_layout_keeps_hidden_floating_beads_drawer(repo_root: Path, tmp_path: Path):
-    """Verify zjstatus layout keeps the hidden floating Beads drawer and passes zellij validation."""
+    """Verify zjstatus layout keeps the hidden floating Beads drawer with main pane focus."""
     layout_file = _render_layout(repo_root, tmp_path, "zjstatus")
     content = layout_file.read_text(encoding="utf-8")
 
     assert "tab hide_floating_panes=true" in content
+    assert "pane focus=true" in content
     assert "floating_panes {" in content
     assert 'pane name="Beads" x="65%" y="2%" width="34%" height="94%"' in content
     assert 'args "beads" "browse" "--listen-auto" "--stay-open" "--watch-panes"' in content
@@ -61,14 +62,24 @@ def test_rendered_zjstatus_layout_keeps_hidden_floating_beads_drawer(repo_root: 
         assert check.returncode == 0, f"Rendered zjstatus.kdl is invalid.\nstderr: {check.stderr}"
 
 
-def test_rendered_project_layout_70_30_split_with_stay_open_beads(repo_root: Path, tmp_path: Path):
-    """Verify project layout uses a 70/30 split with embedded --stay-open Beads pane."""
+def test_rendered_project_layout_horizontal_top_beads_and_focused_bottom_chat(repo_root: Path, tmp_path: Path):
+    """Verify project layout places Beads/PRs in a top row and focuses the full-width bottom stack."""
     layout_file = _render_layout(repo_root, tmp_path, "project")
     content = layout_file.read_text(encoding="utf-8")
 
-    assert 'pane split_direction="vertical"' in content
-    assert 'pane stacked=true size="70%"' in content
-    assert 'pane stacked=true size="30%"' in content
+    assert 'pane split_direction="horizontal"' in content
+    assert 'pane split_direction="vertical" size="30%"' in content
+    assert 'pane name="Beads" size="75%"' in content
+    assert 'pane name="PRs" size="25%"' in content
+    assert 'pane stacked=true size="70%" focus=true' in content
+    assert 'pane name="host" expanded=true focus=true' in content
+    assert 'pane name="guest (openshell)"' in content
+
+    top_row_start = content.index('pane split_direction="vertical" size="30%"')
+    bottom_stack_start = content.index('pane stacked=true size="70%" focus=true')
+    assert top_row_start < bottom_stack_start
+    top_row = content[top_row_start:bottom_stack_start]
+    assert "focus=true" not in top_row
 
     beads_block = re.search(
         r'pane name="Beads"[^\{]*\{([^}]*)\}',

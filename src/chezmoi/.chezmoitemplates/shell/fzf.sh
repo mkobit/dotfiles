@@ -54,6 +54,9 @@ if [ -n "$FZF_BINARY" ]; then
     if [ -z "$FZF_CTRL_T_OPTS" ]; then
         FZF_CTRL_T_OPTS="--walker-skip .git,node_modules,target"
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --bind 'ctrl-/:change-preview-window(down|hidden|)'"
+        FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview2 'git log -n 10 --oneline --color=always -- {}'"
+        FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview2-window '30%,hidden'"
+        FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --bind 'alt-/:toggle-preview2'"
 
         # Add preview with bat if available, fallback to cat
         if command -v bat &> /dev/null; then
