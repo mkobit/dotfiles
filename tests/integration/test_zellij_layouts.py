@@ -49,6 +49,7 @@ def test_rendered_zjstatus_layout_keeps_hidden_floating_beads_drawer(repo_root: 
     assert 'pane name="Beads"' in content
     assert 'args "beads" "browse" "--listen-auto" "--stay-open"' in content
     assert "close_on_exit true" in content
+    assert "Alt+/ bars · Alt+? help" in content
 
     if shutil.which("zellij") is not None:
         check = subprocess.run(

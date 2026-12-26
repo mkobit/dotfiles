@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import atexit
+import contextlib
 import os
 import re
 import subprocess
 import sys
+import termios
 import tomllib
+import tty
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
 import typer
+from rich.console import Console
+from rich.table import Table
 
 from termbud.lib.zellij import platform_cmds as _platform_cmds
 from termbud.lib.zellij import zellij_action as _zellij
@@ -217,3 +222,86 @@ def history_search(
         yank = parts[2] if len(parts) >= 3 else ""
         if yank and source_pane_id is not None:
             _zellij("write-chars", "--pane-id", source_pane_id, yank)
+
+
+_ZELLIJ_MODE_KEYS: tuple[tuple[str, str], ...] = (
+    ("Ctrl+p", "Pane mode (split, close, focus, float, embed)"),
+    ("Ctrl+t", "Tab mode (new, close, rename, switch)"),
+    ("Ctrl+n", "Resize mode"),
+    ("Ctrl+h", "Move mode"),
+    ("Ctrl+s", "Scroll and search mode"),
+    ("Ctrl+o", "Session mode (detach, session manager)"),
+    ("Ctrl+g", "Lock mode (pass all keys to terminal)"),
+    ("Ctrl+q", "Quit Zellij"),
+)
+
+_CUSTOM_DOTFILES_KEYS: tuple[tuple[str, str], ...] = (
+    ("Ctrl+y", "Room tab/pane switcher"),
+    ("Alt+b", "Toggle Beads drawer"),
+    ("Alt+B", "Pick Bead from pane scrollback"),
+    ("Alt+/", "Toggle Zellij bottom status bar"),
+    ("Alt+?", "Show this keybind help"),
+    ("Super+t", "New tab (macOS)"),
+)
+
+
+def _build_keys_table(title: str, rows: tuple[tuple[str, str], ...]) -> Table:
+    table = Table(
+        title=title,
+        title_justify="left",
+        show_header=False,
+        box=None,
+        padding=(0, 2, 0, 0),
+    )
+    table.add_column("Key", style="bold cyan", no_wrap=True, min_width=9)
+    table.add_column("Action")
+    for key, description in rows:
+        table.add_row(key, description)
+    return table
+
+
+def _wait_for_dismiss() -> None:
+    """Wait for a single keypress (Esc, q, Enter, or any key) to dismiss."""
+    if not sys.stdin.isatty():
+        with contextlib.suppress(EOFError, KeyboardInterrupt, OSError):
+            sys.stdin.read(1)
+        return
+
+    fd = sys.stdin.fileno()
+    try:
+        old_attrs = termios.tcgetattr(fd)
+    except termios.error, OSError:
+        with contextlib.suppress(EOFError, KeyboardInterrupt, OSError):
+            sys.stdin.read(1)
+        return
+
+    try:
+        tty.setcbreak(fd)
+        sys.stdin.read(1)
+    except KeyboardInterrupt, EOFError, OSError:
+        return
+    finally:
+        with contextlib.suppress(termios.error, OSError):
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+
+
+@app.command("keys")
+def keys_cmd(
+    wait: bool | None = typer.Option(
+        None,
+        "--wait/--no-wait",
+        help="Wait for a keypress before exiting (defaults to true when interactive, false otherwise)",
+    ),
+) -> None:
+    """Display Zellij mode-activation and custom dotfiles keybinds."""
+    console = Console()
+    console.print(_build_keys_table("Zellij mode activation (Ctrl)", _ZELLIJ_MODE_KEYS))
+    console.print()
+    console.print(_build_keys_table("Custom dotfiles keybinds", _CUSTOM_DOTFILES_KEYS))
+
+    should_wait = (sys.stdout.isatty() and sys.stdin.isatty()) if wait is None else wait
+    if should_wait:
+        console.print()
+        console.print("[dim]Press any key (Esc, q, Enter) to close...[/dim]", end="")
+        _wait_for_dismiss()
+        console.print()
