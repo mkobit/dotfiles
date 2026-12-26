@@ -13,13 +13,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, override
+from typing import Any, ClassVar, Self, override
 
 import anyio
+from anyio.abc import ByteReceiveStream, Process
 from anyio.lowlevel import checkpoint_if_cancelled
 from inspect_ai.util import (
     ExecResult,
@@ -69,12 +71,17 @@ async def run_host(
     stdout: Path | None = None,
     stderr: Path | None = None,
     timeout: float = STEP_TIMEOUT,
+    limit: int | None = None,
 ) -> Completed:
     """Run a guest tool on the host. A cancel or a timeout kills it.
+
+    With `limit`, the output stays in memory, and more bytes than that on one stream are a guest error.
 
     The tool gets its own session, so Ctrl-C reaches only this process, which then cleans up.
     It has no terminal and does not get the input of this process, so it cannot prompt or wait for the user.
     """
+    if limit is not None:
+        return await _run_limited(argv, timeout, limit)
     with tempfile.TemporaryDirectory(prefix="dotfiles-eval-io.") as scratch:
         out = stdout or Path(scratch) / "stdout"
         err = stderr or Path(scratch) / "stderr"
@@ -97,6 +104,36 @@ async def run_host(
             except (OSError, anyio.BrokenResourceError) as error:
                 raise GuestError(f"Cannot run {argv[0]}: {error}") from error
         return Completed(done.returncode, out.read_bytes(), err.read_bytes())
+
+
+async def _run_limited(argv: list[str], timeout: float, limit: int) -> Completed:
+    output = (bytearray(), bytearray())
+    too_much = False
+
+    async def read(process: Process, stream: ByteReceiveStream, part: bytearray) -> None:
+        nonlocal too_much
+        async for chunk in stream:
+            part += chunk
+            if len(part) > limit:
+                too_much = True
+                process.kill()
+                return
+
+    try:
+        with anyio.fail_after(timeout):
+            async with await anyio.open_process(argv, stdin=subprocess.DEVNULL, start_new_session=True) as process:
+                async with anyio.create_task_group() as readers:
+                    for stream, part in zip((process.stdout, process.stderr), output, strict=True):
+                        assert stream is not None
+                        readers.start_soon(read, process, stream, part)
+                code = await process.wait()
+    except TimeoutError:
+        raise
+    except OSError as error:
+        raise GuestError(f"Cannot run {argv[0]}: {error}") from error
+    if too_much:
+        raise GuestError(f"{argv[0]} printed more than {limit} bytes")
+    return Completed(code, bytes(output[0]), bytes(output[1]))
 
 
 class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
@@ -168,10 +205,11 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         stderr: Path | None = None,
         timeout: float = STEP_TIMEOUT,
         login_shell: bool = True,
+        limit: int | None = None,
     ) -> Completed:
         """Run a command in the guest."""
         argv = self.exec_argv(cmd, cwd=cwd, env=env or {}, stdin=stdin is not None, login_shell=login_shell)
-        done = await run_host(argv, stdin=stdin, stdout=stdout, stderr=stderr, timeout=timeout)
+        done = await run_host(argv, stdin=stdin, stdout=stdout, stderr=stderr, timeout=timeout, limit=limit)
         if done.code in self.unavailable_codes:
             detail = done.stderr.decode(errors="replace").strip()
             raise GuestError(f"{self.boundary} could not run a command in {self.name} (exit {done.code}): {detail}")
@@ -274,6 +312,19 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
             cls.live.pop(guest.name, None)
             if code != 0:
                 guest._report_delete_failure()
+
+    @classmethod
+    @asynccontextmanager
+    async def opened(cls, config: C, evidence_dir: Path) -> AsyncGenerator[Self]:
+        """Start a guest that Inspect does not manage, and delete it on each exit path."""
+        guest = cls(config)
+        guest.evidence_dir = evidence_dir
+        try:
+            await guest._start()
+            yield guest
+        finally:
+            if guest.name in cls.live:
+                await guest.destroy()
 
     # Inspect's extension contract.
 

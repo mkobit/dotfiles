@@ -1,0 +1,21 @@
+# Policy of the guest that runs the command checks of an eval on untrusted files.
+# The guest has no provider and no network rule, so a command gets no login and no network.
+version: 1
+
+filesystem_policy:
+  read_only:
+    - /bin
+    - /usr
+    - /lib
+    - /proc
+    - /dev/urandom
+    - /etc
+    - /sandbox
+  read_write:
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: hard_requirement
+
+network_policies: {}

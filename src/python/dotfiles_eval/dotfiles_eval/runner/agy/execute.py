@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from dotfiles_eval.runner.agy.config import Config
 from dotfiles_eval.runner.agy.events import DeniedAction, ResultPayload, extract_result, parse_stream
 from dotfiles_eval.runner.agy.quota import TokenUsage
+from dotfiles_eval.runner.host import run_agent
 from dotfiles_eval.runner.turn import Turn
 
 
@@ -49,15 +50,16 @@ def run_agy(
     try:
         shutil.copytree(workspace, isolated_workspace, symlinks=True)
         with events_path.open("wb") as events_file, stderr_path.open("wb") as stderr_file:
-            subprocess.run(
+            code = run_agent(
                 command,
                 cwd=isolated_workspace,
                 env=env,
                 stdout=events_file,
                 stderr=stderr_file,
                 timeout=timeout,
-                check=True,
             )
+        if code:
+            raise subprocess.CalledProcessError(code, command)
     finally:
         if isolated_workspace.exists():
             shutil.rmtree(workspace, ignore_errors=True)

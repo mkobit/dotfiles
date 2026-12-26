@@ -13,6 +13,7 @@ from dotfiles_eval.runner import agy
 from dotfiles_eval.runner.claude import run_claude_in_guest
 from dotfiles_eval.runner.codex import run_codex, run_codex_in_guest
 from dotfiles_eval.runner.guest import GuestEnvironment, OpenShellConfig, SbxConfig
+from dotfiles_eval.runner.guest.signals import stop_signals_interrupt
 from dotfiles_eval.runner.inspect import Arm, GuestTrial, evaluate_task
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, Effort, ModelChoice, Turn
 from dotfiles_eval.schema import load_case
@@ -65,6 +66,7 @@ def evaluate(
     trials: int = 1,
     retries: int = 0,
     other_arms: dict[str, Path] | None = None,
+    command_guest: OpenShellConfig | None = None,
 ) -> int:
     """Execute the eval trials using the selected runner backend.
 
@@ -124,7 +126,11 @@ def evaluate(
             return Arm(name, root, GuestTrial(spec, execute_in_guest, manifest.mocks))
         return Arm(name, root, execute_agy if runner is RunnerKind.AGY else execute_codex)
 
-    with TemporaryDirectory(prefix="dotfiles-eval-ws.", ignore_cleanup_errors=True) as directory:
+    # An agent on the host can also have a guest, for the command checks.
+    with (
+        stop_signals_interrupt(),
+        TemporaryDirectory(prefix="dotfiles-eval-ws.", ignore_cleanup_errors=True) as directory,
+    ):
         isolated_root = Path(directory)
         roots = {CANDIDATE: run} | (other_arms or {})
         arms = [make_arm(name, root) for name, root in roots.items()]
@@ -138,6 +144,7 @@ def evaluate(
             choice=choice,
             trials=trials,
             retries=retries,
+            command_guest=command_guest,
         )
 
 

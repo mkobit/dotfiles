@@ -5,6 +5,7 @@ library and runs on Python 3.11, so that it can run anywhere a case runs.
 Do not import pydantic, Inspect AI, or other `dotfiles_eval` modules here.
 
 Usage: python checks.py <manifest> <workspace> [response-file] [--calls <calls-file>] [--turns <directory>]
+       [--guest-commands <results-file>]
 Exit status: 0 if all checks pass, 1 if a check fails, 2 if the check run is invalid.
 """
 
@@ -20,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 # Change this when the same input can give a different result or output shape.
-ENGINE_VERSION = 5
+ENGINE_VERSION = 6
 CASE_FORMAT_VERSION = 1
 COMMAND = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 PATH = re.compile(r"^(?!(?:[^/]+/)*(?:[.]|[.][.]|[.]git)(?:/|$))[.A-Za-z0-9_-]+(?:/[.A-Za-z0-9_-]+)*(?![\s\S])")
@@ -37,9 +38,11 @@ FIELDS = {
     "command-called": {"command", "pattern"},
     "command-not-called": {"command", "pattern"},
     "command-order": {"first", "then"},
+    "guest-command": {"run", "pattern"},
 }
+GUEST_COMMAND = "guest-command"
 EACH_TURN = "each"
-# Fields that a check can omit. Each check can have a turn.
+# Fields that a check can omit. Each check except `guest-command` can have a turn.
 OPTIONAL = {"ignore_case", "turn"}
 
 
@@ -96,6 +99,7 @@ VALID = {
     "value": _is_toml_value,
     "pattern": _is_pattern,
     "command": lambda name: isinstance(name, str) and COMMAND.fullmatch(name) is not None,
+    "run": lambda run: isinstance(run, list) and bool(run) and all(isinstance(part, str) and part for part in run),
     "first": _is_call,
     "then": _is_call,
     "turn": lambda turn: turn == EACH_TURN or (type(turn) is int and turn >= 1),
@@ -123,7 +127,7 @@ def _checks(manifest: object) -> list[dict[str, Any]]:
         if not isinstance(kind, str) or kind not in FIELDS:
             raise InvalidCheckRunError(f"Check {number}: unsupported check type {kind!r}")
         fields = set(check) - {"type"}
-        unknown = fields - FIELDS[kind] - {"turn"}
+        unknown = fields - FIELDS[kind] - (set() if kind == GUEST_COMMAND else {"turn"})
         missing = FIELDS[kind] - OPTIONAL - fields
         invalid = {field for field in fields - unknown if not VALID[field](check[field])}
         if unknown or missing or invalid:
@@ -194,6 +198,29 @@ def _calls(path: Path) -> list[tuple[str, str]]:
             raise InvalidCheckRunError("The calls file has an invalid line")
         calls.append((call["command"], shlex.join(args)))
     return calls
+
+
+def _guest_results(path: Path) -> list[dict[str, Any]]:
+    """Read the results of the commands that ran in a guest. This module never runs a command itself."""
+    results = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for result in results:
+        if (
+            not isinstance(result, dict)
+            or not VALID["run"](result.get("run"))
+            or not isinstance(result.get("exit_code"), int | None)
+            or not isinstance(result.get("stdout"), str)
+        ):
+            raise InvalidCheckRunError("The guest command results have an invalid line")
+    return results
+
+
+def _check_guest_command(check: dict[str, Any], results: list[dict[str, Any]]) -> tuple[bool, str | None]:
+    result = next(result for result in results if result["run"] == check["run"])
+    if result["exit_code"] is None:
+        return False, "the time limit or a kill signal stopped the command"
+    if result["exit_code"] != 0:
+        return False, f"exit status {result['exit_code']}"
+    return re.search(check["pattern"], result["stdout"], re.MULTILINE) is not None, None
 
 
 @dataclass(frozen=True)
@@ -284,6 +311,8 @@ def _label(check: dict[str, Any]) -> str:
         return f"{check['type']} {names[0]} before {names[1]}"
     if "command" in check:
         return f"{check['type']} {check['command']} {check['pattern']!r}"
+    if "run" in check:
+        return f"{check['type']} {shlex.join(check['run'])} {check['pattern']!r}"
     if "file" not in check:
         return f"{check['type']} {check['pattern']!r}"
     label = f"{check['type']} {check['file']}"
@@ -300,11 +329,12 @@ def run_checks(
     response: Path | None = None,
     calls: Path | None = None,
     turns: Path | None = None,
+    guest_commands: Path | None = None,
 ) -> list[Result]:
     """Check the end of a trial and its turns against a case manifest.
 
     `turns` has one directory for each turn, named `1`, `2`, and so on. Each one can have `workspace/`,
-    `response.txt`, and `calls.jsonl`.
+    `response.txt`, and `calls.jsonl`. `guest_commands` has the result of each `guest-command` check.
     """
     try:
         text = manifest.read_bytes().decode("utf-8")
@@ -314,6 +344,11 @@ def run_checks(
         if not root.is_dir():
             raise InvalidCheckRunError(f"The workspace is not a directory: {workspace}")
         end = _state(root, response, calls)
+        guest_results = [] if guest_commands is None else _guest_results(guest_commands)
+        ran = [result["run"] for result in guest_results]
+        lost = [check["run"] for check in checks if check["type"] == GUEST_COMMAND and check["run"] not in ran]
+        if lost:
+            raise InvalidCheckRunError(f"No guest result for the command: {shlex.join(lost[0])}")
         states = []
         if any("turn" in check for check in checks):
             if turns is None:
@@ -336,7 +371,10 @@ def run_checks(
             number += 1
             key = f"{label} #{number}"
         keys.add(key)
-        passed, reason = _evaluate_turns(check, states) if "turn" in check else _evaluate(check, end)
+        if check["type"] == GUEST_COMMAND:
+            passed, reason = _check_guest_command(check, guest_results)
+        else:
+            passed, reason = _evaluate_turns(check, states) if "turn" in check else _evaluate(check, end)
         results.append(Result(key, passed, reason))
     return results
 
@@ -349,9 +387,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("response", type=Path, nargs="?")
     parser.add_argument("--calls", type=Path, help="JSON lines with the calls to mocked commands")
     parser.add_argument("--turns", type=Path, help="directory with the record of each turn")
+    parser.add_argument("--guest-commands", type=Path, help="JSON lines with the results of commands from a guest")
     args = parser.parse_args(argv)
     try:
-        results = run_checks(args.manifest, args.workspace, args.response, args.calls, args.turns)
+        results = run_checks(args.manifest, args.workspace, args.response, args.calls, args.turns, args.guest_commands)
     except Exception as error:  # An unexpected error must not use the exit status of a failed check.
         print(f"Invalid check run: {error}", file=sys.stderr)
         return 2

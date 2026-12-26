@@ -32,3 +32,19 @@ type = "toml-equals"
 file = ".mise/conf.d/build.toml"
 key = ["tasks"]
 value = { "build:preview" = { run = "echo 'preview-ok'" } }
+
+# These commands run in a guest that has no login and no network.
+[[checks]]
+type = "guest-command"
+run = ["mise", "run", "check:format"]
+pattern = '^format-ok$'
+
+[[checks]]
+type = "guest-command"
+run = ["mise", "run", "build:preview"]
+pattern = '^preview-ok$'
+
+[[checks]]
+type = "guest-command"
+run = ["mise", "env", "--json"]
+pattern = '"DEMO_PROJECT": "sample-catalog"'

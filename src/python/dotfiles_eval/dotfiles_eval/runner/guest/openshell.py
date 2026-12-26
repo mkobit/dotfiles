@@ -26,7 +26,8 @@ LOG_LINES = "10000"
 class OpenShellConfig(GuestConfig):
     gateway: str
     image: str
-    provider: str
+    # `None` gives the guest no login.
+    provider: str | None
     policy: str
     cpu: str = "2"
     memory: str = "4Gi"
@@ -79,7 +80,8 @@ class OpenShellEnvironment(GuestEnvironment[OpenShellConfig]):
         return [
             *self._sandbox("create"),
             *("--name", self.name, "--from", config.image, "--cpu", config.cpu, "--memory", config.memory),
-            *("--no-tty", "--no-auto-providers", "--provider", config.provider, "--policy", config.policy),
+            *("--no-tty", "--no-auto-providers", "--policy", config.policy),
+            *(() if config.provider is None else ("--provider", config.provider)),
             # The main process only keeps the guest up. The trial runs through `exec`.
             *("--detach", "--", "sleep", "infinity"),
         ]

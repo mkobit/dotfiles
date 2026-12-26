@@ -21,8 +21,9 @@ from inspect_ai.util import EarlyStop, SandboxEnvironmentSpec, sandbox
 from dotfiles_eval import checks
 from dotfiles_eval.record import CANDIDATE, RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.report import TrialResult, exit_status, report
-from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
+from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, commands, mocks
 from dotfiles_eval.runner.guest.base import on_start_error
+from dotfiles_eval.runner.host import stop_agents
 from dotfiles_eval.runner.limits import UsageLimitError, limit_behind
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
 from dotfiles_eval.schema import Mock, PortableCase, load_case
@@ -187,7 +188,11 @@ async def _run_on_host(
     choice: ModelChoice,
 ) -> None:
     async def in_thread(turn: Turn, part: TrialRecord) -> None:
-        await asyncio.to_thread(execute, turn, part)
+        try:
+            await asyncio.to_thread(execute, turn, part)
+        except asyncio.CancelledError:
+            stop_agents()
+            raise
 
     async def snapshot(target: Path) -> None:
         await asyncio.to_thread(shutil.copytree, trial_dir / "workspace", target, symlinks=True)
@@ -234,6 +239,27 @@ async def _run_in_guest(
         record.denied_requests = await guest.denied_requests()
 
 
+async def _run_trial(
+    execute: Callable[[Turn, TrialRecord], None] | GuestTrial,
+    case: PortableCase,
+    record: TrialRecord,
+    trial_dir: Path,
+    choice: ModelChoice,
+    command_guest: OpenShellConfig | None,
+) -> None:
+    """Run the agent, then the commands of the checks on the files that it left."""
+    if isinstance(execute, GuestTrial):
+        await _run_in_guest(execute, case, record, trial_dir, choice)
+    else:
+        await _run_on_host(execute, case, record, trial_dir, choice)
+    if command_guest is not None and case.guest_commands:
+        await commands.run_commands(command_guest, case.guest_commands, trial_dir)
+
+
+def _existing(path: Path) -> Path | None:
+    return path if path.exists() else None
+
+
 def _record_of(sample: EvalSample) -> TrialRecord:
     """Return the record of the last attempt. A guest that did not start leaves only the error."""
     if RECORD_KEY in sample.store:
@@ -278,13 +304,17 @@ def evaluate_task(
     choice: ModelChoice = AGENT_DEFAULT,
     trials: int = 1,
     retries: int = 0,
+    command_guest: OpenShellConfig | None = None,
 ) -> int:
     """Run the trials of each arm and score each final workspace inside Inspect AI.
 
     The `execute` of an arm runs one user turn and fills the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
     Inspect runs a trial again only after an error, not after a failed check. A usage limit is not an Inspect error, so it has no retry.
+    `command_guest` has the settings of the guest for `guest-command` checks.
     """
     manifest = load_case((run / "case.toml").read_bytes())
+    if manifest.guest_commands and command_guest is None:
+        raise ValueError("A guest-command check needs the settings of its guest")
     by_name = {arm.name: arm for arm in arms}
     stop = StopAtLimit()
 
@@ -307,10 +337,7 @@ def evaluate_task(
                     return state
                 trial_dir = await asyncio.to_thread(_new_trial_dir, arm.root, state.epoch)
                 record.directory = trial_dir.relative_to(run).as_posix()
-                if isinstance(execute, GuestTrial):
-                    await _run_in_guest(execute, manifest, record, trial_dir, choice)
-                else:
-                    await _run_on_host(execute, manifest, record, trial_dir, choice)
+                await _run_trial(execute, manifest, record, trial_dir, choice, command_guest)
             except Exception as error:
                 limit = limit_behind(error)
                 record.error = _describe(limit or error)
@@ -333,14 +360,13 @@ def evaluate_task(
         if record.directory is None:
             raise RuntimeError("The trial has no directory")
         trial_dir = run / record.directory
-        response = trial_dir / "response.txt"
-        calls = trial_dir / mocks.CALLS_NAME
         results = checks.run_checks(
             run / "case.toml",
             trial_dir / "workspace",
-            response if response.exists() else None,
-            calls if calls.exists() else None,
+            _existing(trial_dir / "response.txt"),
+            _existing(trial_dir / mocks.CALLS_NAME),
             trial_dir / TURNS_NAME,
+            _existing(trial_dir / commands.DIRECTORY / commands.RESULTS_NAME),
         )
         record.checks = results
         record.outcome = Outcome.PASS if all(result.passed for result in results) else Outcome.FAIL
