@@ -1,0 +1,2 @@
+[tasks.render]
+run = "mkdir -p out && cp docs/guide.md out/guide.txt"
