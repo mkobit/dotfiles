@@ -376,7 +376,7 @@ restart_on_update = {{ $sbxRestartOnUpdate }}
 {{- if and (ne $sbxMethod "none") (not (env "CI")) -}}
 {{-   $sbxOAuthConfigure = true -}}
 {{-   if stdinIsATTY -}}
-{{-     $sbxOAuthConfigure = promptBoolOnce . "sbx.oauth.configure" "Configure global SBX OAuth secrets for Codex and Claude (interactive browser login)" true -}}
+{{-     $sbxOAuthConfigure = promptBoolOnce . "sbx.oauth.configure" "Configure the global SBX OAuth secret for Codex (interactive browser login)" true -}}
 {{-   end -}}
 {{- end }}
 [data.sbx.oauth]

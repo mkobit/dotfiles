@@ -30,38 +30,31 @@ if ! secrets_output="$("$SBX" secret ls --format json </dev/null)"; then
     exit 0
 fi
 
-has_global_oauth() {
-    local service="$1"
+has_openai_oauth() {
     printf '%s\n' "$secrets_output" | python3 -c '
 import json, sys
-service = sys.argv[1]
 data = json.load(sys.stdin)
 for item in data.get("secrets", []):
     if (
         item.get("scope") == "global"
         and item.get("type") == "service"
-        and item.get("name") == service
+        and item.get("name") == "openai"
         and "oauth" in str(item.get("secret", "")).lower()
     ):
         sys.exit(0)
 sys.exit(1)
-' "$service"
+'
 }
 
-configure_oauth_secret() {
-    local service="$1"
-    local label="$2"
-    if has_global_oauth "$service"; then
-        return 0
-    fi
-    log_info "Configuring SBX ${label} OAuth secret (${service})..."
-    if ! "$SBX" secret set "$service" --oauth; then
-        log_warn "Unable to configure SBX ${label} OAuth secret (${service})."
-        return 0
-    fi
-    log_success "Configured SBX ${label} OAuth secret (${service})."
-}
+if has_openai_oauth; then
+    exit 0
+fi
 
-configure_oauth_secret "openai" "Codex"
-configure_oauth_secret "anthropic" "Claude"
+# SBX starts only the OpenAI login on the host. It has no host command for the Claude login.
+log_info "Configuring the SBX Codex login (openai)..."
+if ! "$SBX" secret set openai --oauth; then
+    log_warn "Unable to configure the SBX Codex login (openai)."
+    exit 0
+fi
+log_success "Configured the SBX Codex login (openai)."
 {{- end -}}
