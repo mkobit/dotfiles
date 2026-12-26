@@ -124,7 +124,18 @@ Verified on `sbx v0.57.0` (`9d19048e5ee8fb0caeefbb564ec858260a6ce6dc`) with a di
 
 ## Separation of authoring and merge permissions
 
-The GitHub App identity acts strictly as an **author**, never as a **reviewer** or **merger** on its own pull requests.
+The GitHub App identity is an **author**. It never approves its own pull requests.
+It may merge its own pull request only when the task prompt permits it (decided `2026-12-24`, for personal repositories).
+
+| Case | Identity | Token profile | Control |
+| --- | --- | --- | --- |
+| Read | GitHub App | `read` | The token has no write permission. |
+| Write a PR | GitHub App | `author` | The prompt says not to merge. The token does not enforce this. |
+| Write and merge a PR | GitHub App | `author` | The prompt permits the merge. Rulesets require a pull request and passing checks. |
+
+GitHub uses `contents: write` for both a push and a merge, so the two write cases have the same token.
+There is no second App and no merge broker.
+Auto-merge by an author token on its own pull request is `[⚠️ UNVERIFIED]`.
 
 ### Authoring permissions (worker tasks)
 
@@ -162,14 +173,15 @@ The `mkobit/dotfiles` default-branch rulesets (`28133808` and `7471743`, read on
 
 Therefore, do not rely on a required non-author review to stop a worker merge.
 The [SBX kit design](sandbox-sbx-kit.md#security-boundary) records that an `mkobit-agent-dev` self-merge returned `HTTP 405`.
+That result does not prove a control, because the checks of the new pull request were possibly not complete (Beads `dotfiles-8sv.18`).
 For a repository that needs enforced merge separation, require at least one approving review from an identity other than the PR author.
 
-In worker tasks:
+The retired OpenShell helper used a different control:
 
-- Keep merge routes disabled in worker profiles by default.
+- It kept merge routes disabled in worker profiles by default.
   The retired `src/openshell/tools/github-delivery-profile.py` omitted `PUT /repos/{repo}/pulls/{merge_pr}/merge` and the `markPullRequestReadyForReview` GraphQL mutation unless `--merge-pr <number>` was passed explicitly.
 
-If automated merging is needed in the future, run it through a **separate merge gate** (a human action, GitHub auto-merge under rulesets, or a distinct merge-only App/token with no authoring rights).
+For automated merging, use GitHub auto-merge under the rulesets. A repository that needs enforced separation is future work (Beads `dotfiles-8sv.18`).
 
 ## Token minting, scoping, rotation, and revocation
 
@@ -271,4 +283,4 @@ See the [phased retirement plan](sandbox-isolation.md#phased-retirement-plan-pen
 2. **SBX GitHub App API commit verification** (verified `2026-12-22` on SBX `0.57.0`): An end-to-end API commit returned `verification.verified=true` (reason `valid`, author `mkobit-agent-dev[bot]`, committer `web-flow`) with a proxy-scoped author token (Beads `dotfiles-8sv.1`). This result does not apply to OpenShell.
 3. **Branch ruleset configuration** (decided `2026-12-23`): No bypass actors and zero required approving reviews are intentional on `mkobit/dotfiles` (see [merge approval and merge gate](#merge-approval-and-merge-gate)). `[⚠️ UNVERIFIED]` This document records no probe in which GitHub rejects a direct push to `main` with an installation token.
 4. **Config path naming** (resolved): Both SBX and OpenShell share the runtime-neutral path `~/.config/github-apps/mkobit-agent-dev.json` and `~/.config/github-apps/mkobit-agent-dev.pem`.
-5. `[⏳ ACK]` **Automated merge gate**: Decide whether merges stay human-only or use a separate merge-only App/token once the authoring flow is verified.
+5. **Automated merge gate** (decided `2026-12-24`): Agents may enable GitHub auto-merge in personal repositories when the task prompt permits it. No separate merge-only App. The live test with an author token is open (Beads `dotfiles-8sv.24`).

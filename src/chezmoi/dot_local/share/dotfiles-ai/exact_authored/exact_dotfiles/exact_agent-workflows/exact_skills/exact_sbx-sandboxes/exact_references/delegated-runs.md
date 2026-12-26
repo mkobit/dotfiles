@@ -40,6 +40,7 @@ sbx secret set github --sandbox "$SBX_SANDBOX_NAME" \
 ```
 
 Use `--profile read` for read-only tasks and `--profile author` for authorized branch and PR tasks.
+State in the prompt if the worker may merge; see [the profile table](starter.md#give-github-access).
 Never omit `--repo` (or `--repo-id`); single-repository scoping is the primary per-repo guard because SBX network egress rules are domain-only.
 After teardown, remove both the sandbox and its scoped secret (`sbx rm --force "$SBX_SANDBOX_NAME"` and `sbx secret rm github --sandbox "$SBX_SANDBOX_NAME" -f`).
 `sbx policy log "$SBX_SANDBOX_NAME" --json` persists after removal for egress audit.

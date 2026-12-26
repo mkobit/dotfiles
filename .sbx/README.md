@@ -51,7 +51,9 @@ sbx secret set github --sandbox "$task" --command "$(command -v github-app-mint-
 sbx run --name "$task"
 ```
 
-Use `--profile author` only when the task opens a pull request, and tell the worker not to merge.
+Use `--profile author` only when the task opens a pull request.
+Tell the worker not to merge, or tell it that it may use `gh pr merge --auto --squash` if you permit that.
+The token does not enforce this difference; see [separation of authoring and merge permissions](../docs/designs/sandbox-github-app.md#separation-of-authoring-and-merge-permissions).
 The guest has `bd`, but a fresh clone has no issue database. Put the task text in the prompt and update Beads on the host.
 Remove the sandbox with `sbx rm --force "$task"`.
 
