@@ -5,7 +5,7 @@
 Both pilots use the [repository configuration](../../.github/renovate.json) for dependency extraction and release policy.
 Each pilot also loads a checked-in global configuration that controls what Renovate can do with its token.
 The dry run uses [config.ts](config.ts) to force dry-run mode and allow the catalog helper with a read-only token.
-The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins and the mise binary catalog, and to allow no post-upgrade commands.
+The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the mise binary catalog, and the Python dependencies, and to allow no post-upgrade commands.
 Keep these two global configurations separate so a change to the dry-run helper or its command allowlist cannot grant that helper access to the live token.
 
 ## Dry-run image
@@ -59,7 +59,7 @@ The runner mounts the global config from its trusted checkout read-only and star
 
 In a diagnostic dry run, verify extraction and lookup for uv, Docker images, mise global tools, the `agy`, `codex`, `fzf`, and Claude catalogs, and the egm plugin.
 Compare detected releases and age filters with the [update policy](../chezmoi/.chezmoidata/bin-updates.toml) and the [repository configuration](../../.github/renovate.json).
-Check the configured mise release series and the 14-day uv and 14- or 21-day Docker cooldowns.
+Check the configured mise release series and the 21-day uv and 14- or 21-day Docker cooldowns.
 A dependency can have no eligible newer release.
 Record the extraction and lookup evidence for it when that happens.
 
@@ -73,13 +73,14 @@ See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/dep
 
 The [Renovate live pilot](../../.github/workflows/renovate-live.yml) runs on Tuesdays at 14:23 UTC.
 You can also dispatch it from `main`.
-It can have two open PRs with the `dependencies` label: one for the uv runtime pins and one for the mise binary catalog.
+It can have five open PRs with the `dependencies` label.
 It groups the uv runtime pins and refreshes the mise lock.
-See [Catalog checksums](#catalog-checksums) for the mise binary.
+See [Catalog checksums](#catalog-checksums) for the mise binary and [Python dependencies](#python-dependencies) for `uv.lock`.
 Both Renovate auto-merge settings are off.
 The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.
 The 21-day release age filter and the repository's required CI checks still apply.
-The dry run, Dependabot, and the binary updater stay active during this pilot.
+The dry run and the binary updater stay active during this pilot.
+Dependabot updates GitHub Actions and the OpenShell Docker image only.
 The binary updater skips the catalogs in `renovate_tools` in the [update policy](../chezmoi/.chezmoidata/bin-updates.toml), so each catalog has one updater.
 
 The existing `renovate` environment permits only `main`.
@@ -102,6 +103,19 @@ Check that the mise PR changes only the version and the four checksums in `src/c
 These checks are part of the pilot review.
 A successful run with no eligible update does not verify PR publication.
 To pause the pilot, disable the live workflow in GitHub Actions.
+
+### Python dependencies
+
+Renovate updates the direct dependencies of the uv workspace in three groups: linters (`ruff` and `ty`), pytest, and all others.
+A major version gets its own PR.
+Each PR changes only `uv.lock` when the ranges in `pyproject.toml` permit the new version.
+Renovate runs `uv lock` in the Renovate image with its system Python.
+`UV_NO_BUILD` stops builds of source packages, and `UV_PYTHON_DOWNLOADS` stops Python downloads.
+
+The 21-day cooldown applies to direct dependencies.
+`uv lock` keeps the locked version of an indirect dependency unless the update needs a newer one, and that version can be less than 21 days old.
+Do not set `UV_EXCLUDE_NEWER` in the live config: uv writes it to `uv.lock`, and then the lock check in CI fails.
+Look at the changes to indirect dependencies before you merge.
 
 ### Catalog checksums
 

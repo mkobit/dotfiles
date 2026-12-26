@@ -34,7 +34,7 @@
       "matchManagers": [
         "pep621"
       ],
-      "minimumReleaseAge": "14d"
+      "minimumReleaseAge": "21d"
     },
     {
       "matchManagers": [
