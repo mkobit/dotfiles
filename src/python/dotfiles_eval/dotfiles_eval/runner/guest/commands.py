@@ -53,7 +53,10 @@ async def run_commands(config: OpenShellConfig, commands: list[list[str]], trial
     config = config.model_copy(update={"run_dir": str(trial_dir)})
     results: list[dict[str, object]] = []
     while len(results) < len(commands):
-        async with OpenShellEnvironment.opened(config, directory) as guest:
+        # The number of its first command names the directory with the log of a guest.
+        evidence = directory / str(len(results) + 1)
+        evidence.mkdir()
+        async with OpenShellEnvironment.opened(config, evidence) as guest:
             for command in commands[len(results) :]:
                 # Each command has its own output files, so a background process cannot write to those of a later one.
                 results.append(await _run(guest, command, f"{GUEST_ROOT}/commands/{len(results) + 1}"))

@@ -4,6 +4,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -131,7 +132,52 @@ def test_command_that_does_not_finish_fails_the_check(repo: Path, fake: Fake, mo
     assert "time limit" in stopped["reason"]
     assert later["passed"], "a stopped command must not have an effect on the next one"
     assert (files_of(run) / "workspace/settings.toml").read_text() == 'name = "new"'
+    assert len(list((files_of(run) / commands.DIRECTORY).rglob("openshell.log"))) == 2, "each guest keeps its log"
     assert fake.guests() == []
+
+
+# An agent with one child in its process group and one in a session of its own.
+AGENT_WITH_CHILDREN = f"""\
+#!{sys.executable}
+import os, subprocess, sys, time
+from pathlib import Path
+
+if sys.argv[1] == "--version":
+    print("codex-cli 1.0.0")
+    raise SystemExit
+children = [subprocess.Popen(["sleep", "30"], start_new_session=own) for own in (False, True)]
+started = Path(os.environ["FAKE_ROOT"], "started")
+started.with_suffix(".part").write_text(" ".join(str(pid) for pid in (os.getpid(), *(child.pid for child in children))))
+started.with_suffix(".part").rename(started)
+time.sleep(30)
+"""
+
+
+def is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@posix
+def test_agent_does_not_start_after_a_stop(tmp_path: Path) -> None:
+    # The stop applies to the whole process, so use a new one.
+    script = """
+import os, sys
+from contextlib import suppress
+from pathlib import Path
+from dotfiles_eval.runner.host import run_agent, stop_agents
+
+stop_agents()
+with open(os.devnull, "wb") as null, suppress(RuntimeError):
+    run_agent(["touch", "started"], cwd=Path(sys.argv[1]), env=dict(os.environ), stdout=null, stderr=null, timeout=10)
+"""
+    done = subprocess.run([sys.executable, "-c", script, tmp_path], capture_output=True, check=False, timeout=30)
+
+    assert done.returncode == 0, done.stderr.decode()
+    assert not (tmp_path / "started").exists()
 
 
 @posix
@@ -143,8 +189,8 @@ def test_stop_signal_ends_a_host_run_and_removes_the_check_guest(
     bin_dir.mkdir()
     hang = 'echo $$ >"$FAKE_ROOT/started"; exec sleep 30'
     codex = bin_dir / "codex"
-    work = hang if state == "agent" else 'printf %s "$FAKE_STREAM"'
-    codex.write_text(f'#!/bin/sh\n[ "$1" = --version ] && {{ echo "codex-cli 1.0.0"; exit; }}\n{work}\n')
+    finishes = '#!/bin/sh\n[ "$1" = --version ] && { echo "codex-cli 1.0.0"; exit; }\nprintf %s "$FAKE_STREAM"\n'
+    codex.write_text(AGENT_WITH_CHILDREN if state == "agent" else finishes)
     codex.chmod(0o755)
     process = subprocess.Popen(
         cli("--case", "group/example"),
@@ -169,8 +215,12 @@ def test_stop_signal_ends_a_host_run_and_removes_the_check_guest(
     assert process.returncode != 0
     assert fake.guests() == []
     if state == "agent":
-        with pytest.raises(ProcessLookupError):
-            os.kill(int((fake.root / "started").read_text()), 0)
+        pids = [int(pid) for pid in (fake.root / "started").read_text().split()]
+        # The system can need a moment to remove a killed process.
+        deadline = time.monotonic() + 5
+        while any(is_running(pid) for pid in pids) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert [pid for pid in pids if is_running(pid)] == []
 
 
 @posix
