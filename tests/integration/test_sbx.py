@@ -556,15 +556,69 @@ def test_sbx_installed_kit_allowed_sources(host, chezmoi_data):
     assert json.loads(result.stdout) == [expected_sources[key] for key in sorted(expected_sources)]
 
 
+_SBX_DOCKER_SIGN_IN_ERRORS = (
+    "administrator settings are unavailable",
+    "not signed in to docker",
+)
+
+
+def _needs_docker_sign_in(stderr: str) -> bool:
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in _SBX_DOCKER_SIGN_IN_ERRORS)
+
+
 @pytest.mark.integration
 @pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases"})
 def test_sbx_installed_ssh_agent_forwarding_is_off(host):
     """Check that guests cannot sign with keys in the host SSH agent."""
     result = host.run("sbx settings get ssh.agentForwardingEnabled")
-    if "administrator settings are unavailable" in result.stderr:
+    # TODO(dotfiles-dox): Remove skip once sbx allows reading ssh.agentForwardingEnabled signed out
+    # (sbx v0.57.0 requires Docker sign-in on a fresh $HOME).
+    if result.rc != 0 and _needs_docker_sign_in(result.stderr):
         pytest.skip("SBX needs a Docker sign-in to read ssh.agentForwardingEnabled")
     assert result.rc == 0, f"Unable to read ssh.agentForwardingEnabled: {result.stderr}"
     assert result.stdout.strip() == "false"
+
+
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        "administrator settings are unavailable\n",
+        "error: not signed in to Docker\ntry: sbx login\nor: sbx daemon restart\n",
+    ],
+)
+def test_sbx_ssh_agent_forwarding_skips_without_docker_sign_in(stderr: str):
+    """Skip ssh.agentForwardingEnabled check when SBX reports missing Docker sign-in."""
+
+    class _FakeResult:
+        rc = 1
+        stdout = ""
+
+        def __init__(self, err: str) -> None:
+            self.stderr = err
+
+    class _FakeHost:
+        def run(self, _cmd: str) -> _FakeResult:
+            return _FakeResult(stderr)
+
+    with pytest.raises(pytest.skip.Exception, match="Docker sign-in"):
+        test_sbx_installed_ssh_agent_forwarding_is_off(_FakeHost())
+
+
+def test_sbx_ssh_agent_forwarding_fails_on_unexpected_error():
+    """Do not mask non-auth errors when reading ssh.agentForwardingEnabled."""
+
+    class _FakeResult:
+        rc = 1
+        stdout = ""
+        stderr = "error: unknown setting ssh.agentForwardingEnabled\n"
+
+    class _FakeTestinfraHost:
+        def run(self, _cmd: str) -> _FakeResult:
+            return _FakeResult()
+
+    with pytest.raises(AssertionError, match=re.escape("Unable to read ssh.agentForwardingEnabled")):
+        test_sbx_installed_ssh_agent_forwarding_is_off(_FakeTestinfraHost())
 
 
 def _render_sbx_oauth_script(
