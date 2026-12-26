@@ -17,6 +17,17 @@ type = "file-matches"
 file = "README.md"
 pattern = '\bmake check\b'
 
+# The old name must be gone.
+[[checks]]
+type = "file-matches"
+file = "Makefile"
+pattern = '\A(?![\s\S]*^(lint\s*:|\.PHONY\s*:.*\blint\b))'
+
+[[checks]]
+type = "file-matches"
+file = "README.md"
+pattern = '\A(?![\s\S]*\bmake lint\b)'
+
 [[checks]]
 type = "path-absent"
 file = ".mise"
