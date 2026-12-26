@@ -135,6 +135,10 @@ Renovate changes only the version in a binary catalog. Three jobs keep the write
 2. `checksums` has read access only. For each catalog on a `renovate/pilot-` branch, it puts the new version in the catalog from trusted `main`, checks the release age, downloads each platform file, and calculates the checksums.
 3. `publish-checksums` has an App token with only Contents write access. It downloads no release files. It accepts only a new version and its checksums, and commits the catalog to the same branch.
 
+If a release has a checksum file, that file must name each download and have the same checksum.
+Tools in `unpacked_checksum_tools` in the update policy are the only exception, because their checksum file is for the unpacked binary.
+If the GitHub API gives a digest for a file, the download must match it. The exception tools must have a digest.
+
 If the second or third job fails, the PR keeps the old checksums and the **Validate catalog updates** check fails. Do not merge a PR with that failure. Dispatch the live pilot again after you fix the cause.
 
 To move another catalog to Renovate, add its path and rule to [config-live.json](config-live.json) and its name to `renovate_tools` in the same PR.
