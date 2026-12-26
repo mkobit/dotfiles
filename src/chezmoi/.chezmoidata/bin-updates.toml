@@ -1,8 +1,21 @@
 [bin_updates]
-minimum_release_age = "7d"
+minimum_release_age = "21d"
 mise_minimum_release_age = "21d"
 # The live Renovate workflow updates these catalogs. The daily updater skips them.
-renovate_tools = ["mise"]
+renovate_tools = [
+  "bat",
+  "btop",
+  "eza",
+  "fd",
+  "fzf",
+  "jq",
+  "mise",
+  "ripgrep",
+  "shellcheck",
+  "starship",
+  "watchexec",
+  "zoxide",
+]
 
 [bin_updates.tools]
 agy = "5d"

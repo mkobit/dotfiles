@@ -10,6 +10,11 @@
   "allowCustomCrateGitRegistries": false,
   "allowedUnsafeExecutions": [],
   "allowedCommands": [],
+  "customEnvVariables": {
+    "UV_NO_BUILD": "1",
+    "UV_PYTHON_DOWNLOADS": "never",
+    "UV_PYTHON_PREFERENCE": "only-system"
+  },
   "force": {
     "automerge": false,
     "platformAutomerge": false,
@@ -22,24 +27,40 @@
     "dependencyDashboard": {
       "enabled": false
     },
-    "prConcurrentLimit": 2,
-    "branchConcurrentLimit": 2,
-    "prHourlyLimit": 2,
+    "prConcurrentLimit": 6,
+    "branchConcurrentLimit": 6,
+    "prHourlyLimit": 6,
     "branchPrefix": "renovate/pilot-",
     "labels": ["dependencies"],
-    "enabledManagers": ["mise", "custom.regex"],
+    "enabledManagers": ["mise", "custom.regex", "pep621"],
     "includePaths": [
+      "pyproject.toml",
+      "src/python/*/pyproject.toml",
+      "uv.lock",
       ".mise/config.toml",
       ".mise/mise.lock",
+      "src/chezmoi/.chezmoidata/bin/bat.toml",
+      "src/chezmoi/.chezmoidata/bin/btop.toml",
+      "src/chezmoi/.chezmoidata/bin/eza.toml",
+      "src/chezmoi/.chezmoidata/bin/fd.toml",
+      "src/chezmoi/.chezmoidata/bin/fzf.toml",
+      "src/chezmoi/.chezmoidata/bin/jq.toml",
       "src/chezmoi/.chezmoidata/bin/mise.toml",
+      "src/chezmoi/.chezmoidata/bin/ripgrep.toml",
+      "src/chezmoi/.chezmoidata/bin/shellcheck.toml",
+      "src/chezmoi/.chezmoidata/bin/starship.toml",
+      "src/chezmoi/.chezmoidata/bin/watchexec.toml",
+      "src/chezmoi/.chezmoidata/bin/zoxide.toml",
       "src/chezmoi/.chezmoidata/mise_global_tools.toml"
     ],
     "packageRules": [
       {
-        "matchDepNames": ["!uv", "!astral-sh/uv", "!jdx/mise"],
+        "matchFileNames": [".mise/config.toml", "src/chezmoi/.chezmoidata/mise_global_tools.toml"],
+        "matchDepNames": ["!uv", "!astral-sh/uv"],
         "enabled": false
       },
       {
+        "matchManagers": ["mise", "custom.regex"],
         "matchDepNames": ["uv", "astral-sh/uv"],
         "groupName": "uv runtime pins",
         "minimumGroupSize": 2,
@@ -48,11 +69,33 @@
         "internalChecksFilter": "strict"
       },
       {
-        "matchDepNames": ["jdx/mise"],
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/mise.toml"],
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/*.toml"],
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"
+      },
+      {
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/*.toml"],
+        "matchDepNames": ["!jdx/mise"],
+        "groupName": "command-line tools"
+      },
+      {
+        "matchManagers": ["pep621"],
+        "groupName": "python dependencies",
+        "rangeStrategy": "update-lockfile",
+        "minimumReleaseAge": "21d",
+        "minimumReleaseAgeBehaviour": "timestamp-required",
+        "internalChecksFilter": "strict"
+      },
+      {
+        "matchManagers": ["pep621"],
+        "matchPackageNames": ["ruff", "ty"],
+        "groupName": "python linters"
+      },
+      {
+        "matchManagers": ["pep621"],
+        "matchPackageNames": ["pytest", "pytest-*"],
+        "groupName": "pytest"
       }
     ]
   }

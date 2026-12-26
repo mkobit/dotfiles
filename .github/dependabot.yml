@@ -23,38 +23,6 @@ updates:
   commit-message:
     prefix: chore
     include: scope
-- package-ecosystem: uv
-  directory: /
-  schedule:
-    interval: weekly
-  cooldown:
-    default-days: 14
-  open-pull-requests-limit: 10
-  groups:
-    astral:
-      patterns:
-      - ruff
-      - uv
-      - ty
-    pytest:
-      patterns:
-      - pytest
-      - pytest-*
-    trusted-libs:
-      patterns:
-      - pydantic
-      - pydantic-*
-    whenever:
-      patterns:
-      - whenever
-    python-dependencies:
-      patterns:
-      - '*'
-  assignees:
-  - mkobit
-  commit-message:
-    prefix: chore
-    include: scope
 - package-ecosystem: docker
   directory: /src/openshell/images/shared
   schedule:

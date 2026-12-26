@@ -22,12 +22,13 @@ Print its JSON Schema with
 | `turns` | Two or more [user turns](#user-turns). |
 | `skill.name` | Name of the installed skill. |
 | `skill.source` | Git path to the skill directory. It must contain `SKILL.md`. |
+| `alternatives` | Optional [alternative skills](#alternative-skills). |
 | `checks` | One or more check tables. |
 | `mocks` | Optional [mocked commands](#mocked-commands). |
 
 The fixture and skill contain regular UTF-8 text files.
 Their source directories must not overlap.
-The launcher copies the fixture to the trial workspace and the skill to `.agents/skills/<name>/`.
+The launcher copies the fixture to the trial workspace, and the skill and its alternatives to `.agents/skills/<name>/`.
 It removes the `exact_` prefix from skill source paths.
 Each fixture path can contain letters, digits, dots, underscores, and hyphens.
 The launcher reserves the top-level path `.agents` for skill installation.
@@ -44,7 +45,7 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 
 | Check type | Pass condition |
 | --- | --- |
-| `toml-equals` | The selected value equals `value`. Use a string or a table of strings, including nested tables. |
+| `toml-equals` | The selected value equals `value`. Use a string, a boolean, or a table of these, including nested tables. The types must also be equal, so `true` does not equal `1` or `"true"`. |
 | `toml-absent` | The TOML file exists and the key path has no value. Omit `value`. |
 | `file-executable` | The path is a regular file with at least one POSIX execute bit set. A symlink fails. Omit `key` and `value`. |
 | `file-matches` | The text of the regular file matches the regex `pattern`. Case matters, and `^` and `$` match at each line. A symlink fails. |
@@ -55,9 +56,30 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 | `command-not-called` | The agent did not call the mocked `command` with arguments that match the regex `pattern`. |
 | `command-order` | A call that matches `first` comes before the first call that matches `then`. It also passes if no call matches `then`. Both are tables with a `command` and a `pattern`. |
 
-The checks inspect the final workspace and optional `response.txt`. They do not execute changed commands.
-An unsupported check type fails preparation.
+The checks read files, the response text, and the recorded calls. They do not run commands from the workspace.
+Any check can also have a [`turn`](#user-turns).
+An unsupported check type or an unknown field fails preparation.
+
+Prefer a file check or a command check when it can show the result.
+A regex on the response cannot tell a warning from a recommendation, and it can reward the words of the skill.
+See the [retired OpenShell case](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/.evals/openshell-sandboxes/README.md) for an example.
+
 Case discovery reads committed files. After you commit a new case, use the [run guide](run-skill-eval.md) to list and stage it.
+
+## Alternative skills
+
+Use `alternatives` to test if the agent selects the correct skill when more than one is available.
+
+```toml
+[[alternatives]]
+name = "java-writing"
+source = "skills/java-writing"
+```
+
+`name` and `source` have the same meaning as in `skill`. Each name must be different.
+The runner stages the alternatives in each [comparison arm](run-skill-eval.md#compare-versions-of-a-skill), also in `without-skill`. They always come from the case revision.
+A missing `SKILL.md` stops the run before the agent starts.
+No check reads the selection. See `skills_loaded` in the [trial record](run-skill-eval.md#trial-record).
 
 ## User turns
 
