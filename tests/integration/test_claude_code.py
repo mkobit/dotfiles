@@ -222,3 +222,39 @@ def test_claude_settings_json_deployed(host, chezmoi_dest):
     """Verify ~/.claude/settings.json exists after chezmoi apply."""
     settings_file = host.file(str(chezmoi_dest / ".claude" / "settings.json"))
     assert settings_file.exists, "~/.claude/settings.json does not exist"
+
+
+@pytest.mark.integration
+def test_privacy_settings_keep_opt_outs_and_allow_remote_control() -> None:
+    def render(live: str) -> str:
+        result = (
+            ChezmoiCli(config="/dev/null", config_format="toml", source=REPOSITORY_ROOT)
+            .execute_template(
+                file=SOURCE_ROOT / "dot_claude/modify_settings.json",
+                with_stdin=True,
+                override_data={"claude_code": {"privacy": {"enabled": True}}},
+            )
+            .run(input=live)
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    live = json.dumps({"env": {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "USER_VALUE": "kept"}})
+    first = render(live)
+    env = json.loads(first)["env"]
+
+    blockers = {
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+        "CLAUDE_CODE_DISABLE_FEATURE_FLAGS",
+        "DISABLE_GROWTHBOOK",
+    }
+    assert not blockers & env.keys()
+    opt_outs = {
+        "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
+        "DISABLE_ERROR_REPORTING",
+        "DISABLE_FEEDBACK_COMMAND",
+        "DISABLE_TELEMETRY",
+    }
+    assert opt_outs <= env.keys()
+    assert env["USER_VALUE"] == "kept"
+    assert render(first) == first
