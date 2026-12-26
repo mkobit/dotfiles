@@ -156,7 +156,7 @@ The files come from an agent, so the command runs only in a separate OpenShell g
 The guest starts after the last turn and gets a copy of the final workspace. A command does not change the files that other checks read.
 The commands of a case run in order in one guest, and checks with the same `run` share one run. After a stopped command, the next command gets a new guest.
 
-Each command gets a new home directory, so a tool that asks for trust has none. For `mise env`, set `MISE_TRUSTED_CONFIG_PATHS` to the workspace in the command.
+Each command gets a new home directory, so Mise has no saved trust there. For `mise env`, set `MISE_TRUSTED_CONFIG_PATHS` to the workspace in the command.
 
 A command fails the check if it takes more than 60 seconds. The runner keeps the first 64 KiB of the standard output.
 If the guest does not answer or does not have the program, the trial is a runner error.
