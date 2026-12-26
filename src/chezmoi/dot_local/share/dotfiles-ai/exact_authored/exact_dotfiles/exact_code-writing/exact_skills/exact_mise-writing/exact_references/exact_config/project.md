@@ -4,7 +4,7 @@ Enforce [mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) unless t
 
 ## Tools in CI
 
-Pin each tool only in `.mise/config.toml`, and install it in CI from there. A second pin in `setup-bun`, `setup-node`, `package.json`, or `.nvmrc` drifts. Copy this step into each repository instead of a shared action:
+Pin each tool only in `.mise/config.toml`, and install it in CI from there. A second pin in `setup-bun`, `setup-node`, `.nvmrc`, or the `packageManager` or `engines` field of `package.json` drifts. Copy this step into each repository. Do not make a shared action:
 
 ```yaml
 - name: Install Bun
@@ -14,7 +14,7 @@ Pin each tool only in `.mise/config.toml`, and install it in CI from there. A se
     install_args: bun
 ```
 
-Update both versions to releases that satisfy the release age rule of the repository. The action adds `--locked` when it finds a lockfile. Use `install_args` to skip tools that the job does not need.
+Update both versions to releases that satisfy the release age rule of the repository. The action adds `--locked` when it finds a lockfile. `install_args` limits only the install of the action. A later `mise run` can install the other tools, unless you set `MISE_ENABLE_TOOLS` for the job.
 
 ## Environment and hooks
 
