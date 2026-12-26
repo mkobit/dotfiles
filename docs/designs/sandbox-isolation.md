@@ -165,8 +165,26 @@ Each row in the Step 1 comparison table was measured on `2026-12-21` with one di
 - **Worktree and offline validation**: Ran `openshell policy lint` on the 3 policies and `pytest tests/integration/test_openshell.py -q`. Ran `sbx kit validate --offline ./.sbx/kit`, `sbx env plan`, and `sbx env create` from the worktree (plus a scratch `sbxenv.yaml` with `agent: codex`, `clone: true`).
 - **PTY and Codex state check**: Inspected `/dev/ptmx`, `/dev/pts`, ran Python `pty.openpty()`, checked `/sandbox/.codex-dispatch` writability (OpenShell), and checked `codex-cli` version and `auth.json` presence (both).
 - **Cold-start timing**: Recorded `ELAPSED_MS` for OpenShell cold start plus probe command (`3582 ms`, cached `512 MB` root disk), first uncached `sbx create` (`65201 ms`), and warm/cached `sbx create --name sbx-warm-probe` (`4965 ms`).
-- **SBX kit builder and non-`docker.io` inspection**: `sbx kit builder status` reports `sbx-kit-builder` (stopped, local kit registry `127.0.0.1:5411` reachable, internal builder image `docker.io/docker/sbx-kit-builder:1`). `sbx kit inspect docker.io/sbx/codex@sha256:5311...` shows a `schemaVersion: v3` `sandbox` kit (`codex` with `--dangerously-bypass-approvals-and-sandbox`). `sbx create` supports local directory, ZIP, Git, and non-`docker.io` OCI kit references (and `sbx settings set kit.shortcuts.codex <ref>`). `sbx secret` handles only HTTP API service secrets and host-only registry credentials (no native SSH-agent forwarding or signing proxy).
+- **SBX kit builder and non-`docker.io` inspection**: `sbx kit builder status` reports `sbx-kit-builder` (stopped, local kit registry `127.0.0.1:5411` reachable, internal builder image `docker.io/docker/sbx-kit-builder:1`). `sbx kit inspect docker.io/sbx/codex@sha256:5311...` shows a `schemaVersion: v3` `sandbox` kit (`codex` with `--dangerously-bypass-approvals-and-sandbox`). `sbx create` supports local directory, ZIP, Git, and non-`docker.io` OCI kit references (and `sbx settings set kit.shortcuts.codex <ref>`). `sbx secret` handles only HTTP API service secrets and host-only registry credentials. It has no signing proxy.
 - **Direct SSH commit-signing proof (`sbx-ssh-sign-proof`)**: Copied `~/.ssh/sandbox-commit-signing` and `.pub` via `sbx cp` into `/home/agent/.ssh/` (mode `0600`/`0644`, outside workspace), committed in `/tmp/sign-proof` with `gpg.format=ssh`, exported a bundle via `sbx cp`, and ran `git -c core.hooksPath=/dev/null -c gpg.ssh.allowedSignersFile=... verify-commit HEAD` on the host (`HOST_VERIFY_RC=0`, `Good "git" signature` for `SHA256:WIYbsHaPfw9jXqxchCNAPV4EjbEdHB84zxfHuzz/ZX4`). Confirmed no `BEGIN OPENSSH PRIVATE KEY` marker in the repo, `sbx diagnose --format json`, or `sbx policy log --json`.
+
+### SSH agent forwarding
+
+SBX `0.57.0` sets `ssh.agentForwardingEnabled` to `true` by default. A guest then lists the keys in the host SSH agent and signs with them, if one of its kits requests `com.docker.sandbox/ssh-agent@1` ([Docker credentials documentation](https://docs.docker.com/ai/sandboxes/security/credentials/)).
+[`settings.toml`](../../src/chezmoi/.chezmoidata/sbx/settings.toml) sets it to `false`, and `chezmoi apply` applies it.
+
+Probes on `2026-12-25` used a disposable host agent with one test key and a mixin that requests the agent:
+
+- With `true`, `ssh-add -l` in the guest listed the test key.
+- With `false`, the same guest lost access in less than 10 seconds, before a daemon restart. SBX refused to create a new guest with that mixin.
+- With `false` after a daemon restart, a new `shell` guest had no `SSH_AUTH_SOCK` and no agent socket.
+
+SBX prints that the change needs a daemon restart. The script does not restart the daemon, because a restart stops all sandboxes and the probe shows that new connections are blocked without one.
+`sbx settings get --json ssh.agentForwardingEnabled` states that a connection that is already open stays active, so restart the daemon after the first apply if a guest was running.
+
+SBX cannot read this setting without a Docker sign-in (`administrator settings are unavailable`).
+On a signed-out host, `chezmoi apply` shows a warning and forwarding stays on.
+Run `sbx login`, then `chezmoi apply`, before you create a guest.
 
 ### Recommendation
 
@@ -181,7 +199,7 @@ Reasons:
 
 Trade-off caveats:
 
-- **Signing key exposure options (SSH)**: `sbx 0.57.0` has no native SSH-agent forwarding or signing proxy. Three options remain:
+- **Signing key exposure options (SSH)**: `sbx 0.57.0` can forward the host SSH agent, and `chezmoi apply` turns that off (see [SSH agent forwarding](#ssh-agent-forwarding)). Three options remain:
   - **Option A (proven above)**: Copy dedicated passphrase-free `~/.ssh/sandbox-commit-signing` into the guest outside the workspace (`sbx cp`). Zero relay plumbing, but a compromised guest can read the key bytes.
   - **Option B (secret stays off the guest)**: Keep the key on the host or a dedicated signer guest behind one narrow allowlisted signing endpoint/socket (fits alongside a future shared coordinator/Beads guest). Guest cannot read the key bytes, but can still request signatures while alive unless checked.
   - **Option C (no guest signing)**: Guest commits unsigned; host or GitHub App signs when pushing or merging.

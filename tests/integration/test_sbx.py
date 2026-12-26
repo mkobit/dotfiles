@@ -4,6 +4,7 @@ import pty
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -130,59 +131,59 @@ def _run_rendered_sbx_restart_script(
     return result, recorded_calls
 
 
-def _run_rendered_sbx_settings_script(tmp_path: Path, current: str, get_rc: int = 0, set_rc: int = 0):
+# A small stateful stand-in for `sbx settings`. SBX_TEST_FAIL names the subcommand that fails.
+FAKE_SBX_SETTINGS = """\
+import json, os, sys
+from pathlib import Path
+
+state = Path(os.environ["SBX_TEST_STATE"])
+settings = json.loads(state.read_text())
+_, command, key, *value = sys.argv[1:]
+if os.environ.get("SBX_TEST_FAIL") == command:
+    sys.exit("error: daemon unavailable")
+if command == "get":
+    print(settings[key])
+elif command == "set":
+    settings[key] = value[0]
+    state.write_text(json.dumps(settings))
+"""
+
+
+@pytest.fixture
+def apply_sbx_settings(tmp_path: Path):
+    state = tmp_path / "state.json"
+    fake = tmp_path / ".local/bin/sbx"
+    fake.parent.mkdir(parents=True)
+    fake.write_text(f"#!{sys.executable}\n{FAKE_SBX_SETTINGS}", encoding="utf-8")
+    fake.chmod(0o755)
     rendered = _render_sbx_settings_script(
-        {
-            "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
-            "sbx": {
-                "settings": {
-                    "kit_allowed_sources": {
-                        "docker_hub": "docker.io/",
-                        "github_docker": "github.com/docker/",
-                    },
-                }
-            },
-        },
-        destination=tmp_path,
+        {"local": {"bin": {"sbx": {"installation_method": "github_releases"}}}}, destination=tmp_path
     )
     assert rendered.returncode == 0, rendered.stderr
 
-    calls = tmp_path / "calls"
-    fake_sbx = tmp_path / "sbx"
-    fake_sbx.write_text(
-        "#!/bin/sh\n"
-        'printf \'%s\\n\' "$*" >> "$SBX_TEST_CALLS"\n'
-        "if [ \"$1 $2\" = 'settings get' ]; then\n"
-        "  printf '%s\\n' \"$SBX_TEST_CURRENT\"\n"
-        '  exit "$SBX_TEST_GET_RC"\n'
-        "fi\n"
-        "if [ \"$1 $2\" = 'settings set' ]; then\n"
-        '  exit "$SBX_TEST_SET_RC"\n'
-        "fi\n",
-        encoding="utf-8",
-    )
-    fake_sbx.chmod(0o755)
+    def apply(settings: dict[str, str] | None = None, fail: str = ""):
+        if settings is not None:
+            state.write_text(json.dumps(settings))
+        result = subprocess.run(
+            ["bash"],
+            input=rendered.stdout,
+            capture_output=True,
+            check=False,
+            env={**os.environ, "SBX_TEST_STATE": str(state), "SBX_TEST_FAIL": fail},
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout, json.loads(state.read_text())
 
-    env = os.environ.copy()
-    env.update(
-        {
-            "PATH": f"{tmp_path}:{env['PATH']}",
-            "SBX_TEST_CALLS": str(calls),
-            "SBX_TEST_CURRENT": current,
-            "SBX_TEST_GET_RC": str(get_rc),
-            "SBX_TEST_SET_RC": str(set_rc),
-        }
-    )
-    result = subprocess.run(
-        ["bash"],
-        input=rendered.stdout,
-        capture_output=True,
-        check=False,
-        env=env,
-        text=True,
-    )
-    recorded_calls = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
-    return result, recorded_calls
+    return apply
+
+
+SBX_DEFAULT_SETTINGS = {"kit.allowedSources": '["docker.io/", "dhi.io/"]', "ssh.agentForwardingEnabled": "true"}
+SBX_DECLARED_SETTINGS = {
+    "kit.allowedSources": '["docker.io/","github.com/docker/"]',
+    "ssh.agentForwardingEnabled": "false",
+}
 
 
 def test_sbx_settings_catalog_declares_complete_approved_kit_source_list():
@@ -211,62 +212,25 @@ def test_sbx_settings_script_renders_only_when_enabled():
     assert disabled.stdout == ""
 
 
-def test_sbx_settings_script_uses_existing_sbx_installation_opt_in():
-    rendered = _render_sbx_settings_script(
-        {
-            "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
-            "sbx": {
-                "settings": {
-                    "kit_allowed_sources": {
-                        "docker_hub": "docker.io/",
-                        "github_docker": "github.com/docker/",
-                    },
-                }
-            },
-        }
-    )
+def test_sbx_settings_script_converges_and_second_run_changes_nothing(apply_sbx_settings):
+    _, settings = apply_sbx_settings(SBX_DEFAULT_SETTINGS)
+    assert settings == SBX_DECLARED_SETTINGS
 
-    assert rendered.returncode == 0, rendered.stderr
-    assert "settings get kit.allowedSources" in rendered.stdout
+    output, unchanged = apply_sbx_settings()
+    assert output == ""
+    assert unchanged == SBX_DECLARED_SETTINGS
 
 
-def test_sbx_settings_script_preserves_every_declared_source_when_updating(tmp_path):
-    result, calls = _run_rendered_sbx_settings_script(tmp_path, '["docker.io/"]')
-
-    assert result.returncode == 0, result.stderr
-    assert calls == [
-        "settings get kit.allowedSources",
-        'settings set kit.allowedSources ["docker.io/","github.com/docker/"]',
-    ]
+def test_sbx_settings_script_turns_off_agent_forwarding_when_kit_sources_match(apply_sbx_settings):
+    _, settings = apply_sbx_settings({**SBX_DECLARED_SETTINGS, "ssh.agentForwardingEnabled": "true"})
+    assert settings == SBX_DECLARED_SETTINGS
 
 
-def test_sbx_settings_script_is_idempotent_for_matching_sources(tmp_path):
-    result, calls = _run_rendered_sbx_settings_script(
-        tmp_path,
-        '["docker.io/", "github.com/docker/"]',
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert calls == ["settings get kit.allowedSources"]
-
-
-def test_sbx_settings_script_skips_update_when_daemon_is_unavailable(tmp_path):
-    result, calls = _run_rendered_sbx_settings_script(tmp_path, "", get_rc=1)
-
-    assert result.returncode == 0, result.stderr
-    assert calls == ["settings get kit.allowedSources"]
-    assert "Skipping SBX settings configuration" in result.stdout
-
-
-def test_sbx_settings_script_skips_when_daemon_fails_during_update(tmp_path):
-    result, calls = _run_rendered_sbx_settings_script(tmp_path, '["docker.io/"]', set_rc=1)
-
-    assert result.returncode == 0, result.stderr
-    assert calls == [
-        "settings get kit.allowedSources",
-        'settings set kit.allowedSources ["docker.io/","github.com/docker/"]',
-    ]
-    assert "Unable to configure kit.allowedSources" in result.stdout
+@pytest.mark.parametrize("fail", ["get", "set"])
+def test_sbx_settings_script_warns_and_continues_when_the_daemon_fails(apply_sbx_settings, fail):
+    output, settings = apply_sbx_settings(SBX_DEFAULT_SETTINGS, fail=fail)
+    assert "ssh.agentForwardingEnabled" in output
+    assert settings == SBX_DEFAULT_SETTINGS
 
 
 def test_sbx_restart_script_renders_only_when_enabled():
@@ -590,6 +554,17 @@ def test_sbx_installed_kit_allowed_sources(host, chezmoi_data):
     result = host.run("sbx settings get kit.allowedSources")
     assert result.rc == 0, f"Unable to read SBX kit.allowedSources: {result.stderr}"
     assert json.loads(result.stdout) == [expected_sources[key] for key in sorted(expected_sources)]
+
+
+@pytest.mark.integration
+@pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases"})
+def test_sbx_installed_ssh_agent_forwarding_is_off(host):
+    """Check that guests cannot sign with keys in the host SSH agent."""
+    result = host.run("sbx settings get ssh.agentForwardingEnabled")
+    if "administrator settings are unavailable" in result.stderr:
+        pytest.skip("SBX needs a Docker sign-in to read ssh.agentForwardingEnabled")
+    assert result.rc == 0, f"Unable to read ssh.agentForwardingEnabled: {result.stderr}"
+    assert result.stdout.strip() == "false"
 
 
 def _render_sbx_oauth_script(

@@ -1,13 +1,10 @@
 {{- $method := dig "local" "bin" "sbx" "installation_method" "none" . -}}
-{{- $sourceMap := dig "sbx" "settings" "kit_allowed_sources" dict . -}}
-{{- if and (ne $method "none") $sourceMap -}}
+{{- if ne $method "none" -}}
 #!/usr/bin/env bash
 {{- $sources := list -}}
-{{- range $_, $source := $sourceMap -}}
+{{- range $_, $source := dig "sbx" "settings" "kit_allowed_sources" dict . -}}
 {{-   $sources = append $sources $source -}}
 {{- end }}
-{{- $desiredSources := $sources | toJson }}
-# sbx kit.allowedSources hash: {{ $desiredSources | sha256sum }}
 
 set -euo pipefail
 
@@ -22,20 +19,24 @@ if ! SBX="$(command -v sbx)"; then
     exit 0
 fi
 
-if ! current_sources="$("$SBX" settings get kit.allowedSources </dev/null)"; then
-    log_warn "Unable to read kit.allowedSources. Skipping SBX settings configuration."
-    exit 0
-fi
-
-desired_sources='{{ $desiredSources }}'
-if [[ "${current_sources//[[:space:]]/}" == "$desired_sources" ]]; then
-    exit 0
-fi
-
-if ! "$SBX" settings set kit.allowedSources "$desired_sources" </dev/null; then
-    log_warn "Unable to configure kit.allowedSources. Skipping SBX settings configuration."
-    exit 0
-fi
-
-log_success "Configured SBX kit.allowedSources."
+apply_setting() {
+    local key="$1" desired="$2" current
+    if ! current="$("$SBX" settings get "$key" </dev/null)"; then
+        log_warn "Unable to read ${key}, so its value did not change. If SBX is signed out, run sbx login, then chezmoi apply."
+        return 0
+    fi
+    if [[ "${current//[[:space:]]/}" == "$desired" ]]; then
+        return 0
+    fi
+    if ! "$SBX" settings set "$key" "$desired" </dev/null; then
+        log_warn "Unable to configure ${key}. Skipping SBX settings configuration."
+        return 0
+    fi
+    log_success "Configured SBX ${key}."
+}
+{{ if $sources }}
+apply_setting kit.allowedSources '{{ $sources | toJson }}'
+{{- end }}
+# SBX 0.57.0 asks for a daemon restart, but it blocks new agent connections in a few seconds.
+apply_setting ssh.agentForwardingEnabled '{{ dig "sbx" "settings" "ssh_agent_forwarding" false . }}'
 {{- end -}}
