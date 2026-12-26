@@ -55,32 +55,49 @@ def stop_agents() -> None:
     """
     with _lock:
         _stopped.set()
-        for process in _running:
-            _kill(process)
+        _kill(*_running)
 
 
-def _kill(process: subprocess.Popen[bytes]) -> None:
-    if os.name == "posix":
+def _kill(*processes: subprocess.Popen[bytes]) -> None:
+    children: list[int] = []
+    try:
         # Codex starts commands in their own process groups. Find them first, because a killed parent loses its children.
-        children = _descendants(process.pid)
-        with suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGKILL)
+        children = _descendants({process.pid for process in processes})
+    finally:
+        # A second Ctrl-C can stop the search. It must not stop the kill.
+        for process in processes:
+            # The system can use the ID of an ended process again.
+            if os.name == "posix" and process.poll() is None:
+                with suppress(ProcessLookupError, PermissionError):
+                    os.killpg(process.pid, signal.SIGKILL)
+            process.kill()
         for pid in children:
             with suppress(ProcessLookupError, PermissionError):
                 os.kill(pid, signal.SIGKILL)
-    process.kill()
 
 
-def _descendants(root: int) -> list[int]:
+def _descendants(roots: set[int]) -> list[int]:
+    """Return the IDs of the child processes at all levels, or none if the system cannot list them."""
+    if os.name != "posix":
+        return []
     try:
-        listed = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=False).stdout
-    except OSError:
+        listed = subprocess.run(
+            ["ps", "-A", "-o", "pid=,ppid="],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+            start_new_session=True,
+        ).stdout
+    except OSError, subprocess.SubprocessError:
         return []
     children: dict[int, list[int]] = {}
     for line in listed.splitlines():
-        pid, parent = map(int, line.split())
-        children.setdefault(parent, []).append(pid)
-    found = [root]
+        ids = line.split()
+        if len(ids) == 2 and all(value.isdecimal() for value in ids):
+            children.setdefault(int(ids[1]), []).append(int(ids[0]))
+    found = list(roots)
     for pid in found:
         found += children.get(pid, [])
-    return found[1:]
+    return found[len(roots) :]
