@@ -212,6 +212,7 @@ def test_run_browse_listen_auto_derives_and_cleans_socket(monkeypatch: pytest.Mo
     monkeypatch.setenv("ZELLIJ", "0")
     monkeypatch.setenv("ZELLIJ_SESSION_NAME", "work")
     monkeypatch.setattr("termbud.cli.beads.render_browse_lines", lambda *_a, **_kw: [])
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _r: ["bd"])
 
     captured_cmd: list[str] = []
 
@@ -273,6 +274,7 @@ def test_run_browse_watch_panes_reloads_live_and_stops_cleanly(
     monkeypatch.setenv("ZELLIJ_SESSION_NAME", "dev")
     monkeypatch.setenv("ZELLIJ_PANE_ID", "4")
     monkeypatch.setattr("termbud.cli.beads.render_browse_lines", lambda *_a, **_kw: [])
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _r: ["bd"])
 
     watcher_started = threading.Event()
     watcher_stopped = threading.Event()
