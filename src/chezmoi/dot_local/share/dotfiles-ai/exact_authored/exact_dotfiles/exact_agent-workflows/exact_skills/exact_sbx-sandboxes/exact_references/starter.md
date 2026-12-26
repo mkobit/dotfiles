@@ -45,7 +45,8 @@ Select the profile and the prompt text for the task:
 | Open and merge a pull request | `author` | You may merge this pull request with `gh pr merge --auto --squash`. |
 
 `read` is the default.
-Permit a merge only when the user says so.
+Permit a merge only when the user says so, and only in a repository that has required checks.
+Without required checks, `gh pr merge --auto` merges immediately, before CI finishes.
 GitHub uses the same write permission for a push and a merge, so the `author` token does not enforce this difference.
 Only the repository rules can: if an author must not be able to merge, require an approving review from a different identity.
 

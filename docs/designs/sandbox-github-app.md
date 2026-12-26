@@ -131,10 +131,11 @@ It may merge its own pull request only when the task prompt permits it (decided 
 | --- | --- | --- | --- |
 | Read | GitHub App | `read` | The token has no write permission. |
 | Write a PR | GitHub App | `author` | The prompt says not to merge. The token does not enforce this. |
-| Write and merge a PR | GitHub App | `author` | The prompt permits the merge. Rulesets require a pull request and passing checks. |
+| Write and merge a PR | GitHub App | `author` | The prompt permits the merge. Rulesets must require a pull request and passing checks. |
 
 GitHub uses `contents: write` for both a push and a merge, so the two write cases have the same token.
 There is no second App and no merge broker.
+Permit a merge only in a repository with required checks. If no requirement blocks the pull request, `gh pr merge --auto` merges it immediately, also when a check that is not required fails ([gh source](https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/pr/merge/merge.go#L826)).
 Auto-merge by an author token on its own pull request is `[⚠️ UNVERIFIED]`.
 
 ### Authoring permissions (worker tasks)
@@ -172,7 +173,7 @@ The `mkobit/dotfiles` default-branch rulesets (`28133808` and `7471743`, read on
 - Ruleset `28133808` also sets `require_extra_approval_for_unattributed_changes`.
 
 Therefore, do not rely on a required non-author review to stop a worker merge.
-The [SBX kit design](sandbox-sbx-kit.md#security-boundary) records that an `mkobit-agent-dev` self-merge returned `HTTP 405`.
+In an earlier probe, an `mkobit-agent-dev` self-merge returned `HTTP 405`.
 That result does not prove a control, because the checks of the new pull request were possibly not complete (Beads `dotfiles-8sv.18`).
 For a repository that needs enforced merge separation, require at least one approving review from an identity other than the PR author.
 
