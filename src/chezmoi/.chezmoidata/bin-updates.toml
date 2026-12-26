@@ -18,7 +18,6 @@ renovate_tools = [
   "gh-actions-lock",
   "gh",
   "gh-stack",
-  "hadolint",
   "jq",
   "mise",
   "nvim",

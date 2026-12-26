@@ -13,7 +13,6 @@ const catalogs = {
     "gh-actions-lock",
     "gh-stack",
     "gh",
-    "hadolint",
     "jq",
     "mise",
     "nvim",
