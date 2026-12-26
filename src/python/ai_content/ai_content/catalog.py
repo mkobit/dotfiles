@@ -13,6 +13,7 @@ _MARKETPLACE_HOSTS = ("claude", "codex")
 _NAME = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _PATH_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
 # chezmoi uses ref, sha256, host, and url_format to download the source.
+# The updaters use version and tag_format to find a release.
 _SOURCE_KEYS = {
     "host",
     "hosts",
@@ -22,6 +23,7 @@ _SOURCE_KEYS = {
     "repo",
     "select",
     "sha256",
+    "tag_format",
     "url_format",
     "version",
 }

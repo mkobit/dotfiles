@@ -77,6 +77,13 @@ def test_load_skips_retired_and_unversioned(plugin_dir: Path) -> None:
     assert pins[0].minimum_release_age == "7d"
 
 
+def test_load_uses_the_tag_format_of_the_plugin(plugin_dir: Path) -> None:
+    text = PIN.replace('host = "github"', 'host = "github"\ntag_format = "{version}"')
+    (plugin_dir / "demo.toml").write_text(text, encoding="utf-8")
+    (pin,) = load_plugin_pins(plugin_dir, POLICY)
+    assert pin.tag_format == "{version}"
+
+
 def test_current_release_is_unchanged(plugin_dir: Path) -> None:
     pin = load_plugin_pins(plugin_dir, POLICY)[0]
     client = FakeClient([release("v1.0.0")])
