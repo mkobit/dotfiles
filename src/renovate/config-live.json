@@ -17,9 +17,9 @@
   },
   "schedule": ["* * * * 2"],
   "updateNotScheduled": false,
-  "prConcurrentLimit": 17,
-  "branchConcurrentLimit": 17,
-  "prHourlyLimit": 17,
+  "prConcurrentLimit": 18,
+  "branchConcurrentLimit": 18,
+  "prHourlyLimit": 18,
   "force": {
     "automerge": false,
     "platformAutomerge": false,
@@ -73,7 +73,7 @@
     "packageRules": [
       {
         "matchFileNames": [".mise/config.toml", "src/chezmoi/.chezmoidata/mise_global_tools.toml"],
-        "matchDepNames": ["!uv", "!astral-sh/uv", "!python", "!oven-sh/bun", "!node", "!ollama/ollama"],
+        "matchDepNames": ["!uv", "!astral-sh/uv", "!python", "!oven-sh/bun", "!node", "!ollama/ollama", "!github:gastownhall/beads"],
         "enabled": false
       },
       {
@@ -96,6 +96,14 @@
       {
         "matchFileNames": ["src/chezmoi/.chezmoidata/mise_global_tools.toml"],
         "matchDepNames": ["ollama/ollama"],
+        "minimumReleaseAge": "21d",
+        "minimumReleaseAgeBehaviour": "timestamp-required",
+        "internalChecksFilter": "strict"
+      },
+      {
+        "matchFileNames": [".mise/config.toml"],
+        "matchDepNames": ["github:gastownhall/beads"],
+        "extractVersion": "^v(?<version>.+)$",
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"

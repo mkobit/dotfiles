@@ -7,6 +7,7 @@ import sys
 import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -561,6 +562,27 @@ def test_renovate_updates_each_mise_tool():
         annotation = source.split(f"[mise.global_tools.{tool}]\n", 1)[1].splitlines()[0]
         dependency = annotation.split("depName=")[1].split()[0]
         assert dependency in renovate, tool
+
+
+def test_renovate_updates_each_repository_mise_tool_after_the_cooldown():
+    rules = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]["packageRules"]
+    path = ".mise/config.toml"
+
+    def applies(rule: dict[str, Any], tool: str) -> bool:
+        names = rule.get("matchDepNames", [tool])
+        return (
+            path in rule.get("matchFileNames", [path])
+            and "mise" in rule.get("matchManagers", ["mise"])
+            and f"!{tool}" not in names
+            and (tool in names or all(name.startswith("!") for name in names))
+        )
+
+    for tool in tomllib.loads((ROOT / path).read_text())["tools"]:
+        # Renovate merges the rules that match, and the last value wins.
+        settings = {key: value for rule in rules if applies(rule, tool) for key, value in rule.items()}
+        assert settings.get("enabled", True), tool
+        assert settings["minimumReleaseAge"] == "21d", tool
+        assert settings["minimumReleaseAgeBehaviour"] == "timestamp-required", tool
 
 
 PLUGIN_PATH = f"{DATA}/ai/plugins/demo.toml"
