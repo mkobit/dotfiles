@@ -518,11 +518,95 @@ def test_each_mise_tool_has_one_updater():
         assert (dependency in renovate) is not (tool in policy["mise"]), tool
 
 
-def test_each_binary_catalog_has_one_updater():
+PLUGIN_PATH = f"{DATA}/ai/plugins/demo.toml"
+PLUGIN_PIN = f"""[ai.plugins.demo]
+version = "1.0.0"
+repo = "example/demo"
+# Reviewed at v1.0.0.
+ref = "{"1" * 40}"
+sha256 = "{"a" * 64}"
+"""
+
+
+@pytest.mark.parametrize("failure", [None, "changed repo", "changed comment", "unchanged commit"])
+def test_renovate_plugin_pin_gets_its_commit_and_checksum_together(checkout, monkeypatch, failure):
+    Path(PLUGIN_PATH).parent.mkdir(parents=True)
+    Path(PLUGIN_PATH).write_text(PLUGIN_PIN)
+    baseline = commit("Trusted plugin pin")
+    version_only = PLUGIN_PIN.replace('version = "1.0.0"', 'version = "1.1.0"')
+    Path(PLUGIN_PATH).write_text(version_only)
+    head = commit("Update demo")
+    git("update-ref", "refs/remotes/origin/renovate/pilot-example-demo", head)
+    git("reset", "-q", "--hard", baseline)
+    ref = "2" * 40
+    api = "https://api.github.com/repos/example/demo"
+    responses = {
+        f"{api}/releases/tags/v1.1.0": release("v1.1.0"),
+        f"{api}/git/ref/tags/v1.1.0": {"object": {"sha": ref, "type": "commit"}},
+        f"{api}/commits/{ref}": {"sha": ref, "commit": {"committer": {"date": OLD}}},
+    }
+
+    def respond(request):
+        url = str(request.url)
+        body = json.dumps(responses[url]).encode() if url in responses else b"abc"
+        assert url in responses or url == f"https://codeload.github.com/example/demo/tar.gz/{ref}"
+        return httpx2.Response(200, stream=httpx2.ByteStream(body))
+
+    assert changed_catalogs(baseline) == [("renovate/pilot-example-demo", head, PLUGIN_PATH)]
+    with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
+        content = fill_catalog(baseline, head, PLUGIN_PATH, client, None)
+    assert content == version_only.replace("1" * 40, ref).replace("a" * 64, HASH)
+
+    # A later run must keep the commit that is already on the branch, also when the tag moves.
+    for pinned in (ref, "3" * 40):
+        git("checkout", "-q", "--detach", head)
+        Path(PLUGIN_PATH).write_text(content.replace(ref, pinned))
+        filled = commit("Fill demo")
+        git("checkout", "-q", "--detach", baseline)
+        with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
+            if pinned == ref:
+                assert fill_catalog(baseline, filled, PLUGIN_PATH, client, None) is None
+            else:
+                with pytest.raises(ValueError, match="tag moved"):
+                    fill_catalog(baseline, filled, PLUGIN_PATH, client, None)
+        assert Path(PLUGIN_PATH).read_text() == PLUGIN_PIN
+
+    edits = {
+        "changed repo": ("example/demo", "example/other"),
+        "changed comment": ("Reviewed at v1.0.0", "Reviewed at v1.1.0"),
+        "unchanged commit": (ref, "1" * 40),
+    }
+    update: renovate_publish.Update = {
+        "branch": "renovate/pilot-example-demo",
+        "path": PLUGIN_PATH,
+        "content": content.replace(*edits[failure]) if failure else content,
+    }
+    writes = []
+
+    def gh_api(*_args, body=None):
+        if body is not None:
+            writes.append(base64.b64decode(body["content"]).decode())
+        return {"content": base64.b64encode(version_only.encode()).decode(), "sha": "blob"}
+
+    monkeypatch.setattr(renovate_publish, "gh_api", gh_api)
+    if failure:
+        with pytest.raises(ValueError):
+            renovate_publish.publish(update, baseline, "owner/repo")
+    else:
+        renovate_publish.publish(update, baseline, "owner/repo")
+    assert writes == ([] if failure else [content])
+
+
+def catalog_path(name):
+    plugin = name.removeprefix("ai-plugin-")
+    return f"{DATA}/bin/{name}.toml" if plugin == name else f"{DATA}/ai/plugins/{plugin}.toml"
+
+
+def test_each_catalog_has_one_updater():
     live = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]["includePaths"]
     policy = tomllib.loads((ROOT / DATA / "bin-updates.toml").read_text())["bin_updates"]
-    assert {path for path in live if path.startswith(f"{DATA}/bin/")} == {
-        f"{DATA}/bin/{name}.toml" for name in policy["renovate_tools"]
+    assert {path for path in live if path.startswith((f"{DATA}/bin/", f"{DATA}/ai/plugins/"))} == {
+        catalog_path(name) for name in policy["renovate_tools"]
     }
 
 
@@ -530,7 +614,7 @@ def test_renovate_and_the_checksum_job_use_the_same_cooldown():
     rules = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]["packageRules"]
     policy = tomllib.loads((ROOT / DATA / "bin-updates.toml").read_text())["bin_updates"]
     for name in policy["renovate_tools"]:
-        path = f"{DATA}/bin/{name}.toml"
+        path = catalog_path(name)
         # Renovate applies the rules in order, so the last match wins.
         ages = [
             rule["minimumReleaseAge"]

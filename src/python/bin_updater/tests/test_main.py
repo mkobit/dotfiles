@@ -68,18 +68,25 @@ def test_main_leaves_renovate_tools_to_renovate(tmp_path: Path, monkeypatch: pyt
             f'filename_format = "{name}"\n[bin.{name}.github_releases.platforms]\nlinux_amd64 = "x"\n',
             encoding="utf-8",
         )
-    policy = {"minimum_release_age": "7d", "renovate_tools": ["theirs"]}
+    plugins = tmp_path / "plugins"
+    plugins.mkdir()
+    for name in ("mine", "theirs"):
+        (plugins / f"{name}.toml").write_text(
+            f'[ai.plugins.{name}]\nversion = "1.0.0"\nrepo = "org/{name}"\nref = "{"a" * 40}"\n', encoding="utf-8"
+        )
+    policy = {"minimum_release_age": "7d", "renovate_tools": ["theirs", "ai-plugin-theirs"]}
     monkeypatch.setattr("bin_updater.main.load_policy", lambda _source: policy)
     updated: list[str] = []
 
-    def run_updates(catalogs, _client, dry_run=False):
+    def run_updates(catalogs, _client, dry_run=False, update=None):
         updated.extend(catalog.name for catalog in catalogs)
         return []
 
     monkeypatch.setattr("bin_updater.main.run_updates", run_updates)
-    for selection in (["--all"], ["--tool", "theirs"]):
-        assert runner.invoke(app, [*selection, "--catalog-dir", str(tmp_path)]).exit_code == 0
-    assert updated == ["mine"]
+    for selection in (["--all"], ["--tool", "theirs"], ["--tool", "ai-plugin-theirs"]):
+        arguments = [*selection, "--catalog-dir", str(tmp_path), "--plugin-dir", str(plugins)]
+        assert runner.invoke(app, arguments).exit_code == 0
+    assert updated == ["mine", "ai-plugin-mine"]
 
 
 @pytest.mark.parametrize("stdout", ['{"bin_updates": {"minimum_release_age": "5d"}}', "not JSON", None])

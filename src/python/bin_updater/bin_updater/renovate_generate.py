@@ -10,13 +10,15 @@ from pathlib import Path
 
 import httpx2
 
-from bin_updater.catalog_guard import git, parse_catalog, read_blob
-from bin_updater.renovate_publish import BRANCH, BRANCH_PREFIX, CATALOG_DIR, Update
+from bin_updater.catalog_guard import DATA, git, parse_catalog, read_blob
+from bin_updater.renovate_publish import BRANCH, BRANCH_PREFIX, Update
 from bin_updater.sync import sync
+
+CATALOG_DIRS = (f"{DATA}/bin", f"{DATA}/ai/plugins")
 
 
 def changed_catalogs(baseline: str) -> list[tuple[str, str, str]]:
-    """Return the branch, head commit, and path of each binary catalog that a Renovate branch changes."""
+    """Return the branch, head commit, and path of each catalog that a Renovate branch changes."""
     remote = "refs/remotes/origin/"
     refs = git("for-each-ref", "--format=%(objectname) %(refname)", f"{remote}{BRANCH_PREFIX}*")
     found = []
@@ -25,7 +27,7 @@ def changed_catalogs(baseline: str) -> list[tuple[str, str, str]]:
         branch = ref.removeprefix(remote)
         if not BRANCH.fullmatch(branch):
             raise ValueError(f"Unexpected branch name: {branch!r}")
-        paths = git("diff", "--no-renames", "--name-only", "-z", f"{baseline}...{head}", "--", CATALOG_DIR)
+        paths = git("diff", "--no-renames", "--name-only", "-z", f"{baseline}...{head}", "--", *CATALOG_DIRS)
         found.extend((branch, head, path) for path in paths.split("\0") if path)
     return found
 
@@ -34,8 +36,9 @@ def fill_catalog(baseline: str, head: str, path: str, client: httpx2.Client, tok
     """Return the complete catalog for the version at `head`, or None if `head` needs no change."""
     before = read_blob(baseline, path)
     candidate = read_blob(head, path)
-    version = parse_catalog(path, candidate).entry["version"]
-    if version == parse_catalog(path, before).entry["version"]:
+    pin, baseline_pin = parse_catalog(path, candidate), parse_catalog(path, before)
+    version = pin.entry["version"]
+    if version == baseline_pin.entry["version"]:
         return None
     # Use only the version from the branch. All other bytes come from trusted main.
     file = Path(path)
@@ -43,6 +46,10 @@ def fill_catalog(baseline: str, head: str, path: str, client: httpx2.Client, tok
     try:
         sync(path, baseline, client, github_api_token=token)
         content = file.read_text()
+        # A moved tag must not change the commit on a branch that a person possibly reviewed.
+        reviewed = pin.entry["ref"] if pin.plugin else None
+        if reviewed not in {None, baseline_pin.entry.get("ref"), parse_catalog(path, content).entry.get("ref")}:
+            raise ValueError(f"The release tag moved after {reviewed} was pinned")
     finally:
         file.write_text(before)
     return None if content == candidate else content

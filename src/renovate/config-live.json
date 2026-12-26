@@ -17,9 +17,9 @@
   },
   "schedule": ["* * * * 2"],
   "updateNotScheduled": false,
-  "prConcurrentLimit": 13,
-  "branchConcurrentLimit": 13,
-  "prHourlyLimit": 13,
+  "prConcurrentLimit": 14,
+  "branchConcurrentLimit": 14,
+  "prHourlyLimit": 14,
   "force": {
     "automerge": false,
     "platformAutomerge": false,
@@ -41,6 +41,7 @@
       "uv.lock",
       ".mise/config.toml",
       ".mise/mise.lock",
+      "src/chezmoi/.chezmoidata/ai/plugins/egm.toml",
       "src/chezmoi/.chezmoidata/bin/agy.toml",
       "src/chezmoi/.chezmoidata/bin/bat.toml",
       "src/chezmoi/.chezmoidata/bin/btop.toml",
@@ -89,7 +90,7 @@
         "internalChecksFilter": "strict"
       },
       {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/*.toml"],
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/*.toml", "src/chezmoi/.chezmoidata/ai/plugins/*.toml"],
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"

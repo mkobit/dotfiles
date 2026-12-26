@@ -5,7 +5,7 @@
 Both pilots use the [repository configuration](../../.github/renovate.json) for dependency extraction and release policy.
 Each pilot also loads a checked-in global configuration that controls what Renovate can do with its token.
 The dry run uses [config.ts](config.ts) to force dry-run mode and allow the catalog helper with a read-only token.
-The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the Python, Bun, and Node.js runtimes, some binary catalogs, and the Python dependencies, and to allow no post-upgrade commands.
+The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the Python, Bun, and Node.js runtimes, some binary catalogs, the egm plugin pin, and the Python dependencies, and to allow no post-upgrade commands.
 Keep these two global configurations separate so a change to the dry-run helper or its command allowlist cannot grant that helper access to the live token.
 
 ## Dry-run image
@@ -76,7 +76,7 @@ It opens new PRs on Tuesdays only, except for SBX, which can get a PR each day.
 On the other days it does not change the open PRs of the other groups.
 A PR with a merge conflict waits until Tuesday or a manual run.
 You can also dispatch it from `main`; a manual run opens and updates PRs for all groups.
-It can have 13 open PRs with the `dependencies` label.
+It can have 14 open PRs with the `dependencies` label.
 This limit does not stop the SBX PR.
 Keep the PR limits and the schedule out of `force` in the live config, because a forced value wins over a package rule.
 It groups the uv runtime pins and refreshes the mise lock.
@@ -108,6 +108,7 @@ Check that the dedicated App is the author and that the PR has the `dependencies
 Check that the uv PR changes only the uv pin in `.mise/config.toml`, the uv pin in `src/chezmoi/.chezmoidata/mise_global_tools.toml`, and the uv entries in `.mise/mise.lock`.
 Check that both pins and the lock use the same version, that the lock contains entries for all seven platforms, and that the required CI checks run.
 Check that the binary catalog PRs change only versions and checksums in `src/chezmoi/.chezmoidata/bin/`.
+Check that each plugin PR changes only `version`, `ref`, and `sha256`.
 These checks are part of the pilot review.
 A successful run with no eligible update does not verify PR publication.
 To pause the pilot, disable the live workflow in GitHub Actions.
@@ -137,11 +138,20 @@ A major version gets its own PR.
 The cooldown is 21 days unless a rule in [config-live.json](config-live.json) sets a different one.
 The checksum job uses the cooldown in the update policy, so keep the two values equal.
 
-Renovate changes only the version in a binary catalog. Three jobs keep the write token away from downloaded files:
+The egm plugin pin also gets its own PR, and a person always merges it.
+For a plugin, the checksum jobs set the commit in `ref` and the archive checksum together with the version.
+They do not change the review comments, so a comment can name an older version than the pin.
+Before you merge, compare the old and new `ref` in the plugin repository, because agents run this content.
+If the branch already has a commit for the same version, the checksum job accepts no other commit.
+This stops a moved upstream tag from changing a PR after its review.
+A Renovate rebase removes the old commit from the branch, so look at `ref` again after a rebase.
+The chezmoi and Obsidian plugins stay on the daily updater until their tag formats are correct.
+
+Renovate changes only the version in a catalog. Three jobs keep the write token away from downloaded files:
 
 1. `publish` runs Renovate with the App token. It opens the PR with the new version.
-2. `checksums` has read access only. For each catalog on a `renovate/pilot-` branch, it puts the new version in the catalog from trusted `main`, checks the release age, downloads each platform file, and calculates the checksums.
-3. `publish-checksums` has an App token with only Contents write access. It downloads no release files. It accepts only a new version and its checksums, and commits the catalog to the same branch.
+2. `checksums` has read access only. For each catalog or plugin pin on a `renovate/pilot-` branch, it puts the new version in the catalog from trusted `main`, checks the release age, downloads each platform file, and calculates the checksums.
+3. `publish-checksums` has an App token with only Contents write access. It downloads no release files. It accepts only a new version with its checksums and plugin commit, and commits the catalog to the same branch.
 
 If a release has a checksum file, that file must name each download and have the same checksum.
 Tools in `unpacked_checksum_tools` in the update policy are the only exception, because their checksum file is for the unpacked binary.
