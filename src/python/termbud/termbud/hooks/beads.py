@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import shlex
@@ -24,7 +25,6 @@ from termbud.lib.beads import (
     load_mentions,
     mentions_path,
     resolve_prefix,
-    safe_token,
     state_dir,
 )
 
@@ -75,7 +75,10 @@ def socket_path(
 ) -> Path:
     """Return the deterministic Unix socket path for a Zellij session + Beads repo."""
     root = base_runtime_dir if base_runtime_dir is not None else runtime_dir()
-    return root / f"beads-{safe_token(session_name)}-{safe_token(project_id)}.sock"
+    normalized_session = session_name.strip() or "default"
+    normalized_project = project_id.strip() or "default"
+    digest = hashlib.sha256(f"{normalized_session}\0{normalized_project}".encode()).hexdigest()[:12]
+    return root / f"beads-{digest}.sock"
 
 
 def owners_path(sock: Path) -> Path:

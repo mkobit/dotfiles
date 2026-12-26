@@ -19,7 +19,7 @@ from termbud.cli.beads import (
     render_browse_lines,
     run_browse,
 )
-from termbud.hooks.beads import owners_path
+from termbud.hooks.beads import owners_path, socket_path
 from termbud.lib.beads import append_mentions
 from termbud.main import app
 
@@ -205,7 +205,7 @@ def test_cli_beads_browse_rejects_invalid_scope():
 def test_run_browse_listen_auto_derives_and_cleans_socket(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     repo = _make_beads_repo(tmp_path, project_id="proj-auto")
     runtime = tmp_path / "runtime"
-    expected_sock = runtime / "beads-work-proj-auto.sock"
+    expected_sock = socket_path("work", "proj-auto", base_runtime_dir=runtime)
     runtime.mkdir(parents=True)
     expected_sock.write_text("stale", encoding="utf-8")
 
