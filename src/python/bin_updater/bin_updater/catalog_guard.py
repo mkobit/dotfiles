@@ -1,6 +1,7 @@
 """Validate catalog updates using Git objects and the standard library."""
 
 import argparse
+import os
 import re
 import subprocess
 import tomllib
@@ -10,6 +11,8 @@ from typing import Any
 DATA = "src/chezmoi/.chezmoidata"
 CATALOG_PATH = re.compile(rf"{re.escape(DATA)}/(bin|ai/plugins)/([a-z0-9][a-z0-9_-]*)\.toml")
 SHA256 = re.compile(r"[a-fA-F0-9]{64}")
+# Updaters push to these branches. Auto-merge must not apply to other branches.
+UPDATER_BRANCHES = ("automation/", "renovate/")
 COMMIT = re.compile(r"[a-f0-9]{40}")
 TRIPLET = r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}"
 VERSION_PATTERNS = {"mise": r"v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,9}", "zellij": rf"v{TRIPLET}"}
@@ -124,6 +127,48 @@ def validate_update(path: str, before: str, after: str, *, version_only: bool = 
     return version
 
 
+def validate_catalog(path: str, content: str) -> Catalog:
+    """Check that one catalog is complete, without a comparison with its trusted version."""
+    validate_annotation(path, content)
+    catalog = parse_catalog(path, content)
+    version = catalog.entry["version"]
+    if not re.fullmatch(catalog.version_pattern, version):
+        raise ValueError(f"Invalid version in {path}")
+    if catalog.plugin:
+        for key, pattern in (("ref", COMMIT), ("sha256", SHA256)):
+            if not pattern.fullmatch(catalog.entry[key]):
+                raise ValueError(f"Invalid {key} in {path}")
+        return catalog
+    for companion in catalog.companions.values():
+        if companion["version"] != version:
+            raise ValueError(f"Companion version differs from the tool version in {path}")
+    for download in _downloads(catalog):
+        _validate_digests(path, download["platforms"], download["checksums"])
+    return catalog
+
+
+def validate_manual_edit(path: str, before: str | None, after: str) -> None:
+    """Accept a reviewed edit of metadata, but not a new version that keeps an old pin."""
+    candidate = validate_catalog(path, after)
+    if before is None:
+        return
+    baseline = parse_catalog(path, before)
+    if candidate.entry["version"] == baseline.entry["version"]:
+        return
+    if candidate.plugin:
+        stale = any(candidate.entry[key] == baseline.entry[key] for key in ("ref", "sha256"))
+    else:
+        old = {sha.lower() for download in _downloads(baseline) for sha in download["checksums"].values()}
+        stale = any(sha.lower() in old for item in _downloads(candidate) for sha in item["checksums"].values())
+    if stale:
+        raise ValueError(f"The version changed but a pin did not change in {path}")
+
+
+def _downloads(catalog: Catalog) -> list[dict[str, Any]]:
+    companions = [download for group in catalog.companions.values() for download in group["releases"].values()]
+    return [catalog.download, *companions]
+
+
 def _validate_pin(path: str, baseline: Catalog, candidate: Catalog) -> list[str]:
     if baseline.plugin:
         for key, pattern in (("ref", COMMIT), ("sha256", SHA256)):
@@ -151,13 +196,17 @@ def _validate_companions(path: str, baseline: Catalog, candidate: Catalog, versi
 def _validate_checksums(path: str, baseline: dict[str, Any], candidate: dict[str, Any]) -> list[str]:
     platforms = baseline["platforms"]
     checksums = candidate["checksums"]
-    if not platforms or set(checksums) != set(platforms):
-        raise ValueError(f"Checksum platforms differ from the trusted catalog in {path}")
-    if not all(isinstance(sha, str) and SHA256.fullmatch(sha) for sha in checksums.values()):
-        raise ValueError(f"Invalid SHA-256 in {path}")
+    _validate_digests(path, platforms, checksums)
     if all(checksums[key].lower() == baseline["checksums"][key].lower() for key in platforms):
         raise ValueError(f"All checksums are unchanged in {path}")
     return list(platforms)
+
+
+def _validate_digests(path: str, platforms: dict[str, Any], checksums: dict[str, Any]) -> None:
+    if not platforms or set(checksums) != set(platforms):
+        raise ValueError(f"Checksum platforms differ from the catalog platforms in {path}")
+    if not all(isinstance(sha, str) and SHA256.fullmatch(sha) for sha in checksums.values()):
+        raise ValueError(f"Invalid SHA-256 in {path}")
 
 
 def git(*args: str) -> str:
@@ -173,13 +222,21 @@ def read_blob(commit: str, path: str) -> str:
     return git("show", f"{commit}:{path}")
 
 
-def validate_diff(base: str, head: str) -> None:
+def validate_diff(base: str, head: str, *, updater: bool = True) -> None:
     if not COMMIT.fullmatch(base) or not COMMIT.fullmatch(head):
         raise ValueError("Expected full commit IDs")
-    paths = git("diff", "--no-renames", "--name-only", "-z", base, head, "--", f"{DATA}/bin", f"{DATA}/ai/plugins")
-    for path in paths.split("\0"):
-        if path:
+    changes = git("diff", "--no-renames", "--name-status", "-z", base, head, "--", f"{DATA}/bin", f"{DATA}/ai/plugins")
+    fields = changes.split("\0")[:-1]
+    for status, path in zip(fields[::2], fields[1::2], strict=True):
+        if updater:
             validate_update(path, read_blob(base, path), read_blob(head, path))
+        elif status != "D":
+            validate_manual_edit(path, None if status == "A" else read_blob(base, path), read_blob(head, path))
+
+
+def is_updater_branch(branch: str) -> bool:
+    """Apply the strict rule also when the branch is not known."""
+    return not branch or branch.startswith(UPDATER_BRANCHES)
 
 
 def main() -> None:
@@ -191,7 +248,8 @@ def main() -> None:
     if len(parents) != 3 or parents[2] != args.pr_head:
         parser.error("Expected a test merge with the PR head as its second parent")
     merge, base, _ = parents
-    validate_diff(base, merge)
+    # GitHub Actions sets GITHUB_HEAD_REF to the PR branch.
+    validate_diff(base, merge, updater=is_updater_branch(os.environ.get("GITHUB_HEAD_REF", "")))
 
 
 if __name__ == "__main__":

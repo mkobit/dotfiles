@@ -245,10 +245,57 @@ def test_catalog_diff(checkout, failure):
     if failure != "nonmerge":
         git("checkout", "-qb", "base", base)
         git("merge", "--no-ff", "-qm", "PR merge", pr_head)
+    accepted = guard_accepts("0" * 40 if failure == "mismatch" else pr_head, "renovate/pilot-fzf")
+    assert accepted is (failure is None)
+
+
+def guard_accepts(pr_head, branch):
     guard = ROOT / "src/python/bin_updater/bin_updater/catalog_guard.py"
-    command = [sys.executable, "-I", str(guard), "--pr-head", "0" * 40 if failure == "mismatch" else pr_head]
-    result = subprocess.run(command, check=False, capture_output=True, text=True)
-    assert (result.returncode != 0) is (failure is not None)
+    command = [sys.executable, "-I", str(guard), "--pr-head", pr_head]
+    env = os.environ | {"GITHUB_HEAD_REF": branch}
+    return subprocess.run(command, check=False, capture_output=True, text=True, env=env).returncode == 0
+
+
+ANNOTATED = PIN.replace(
+    'version = "0.75.0"',
+    "# renovate: datasource=github-releases depName=junegunn/fzf "
+    r"extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$"
+    '\nversion = "0.75.0"',
+)
+MANUAL_EDITS = {
+    "comment": (ANNOTATED + "# Reviewed.\n", True),
+    "metadata": (ANNOTATED.replace("junegunn/fzf", "example/fzf"), True),
+    "deleted": (None, True),
+    "new version and checksum": (ANNOTATED.replace('"0.75.0"', '"0.76.0"').replace("a" * 64, HASH), True),
+    "new version, old checksum": (ANNOTATED.replace('"0.75.0"', '"0.76.0"'), False),
+    "platform without checksum": (
+        ANNOTATED.replace("[bin.fzf.github_releases.checksums]", 'x = "x"\n[bin.fzf.github_releases.checksums]'),
+        False,
+    ),
+    "bad checksum": (ANNOTATED.replace("a" * 64, "deadbeef"), False),
+    "annotation for another repo": (ANNOTATED.replace("depName=junegunn", "depName=example"), False),
+}
+
+
+@pytest.mark.parametrize("branch", ["dotfiles-1-edit", "renovate/pilot-fzf", "automation/bin-update-fzf", ""])
+@pytest.mark.parametrize("edit", [*MANUAL_EDITS, "new catalog"])
+def test_only_reviewed_branches_can_edit_metadata(checkout, branch, edit):
+    path, _ = checkout
+    path.write_text(ANNOTATED)
+    base = commit("Annotated catalog")
+    content, valid = MANUAL_EDITS.get(edit, (None, True))
+    if edit == "new catalog":
+        path.with_name("other.toml").write_text(ANNOTATED.replace("bin.fzf", "bin.other"))
+    elif content is None:
+        path.unlink()
+    else:
+        path.write_text(content)
+    pr_head = commit("Edit")
+    git("checkout", "-qb", "base", base)
+    git("merge", "--no-ff", "-qm", "PR merge", pr_head)
+    # An updater can only change a version together with its checksums.
+    expected = valid if branch == "dotfiles-1-edit" else edit == "new version and checksum"
+    assert guard_accepts(pr_head, branch) is expected
 
 
 @pytest.mark.parametrize("path", sorted((*ROOT.glob(f"{DATA}/bin/*.toml"), *ROOT.glob(f"{DATA}/ai/plugins/*.toml"))))

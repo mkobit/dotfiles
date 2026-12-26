@@ -62,6 +62,15 @@ It passes only catalog and report data to a fresh publication runner.
 The publication job obtains `BIN_UPDATER_TOKEN` from the `binary-updater` environment.
 It opens or refreshes PRs. Required builds start automatically and merge is manual.
 
+### Catalog guard
+
+The required check `Validate catalog updates` runs `catalog_guard.py` from the trusted base commit.
+
+* On `renovate/` and `automation/` branches, a changed catalog can have only a new version and its new pins.
+* On other branches, a person can also edit metadata and comments, and add or delete a catalog.
+  Each changed catalog must stay valid, and a new version needs new pins.
+  A review must approve these PRs, so do not enable auto-merge for them.
+
 ### Companion releases
 
 A table below `bin.<tool>` that has a `version` and `releases` is a companion group.
@@ -71,7 +80,7 @@ Each companion must use the same repository and tag format as its tool.
 Each configured asset must be in the release and have a checksum in one of the release checksum manifests.
 If not, the updater does not change that catalog and reports a failure.
 It does not select an older release.
-The pull request guard and the publisher permit changes only to the versions and checksums of the trusted catalog, and all versions must agree.
+On updater branches, the [pull request guard](#catalog-guard) and the publisher permit changes only to the versions and checksums of the trusted catalog, and all versions must agree.
 `bin-updater-sync` does not support companion releases.
 
 ### AI plugin pin updates
