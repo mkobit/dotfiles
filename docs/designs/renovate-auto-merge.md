@@ -11,11 +11,20 @@
   Renovate updates binaries, mise tools, AI plugins, and uv dependencies.
   Until each dependency moves to Renovate, its current updater keeps it.
 * Updates run weekly with a 21-day release cooldown.
-  SBX and OpenShell run daily with a 2-day cooldown.
+  These tools have a different cooldown, by owner decision:
+
+  | Tool | Cooldown | Run |
+  | :--- | :--- | :--- |
+  | `sbx`, `openshell` | 2 days | Daily |
+  | `agy`, `claude`, `codex` | 5 days | Weekly |
+  | `mise` | 14 days | Weekly |
+  | `bkt` | 60 days | Weekly |
 * Auto-merge is denied by default.
   Only the updates in the [allow list](#allow-list) can use it, and only with the 21-day cooldown and all required checks.
 * A repository that cannot enforce required checks does not use auto-merge.
   This includes private repositories on the current GitHub plan.
+* AI plugins and agent skills never use auto-merge, because of their supply chain risk.
+  Their cooldown is at least 21 days.
 * Other repositories set their own allow list.
   They start with no auto-merge.
 

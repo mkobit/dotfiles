@@ -25,7 +25,6 @@ Its output records `github.workflow_sha` for comparison with runner action-prepa
 
 Dependabot waits 21 days before proposing Actions version updates and maintains matching lock entries.
 Security updates are exempt from this cooldown, and manual workflow or lock edits require review regardless of release age.
-The uv cooldown remains 14 days.
 
 ## Local actions and coverage
 
@@ -95,7 +94,7 @@ Cooldowns come from the same update policy, keyed by `ai-plugin-<name>`.
 ### Claude native updates
 
 Claude keeps its native vendor download URLs.
-The updater uses [official GitHub releases](https://github.com/anthropics/claude-code/releases) for release dates and notes, with a seven-day minimum age.
+The updater uses [official GitHub releases](https://github.com/anthropics/claude-code/releases) for release dates and notes, with a five-day minimum age.
 It reads all configured platform checksums from the selected version's vendor manifest before it writes the catalog.
 The manifest must match the selected version, contain each configured platform, name the `claude` binary, and provide valid SHA256 checksums.
 Vendor manifest requests do not receive GitHub credentials.

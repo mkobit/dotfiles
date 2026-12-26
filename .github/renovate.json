@@ -41,26 +41,12 @@
       "minimumReleaseAge": "21d"
     },
     {
-      "matchManagers": [
-        "dockerfile"
-      ],
-      "matchUpdateTypes": [
-        "digest"
-      ],
-      "minimumReleaseAge": "14d"
-    },
-    {
       "matchFileNames": [
         "src/chezmoi/.chezmoidata/bin/agy.toml",
+        "src/chezmoi/.chezmoidata/bin/claude.toml",
         "src/chezmoi/.chezmoidata/bin/codex.toml"
       ],
       "minimumReleaseAge": "5d"
-    },
-    {
-      "matchFileNames": [
-        "src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml"
-      ],
-      "minimumReleaseAge": "10d"
     },
     {
       "matchFileNames": [
@@ -71,7 +57,7 @@
     },
     {
       "matchFileNames": [
-        "src/chezmoi/.chezmoidata/bin/zellij.toml"
+        "src/chezmoi/.chezmoidata/bin/mise.toml"
       ],
       "minimumReleaseAge": "14d"
     },
@@ -79,7 +65,6 @@
       "matchFileNames": [
         "src/chezmoi/.chezmoidata/bin/fzf.toml",
         "src/chezmoi/.chezmoidata/bin/gh-stack.toml",
-        "src/chezmoi/.chezmoidata/bin/mise.toml",
         "src/chezmoi/.chezmoidata/mise_global_tools.toml",
         ".mise/config.toml"
       ],

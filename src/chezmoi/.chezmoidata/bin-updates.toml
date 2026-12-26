@@ -34,15 +34,13 @@ unpacked_checksum_tools = ["zellij"]
 [bin_updates.tools]
 agy = "5d"
 bkt = "60d"
-claude = "7d"
+claude = "5d"
 codex = "5d"
 fzf = "21d"
-gh-actions-lock = "10d"
 gh-stack = "21d"
-mise = "21d"
+mise = "14d"
 openshell = "2d"
 sbx = "2d"
-zellij = "14d"
 
 # The daily updater handles only the mise tools below. Renovate updates the others.
 # Each request selects the mise backend and release series.

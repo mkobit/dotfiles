@@ -96,19 +96,11 @@
         "internalChecksFilter": "strict"
       },
       {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/agy.toml", "src/chezmoi/.chezmoidata/bin/codex.toml"],
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/agy.toml", "src/chezmoi/.chezmoidata/bin/claude.toml", "src/chezmoi/.chezmoidata/bin/codex.toml"],
         "minimumReleaseAge": "5d"
       },
       {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/claude.toml"],
-        "minimumReleaseAge": "7d"
-      },
-      {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/gh-actions-lock.toml"],
-        "minimumReleaseAge": "10d"
-      },
-      {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/zellij.toml"],
+        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/mise.toml"],
         "minimumReleaseAge": "14d"
       },
       {

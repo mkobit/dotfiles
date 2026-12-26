@@ -27,6 +27,8 @@ updates:
   directory: /src/openshell/images/shared
   schedule:
     interval: weekly
+  cooldown:
+    default-days: 21
   assignees:
   - mkobit
   commit-message:
