@@ -17,9 +17,9 @@
   },
   "schedule": ["* * * * 2"],
   "updateNotScheduled": false,
-  "prConcurrentLimit": 14,
-  "branchConcurrentLimit": 14,
-  "prHourlyLimit": 14,
+  "prConcurrentLimit": 15,
+  "branchConcurrentLimit": 15,
+  "prHourlyLimit": 15,
   "force": {
     "automerge": false,
     "platformAutomerge": false,
