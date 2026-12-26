@@ -3,19 +3,31 @@ minimum_release_age = "21d"
 mise_minimum_release_age = "21d"
 # The live Renovate workflow updates these catalogs. The daily updater skips them.
 renovate_tools = [
+  "agy",
   "bat",
   "btop",
+  "claude",
+  "codex",
   "eza",
   "fd",
   "fzf",
+  "gh-actions-lock",
+  "gh-stack",
+  "hadolint",
   "jq",
   "mise",
+  "nvim",
+  "pi",
   "ripgrep",
   "shellcheck",
   "starship",
   "watchexec",
+  "zellij",
   "zoxide",
 ]
+# These releases publish checksums of the unpacked binary, not of the downloaded file.
+# The checksum job compares the download with the digest from the GitHub API instead.
+unpacked_checksum_tools = ["zellij"]
 
 [bin_updates.tools]
 agy = "5d"

@@ -142,7 +142,14 @@ def release_info(downloads: Downloads, repo: str, tag: str, cooldown: int) -> di
 
 
 def binary_hashes(
-    catalog: Catalog, version: str, repo: str, tag: str, cooldown: int, downloads: Downloads
+    catalog: Catalog,
+    version: str,
+    repo: str,
+    tag: str,
+    cooldown: int,
+    downloads: Downloads,
+    *,
+    unpacked_checksums: bool = False,
 ) -> dict[str, str]:
     release = release_info(downloads, repo, tag, cooldown)
     configured = catalog.download["platforms"]
@@ -156,7 +163,7 @@ def binary_hashes(
     if len(assets) != len(by_name):
         raise ValueError("Duplicate release asset names")
     manifest = by_name.get("SHA256SUMS")
-    if manifest is None:
+    if manifest is None and not unpacked_checksums:
         manifest = find_checksum_manifest_asset(assets)
     published = {}
     if manifest is not None:
@@ -179,6 +186,9 @@ def binary_hashes(
         sha = downloads.compute_asset_hash(url)
         if manifest is not None and sha != published.get(filename, "").lower():
             raise ValueError(f"Release manifest checksum mismatch: {filename}")
+        digest = asset.get("digest")
+        if (digest is not None or unpacked_checksums) and digest != f"sha256:{sha}":
+            raise ValueError(f"GitHub asset digest mismatch: {filename}")
         hashes[platform] = sha
 
     # Ignore counters and other mutable release fields. Recheck only assets used
@@ -298,7 +308,15 @@ def sync(path: str, baseline: str, client: httpx2.Client, *, github_api_token: s
             sha = downloads.compute_asset_hash(archive_url(repo, ref))
             content = update_pin_content(before, catalog.name, version, ref, sha)
         else:
-            hashes = binary_hashes(catalog, version, repo, tag, cooldown, downloads)
+            hashes = binary_hashes(
+                catalog,
+                version,
+                repo,
+                tag,
+                cooldown,
+                downloads,
+                unpacked_checksums=catalog.name in policy.get("unpacked_checksum_tools", []),
+            )
             content = update_catalog_content(before, version, hashes)
         validate_update(path, before, content)
         with catalog_directory(path) as (current_directory, _):
