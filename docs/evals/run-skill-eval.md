@@ -5,6 +5,7 @@ Use a disposable guest for a live trial. Keep unrelated credentials out of the g
 The `--guest` option creates and deletes the guest for you. See [Guest trials](#guest-trials).
 See [Membership logins in guests](guest-logins.md) for the guest type that works with each agent.
 Install Git and uv. For a trial on the host, also install the runner CLI: Codex CLI (default, pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)) or Antigravity CLI (`agy`). In a guest, the agent CLI comes from the guest image.
+The default case, `mise-writing/split-root-tasks`, has [command checks](#command-checks), so it needs OpenShell also when the agent runs on the host.
 The runner records the Codex version that ran as `codex_version_actual` in `provenance.json`, and warns if it is not the catalog version.
 uv uses the checkout's lockfile for Python dependencies.
 The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` without conflicting with a global `exclude-newer` setting or modifying the shared `.venv`.
@@ -70,6 +71,7 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    Later [user turns](portable-case-format.md#user-turns) have their own files, such as `codex.turn-2.jsonl`.
    `turns/1/` and the directories after it keep what the [check engine](portable-case-format.md#check-engine) reads for each turn.
    A case with [mocked commands](portable-case-format.md#mocked-commands) also has `calls.jsonl`. A guest trial has its network log, `sbx-policy-log.json` or `openshell.log`.
+   A case with [command checks](#command-checks) also has `guest-commands/` with the results and the network log of that guest.
    `provenance.json` records the version and SHA-256 of the check engine.
    The command prints a short [trial record](#trial-record).
    It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
@@ -164,6 +166,15 @@ The runner does not copy the host environment into the guest, and it does not an
 A guest failure is a runner error (exit 2). If the runner cannot delete a guest, it prints the guest name and the command to remove it.
 The runner also deletes its guests after Ctrl-C, SIGTERM, or a closed terminal.
 SIGKILL or a stopped computer leaves the guests. Then check `sbx ls` or `openshell sandbox list -g openshell-microvm` for `eval-` guests.
+
+## Command checks
+
+A case with a [`guest-command` check](portable-case-format.md#commands-in-a-guest) needs the gateway and the `dotfiles-openshell-sandbox:local` image from the [OpenShell setup](../openshell-bootstrap.md).
+This applies to each runner and each `--guest` value, because the commands never run on the host or in the guest of the agent.
+If OpenShell is not ready, the run stops before the agent starts.
+
+After the agent is done, the runner creates a guest with no provider and the [policy for command checks](../../src/openshell/policies/evals/check-command.yaml), runs the commands, and deletes the guest.
+A stop signal also deletes this guest. If the agent runs on the host, the signal stops the agent too.
 
 ## Trial record
 

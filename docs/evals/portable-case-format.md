@@ -55,9 +55,10 @@ Invalid regexes fail case loading. A missing `response.txt` fails a response che
 | `command-called` | The agent called the mocked `command` with arguments that match the regex `pattern`. |
 | `command-not-called` | The agent did not call the mocked `command` with arguments that match the regex `pattern`. |
 | `command-order` | A call that matches `first` comes before the first call that matches `then`. It also passes if no call matches `then`. Both are tables with a `command` and a `pattern`. |
+| `guest-command` | The command in `run` exits with 0, and its standard output matches the regex `pattern`. See [Commands in a guest](#commands-in-a-guest). |
 
-The checks read files, the response text, and the recorded calls. They do not run commands from the workspace.
-Any check can also have a [`turn`](#user-turns).
+The checks read files, the response text, and the recorded calls. No check runs a command from the workspace on the host.
+Any check except `guest-command` can also have a [`turn`](#user-turns).
 An unsupported check type or an unknown field fails preparation.
 
 Prefer a file check or a command check when it can show the result.
@@ -139,6 +140,26 @@ A case with mocks runs only in a [guest](run-skill-eval.md#guest-trials).
 A mock is not a boundary. An agent can go around it with a full path or a direct API call, and the check does not see that. The guest network policy is the boundary.
 The mock does not record standard input.
 
+## Commands in a guest
+
+Use `guest-command` when only a command can show the result, for example that a changed task runs.
+
+```toml
+[[checks]]
+type = "guest-command"
+run = ["mise", "run", "check:format"]
+pattern = '^format-ok$'
+```
+
+`run` is a list of arguments, not a shell line. Case matters in `pattern`, and `^` and `$` match at each line.
+The files come from an agent, so the command runs only in a separate OpenShell guest that has no login and no network.
+The guest starts after the last turn and gets a copy of the final workspace. A command does not change the files that other checks read.
+The commands of a case run in order in one guest, and checks with the same `run` share one run. After a stopped command, the next command gets a new guest.
+
+A command fails the check if it takes more than 60 seconds. The runner keeps the first 64 KiB of the standard output.
+If the guest does not answer or does not have the program, the trial is a runner error.
+The commands need the [OpenShell setup](run-skill-eval.md#command-checks) for each runner and each `--guest` value.
+
 ## Check engine
 
 The [check engine](../../src/python/dotfiles_eval/dotfiles_eval/checks.py) decides pass or fail for all runners.
@@ -147,7 +168,7 @@ The runner uses the engine from the current checkout, not from the case revision
 You can also run it as a script:
 
 ```sh
-python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> [response-file] [--calls <calls-file>] [--turns <directory>]
+python3 src/python/dotfiles_eval/dotfiles_eval/checks.py <manifest> <workspace> [response-file] [--calls <calls-file>] [--turns <directory>] [--guest-commands <results-file>]
 ```
 
 The turns directory has one directory for each turn, such as `1/`. Each one can have `workspace/`, `response.txt`, and `calls.jsonl`.
@@ -156,6 +177,8 @@ The turns directory has one directory for each turn, such as `1/`. Each one can 
 # A trial directory, such as trials/1, has this layout.
 python3 src/python/dotfiles_eval/dotfiles_eval/checks.py ../../case.toml workspace response.txt --turns turns
 ```
+
+The engine does not run the commands of `guest-command` checks. It reads their results, and the check run is invalid without them.
 
 It prints a JSON result for each check.
 It exits with 0 if all checks pass, 1 if a check fails, or 2 if the check run is invalid.
