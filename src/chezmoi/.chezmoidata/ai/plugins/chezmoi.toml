@@ -1,7 +1,8 @@
 [ai.plugins.chezmoi]
-# renovate: datasource=github-releases depName=mkobit/chezmoi-skills extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
+# renovate: datasource=github-releases depName=mkobit/chezmoi-skills extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "0.0.1"
 repo = "mkobit/chezmoi-skills"
+tag_format = "{version}"
 # Pin a commit until the upstream repository publishes its first release.
 ref = "93029bee6ac1b912019fced0a30598a51f2f8ecd"
 sha256 = "fbc052688fbbf10567bb8a9222406f779596e7fb07e091db58114e5c40da8b52"

@@ -68,7 +68,8 @@ The required check `Validate catalog updates` runs `catalog_guard.py` from the t
 * On `renovate/` and `automation/` branches, a changed catalog can have only a new version and its new pins.
 * On other branches, a person can also edit metadata and comments, and add or delete a catalog.
   Each changed catalog must stay valid, and a new version needs new pins.
-  A review must approve these PRs, so do not enable auto-merge for them.
+  A person must review these PRs.
+  GitHub does not enforce this review, so do not enable auto-merge for them.
 
 ### Companion releases
 
