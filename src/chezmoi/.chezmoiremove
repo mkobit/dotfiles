@@ -16,5 +16,6 @@
 .codex/hooks.json
 .pi/agent/extensions/beads-collector.ts
 
-# Unused command cache tool
+# Unused command cache tool and Dockerfile linter
 .local/bin/bkt
+.local/bin/hadolint

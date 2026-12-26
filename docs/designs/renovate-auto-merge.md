@@ -68,7 +68,6 @@ A binary that is not in the allow list is manual.
 | `betterleaks` | It is a security control |
 | `delta` | Git starts it for each diff |
 | `nvim` | It loads plugins and is the default editor |
-| `hadolint` | CI does not run it |
 | `chafa` | Its catalog has no Renovate annotation |
 | `claude`, `codex`, `agy`, `pi` | Agents can read credentials and change code |
 | `sbx`, `openshell` | They are the sandbox boundary |
