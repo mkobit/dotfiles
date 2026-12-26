@@ -18,7 +18,6 @@
   | `sbx`, `openshell` | 2 days | Daily |
   | `agy`, `claude`, `codex` | 5 days | Weekly |
   | `mise` | 14 days | Weekly |
-  | `bkt` | 60 days | Weekly |
 * Auto-merge is denied by default.
   Only the updates in the [allow list](#allow-list) can use it, and only with the 21-day cooldown and all required checks.
 * A repository that cannot enforce required checks does not use auto-merge.
@@ -69,7 +68,6 @@ A binary that is not in the allow list is manual.
 | `betterleaks` | It is a security control |
 | `delta` | Git starts it for each diff |
 | `nvim` | It loads plugins and is the default editor |
-| `bkt` | It stores command output, and has a 60-day cooldown |
 | `hadolint` | CI does not run it |
 | `chafa` | Its catalog has no Renovate annotation |
 | `claude`, `codex`, `agy`, `pi` | Agents can read credentials and change code |

@@ -51,9 +51,6 @@ installation_method = "github_releases"
 [data.local.bin.betterleaks]
 installation_method = "none"
 
-[data.local.bin.bkt]
-installation_method = "github_releases"
-
 [data.local.bin.btop]
 installation_method = "github_releases"
 

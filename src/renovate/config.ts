@@ -3,7 +3,6 @@ const catalogs = {
     "agy",
     "bat",
     "betterleaks",
-    "bkt",
     "btop",
     "claude",
     "codex",

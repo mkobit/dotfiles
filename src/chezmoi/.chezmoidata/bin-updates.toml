@@ -37,7 +37,6 @@ unpacked_checksum_tools = ["zellij"]
 
 [bin_updates.tools]
 agy = "5d"
-bkt = "60d"
 claude = "5d"
 codex = "5d"
 fzf = "21d"

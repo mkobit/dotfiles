@@ -250,7 +250,6 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
         "zoxide",
         "eza",
         "btop",
-        "bkt",
         "pi",
     ):
         assert data["local"]["bin"][enabled_bin]["installation_method"] == "github_releases"

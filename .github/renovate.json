@@ -71,12 +71,6 @@
       "minimumReleaseAge": "21d"
     },
     {
-      "matchFileNames": [
-        "src/chezmoi/.chezmoidata/bin/bkt.toml"
-      ],
-      "minimumReleaseAge": "60d"
-    },
-    {
       "matchManagers": [
         "mise",
         "custom.regex"
