@@ -5,7 +5,7 @@
 Both pilots use the [repository configuration](../../.github/renovate.json) for dependency extraction and release policy.
 Each pilot also loads a checked-in global configuration that controls what Renovate can do with its token.
 The dry run uses [config.ts](config.ts) to force dry-run mode and allow the catalog helper with a read-only token.
-The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the mise binary catalog, and the Python dependencies, and to allow no post-upgrade commands.
+The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, some binary catalogs, and the Python dependencies, and to allow no post-upgrade commands.
 Keep these two global configurations separate so a change to the dry-run helper or its command allowlist cannot grant that helper access to the live token.
 
 ## Dry-run image
@@ -73,9 +73,9 @@ See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/dep
 
 The [Renovate live pilot](../../.github/workflows/renovate-live.yml) runs on Tuesdays at 14:23 UTC.
 You can also dispatch it from `main`.
-It can have five open PRs with the `dependencies` label.
+It can have six open PRs with the `dependencies` label.
 It groups the uv runtime pins and refreshes the mise lock.
-See [Catalog checksums](#catalog-checksums) for the mise binary and [Python dependencies](#python-dependencies) for `uv.lock`.
+See [Catalog checksums](#catalog-checksums) for the binary catalogs and [Python dependencies](#python-dependencies) for `uv.lock`.
 Both Renovate auto-merge settings are off.
 The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.
 The 21-day release age filter and the repository's required CI checks still apply.
@@ -99,7 +99,7 @@ To verify the pilot, confirm that the run opens at most one PR for each group un
 Check that the dedicated App is the author and that the PR has the `dependencies` label and no auto-merge request.
 Check that the uv PR changes only the uv pin in `.mise/config.toml`, the uv pin in `src/chezmoi/.chezmoidata/mise_global_tools.toml`, and the uv entries in `.mise/mise.lock`.
 Check that both pins and the lock use the same version, that the lock contains entries for all seven platforms, and that the required CI checks run.
-Check that the mise PR changes only the version and the four checksums in `src/chezmoi/.chezmoidata/bin/mise.toml`.
+Check that the mise PR and the command-line tools PR change only versions and checksums in `src/chezmoi/.chezmoidata/bin/`.
 These checks are part of the pilot review.
 A successful run with no eligible update does not verify PR publication.
 To pause the pilot, disable the live workflow in GitHub Actions.
@@ -118,6 +118,8 @@ Do not set `UV_EXCLUDE_NEWER` in the live config: uv writes it to `uv.lock`, and
 Look at the changes to indirect dependencies before you merge.
 
 ### Catalog checksums
+
+`mise` gets its own PR. The other catalogs share one PR, `command-line tools`, and a major version gets its own PR.
 
 Renovate changes only the version in a binary catalog. Three jobs keep the write token away from downloaded files:
 

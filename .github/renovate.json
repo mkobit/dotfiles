@@ -4,7 +4,7 @@
   "prConcurrentLimit": 3,
   "prHourlyLimit": 1,
   "internalChecksFilter": "strict",
-  "minimumReleaseAge": "7d",
+  "minimumReleaseAge": "21d",
   "includePaths": [
     "pyproject.toml",
     "src/python/*/pyproject.toml",
