@@ -19,7 +19,7 @@
   version = "1.4.5"
 
   [mise.global_tools.node]
-  # renovate: datasource=node-version depName=node extractVersion=^(?<version>22\.[0-9]{1,9}\.[0-9]{1,9})$
+  # renovate: datasource=node-version depName=node extractVersion=^v(?<version>22\.[0-9]{1,9}\.[0-9]{1,9})$
   version = "22.23.5"
 
   [mise.global_tools.uv]
