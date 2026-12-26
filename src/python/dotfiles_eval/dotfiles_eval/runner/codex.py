@@ -9,6 +9,7 @@ from dotfiles_eval.record import StagedSkill, TrialRecord
 from dotfiles_eval.runner.cli import ReadStream, finish, run_in_guest
 from dotfiles_eval.runner.codex_events import read_stream
 from dotfiles_eval.runner.guest import GuestEnvironment
+from dotfiles_eval.runner.host import run_agent
 from dotfiles_eval.runner.turn import Turn
 
 # The guest is the boundary, so only there can Codex run without its own sandbox and approvals.
@@ -77,7 +78,7 @@ def run_codex(
     process_problem = None
     with (run_dir / f"{name}.jsonl").open("wb") as events, (run_dir / f"{name}.stderr").open("wb") as stderr:
         try:
-            code = subprocess.run(
+            code = run_agent(
                 [
                     "codex",
                     "-a",
@@ -99,8 +100,7 @@ def run_codex(
                 stdout=events,
                 stderr=stderr,
                 timeout=timeout,
-                check=False,
-            ).returncode
+            )
         except subprocess.TimeoutExpired:
             process_problem = f"codex exec did not finish in {timeout} seconds"
         else:

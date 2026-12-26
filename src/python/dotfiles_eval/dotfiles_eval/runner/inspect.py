@@ -23,6 +23,7 @@ from dotfiles_eval.record import CANDIDATE, RECORD_KEY, Outcome, Tokens, TrialRe
 from dotfiles_eval.report import TrialResult, exit_status, report
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, commands, mocks
 from dotfiles_eval.runner.guest.base import on_start_error
+from dotfiles_eval.runner.host import stop_agents
 from dotfiles_eval.runner.limits import UsageLimitError, limit_behind
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
 from dotfiles_eval.schema import Mock, PortableCase, load_case
@@ -187,7 +188,11 @@ async def _run_on_host(
     choice: ModelChoice,
 ) -> None:
     async def in_thread(turn: Turn, part: TrialRecord) -> None:
-        await asyncio.to_thread(execute, turn, part)
+        try:
+            await asyncio.to_thread(execute, turn, part)
+        except asyncio.CancelledError:
+            stop_agents()
+            raise
 
     async def snapshot(target: Path) -> None:
         await asyncio.to_thread(shutil.copytree, trial_dir / "workspace", target, symlinks=True)

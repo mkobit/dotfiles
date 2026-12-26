@@ -2,7 +2,9 @@
 
 import json
 import os
+import signal
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +12,7 @@ import pytest
 import yaml
 from test_arms import git
 from test_claude_runner import RESULT
-from test_guest import Fake, cli_trial, fake
+from test_guest import Fake, cli, cli_trial, fake
 from test_run import CASE, STREAM, files_of, ndjson, record_of, repo, trial
 
 from dotfiles_eval import checks
@@ -47,8 +49,9 @@ def last_check(run: Path) -> dict[str, Any]:
         ("echo wrong", False),
         ("echo ok; exit 3", False),
         ("echo ok >&2", False),
+        ("echo ok; kill -9 $PPID", False),
     ],
-    ids=["right", "wrong-output", "failed-with-the-output", "only-stderr"],
+    ids=["right", "wrong-output", "failed-with-the-output", "only-stderr", "kills-its-limit"],
 )
 def test_command_result_decides_the_check(
     repo: Path, fake: Fake, runner: str, guest: str, script: str, passed: bool
@@ -111,11 +114,19 @@ def test_command_does_not_change_the_checked_files(repo: Path, fake: Fake) -> No
 
 
 @posix
-@pytest.mark.parametrize("run", ['["no-such-tool"]', '["sh", "-c", "kill -9 $PPID"]'], ids=["no-tool", "no-status"])
-def test_guest_that_cannot_run_the_command_is_a_runner_error(repo: Path, fake: Fake, run: str) -> None:
+@pytest.mark.parametrize(
+    ("run", "faults"),
+    [('["no-such-tool"]', ""), ('["true"]', "check-hangs"), ('["true"]', "check-floods")],
+    ids=["no-tool", "guest-hangs", "too-much-output"],
+)
+def test_guest_that_cannot_run_the_command_is_a_runner_error(
+    repo: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch, run: str, faults: str
+) -> None:
+    monkeypatch.setattr(commands, "TIMEOUT", 1)
+    monkeypatch.setattr(commands, "GUEST_MARGIN", 1)
     check = f"\n[[checks]]\ntype = \"guest-command\"\nrun = {run}\npattern = 'x'\n"
 
-    result, files = cli_trial(with_checks(repo, check), "codex", "sbx")
+    result, files = cli_trial(with_checks(repo, check), "codex", "sbx", FAKE_FAULTS=faults)
 
     assert result.exit_code == 2, result.stdout + result.stderr
     assert (record_of(files)["outcome"], record_of(files)["checks"]) == ("runner_error", None)
@@ -126,11 +137,55 @@ def test_guest_that_cannot_run_the_command_is_a_runner_error(repo: Path, fake: F
 def test_command_that_does_not_finish_fails_the_check(repo: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(commands, "TIMEOUT", 1)
 
-    result, run = cli_trial(with_checks(repo, guest_check("sleep 5; echo ok")), "codex", "sbx")
+    slow = guest_check("echo changed > settings.toml; sleep 5; echo ok")
+    after = guest_check("grep -q new settings.toml && echo ok")
+    result, run = cli_trial(with_checks(repo, slow, after), "codex", "sbx")
 
     assert result.exit_code == 1, result.stdout + result.stderr
-    assert "did not finish" in last_check(run)["reason"]
+    stopped, later = record_of(run)["checks"][-2:]
+    assert "time limit" in stopped["reason"]
+    assert later["passed"], "a stopped command must not have an effect on the next one"
     assert fake.guests() == []
+
+
+@posix
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
+@pytest.mark.parametrize("state", ["agent", "check"])
+def test_stop_signal_ends_a_host_run_and_removes_the_check_guest(
+    repo: Path, fake: Fake, tmp_path: Path, number: signal.Signals, state: str
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    hang = 'echo $$ >"$FAKE_ROOT/started"; exec sleep 30'
+    codex = bin_dir / "codex"
+    work = hang if state == "agent" else 'printf %s "$FAKE_STREAM"'
+    codex.write_text(f'#!/bin/sh\n[ "$1" = --version ] && {{ echo "codex-cli 1.0.0"; exit; }}\n{work}\n')
+    codex.chmod(0o755)
+    process = subprocess.Popen(
+        cli("--case", "group/example"),
+        cwd=with_checks(repo, guest_check(hang)),
+        env=os.environ | {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not (fake.root / "started").exists() or not (fake.root / "started").read_text().strip():
+            assert process.poll() is None
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        assert len(fake.guests()) == (0 if state == "agent" else 1)
+        process.send_signal(number)
+        process.communicate(timeout=20)
+    finally:
+        process.kill()
+
+    assert process.returncode != 0
+    assert fake.guests() == []
+    if state == "agent":
+        with pytest.raises(ProcessLookupError):
+            os.kill(int((fake.root / "started").read_text()), 0)
 
 
 @posix

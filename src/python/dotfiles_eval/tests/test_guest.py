@@ -105,6 +105,14 @@ def run(name, command):
     paths = {{"/tmp/eval": str(box), "/tmp/claude-config": str(box / "profile")}}
     command = [part.replace("/tmp/eval", paths["/tmp/eval"]).replace("/tmp/claude-config", paths["/tmp/claude-config"])
                for part in command]
+    if command[0] == "sh" and "exit-status" in command[2]:
+        # A command check.
+        if "check-hangs" in faults:
+            time.sleep(30)
+        if "check-floods" in faults:
+            sys.stdout.write("x" * 1000000)
+            sys.stdout.flush()
+            time.sleep(30)
     if command[0] == "sh" and any(part in ("codex", "claude") for part in command):
         os.environ["PATH"] = command[3] + os.pathsep + os.environ["PATH"]
         fail("exec", 125)
@@ -189,6 +197,18 @@ else:
 """
 
 
+FAKE_TIMEOUT = f"""\
+#!{sys.executable}
+import subprocess, sys
+assert sys.argv[1] == "-k"
+try:
+    code = subprocess.run(sys.argv[4:], timeout=float(sys.argv[3])).returncode
+except subprocess.TimeoutExpired:
+    code = 124
+raise SystemExit(code if code >= 0 else 128 - code)
+"""
+
+
 class Fake:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -198,6 +218,10 @@ class Fake:
             tool = bin_dir / name
             tool.write_text(FAKE_TOOL, encoding="utf-8")
             tool.chmod(0o755)
+        # The guest images have the GNU tool, but macOS does not.
+        limit = bin_dir / "timeout"
+        limit.write_text(FAKE_TIMEOUT, encoding="utf-8")
+        limit.chmod(0o755)
         self.env = {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "FAKE_ROOT": str(root),

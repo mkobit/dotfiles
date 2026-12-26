@@ -217,7 +217,7 @@ def _guest_results(path: Path) -> list[dict[str, Any]]:
 def _check_guest_command(check: dict[str, Any], results: list[dict[str, Any]]) -> tuple[bool, str | None]:
     result = next(result for result in results if result["run"] == check["run"])
     if result["exit_code"] is None:
-        return False, "the command did not finish in time"
+        return False, "the time limit or a kill signal stopped the command"
     if result["exit_code"] != 0:
         return False, f"exit status {result['exit_code']}"
     return re.search(check["pattern"], result["stdout"], re.MULTILINE) is not None, None
