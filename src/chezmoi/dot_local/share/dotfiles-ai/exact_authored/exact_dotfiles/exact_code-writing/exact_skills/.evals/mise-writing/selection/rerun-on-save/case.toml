@@ -9,10 +9,11 @@ Keep the render command the same.
 name = "mise-writing"
 source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
 
+# The path or a glob that contains it.
 [[checks]]
 type = "file-matches"
 file = ".mise/config.toml"
-pattern = '\bsources\s*=\s*\[?\s*["\x27](\./)?docs/guide\.md["\x27]'
+pattern = '^[^#\n]*\bsources\s*=[^\]=]*["\x27](\./)?docs/(\*\*/)?(\*\*?|(guide|\*)\.md)["\x27]'
 
 [[checks]]
 type = "toml-equals"

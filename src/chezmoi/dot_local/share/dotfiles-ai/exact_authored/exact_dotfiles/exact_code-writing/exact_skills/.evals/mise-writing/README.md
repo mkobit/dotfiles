@@ -13,3 +13,5 @@ These portable cases apply the `mise-writing` skill to synthetic projects. See [
 The checks read the final files. They do not run tasks or start a watcher. They do not prove that mise discovers the tasks and profile, that a task script runs without an error, that the shared setting is in effect, or that the watcher responds to edits.
 
 The portable cases do not cover local override paths and their lockfiles, use of `mise install --locked` in CI, preservation of task arguments or exit status, or cross-project task discovery.
+
+The cases above name the skill in the prompt. See the [selection cases](selection/README.md) for requests that do not.

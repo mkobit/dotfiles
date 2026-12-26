@@ -1,2 +1,2 @@
 [tasks]
-test = "echo tests-ok"
+test = "sh test/run.sh"
