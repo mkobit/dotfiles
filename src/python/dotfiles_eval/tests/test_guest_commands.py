@@ -161,23 +161,64 @@ def is_running(pid: int) -> bool:
     return True
 
 
-@posix
-def test_agent_does_not_start_after_a_stop(tmp_path: Path) -> None:
-    # The stop applies to the whole process, so use a new one.
-    script = """
+def assert_no_process_stays(pids: list[int]) -> None:
+    # The system can need a moment to remove a killed process.
+    deadline = time.monotonic() + 5
+    while any(is_running(pid) for pid in pids) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert [pid for pid in pids if is_running(pid)] == []
+
+
+# The stop flag and the signals apply to the whole process, so use a new one for each test.
+RUN_AGENT = """
 import os, sys
-from contextlib import suppress
 from pathlib import Path
 from dotfiles_eval.runner.host import run_agent, stop_agents
 
-stop_agents()
-with open(os.devnull, "wb") as null, suppress(RuntimeError):
-    run_agent(["touch", "started"], cwd=Path(sys.argv[1]), env=dict(os.environ), stdout=null, stderr=null, timeout=10)
+if sys.argv[1] == "stopped":
+    stop_agents()
+with open(os.devnull, "wb") as null:
+    run_agent(sys.argv[3:], cwd=Path(sys.argv[2]), env=dict(os.environ), stdout=null, stderr=null, timeout=2)
 """
-    done = subprocess.run([sys.executable, "-c", script, tmp_path], capture_output=True, check=False, timeout=30)
 
-    assert done.returncode == 0, done.stderr.decode()
+
+def run_agent_process(state: str, cwd: Path, *command: str, path: str = os.environ["PATH"]) -> None:
+    argv = [sys.executable, "-c", RUN_AGENT, state, str(cwd), *command]
+    done = subprocess.run(argv, env=os.environ | {"PATH": path}, capture_output=True, check=False, timeout=20)
+    assert done.returncode != 0
+
+
+@posix
+def test_agent_does_not_start_after_a_stop(tmp_path: Path) -> None:
+    run_agent_process("stopped", tmp_path, "touch", "started")
+
     assert not (tmp_path / "started").exists()
+
+
+@posix
+def test_timeout_kills_the_agent_and_its_children(tmp_path: Path) -> None:
+    # The parent of the first `sleep` ends, so only its process group connects it to the agent.
+    orphan = "(sleep 30 & echo $! >>pids)"
+    own_session = f'{sys.executable} -c \'import os; os.setsid(); os.execvp("sleep", ["sleep", "30"])\' &'
+
+    run_agent_process("runs", tmp_path, "sh", "-c", f"echo $$ >pids; {orphan}; {own_session} echo $! >>pids; wait")
+
+    pids = [int(pid) for pid in (tmp_path / "pids").read_text().split()]
+    assert len(pids) == 3
+    assert_no_process_stays(pids)
+
+
+@posix
+def test_second_interrupt_does_not_keep_the_agent(tmp_path: Path) -> None:
+    ps = tmp_path / "bin/ps"
+    ps.parent.mkdir()
+    ps.write_text("#!/bin/sh\nkill -INT $PPID\nexec sleep 1\n")
+    ps.chmod(0o755)
+
+    path = f"{ps.parent}{os.pathsep}{os.environ['PATH']}"
+    run_agent_process("runs", tmp_path, "sh", "-c", "echo $$ >pids; exec sleep 30", path=path)
+
+    assert_no_process_stays([int((tmp_path / "pids").read_text())])
 
 
 @posix
@@ -215,12 +256,7 @@ def test_stop_signal_ends_a_host_run_and_removes_the_check_guest(
     assert process.returncode != 0
     assert fake.guests() == []
     if state == "agent":
-        pids = [int(pid) for pid in (fake.root / "started").read_text().split()]
-        # The system can need a moment to remove a killed process.
-        deadline = time.monotonic() + 5
-        while any(is_running(pid) for pid in pids) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert [pid for pid in pids if is_running(pid)] == []
+        assert_no_process_stays([int(pid) for pid in (fake.root / "started").read_text().split()])
 
 
 @posix
