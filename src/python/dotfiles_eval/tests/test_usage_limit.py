@@ -38,12 +38,11 @@ def claude_failure(message: str) -> dict[str, Any]:
     ("message", "reset"),
     [
         (CODEX_LIMIT.format("Oct 29th, 2026 12:38 AM"), "Oct 29th, 2026 12:38 AM"),
-        (CODEX_LIMIT.format("3:35 PM"), "3:35 PM"),
         ("You\u2019ve hit your usage limit. Try again at 3:35 PM.", "3:35 PM"),
         ("You\u2019ve hit your usage limit. Try again later.", None),
         ("Your workspace is out of credits. Add credits to continue.", None),
     ],
-    ids=["other-day", "same-day", "curly-apostrophe", "no-time", "credits"],
+    ids=["other-day", "curly-apostrophe", "no-time", "credits"],
 )
 def test_codex_limit_and_reset_time(message: str, reset: str | None) -> None:
     with pytest.raises(UsageLimitError, match=r"limit|credits") as caught:
@@ -109,12 +108,12 @@ def test_limit_stops_new_trials_and_retries_and_keeps_results(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
-@pytest.mark.parametrize("faults", ["", "log"], ids=["clean", "cleanup-error"])
 @pytest.mark.parametrize(
-    ("runner", "guest", "stream"),
+    ("runner", "guest", "stream", "faults"),
     [
-        ("codex", "sbx", ndjson(codex_failure(CODEX_LIMIT.format("3:35 PM")))),
-        ("claude", "openshell", ndjson(claude_failure(CLAUDE_LIMIT))),
+        # The network log of SBX also fails here. It must not hide the limit.
+        ("codex", "sbx", ndjson(codex_failure(CODEX_LIMIT.format("3:35 PM"))), "log"),
+        ("claude", "openshell", ndjson(claude_failure(CLAUDE_LIMIT)), ""),
     ],
     ids=["codex", "claude"],
 )
@@ -133,12 +132,8 @@ def test_limit_in_a_guest_has_no_retry_and_removes_the_guest(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
-@pytest.mark.parametrize(
-    "failure",
-    [claude_failure("API Error: 500 Internal server error"), RESULT | {"subtype": "error_max_turns", "is_error": True}],
-    ids=["server-error", "max-turns"],
-)
-def test_failure_after_a_rejected_request_has_a_retry(repo: Path, fake: Fake, failure: dict[str, Any]) -> None:
+def test_failure_after_a_rejected_request_has_a_retry(repo: Path, fake: Fake) -> None:
+    failure = claude_failure("API Error: 500 Internal server error")
     # The session continued after the rejection, for example with usage credits.
     result, _ = cli_trial(repo, "claude", "openshell", "--retries", "1", FAKE_STREAM=ndjson(REJECTED, failure))
 

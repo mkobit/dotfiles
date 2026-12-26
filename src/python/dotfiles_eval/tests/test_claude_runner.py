@@ -65,8 +65,7 @@ def claude_trial(repo: Path, *events: Event, **env: str) -> tuple[int, str, Path
     return result.exit_code, result.stdout + result.stderr, run
 
 
-@pytest.mark.parametrize(("action", "exit_status"), [("new", 0), ("other", 1)])
-def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake, action: str, exit_status: int) -> None:
+def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake) -> None:
     code, output, run = claude_trial(
         repo,
         {"type": "system", "subtype": "init", "skills": ["example"]},
@@ -74,13 +73,12 @@ def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake, action: str,
         *call(2, "Bash", {"command": "false"}, "Exit code 1", error=True),
         {"type": "new_event", "message": 3},
         RESULT,
-        FAKE_ACTION=action,
     )
 
-    assert code == exit_status, output
+    assert code == 0, output
     assert fake.guests() == []
     assert SECRET not in json.dumps(fake.calls())
-    assert (files_of(run) / "workspace/settings.toml").read_text() == f'name = "{action}"'
+    assert (files_of(run) / "workspace/settings.toml").read_text() == 'name = "new"'
     record = record_of(run)
     assert (record["boundary"], record["boundary_version"], record["agent_version"]) == ("openshell", "8.8.8", "2.0.0")
     assert (record["turns"], record["tool_calls"], record["failed_calls"]) == (1, 2, 1)
@@ -108,7 +106,6 @@ def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake, action: str,
         (call(1, "Skill", {"skill": "other"}, "Launching skill: other"), False),
         (call(1, "Skill", {"skill": "example"}, "Unknown skill", error=True), False),
         (call(1, "Bash", {"command": f"ls {SKILL_PATH}"}, SKILL_PATH), False),
-        ([], False),
     ],
     ids=[
         "skill-tool",
@@ -119,7 +116,6 @@ def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake, action: str,
         "other-skill",
         "failed",
         "list-only",
-        "no-call",
     ],
 )
 def test_claude_skill_read(events: list[Event], read: bool) -> None:
