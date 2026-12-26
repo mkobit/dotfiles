@@ -53,6 +53,7 @@ def load_plugin_pins(directory: Path, policy: Mapping[str, Any]) -> Sequence[Plu
                     version=data["version"],
                     repo=data["repo"],
                     ref=data["ref"],
+                    tag_format=data.get("tag_format", "v{version}"),
                     sha256=str(data.get("sha256", "")),
                     minimum_release_age=configured_age(policy, name),
                     platforms={},
