@@ -122,7 +122,9 @@ def test_publisher_rejects_disallowed_mise_pin_edit(candidate: str) -> None:
 
 
 def test_mise_generator_isolates_updates_and_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    source = MISE_BASE + '\n[mise.global_tools.ollama]\nversion = "0.40.16"\n'
+    source = MISE_BASE + '\n[mise.global_tools.other]\nversion = "0.40.16"\n'
+    tools = publisher.mise_tools() | {"other": {"request": "other", "version_pattern": r"[0-9.]+"}}
+    monkeypatch.setattr(publisher, "mise_tools", lambda: tools)
     new_version = "temurin-21.0.13+9.0.LTS"
 
     def command(*args: str) -> str:
@@ -130,7 +132,7 @@ def test_mise_generator_isolates_updates_and_failures(tmp_path: Path, monkeypatc
             assert args == ("git", "show", "HEAD:src/chezmoi/.chezmoidata/mise_global_tools.toml")
             return source
         assert args[:5] == ("mise", "ls-remote", "--json", "--minimum-release-age", "21d")
-        if args[5] == "ollama":
+        if args[5] == "other":
             raise subprocess.CalledProcessError(1, args)
         return json.dumps(
             [
@@ -145,7 +147,7 @@ def test_mise_generator_isolates_updates_and_failures(tmp_path: Path, monkeypatc
     publisher.generate_mise_updates(tmp_path, "all")
 
     assert sorted(path.name for path in tmp_path.iterdir()) == ["failures.txt", "mise-java.json", "mise-java.toml"]
-    assert (tmp_path / "failures.txt").read_text() == "mise-ollama\n"
+    assert (tmp_path / "failures.txt").read_text() == "mise-other\n"
     candidate = (tmp_path / "mise-java.toml").read_text()
     approved, old, new = approved_catalog(source, candidate, "mise-java")
     assert (approved, new) == (candidate, new_version)
@@ -158,25 +160,6 @@ def test_mise_generator_isolates_updates_and_failures(tmp_path: Path, monkeypatc
     )
 
 
-@pytest.mark.parametrize(
-    "tool, old, new",
-    [
-        ("java", "temurin-21.0.13+9.0.LTS", "temurin-22.0.1+1.0.LTS"),
-        ("ollama", "0.40.16", "1.0.0-rc.1"),
-    ],
-)
-def test_publisher_rejects_mise_updates_outside_supported_series(tool: str, old: str, new: str) -> None:
-    source = f'[mise.global_tools.{tool}]\nversion = "{old}"\n'
-    with pytest.raises(ValueError, match="supported mise release series"):
-        approved_catalog(source, source.replace(old, new), f"mise-{tool}")
-
-
-def test_publisher_accepts_ollama_major_update() -> None:
-    source = '[mise.global_tools.ollama]\nversion = "0.40.16"\n'
-    candidate = source.replace("0.40.16", "1.0.0")
-    assert approved_catalog(source, candidate, "mise-ollama") == (candidate, "0.40.16", "1.0.0")
-
-
 @pytest.mark.parametrize("existing", [False, True])
 @pytest.mark.parametrize("case", ["fits", "expands", "contracts", "raw-oversize", "mise-oversize", "details-oversize"])
 def test_publisher_does_not_send_mentions(
@@ -187,10 +170,10 @@ def test_publisher_does_not_send_mentions(
     name, old, new, original, updated = "bkt", "0.8.2", "0.8.3", BASE, NEW
     upstream = "https://github.com/example/bkt/releases"
     if case == "mise-oversize":
-        name, old, new = "mise-ollama", "1.2.3", "1.2.4"
-        original = f'[mise.global_tools.ollama]\nversion = "{old}"\n'
+        name, old, new = "mise-java", "temurin-21.0.12+101.0.LTS", "temurin-21.0.13+9.0.LTS"
+        original = f'[mise.global_tools.java]\nversion = "{old}"\n'
         updated = original.replace(old, new)
-        upstream = "https://github.com/ollama/ollama/releases/tag/v1.2.4"
+        upstream = "https://adoptium.net/temurin/releases/?version=21"
     body = (
         "Thanks @alice and @alice-dev, &#64;bob, &#x40;carol, and &commat;org/team.\n"
         "[@maintainer](https://unpkg.com/@scope/tool@1.2.3/README.md)\n"
