@@ -88,3 +88,9 @@ welcome_screen = true
 "alt-slash-toggle-status-bar" = """bind "Alt /" {
             ToggleBars "status-bar"
         }"""
+"alt-question-zellij-keys" = """bind "Alt ?" {
+            Run "termbud" "zellij" "keys" "--wait" {
+                floating true
+                close_on_exit true
+            }
+        }"""
