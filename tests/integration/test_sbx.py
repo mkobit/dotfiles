@@ -572,6 +572,8 @@ def _needs_docker_sign_in(stderr: str) -> bool:
 def test_sbx_installed_ssh_agent_forwarding_is_off(host):
     """Check that guests cannot sign with keys in the host SSH agent."""
     result = host.run("sbx settings get ssh.agentForwardingEnabled")
+    # TODO(dotfiles-dox): Remove skip once sbx allows reading ssh.agentForwardingEnabled signed out
+    # (sbx v0.57.0 requires Docker sign-in on a fresh $HOME).
     if result.rc != 0 and _needs_docker_sign_in(result.stderr):
         pytest.skip("SBX needs a Docker sign-in to read ssh.agentForwardingEnabled")
     assert result.rc == 0, f"Unable to read ssh.agentForwardingEnabled: {result.stderr}"
