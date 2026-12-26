@@ -211,6 +211,7 @@ def test_run_browse_listen_auto_derives_and_cleans_socket(monkeypatch: pytest.Mo
     monkeypatch.setenv("ZELLIJ", "0")
     monkeypatch.setenv("ZELLIJ_SESSION_NAME", "work")
     monkeypatch.setattr("termbud.cli.beads.render_browse_lines", lambda *_a, **_kw: [])
+    monkeypatch.setattr("termbud.cli.beads.resolve_bd_cmd", lambda _r: ["bd"])
 
     captured_cmd: list[str] = []
 
