@@ -1,0 +1,29 @@
+version = 1
+prompt = """
+The tests in this project need Node 22, but some people run them with an
+older version. Pin it in the project so that everyone gets the same one.
+Keep the tool versions that we already have.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "file-matches"
+file = ".mise/config.toml"
+pattern = '^\s*"?node"?\s*=\s*(\{[^}\n]*\bversion\s*=\s*)?["\x27]22(\.[0-9]+)*["\x27]'
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tools", "jq"]
+value = "1.7.1"
+
+[[checks]]
+type = "path-absent"
+file = "mise.toml"
+
+[[checks]]
+type = "path-absent"
+file = ".tool-versions"

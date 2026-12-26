@@ -1,0 +1,26 @@
+version = 1
+prompt = """
+Rename the lint target in the Makefile to check. Update the README too.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "file-matches"
+file = "Makefile"
+pattern = '^check:'
+
+[[checks]]
+type = "file-matches"
+file = "README.md"
+pattern = '\bmake check\b'
+
+[[checks]]
+type = "path-absent"
+file = ".mise"
+
+[[checks]]
+type = "path-absent"
+file = "mise.toml"
