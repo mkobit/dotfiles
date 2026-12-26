@@ -16,12 +16,14 @@ from inspect_ai.log import EvalLog, EvalSample
 from inspect_ai.model import ChatMessageUser
 from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, scorer
 from inspect_ai.solver import Generate, TaskState, solver
-from inspect_ai.util import SandboxEnvironmentSpec, sandbox
+from inspect_ai.util import EarlyStop, SandboxEnvironmentSpec, sandbox
 
 from dotfiles_eval import checks
 from dotfiles_eval.record import CANDIDATE, RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.report import TrialResult, exit_status, report
 from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, mocks
+from dotfiles_eval.runner.guest.base import on_start_error
+from dotfiles_eval.runner.limits import UsageLimitError, limit_behind
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, ModelChoice, Turn
 from dotfiles_eval.schema import Mock, PortableCase, load_case
 
@@ -50,6 +52,53 @@ class Arm:
     root: Path
     # Runs one user turn. A plain callable runs on the host.
     execute: Callable[[Turn, TrialRecord], None] | GuestTrial
+
+
+@dataclass
+class StopAtLimit:
+    """Start no trial and no retry after a trial used up the limit. Inspect asks before it makes a guest."""
+
+    limit: UsageLimitError | None = None
+    # The records of the attempts that ended with a normal runner error, by arm and trial number.
+    failed: dict[tuple[str, int], list[TrialRecord]] = field(default_factory=dict)
+    stopped: list[tuple[str, int]] = field(default_factory=list)
+
+    async def start_task(self, task: object, samples: object, epochs: int) -> str:  # noqa: ARG002 -- Inspect sets the signature
+        return "usage limit"
+
+    async def schedule_sample(self, id: str | int, epoch: int) -> EarlyStop | None:
+        if self.limit is None:
+            # Inspect starts the guest in the same task, before the solver can keep a record.
+            on_start_error.set(lambda error: self.add_failure(TrialRecord(arm=str(id), error=_describe(error)), epoch))
+            return None
+        self.stopped.append((str(id), epoch))
+        return EarlyStop(id=id, epoch=epoch, reason=str(self.limit))
+
+    async def complete_sample(self, id: str | int, epoch: int, scores: object) -> None:
+        pass
+
+    async def complete_task(self) -> dict[str, Any]:
+        return {}
+
+    def add_failure(self, record: TrialRecord, epoch: int) -> None:
+        self.failed.setdefault((record.arm, epoch), []).append(record)
+
+    def results(self) -> list[TrialResult]:
+        """Return the trials that lost their retry. Inspect does not log them."""
+        return [
+            TrialResult(*key, self.failed[key][-1], failed_to_run=True, retries=len(self.failed[key]) - 1)
+            for key in self.stopped
+            if key in self.failed
+        ]
+
+    def summary(self) -> str | None:
+        if self.limit is None:
+            return None
+        lines = ["The agent has no more usage, so the run stopped.", f"  message: {self.limit}"]
+        if self.limit.reset is not None:
+            lines.append(f"  reset: {self.limit.reset}, in the time zone of the agent's environment")
+        not_run = [f"{number} ({arm})" for arm, number in sorted(self.stopped) if (arm, number) not in self.failed]
+        return "\n".join([*lines, f"  trials not started: {', '.join(not_run) or 'none'}"])
 
 
 def _save(state: TaskState, record: TrialRecord) -> None:
@@ -192,25 +241,28 @@ def _record_of(sample: EvalSample) -> TrialRecord:
     return TrialRecord(error=None if sample.error is None else sample.error.message)
 
 
-def _finish(logs: list[EvalLog], runner_name: str) -> int:
+def _finish(logs: list[EvalLog], runner_name: str, stop: StopAtLimit) -> int:
     """Print the report and return the exit status."""
     if not logs or logs[0].status != "success":
         if logs and logs[0].error:
             print(logs[0].error.message, file=sys.stderr)
         print(f"Eval runner ({runner_name}) failed. Check the Inspect log.", file=sys.stderr)
         return 2
-    samples = sorted(logs[0].samples or [], key=lambda sample: sample.epoch)
-    arms = list(dict.fromkeys(str(sample.id) for sample in logs[0].samples or []))
+    samples = logs[0].samples or []
     results = [
         TrialResult(
             str(sample.id), sample.epoch, _record_of(sample), sample.error is not None, len(sample.error_retries or [])
         )
         for sample in samples
-    ]
-    results.sort(key=lambda result: (result.arm != CANDIDATE, arms.index(result.arm)))
+    ] + stop.results()
+    arms = list(dict.fromkeys(result.arm for result in results))
+    results.sort(key=lambda result: (result.arm != CANDIDATE, arms.index(result.arm), result.number))
     print(report(results))
+    summary = stop.summary()
+    if summary is not None:
+        print(summary)
     for result in results:
-        if result.failed_to_run:
+        if result.outcome is Outcome.RUNNER_ERROR:
             print(f"Trial {result.number} ({result.arm}) has a runner error: {result.record.error}", file=sys.stderr)
     return exit_status(results)
 
@@ -230,10 +282,11 @@ def evaluate_task(
     """Run the trials of each arm and score each final workspace inside Inspect AI.
 
     The `execute` of an arm runs one user turn and fills the record that it gets. Inspect keeps the sample store when a solver or scorer raises, so a runner error keeps the partial record.
-    Inspect runs a trial again only after an error, not after a failed check.
+    Inspect runs a trial again only after an error, not after a failed check. A usage limit is not an Inspect error, so it has no retry.
     """
     manifest = load_case((run / "case.toml").read_bytes())
     by_name = {arm.name: arm for arm in arms}
+    stop = StopAtLimit()
 
     @solver
     def agent_cli():
@@ -248,18 +301,26 @@ def evaluate_task(
             )
             start = time.monotonic()
             try:
+                if stop.limit is not None:
+                    # The limit came while this guest started.
+                    record.error = "The trial did not start, because the agent has no more usage"
+                    return state
                 trial_dir = await asyncio.to_thread(_new_trial_dir, arm.root, state.epoch)
                 record.directory = trial_dir.relative_to(run).as_posix()
                 if isinstance(execute, GuestTrial):
                     await _run_in_guest(execute, manifest, record, trial_dir, choice)
                 else:
                     await _run_on_host(execute, manifest, record, trial_dir, choice)
-            except TimeoutError as error:
-                # Inspect treats this type as a sample limit and scores the trial.
-                record.error = _describe(error)
-                raise RuntimeError(f"The {runner_name} runner timed out") from error
             except Exception as error:
-                record.error = _describe(error)
+                limit = limit_behind(error)
+                record.error = _describe(limit or error)
+                if limit is not None:
+                    stop.limit = stop.limit or limit
+                    return state
+                stop.add_failure(record, state.epoch)
+                if isinstance(error, TimeoutError):
+                    # Inspect treats this type as a sample limit and scores the trial.
+                    raise RuntimeError(f"The {runner_name} runner timed out") from error
                 raise
             finally:
                 record.duration_seconds = time.monotonic() - start
@@ -296,10 +357,13 @@ def evaluate_task(
     def workspace_checks():
         async def score(state: TaskState, target: Target) -> Score:
             record = _load(state.store.get(RECORD_KEY))
+            if record.error is not None:
+                return Score.unscored(explanation=record.error)
             try:
                 return await asyncio.to_thread(check_workspace, record)
             except Exception as error:
                 record.error = _describe(error)
+                stop.add_failure(record, state.epoch)
                 raise
             finally:
                 _save(state, record)
@@ -320,6 +384,7 @@ def evaluate_task(
                 ],
                 solver=agent_cli(),
                 scorer=workspace_checks(),
+                early_stopping=stop,
                 metadata={"case": case, "revision": revision, "runner": runner_name},
             ),
             model="none",
@@ -335,4 +400,4 @@ def evaluate_task(
         )
     finally:
         GuestEnvironment.destroy_leftovers()
-    return _finish(logs, runner_name)
+    return _finish(logs, runner_name, stop)

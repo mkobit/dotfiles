@@ -52,9 +52,10 @@ def _models(session: str) -> list[str] | None:
 
 def _reader(turn: Turn, skill: StagedSkill, record: TrialRecord) -> ReadStream:
     def read(data: bytes) -> str | None:
-        problem = read_stream(data, skill, record)
-        turn.remove_earlier_tokens(record)
-        return problem
+        try:
+            return read_stream(data, skill, record)
+        finally:
+            turn.remove_earlier_tokens(record)
 
     return read
 

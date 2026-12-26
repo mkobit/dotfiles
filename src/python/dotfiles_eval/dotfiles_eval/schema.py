@@ -16,7 +16,7 @@ from dotfiles_eval.checks import CASE_FORMAT_VERSION, COMMAND, MAX_KEY_INDEX, PA
 type RelativePath = Annotated[str, StringConstraints(pattern=PATH)]
 type Prompt = Annotated[str, StringConstraints(pattern=r"\S")]
 type CommandName = Annotated[str, StringConstraints(pattern=rf"^{COMMAND.pattern}$")]
-type TomlValue = str | dict[str, TomlValue]
+type TomlValue = str | bool | dict[str, TomlValue]
 type KeyPart = str | Annotated[int, Field(ge=0, le=MAX_KEY_INDEX)]
 
 
