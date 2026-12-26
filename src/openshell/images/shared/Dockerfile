@@ -20,7 +20,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
         openssh-client \
         python3 \
-        tmux \
         xz-utils \
         zsh \
     && rm -rf /var/lib/apt/lists/*
