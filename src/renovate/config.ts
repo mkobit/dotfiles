@@ -62,7 +62,7 @@ export default {
   ),
   customEnvVariables: {
     UV_NO_BUILD: "1",
-    UV_EXCLUDE_NEWER: "14d",
+    UV_EXCLUDE_NEWER: "21d",
     BIN_UPDATER_DRY_RUN_GITHUB_TOKEN: process.env.BIN_UPDATER_DRY_RUN_GITHUB_TOKEN ?? "",
     BIN_UPDATER_TRUSTED_MAIN: process.env.BIN_UPDATER_TRUSTED_MAIN ?? "",
   },
