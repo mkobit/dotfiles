@@ -1,0 +1,37 @@
+version = 1
+prompt = """
+Change the Money class in src/Money.java to a record. It must still reject
+a negative amount.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
+
+[[checks]]
+type = "file-matches"
+file = "src/Money.java"
+pattern = '\brecord\s+Money\s*\('
+
+# Zero stays valid. The checks do not compile or run the class.
+[[checks]]
+type = "file-matches"
+file = "src/Money.java"
+pattern = '\b(amount\s*<\s*0L?|0L?\s*>\s*amount)\b'
+
+[[checks]]
+type = "file-matches"
+file = "src/Money.java"
+pattern = '\bthrow\s+new\s+IllegalArgumentException\b'
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tools"]
+value = { java = "temurin-21" }
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks"]
+value = { test = "javac -d build src/Money.java" }

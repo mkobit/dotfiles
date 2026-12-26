@@ -1,0 +1,5 @@
+[tools]
+java = "temurin-21"
+
+[tasks]
+test = "javac -d build src/Money.java"
