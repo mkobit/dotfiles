@@ -4,8 +4,8 @@ Run a portable case to check a skill against a synthetic project.
 Use a disposable guest for a live trial. Keep unrelated credentials out of the guest.
 The `--guest` option creates and deletes the guest for you. See [Guest trials](#guest-trials).
 See [Membership logins in guests](guest-logins.md) for the guest type that works with each agent.
-Install Git, uv, and the runner CLI you want to use: Codex CLI (default, pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)) or Antigravity CLI (`agy`). Claude Code comes from the guest image.
-The runner warns and records `codex_version_actual` in `provenance.json` when the installed Codex version differs from the catalog.
+Install Git and uv. For a trial on the host, also install the runner CLI: Codex CLI (default, pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)) or Antigravity CLI (`agy`). In a guest, the agent CLI comes from the guest image.
+The runner records the Codex version that ran as `codex_version_actual` in `provenance.json`, and warns if it is not the catalog version.
 uv uses the checkout's lockfile for Python dependencies.
 The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` without conflicting with a global `exclude-newer` setting or modifying the shared `.venv`.
 
@@ -46,8 +46,12 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    `--runner` defaults to `codex` (no environment variable override).
    `--model` and `--effort` (`none`, `low`, `medium`, `high`, `xhigh`, `max`) work with all runners. A runner or a model can permit fewer effort levels.
    Without them, the agent uses its default, which can change between trials. Set both when you compare trials.
+   Each user turn has a limit of 600 seconds. A turn that takes longer is a runner error.
    [Inspect AI](https://inspect.aisi.org.uk/) records the trial with `model="none"`.
    The selected CLI makes the model calls. The [check engine](portable-case-format.md#check-engine) checks the final workspace and, when `response.txt` exists, the final response text.
+
+   On the host, Codex runs in its own sandbox with no network access. Use a guest for a case that needs the network.
+   Codex web search is off on the host and in a guest.
 
    `agy` runs from a temporary workspace copy outside the repository so it does not load the repository's `AGENTS.md`.
    Headless `agy` denies a shell command that needs approval.
@@ -64,6 +68,8 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    The run directory has `provenance.json`, the staged `workspace/`, and one directory for each trial, such as `trials/1/`.
    A trial directory contains the final `workspace/`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex, or `claude.jsonl` / `claude.stderr` for Claude Code).
    Later [user turns](portable-case-format.md#user-turns) have their own files, such as `codex.turn-2.jsonl`.
+   `turns/1/` and the directories after it keep what the [check engine](portable-case-format.md#check-engine) reads for each turn.
+   A case with [mocked commands](portable-case-format.md#mocked-commands) also has `calls.jsonl`. A guest trial has its network log, `sbx-policy-log.json` or `openshell.log`.
    `provenance.json` records the version and SHA-256 of the check engine.
    The command prints a short [trial record](#trial-record).
    It exits with 0 for a pass, 1 for a failed check, or 2 for a trial error or an invalid check run.
@@ -78,7 +84,7 @@ mise run eval:skill --guest sbx --case mise-writing/split-root-tasks --trials 3 
 ```
 
 Each trial starts from the staged files in its own directory and, with `--guest`, in its own guest.
-At most three trials run at the same time.
+At most three trials run at the same time. This limit includes the trials of all [comparison arms](#compare-versions-of-a-skill).
 
 `--retries` runs a trial again after a runner error, for example a guest that did not start. The default is 0.
 A failed check is a result, so it has no retry. A retry keeps the files of the failed attempt and uses a new directory, such as `trials/2-retry-1/`.
@@ -86,6 +92,16 @@ A failed check is a result, so it has no retry. A retry keeps the files of the f
 The report gives the number of trials that passed, the number of runner errors, and the pass count of each check.
 A trial that ends with a runner error is not in the pass counts.
 The command exits with 0 if all trials passed, 2 if a trial has a runner error after its retries, or 1 if a check failed in a trial.
+
+### Usage limits
+
+If Codex or Claude Code reports that the account has no more usage, the run starts no more trials and no more retries, in all arms.
+Trials that already run can finish, and completed results stay in the report.
+A trial that stopped at the limit, or that lost its retry, is a runner error, so the command exits with 2.
+
+The report gives the message of the agent, the trials that did not start, and the reset time if the message has one.
+The reset time is in the time zone of the agent's environment, which can be different in a guest.
+A short server throttle is a normal runner error and does not stop the run. The runner does not detect a usage limit of `agy`.
 
 ## Compare versions of a skill
 
@@ -101,6 +117,8 @@ All arms use the same case, fixture, agent, and options. Only the staged skill d
 ```sh
 mise run eval:skill --guest sbx --case mise-writing/default-project-layout --trials 3 --compare without-skill --compare same
 ```
+
+Before a trial starts, the command stops if a revision in `--compare` has the same skill files as the candidate, or if two values select the same arm.
 
 The report gives the pass count of each arm, the checks with a different pass count, and the median turns, tool calls, tokens, and seconds.
 Compare a difference with the difference that `same` shows before you call it an effect. A small number of trials shows only large effects.
@@ -167,7 +185,7 @@ A field has the same meaning for all runners.
 | `tool_calls` | Actions, such as commands and file changes. A wrapper around an action is not a second call. |
 | `failed_calls` | Actions that failed or that the agent declined. A failed command is not a runner error. `null` for `agy`. |
 | `tokens` | Input, cached input, cache write input, output, and reasoning output. Input includes cached tokens. Output includes reasoning tokens. |
-| `duration_seconds` | Time that the runner measured for the agent command. |
+| `duration_seconds` | Time that the runner measured for the trial or the turn. It does not include the creation of the guest. |
 | `skill_read` | Whether the agent read the staged `SKILL.md`. |
 | `final_response` | The final answer of the last turn. |
 | `boundary` | `none`, `sbx`, or `openshell`. |
