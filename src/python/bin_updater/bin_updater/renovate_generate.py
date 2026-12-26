@@ -36,8 +36,9 @@ def fill_catalog(baseline: str, head: str, path: str, client: httpx2.Client, tok
     """Return the complete catalog for the version at `head`, or None if `head` needs no change."""
     before = read_blob(baseline, path)
     candidate = read_blob(head, path)
-    version = parse_catalog(path, candidate).entry["version"]
-    if version == parse_catalog(path, before).entry["version"]:
+    pin, baseline_pin = parse_catalog(path, candidate), parse_catalog(path, before)
+    version = pin.entry["version"]
+    if version == baseline_pin.entry["version"]:
         return None
     # Use only the version from the branch. All other bytes come from trusted main.
     file = Path(path)
@@ -45,6 +46,10 @@ def fill_catalog(baseline: str, head: str, path: str, client: httpx2.Client, tok
     try:
         sync(path, baseline, client, github_api_token=token)
         content = file.read_text()
+        # A moved tag must not change the commit on a branch that a person possibly reviewed.
+        reviewed = pin.entry["ref"] if pin.plugin else None
+        if reviewed not in {None, baseline_pin.entry.get("ref"), parse_catalog(path, content).entry.get("ref")}:
+            raise ValueError(f"The release tag moved after {reviewed} was pinned")
     finally:
         file.write_text(before)
     return None if content == candidate else content

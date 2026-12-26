@@ -77,7 +77,7 @@ The pull request guard and the publisher permit changes only to the versions and
 ### AI plugin pin updates
 
 The same workflow updates `ai.plugins.*` pins in [the plugin data](../../src/chezmoi/.chezmoidata/ai/plugins), one PR per plugin named `ai-plugin-<name>`.
-It skips plugins that have `retired` set or no `version`.
+It skips plugins that have `retired` set or no `version`, and plugins in `renovate_tools`, because [Renovate](../../src/renovate/README.md#catalog-checksums) updates them.
 The updater selects the latest mature stable GitHub release, dereferences its tag to a commit, and hashes the `codeload.github.com` archive.
 It updates `version`, `ref`, and `sha256`. The updater and publisher preserve the review and release comments.
 The publisher accepts only a forward version change with a commit and SHA-256 in those fields.

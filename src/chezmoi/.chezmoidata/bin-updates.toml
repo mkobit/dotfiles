@@ -4,7 +4,6 @@ mise_minimum_release_age = "21d"
 # The live Renovate workflow updates these catalogs. The daily updater skips them.
 renovate_tools = [
   "agy",
-  "ai-plugin-chezmoi",
   "ai-plugin-egm",
   "bat",
   "btop",

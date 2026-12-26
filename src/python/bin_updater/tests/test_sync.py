@@ -557,6 +557,20 @@ def test_renovate_plugin_pin_gets_its_commit_and_checksum_together(checkout, mon
         content = fill_catalog(baseline, head, PLUGIN_PATH, client, None)
     assert content == version_only.replace("1" * 40, ref).replace("a" * 64, HASH)
 
+    # A later run must keep the commit that is already on the branch, also when the tag moves.
+    for pinned in (ref, "3" * 40):
+        git("checkout", "-q", "--detach", head)
+        Path(PLUGIN_PATH).write_text(content.replace(ref, pinned))
+        filled = commit("Fill demo")
+        git("checkout", "-q", "--detach", baseline)
+        with httpx2.Client(transport=httpx2.MockTransport(respond)) as client:
+            if pinned == ref:
+                assert fill_catalog(baseline, filled, PLUGIN_PATH, client, None) is None
+            else:
+                with pytest.raises(ValueError, match="tag moved"):
+                    fill_catalog(baseline, filled, PLUGIN_PATH, client, None)
+        assert Path(PLUGIN_PATH).read_text() == PLUGIN_PIN
+
     edits = {
         "changed repo": ("example/demo", "example/other"),
         "changed comment": ("Reviewed at v1.0.0", "Reviewed at v1.1.0"),
