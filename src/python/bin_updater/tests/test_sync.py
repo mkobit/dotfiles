@@ -420,7 +420,7 @@ def test_runtime_annotations_match_upstream_tags():
         "python": ("python-version", "python", "3.14.10", "3.14.10"),
         "java": ("github-releases", "adoptium/temurin21-binaries", "jdk-21.0.13+9", "21.0.13+9"),
         "bun": ("github-releases", "oven-sh/bun", "bun-v1.4.5", "1.4.5"),
-        "node": ("node-version", "node", "22.23.5", "22.23.5"),
+        "node": ("node-version", "node", "v22.23.5", "22.23.5"),
         "uv": ("github-releases", "astral-sh/uv", "0.12.10", "0.12.10"),
         "ollama": ("github-releases", "ollama/ollama", "v0.40.19", "0.40.19"),
     }
@@ -503,6 +503,19 @@ def test_only_a_verified_catalog_goes_to_its_renovate_branch(checkout, monkeypat
     assert [(body["branch"], base64.b64decode(body["content"]).decode()) for body in writes] == [
         ("renovate/pilot-fzf", update["content"])
     ]
+
+
+def test_each_mise_tool_has_one_updater():
+    rules = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]["packageRules"]
+    path = f"{DATA}/mise_global_tools.toml"
+    disabled = next(r for r in rules if r.get("enabled") is False and path in r["matchFileNames"])
+    renovate = {name.removeprefix("!") for name in disabled["matchDepNames"]}
+    policy = tomllib.loads((ROOT / DATA / "bin-updates.toml").read_text())["bin_updates"]
+    source = (ROOT / path).read_text()
+    for tool in tomllib.loads(source)["mise"]["global_tools"]:
+        annotation = source.split(f"[mise.global_tools.{tool}]\n", 1)[1].splitlines()[0]
+        dependency = annotation.split("depName=")[1].split()[0]
+        assert (dependency in renovate) is not (tool in policy["mise"]), tool
 
 
 def test_each_binary_catalog_has_one_updater():

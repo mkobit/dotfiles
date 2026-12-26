@@ -17,9 +17,9 @@
   },
   "schedule": ["* * * * 2"],
   "updateNotScheduled": false,
-  "prConcurrentLimit": 12,
-  "branchConcurrentLimit": 12,
-  "prHourlyLimit": 12,
+  "prConcurrentLimit": 13,
+  "branchConcurrentLimit": 13,
+  "prHourlyLimit": 13,
   "force": {
     "automerge": false,
     "platformAutomerge": false,
@@ -68,7 +68,7 @@
     "packageRules": [
       {
         "matchFileNames": [".mise/config.toml", "src/chezmoi/.chezmoidata/mise_global_tools.toml"],
-        "matchDepNames": ["!uv", "!astral-sh/uv"],
+        "matchDepNames": ["!uv", "!astral-sh/uv", "!python", "!oven-sh/bun", "!node"],
         "enabled": false
       },
       {
@@ -76,6 +76,14 @@
         "matchDepNames": ["uv", "astral-sh/uv"],
         "groupName": "uv runtime pins",
         "minimumGroupSize": 2,
+        "minimumReleaseAge": "21d",
+        "minimumReleaseAgeBehaviour": "timestamp-required",
+        "internalChecksFilter": "strict"
+      },
+      {
+        "matchFileNames": ["src/chezmoi/.chezmoidata/mise_global_tools.toml"],
+        "matchDepNames": ["python", "oven-sh/bun", "node"],
+        "groupName": "language runtimes",
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"

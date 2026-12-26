@@ -122,25 +122,8 @@ def test_publisher_rejects_disallowed_mise_pin_edit(candidate: str) -> None:
 
 
 def test_mise_generator_isolates_updates_and_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    source = (
-        MISE_BASE
-        + """
-[mise.global_tools.bun]
-version = "1.4.4"
-
-[mise.global_tools.ollama]
-version = "0.40.16"
-
-[mise.global_tools.python]
-version = "3.14.10"
-"""
-    )
-    versions = {
-        "bun@1": "1.4.4",
-        "java@temurin-21": "temurin-21.0.13+9.0.LTS",
-        "node@22": "22.23.5",
-        "python@3.14": "3.14.11",
-    }
+    source = MISE_BASE + '\n[mise.global_tools.ollama]\nversion = "0.40.16"\n'
+    new_version = "temurin-21.0.13+9.0.LTS"
 
     def command(*args: str) -> str:
         if args[0] == "git":
@@ -149,50 +132,36 @@ version = "3.14.10"
         assert args[:5] == ("mise", "ls-remote", "--json", "--minimum-release-age", "21d")
         if args[5] == "ollama":
             raise subprocess.CalledProcessError(1, args)
-        rows = [{"version": versions[args[5]], "created_at": "2025-01-02T00:00:00Z"}]
-        if args[5] == "python@3.14":
-            rows.extend(
-                [
-                    {"version": "3.14.99"},
-                    {"version": "3.14.98", "created_at": "2099-01-01T00:00:00Z"},
-                    {"version": "3.15.1", "created_at": "2025-01-02T00:00:00Z"},
-                ]
-            )
-        return json.dumps(rows)
+        return json.dumps(
+            [
+                {"version": new_version, "created_at": "2025-01-02T00:00:00Z"},
+                {"version": "temurin-21.0.99+1.0.LTS"},
+                {"version": "temurin-21.0.98+1.0.LTS", "created_at": "2099-01-01T00:00:00Z"},
+                {"version": "temurin-22.0.1+1.0.LTS", "created_at": "2025-01-02T00:00:00Z"},
+            ]
+        )
 
     monkeypatch.setattr(publisher, "command", command)
     publisher.generate_mise_updates(tmp_path, "all")
 
-    assert sorted(path.name for path in tmp_path.iterdir()) == [
-        "failures.txt",
-        "mise-java.json",
-        "mise-java.toml",
-        "mise-node.json",
-        "mise-node.toml",
-        "mise-python.json",
-        "mise-python.toml",
-    ]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["failures.txt", "mise-java.json", "mise-java.toml"]
     assert (tmp_path / "failures.txt").read_text() == "mise-ollama\n"
-    for tool in ("mise-java", "mise-node", "mise-python"):
-        candidate = (tmp_path / f"{tool}.toml").read_text()
-        approved, old, new = approved_catalog(source, candidate, tool)
-        assert approved == candidate
-        report = json.loads((tmp_path / f"{tool}.json").read_text())[0]
-        assert report["old_version"] == old
-        assert report["new_version"] == new
-        assert f"| `{old}` | `{new}` | 2025-01-02 | `21d` |" in report["pr_body"]
-    node_report = json.loads((tmp_path / "mise-node.json").read_text())[0]
-    assert node_report["pr_body"].endswith(
+    candidate = (tmp_path / "mise-java.toml").read_text()
+    approved, old, new = approved_catalog(source, candidate, "mise-java")
+    assert (approved, new) == (candidate, new_version)
+    report = json.loads((tmp_path / "mise-java.json").read_text())[0]
+    assert (report["old_version"], report["new_version"]) == (old, new)
+    assert f"| `{old}` | `{new}` | 2025-01-02 | `21d` |" in report["pr_body"]
+    assert report["pr_body"].endswith(
         "<details>\n<summary>Release notes</summary>\n\n"
-        "[Read the upstream release notes](https://nodejs.org/en/blog/release/v22.23.5)\n\n</details>\n"
+        "[Read the upstream release notes](https://adoptium.net/temurin/releases/?version=21)\n\n</details>\n"
     )
 
 
 @pytest.mark.parametrize(
     "tool, old, new",
     [
-        ("python", "3.14.10", "3.15.1"),
-        ("python", "3.14.10", "4.0.0"),
+        ("java", "temurin-21.0.13+9.0.LTS", "temurin-22.0.1+1.0.LTS"),
         ("ollama", "0.40.16", "1.0.0-rc.1"),
     ],
 )
@@ -218,10 +187,10 @@ def test_publisher_does_not_send_mentions(
     name, old, new, original, updated = "bkt", "0.8.2", "0.8.3", BASE, NEW
     upstream = "https://github.com/example/bkt/releases"
     if case == "mise-oversize":
-        name, old, new = "mise-bun", "1.2.3", "1.2.4"
-        original = f'[mise.global_tools.bun]\nversion = "{old}"\n'
+        name, old, new = "mise-ollama", "1.2.3", "1.2.4"
+        original = f'[mise.global_tools.ollama]\nversion = "{old}"\n'
         updated = original.replace(old, new)
-        upstream = "https://bun.com/blog/bun-v1.2.4"
+        upstream = "https://github.com/ollama/ollama/releases/tag/v1.2.4"
     body = (
         "Thanks @alice and @alice-dev, &#64;bob, &#x40;carol, and &commat;org/team.\n"
         "[@maintainer](https://unpkg.com/@scope/tool@1.2.3/README.md)\n"
@@ -392,5 +361,5 @@ def test_publisher_maps_plugin_name_to_data_file() -> None:
 
 
 def test_publisher_maps_mise_runtime_and_binary_to_separate_files() -> None:
-    assert publisher.catalog_path("mise-python") == Path("src/chezmoi/.chezmoidata/mise_global_tools.toml")
+    assert publisher.catalog_path("mise-java") == Path("src/chezmoi/.chezmoidata/mise_global_tools.toml")
     assert publisher.catalog_path("mise") == Path("src/chezmoi/.chezmoidata/bin/mise.toml")

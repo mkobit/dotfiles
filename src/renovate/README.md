@@ -5,7 +5,7 @@
 Both pilots use the [repository configuration](../../.github/renovate.json) for dependency extraction and release policy.
 Each pilot also loads a checked-in global configuration that controls what Renovate can do with its token.
 The dry run uses [config.ts](config.ts) to force dry-run mode and allow the catalog helper with a read-only token.
-The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, some binary catalogs, and the Python dependencies, and to allow no post-upgrade commands.
+The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the Python, Bun, and Node.js runtimes, some binary catalogs, and the Python dependencies, and to allow no post-upgrade commands.
 Keep these two global configurations separate so a change to the dry-run helper or its command allowlist cannot grant that helper access to the live token.
 
 ## Dry-run image
@@ -76,10 +76,13 @@ It opens new PRs on Tuesdays only, except for SBX, which can get a PR each day.
 On the other days it does not change the open PRs of the other groups.
 A PR with a merge conflict waits until Tuesday or a manual run.
 You can also dispatch it from `main`; a manual run opens and updates PRs for all groups.
-It can have 12 open PRs with the `dependencies` label.
+It can have 13 open PRs with the `dependencies` label.
 This limit does not stop the SBX PR.
 Keep the PR limits and the schedule out of `force` in the live config, because a forced value wins over a package rule.
 It groups the uv runtime pins and refreshes the mise lock.
+Python, Bun, and Node.js share one PR, `language runtimes`.
+Their annotations in `mise_global_tools.toml` keep each one in its release series: Python 3.14, Bun 1, and Node.js 22.
+Java and Ollama stay on the daily updater.
 See [Catalog checksums](#catalog-checksums) for the binary catalogs and [Python dependencies](#python-dependencies) for `uv.lock`.
 Both Renovate auto-merge settings are off.
 The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.
