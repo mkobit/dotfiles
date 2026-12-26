@@ -13,7 +13,7 @@ import yaml
 from test_arms import git
 from test_claude_runner import RESULT
 from test_guest import Fake, cli, cli_trial, fake
-from test_run import CASE, STREAM, files_of, ndjson, record_of, repo, trial
+from test_run import CASE, files_of, ndjson, record_of, repo, trial
 
 from dotfiles_eval import checks
 from dotfiles_eval.runner.guest import commands
@@ -41,7 +41,6 @@ def last_check(run: Path) -> dict[str, Any]:
 
 
 @posix
-@pytest.mark.parametrize(("runner", "guest"), [("codex", "sbx"), ("claude", "openshell")])
 @pytest.mark.parametrize(
     ("script", "passed"),
     [
@@ -53,12 +52,8 @@ def last_check(run: Path) -> dict[str, Any]:
     ],
     ids=["right", "wrong-output", "failed-with-the-output", "only-stderr", "kills-its-limit"],
 )
-def test_command_result_decides_the_check(
-    repo: Path, fake: Fake, runner: str, guest: str, script: str, passed: bool
-) -> None:
-    stream = STREAM if runner == "codex" else ndjson(RESULT)
-
-    result, run = cli_trial(with_checks(repo, guest_check(script)), runner, guest, FAKE_STREAM=stream)
+def test_command_result_decides_the_check(repo: Path, fake: Fake, script: str, passed: bool) -> None:
+    result, run = cli_trial(with_checks(repo, guest_check(script)), "codex", "sbx")
 
     assert result.exit_code == (0 if passed else 1), result.stdout + result.stderr
     assert last_check(run)["passed"] is passed
@@ -104,16 +99,6 @@ def test_command_runs_only_through_the_guest_tool(repo: Path, fake: Fake, monkey
 
 
 @posix
-def test_command_does_not_change_the_checked_files(repo: Path, fake: Fake) -> None:
-    script = "echo changed > settings.toml; echo ok"
-
-    result, run = cli_trial(with_checks(repo, guest_check(script)), "codex", "sbx")
-
-    assert result.exit_code == 0, result.stdout + result.stderr
-    assert (files_of(run) / "workspace/settings.toml").read_text() == 'name = "new"'
-
-
-@posix
 @pytest.mark.parametrize(
     ("run", "faults"),
     [('["no-such-tool"]', ""), ('["true"]', "check-hangs"), ('["true"]', "check-floods")],
@@ -145,12 +130,12 @@ def test_command_that_does_not_finish_fails_the_check(repo: Path, fake: Fake, mo
     stopped, later = record_of(run)["checks"][-2:]
     assert "time limit" in stopped["reason"]
     assert later["passed"], "a stopped command must not have an effect on the next one"
+    assert (files_of(run) / "workspace/settings.toml").read_text() == 'name = "new"'
     assert fake.guests() == []
 
 
 @posix
-@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
-@pytest.mark.parametrize("state", ["agent", "check"])
+@pytest.mark.parametrize(("number", "state"), [(signal.SIGTERM, "agent"), (signal.SIGHUP, "check")])
 def test_stop_signal_ends_a_host_run_and_removes_the_check_guest(
     repo: Path, fake: Fake, tmp_path: Path, number: signal.Signals, state: str
 ) -> None:

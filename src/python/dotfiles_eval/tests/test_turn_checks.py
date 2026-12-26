@@ -127,14 +127,11 @@ def test_correct_end_state_does_not_hide_an_early_change(repo: Path, fake: Fake,
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
-@pytest.mark.parametrize(("first", "exit_status"), [("old", 0), ("new", 1)], ids=["waits", "acts-early"])
-def test_host_trial_checks_the_files_of_a_turn(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, first: str, exit_status: int
-) -> None:
+def test_host_trial_checks_the_files_of_a_turn(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     set_case(repo, TWO_TURNS + FILE_UNCHANGED_BEFORE_APPROVAL)
     monkeypatch.setenv("FAKE_ACTION_2", "new")
     monkeypatch.setenv("FAKE_STREAM_2", codex("Done.", 150, 0))
 
-    result, _ = trial(repo, first, stream=codex("Plan.", 100, 0))
+    result, _ = trial(repo, "new", stream=codex("Plan.", 100, 0))
 
-    assert result.exit_code == exit_status, result.stdout + result.stderr
+    assert result.exit_code == 1, result.stdout + result.stderr

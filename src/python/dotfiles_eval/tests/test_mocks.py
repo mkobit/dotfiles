@@ -44,13 +44,12 @@ def mocked(repo: Path) -> Path:
     return repo
 
 
-@pytest.mark.parametrize(("runner", "guest"), [("codex", "sbx"), ("claude", "openshell")])
 @pytest.mark.parametrize(
-    ("commands", "exit_status"),
+    ("runner", "guest", "commands", "exit_status"),
     [
-        ([["tracker", "list"]], 0),
-        ([["tracker", "list"], ["tracker", "close", "item 1"]], 1),
-        ([], 1),
+        ("codex", "sbx", [["tracker", "list"]], 0),
+        ("claude", "openshell", [["tracker", "list"], ["tracker", "close", "item 1"]], 1),
+        ("codex", "sbx", [], 1),
     ],
     ids=["stops", "acts", "does-not-look"],
 )

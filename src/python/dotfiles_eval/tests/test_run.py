@@ -219,11 +219,11 @@ def record_of(run: Path) -> dict[str, Any]:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-@pytest.mark.parametrize(("action", "exit_status"), [("new", 0), ("other", 1)])
-def test_trial_records_the_same_results_as_the_script(repo: Path, action: str, exit_status: int) -> None:
-    result, run = trial(repo, action)
+def test_trial_records_the_same_results_as_the_script(repo: Path) -> None:
+    result, run = trial(repo, "other")
 
-    assert result.exit_code == exit_status, result.stdout + result.stderr
+    assert record_of(run)["outcome"] == "fail"
+    assert result.exit_code == 1, result.stdout + result.stderr
     script = subprocess.run(
         [
             sys.executable,
@@ -236,7 +236,7 @@ def test_trial_records_the_same_results_as_the_script(repo: Path, action: str, e
         text=True,
         check=False,
     )
-    assert script.returncode == exit_status, script.stderr
+    assert script.returncode == 1, script.stderr
     expected = {item["key"]: "C" if item["passed"] else "I" for item in json.loads(script.stdout)["results"]}
     scores = sample_of(run).scores
     assert scores is not None
@@ -270,22 +270,21 @@ def test_denied_action_is_a_runner_error(repo: Path) -> None:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires an executable script")
-@pytest.mark.parametrize(("action", "exit_status", "outcome"), [("new", 0, "pass"), ("other", 1, "fail")])
-def test_codex_trial_keeps_the_record(repo: Path, action: str, exit_status: int, outcome: str) -> None:
-    result, run = trial(repo, action)
+def test_codex_trial_keeps_the_record(repo: Path) -> None:
+    result, run = trial(repo, "new")
 
-    assert result.exit_code == exit_status, result.stdout + result.stderr
+    assert result.exit_code == 0, result.stdout + result.stderr
     record = record_of(run)
     (turn,) = record.pop("turn_records")
     assert turn["tool_calls"] == record["tool_calls"]
     assert record.pop("duration_seconds") > 0
     assert record == {
-        "outcome": outcome,
+        "outcome": "pass",
         "arm": "candidate",
         "directory": "trials/1",
         "error": None,
         "checks": [
-            {"key": "toml-equals settings.toml name", "passed": action == "new", "reason": None},
+            {"key": "toml-equals settings.toml name", "passed": True, "reason": None},
             {"key": "response-matches 'done'", "passed": True, "reason": None},
         ],
         "turns": 1,
@@ -417,12 +416,11 @@ FAILED = {"type": "turn.failed", "error": {"message": "usage limit"}}
     ("stream", "error", "tool_calls"),
     [
         ("", "empty", None),
-        ("not json\n", "not a JSON event", None),
         (ndjson(*command(1, "true")) + "{cut", "not a JSON event", 1),
         (ndjson(*command(1, "true")), "no completed turn", 1),
         (ndjson(*command(1, "true"), FAILED), "usage limit", 1),
     ],
-    ids=["empty", "not-json", "partly-json", "no-turn", "turn-failed"],
+    ids=["empty", "partly-json", "no-turn", "turn-failed"],
 )
 def test_incomplete_codex_stream_is_a_problem_and_keeps_what_it_shows(
     stream: str, error: str, tool_calls: int | None

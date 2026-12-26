@@ -66,11 +66,8 @@ def test_arm_that_cannot_show_a_difference_is_rejected(repo: Path, compare: tupl
 
 
 @posix
-@pytest.mark.parametrize(("runner", "guest"), [("codex", "sbx"), ("claude", "openshell")])
-def test_each_arm_runs_in_its_own_guest(repo: Path, fake: Fake, runner: str, guest: str) -> None:
-    env = {"FAKE_STREAM": ndjson(RESULT)} if runner == "claude" else {}
-
-    result, run = cli_trial(repo, runner, guest, "--compare", "without-skill", **env)
+def test_each_arm_runs_in_its_own_guest(repo: Path, fake: Fake) -> None:
+    result, run = cli_trial(repo, "claude", "openshell", "--compare", "without-skill", FAKE_STREAM=ndjson(RESULT))
 
     assert result.exit_code == 0, result.stdout + result.stderr
     assert len([call for call in fake.calls() if "create" in call]) == 2

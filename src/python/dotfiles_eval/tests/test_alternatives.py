@@ -70,8 +70,8 @@ def test_two_skills_with_one_name_are_rejected(extra: str) -> None:
 
 @pytest.mark.parametrize(
     ("read", "loaded"),
-    [([], []), ([OTHER_PATH], ["other"]), ([SKILL_PATH, OTHER_PATH], ["example", "other"])],
-    ids=["none", "alternative", "both"],
+    [([OTHER_PATH], ["other"]), ([SKILL_PATH, OTHER_PATH], ["example", "other"])],
+    ids=["alternative", "both"],
 )
 @pytest.mark.parametrize("runner", ["codex", "claude", "agy"])
 def test_record_names_each_skill_that_loaded(

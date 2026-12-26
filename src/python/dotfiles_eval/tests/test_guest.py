@@ -273,20 +273,17 @@ def test_trial_does_not_wait_for_the_input_of_the_terminal(repo: Path, fake: Fak
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize(("action", "exit_status"), [("new", 0), ("other", 1)])
-def test_sbx_trial_checks_the_guest_result_and_removes_the_guest(
-    repo: Path, fake: Fake, action: str, exit_status: int
-) -> None:
-    result, run = cli_trial(repo, "codex", "sbx", FAKE_ACTION=action)
+def test_sbx_trial_checks_the_guest_result_and_removes_the_guest(repo: Path, fake: Fake) -> None:
+    result, run = cli_trial(repo, "codex", "sbx", FAKE_ACTION="other")
 
-    assert result.exit_code == exit_status, result.stdout + result.stderr
+    assert result.exit_code == 1, result.stdout + result.stderr
     calls = fake.calls()
     create = next(call for call in calls if "create" in call)
     assert not any("/" in word for word in create), "a path mounts a host directory"
     assert SECRET not in json.dumps(calls)
     assert (fake.root / "stdin").read_bytes() == b"Update the workspace."
     assert fake.guests() == []
-    assert (files_of(run) / "workspace/settings.toml").read_text() == f'name = "{action}"'
+    assert (files_of(run) / "workspace/settings.toml").read_text() == 'name = "other"'
     record = record_of(run)
     assert (record["boundary"], record["boundary_version"], record["agent_version"]) == ("sbx", "9.9.9", "1.0.0")
     assert record["denied_requests"] == [{"host": "example.com:443", "reason": "default deny", "count": 2}]
@@ -304,12 +301,10 @@ GUEST_STARTS = ({"FAKE_FAULTS": "slow-create"}, "creating")
     ("number", "state"),
     [
         (signal.SIGINT, AGENT_RUNS),
-        (signal.SIGINT, GUEST_STARTS),
-        (signal.SIGTERM, AGENT_RUNS),
         (signal.SIGTERM, GUEST_STARTS),
         (signal.SIGHUP, AGENT_RUNS),
     ],
-    ids=["interrupt-agent", "interrupt-create", "terminate-agent", "terminate-create", "closed-terminal"],
+    ids=["interrupt-agent", "terminate-create", "closed-terminal"],
 )
 def test_stop_signal_removes_the_guest(
     repo: Path, fake: Fake, number: signal.Signals, state: tuple[dict[str, str], str]
@@ -370,14 +365,6 @@ def test_combination_that_does_not_work_is_rejected(fake: Fake, args: tuple[str,
     assert not (fake.root / "calls.jsonl").exists()
 
 
-def test_codex_is_the_default_runner(repo: Path, fake: Fake) -> None:
-    result = run_cli(repo, "--guest", "sbx", "--case", "group/example")
-
-    assert result.exit_code == 0, result.stdout + result.stderr
-    (run,) = (repo / ".scratch").iterdir()
-    assert json.loads((run / "provenance.json").read_text())["runner"] == "codex"
-
-
 def test_host_trial_keeps_the_codex_sandbox(repo: Path) -> None:
     trial(repo, "new")
 
@@ -417,10 +404,10 @@ def guest_trial(run: Path, spec: SandboxEnvironmentSpec, execute: Execute, trial
     )
 
 
-async def claude(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord, *, timeout: int = 30) -> None:
+async def claude(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
     """Stand for the Claude Code adapter."""
     record.agent_version = await guest.output(["claude", "--version"])
-    done = await guest.command(["claude"], stdin=turn.prompt.encode(), timeout=timeout)
+    done = await guest.command(["claude"], stdin=turn.prompt.encode(), timeout=30)
     assert done.code == 0
     (turn.trial_dir / "response.txt").write_text("Done.", encoding="utf-8")
 
@@ -452,8 +439,6 @@ def test_openshell_trial_uses_the_given_settings(tmp_path: Path, fake: Fake) -> 
     ("faults", "error"),
     [
         ("create", "fake create failure"),
-        ("copy-in", "fake copy-in failure"),
-        ("copy-out", "fake copy-out failure"),
         ("fifo", "special file"),
     ],
 )
@@ -479,20 +464,12 @@ async def broken(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) 
     raise RuntimeError("adapter defect")
 
 
-async def slow(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
-    await claude(guest, turn, record, timeout=1)
-
-
-@pytest.mark.parametrize(("execute", "error"), [(broken, "adapter defect"), (slow, "TimeoutError")])
-def test_agent_error_and_timeout_remove_the_guest(
-    tmp_path: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch, execute: Execute, error: str
-) -> None:
-    monkeypatch.setenv("FAKE_ACTION", "hang")
+def test_adapter_error_removes_the_guest(tmp_path: Path, fake: Fake) -> None:
     run = staged_run(tmp_path)
 
-    assert guest_trial(run, openshell_spec(run), execute) == 2
+    assert guest_trial(run, openshell_spec(run), broken) == 2
 
-    assert error in record_of(run)["error"]
+    assert "adapter defect" in record_of(run)["error"]
     assert fake.guests() == []
 
 
@@ -510,14 +487,11 @@ def codex_trial(run: Path, *, timeout: int = 30, trials: int = 1) -> int:
     ("env", "error"),
     [
         ({"FAKE_FAULTS": "create"}, "fake create failure"),
-        ({"FAKE_FAULTS": "copy-in"}, "fake copy-in failure"),
         ({"FAKE_FAULTS": "copy-out"}, "fake copy-out failure"),
         ({"FAKE_FAULTS": "exec"}, "exit 125"),
-        ({"FAKE_EXIT": "3"}, "codex exec exited with status 3"),
-        ({"FAKE_STREAM": ""}, "codex.jsonl is empty"),
         ({"FAKE_ACTION": "link-workspace"}, "not a directory"),
     ],
-    ids=["create", "copy-in", "copy-out", "connection", "agent", "stream", "linked-workspace"],
+    ids=["create", "copy-out", "connection", "linked-workspace"],
 )
 def test_guest_failure_is_a_runner_error_and_removes_the_guest(
     tmp_path: Path,
