@@ -8,12 +8,24 @@ Give the author the behavior to test and ask for an observable check and a plaus
 Use the current model for routine fixture edits or when a stronger author is unavailable.
 This preference applies only to authoring; keep the trial and judge settings separate.
 
-Use a short, natural prompt and the smallest synthetic fixture that makes the expected action observable. Put hints, expected results, and checks outside the agent's inputs unless they belong in the real task.
-
-- **Selection:** Use requests that should select the skill and similar requests that should not. Do not name the skill in a case that tests implicit selection. Check what the host selected and loaded.
+- **Selection:** Use requests that should select the skill and similar requests that should not. Check what the host selected and loaded.
 - **Behavior:** Make the intended skill or subagent instructions available and check what the agent did or produced. For a subagent, run the actual role on the target host and verify its invocation. An emulation can test the prompt but does not verify native invocation.
 
-Use exact checks for observable results such as a file, a structured value, or a recorded action. Check the grader with known good and known bad outputs. For a qualitative decision, write a rubric with observable criteria and calibrate the judge against human-reviewed examples, including a near miss. Give the judge only the rubric and necessary synthetic evidence. Allow an inconclusive result if the evidence is insufficient.
+Choose checks in this order. Use a later kind only for what an earlier kind cannot show:
+
+1. **End state:** a file, a structured value, or another result. An agent can get to a correct result in different ways.
+2. **Path and cost:** an action that the agent must or must not take, a required order, or the number of tool calls or tokens. Check the path only if the path is the requirement, such as no push before approval.
+3. **One narrow judge for each criterion:** a decision that code cannot check. Calibrate the judge against human-reviewed examples, including a near miss. Give the judge only its criterion and the necessary synthetic evidence.
+
+## Check the case before a trial
+
+A weak case gives a result that looks valid but does not measure the behavior. Correct each item that is not true:
+
+- [ ] The prompt is a request that a user would type. It does not reveal the expected result or the checks, and it does not name the skill if the case tests implicit selection.
+- [ ] The fixture is synthetic and has only what the decision needs. Its file names and text do not reveal the answer, unless the real task would.
+- [ ] The checks pass for each acceptable result, also with other wording or another method. They fail for a known bad result and for the unchanged fixture, unless no change is the correct result.
+- [ ] Each judge criterion tests one observable claim, and the judge can answer that the evidence is inconclusive.
+- [ ] If the result can change between runs, the plan has repeated trials and reports pass counts. One pass does not show that the behavior is reliable.
 
 ## Compare versions
 
@@ -30,6 +42,15 @@ The runner must support the target behavior and show which instructions the agen
 
 Keep useful cases in the target suite's format, with fixtures and graders that another maintainer can run. Record the versions, settings, check results, and synthetic evidence that support the conclusion. State which behavior you did not verify.
 Review overlapping and stale cases when the instructions, host, or model changes. Fix or retire cases that no longer measure the intended behavior.
+
+Record which kind of guidance the skill gives, because the result without the skill means different things:
+
+- **Capability:** how to do something that the model does not do reliably. If a newer model passes without the skill, propose to remove that guidance.
+- **Preference:** a choice of the user or project that the model cannot know. A pass without the skill can be luck. Keep the guidance until the owner changes the choice.
+
+A case that always passes in each arm, also without the skill, is saturated. Do not use it as evidence that the skill helps. Keep it only if it protects a behavior that can regress. If not, make it harder or retire it.
+
+Keep cases synthetic. After each change to a case, read the full case again for personal or private details, such as names, hosts, paths, and text from a real session. A small edit can add them, and the repository can be public.
 
 ## Sources
 

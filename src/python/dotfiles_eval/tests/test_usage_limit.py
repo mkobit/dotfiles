@@ -23,6 +23,7 @@ CODEX_LIMIT = (
 # From https://code.claude.com/docs/en/errors#usage-limits
 CLAUDE_LIMIT = "You've hit your weekly limit · resets Mon 12:00am"
 REJECTED = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}}
+NO_CREDITS = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "errorCode": "credits_required"}}
 
 
 def codex_failure(message: str) -> dict[str, object]:
@@ -59,9 +60,10 @@ def test_codex_limit_and_reset_time(message: str, reset: str | None) -> None:
             [claude_failure("You've hit your session limit · resets 12:10am (America/Chicago)")],
             "12:10am (America/Chicago)",
         ),
-        ([REJECTED, claude_failure("A new message")], None),
+        ([NO_CREDITS, claude_failure("A new message")], None),
+        ([claude_failure("Usage credits ran out before the response was finished.")], None),
     ],
-    ids=["weekly", "time-zone", "rejected-event"],
+    ids=["weekly", "time-zone", "credits-event", "credits-message"],
 )
 def test_claude_limit_and_reset_time(events: list[dict[str, Any]], reset: str | None) -> None:
     with pytest.raises(UsageLimitError) as caught:
@@ -128,3 +130,34 @@ def test_limit_in_a_guest_has_no_retry_and_removes_the_guest(
     assert sum("create" in call for call in fake.calls()) == 1
     assert fake.guests() == []
     assert (run / "trials/1/workspace/settings.toml").read_text() == 'name = "new"'
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
+@pytest.mark.parametrize(
+    "failure",
+    [claude_failure("API Error: 500 Internal server error"), RESULT | {"subtype": "error_max_turns", "is_error": True}],
+    ids=["server-error", "max-turns"],
+)
+def test_failure_after_a_rejected_request_has_a_retry(repo: Path, fake: Fake, failure: dict[str, Any]) -> None:
+    # The session continued after the rejection, for example with usage credits.
+    result, _ = cli_trial(repo, "claude", "openshell", "--retries", "1", FAKE_STREAM=ndjson(REJECTED, failure))
+
+    assert result.exit_code == 2, result.stdout + result.stderr
+    assert "no more usage" not in result.stdout
+    assert sum("create" in call for call in fake.calls()) == 2
+    assert fake.guests() == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
+def test_guest_error_stays_in_the_report_if_the_limit_stops_its_retry(
+    repo: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(inspect, "MAX_PARALLEL_TRIALS", 1)
+    options = ("--trials", "2", "--retries", "1")
+    stream = ndjson(codex_failure(CODEX_LIMIT.format("3:35 PM")))
+    result, _ = cli_trial(repo, "codex", "sbx", *options, FAKE_STREAM=stream, FAKE_FAULTS="create-once")
+
+    assert result.exit_code == 2, result.stdout + result.stderr
+    assert "trials not started: none" in result.stdout
+    assert "runner errors: 2" in result.stdout
+    assert "fake create-once failure" in result.stderr

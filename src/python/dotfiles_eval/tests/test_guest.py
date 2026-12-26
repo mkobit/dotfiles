@@ -65,6 +65,9 @@ def create(name):
         time.sleep(1.5)
     (root / "guests" / name).mkdir(parents=True)
     fail("create")
+    if not (root / "created").exists():
+        mark("created")
+        fail("create-once")
 
 def delete(name):
     fail("delete")

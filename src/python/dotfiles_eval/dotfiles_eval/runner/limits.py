@@ -13,7 +13,8 @@ CODEX_RESET = re.compile(r"\btry again at ([^()]+?)\.(?:$| \()", re.IGNORECASE)
 # A short server throttle has other messages, so it stays a normal runner error:
 # https://code.claude.com/docs/en/errors#usage-limits
 CLAUDE_LIMIT = re.compile(
-    r"You['\u2019]ve hit your |Credit balance is too low|.*\bout of usage credits\b", re.IGNORECASE
+    r"You['\u2019]ve hit your |Credit balance is too low|Usage credits ran out|.*\bout of usage credits\b",
+    re.IGNORECASE,
 )
 CLAUDE_RESET = re.compile(r"\bresets ([^\n\u00b7]+)")
 
@@ -33,9 +34,9 @@ def raise_codex_limit(failures: list[str]) -> None:
             raise UsageLimitError(message, _first(CODEX_RESET, message))
 
 
-def raise_claude_limit(message: str, *, rejected: bool) -> None:
-    """`rejected` is the status of the last `rate_limit_event` of the stream."""
-    if rejected or CLAUDE_LIMIT.match(message) is not None:
+def raise_claude_limit(message: str, *, credits_required: bool) -> None:
+    """`credits_required` means that the session cannot continue. Another rejection can be about one request only."""
+    if credits_required or CLAUDE_LIMIT.match(message) is not None:
         raise UsageLimitError(message, _first(CLAUDE_RESET, message))
 
 
