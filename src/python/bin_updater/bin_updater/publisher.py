@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from functools import cache
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
 from urllib.parse import quote
@@ -16,7 +15,6 @@ import typer
 
 from bin_updater.catalog_guard import companion_groups
 from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX
-from bin_updater.policy import load_policy
 from bin_updater.pr_summary import (
     RELEASE_NOTES_CLOSE,
     RELEASE_NOTES_OPEN,
@@ -43,11 +41,6 @@ OID = re.compile(r"[0-9a-f]{40}")
 def _fail(message: str) -> NoReturn:
     typer.echo(f"Error: {message}", err=True)
     raise typer.Exit(code=2)
-
-
-@cache
-def update_policy() -> dict[str, Any]:
-    return dict(load_policy())
 
 
 def mute_mentions(body: str) -> str:
