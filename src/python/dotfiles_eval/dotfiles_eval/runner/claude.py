@@ -34,10 +34,12 @@ async def run_claude_in_guest(
     record: TrialRecord,
     timeout: int = 600,
 ) -> None:
-    """Run `claude --print` with a new profile that has only the staged skill."""
+    """Run `claude --print` with a new profile that has only the staged skills."""
     record.agent_version = (await guest.output(["claude", "--version"])).removesuffix(" (Claude Code)")
-    if turn.session_id is None and skill.present:
-        await _link_skill(guest, skill)
+    if turn.session_id is None:
+        for staged in (skill, *skill.alternatives):
+            if staged.present:
+                await _link_skill(guest, staged)
     session = [] if turn.keep_session else ["--no-session-persistence"]
     if turn.session_id is not None:
         session += ["--resume", turn.session_id]

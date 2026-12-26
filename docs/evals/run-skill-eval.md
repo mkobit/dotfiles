@@ -149,7 +149,7 @@ mise run eval:skill --runner claude --guest openshell --case mise-writing/split-
 First set up the [login for the guest](guest-logins.md) on the host. You do not need `--login`.
 The OpenShell guest also needs the gateway and the `dotfiles-openshell-sandbox:local` image from the [OpenShell setup](../openshell-bootstrap.md).
 
-Claude Code gets a new profile that links only the staged skill. Its built-in skills stay available.
+Claude Code gets a new profile that links only the staged skills. Its built-in skills stay available.
 The runner disables its web search and web fetch tools, because the Claude API runs web searches outside the guest network policy.
 
 For each trial, the runner:
@@ -179,14 +179,15 @@ A field has the same meaning for all runners.
 | `directory` | The directory of the trial, relative to the run directory. |
 | `error` | The reason for a runner error. |
 | `checks` | The key, result, and reason of each check. `null` if the checks did not run. |
-| `turn_records` | The values of each user turn: error, calls, tokens, duration, `skill_read`, response, and session ID. The other fields cover all turns. |
+| `turn_records` | The values of each user turn: error, calls, tokens, duration, `skill_read`, `skills_loaded`, response, and session ID. The other fields cover all turns. |
 | `session_id` | The agent session that the runner resumes for the next turn. |
 | `turns` | Completed prompt turns. It is not the number of model calls. |
 | `tool_calls` | Actions, such as commands and file changes. A wrapper around an action is not a second call. |
 | `failed_calls` | Actions that failed or that the agent declined. A failed command is not a runner error. `null` for `agy`. |
 | `tokens` | Input, cached input, cache write input, output, and reasoning output. Input includes cached tokens. Output includes reasoning tokens. |
 | `duration_seconds` | Time that the runner measured for the trial or the turn. It does not include the creation of the guest. |
-| `skill_read` | Whether the agent read the staged `SKILL.md`. |
+| `skill_read` | Whether the agent read the staged `SKILL.md` of the skill under test. |
+| `skills_loaded` | The names of all staged skills that the agent read, including the [alternatives](portable-case-format.md#alternative-skills). An empty list is inconclusive. |
 | `final_response` | The final answer of the last turn. |
 | `boundary` | `none`, `sbx`, or `openshell`. |
 | `boundary_version` | Version of the guest tool. `null` on the host. |
@@ -197,17 +198,17 @@ A field has the same meaning for all runners.
 | `mock_calls` | The command and arguments of each call to a [mocked command](portable-case-format.md#mocked-commands). `null` if the case has no mocks. |
 
 After a runner error, the record contains only what the runner saw before the error.
-The counts and `skill_read` can then be incomplete.
+The counts, `skill_read`, and `skills_loaded` can then be incomplete.
 For Codex, a runner error includes an empty stream, a line that is not JSON, no completed turn, a failed turn, and a nonzero exit status.
 For Claude Code, it includes the same stream and exit problems, and a result event that reports an error.
 
-The runner finds `skill_read` in the event stream:
+The runner finds `skill_read` and `skills_loaded` in the event stream:
 
 - **Codex:** a command names `.agents/skills/<name>/SKILL.md`, and its output contains a line of that file that has eight or more characters.
 - **`agy`:** a `read_file` step reads that path, or a command passes the Codex test.
-- **Claude Code:** the `Skill` tool loads the staged skill, or a file read or command passes the Codex test.
+- **Claude Code:** the `Skill` tool loads a staged skill, or a file read or command passes the Codex test.
 
-A value of `false` means that the runner saw no such read.
+A value of `false`, or a name that is not in `skills_loaded`, means that the runner saw no such read.
 The runner can miss other reads, for example `cd` into the skill directory and then `cat SKILL.md`, output with changed text, or a skill that the agent loads without a tool call.
 
 Browse the [mise-writing cases](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.

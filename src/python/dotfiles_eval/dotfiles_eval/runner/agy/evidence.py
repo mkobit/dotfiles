@@ -40,7 +40,7 @@ def fill_record(data: bytes, skill: StagedSkill, record: TurnRecord) -> None:
         return
     tools = [e.step_update for e in events if isinstance(e, StepUpdateEvent) and e.step_update.tool_name is not None]
     record.tool_calls = len({step.step_index for step in tools})
-    record.skill_read = any(_reads_skill(step, skill) for step in tools)
+    record.add_skill_reads(skill, lambda staged: any(_reads_skill(step, staged) for step in tools))
     record.models = [e.init.model for e in events if isinstance(e, InitEvent) and e.init.model is not None] or None
     result = extract_result(events)
     if result is None:

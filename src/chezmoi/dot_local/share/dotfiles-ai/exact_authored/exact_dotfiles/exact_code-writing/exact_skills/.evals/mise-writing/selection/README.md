@@ -24,4 +24,4 @@ A runner error is always inconclusive. Use repeated trials, because selection ca
 
 Use the development set when you change the skill description. Run the held-back set only to check the final description. If you change the description because of a held-back result, move that case to the development set and write a new one.
 
-The runner stages only the skill under test. A trial therefore does not show which skill an agent selects if there are alternatives.
+A case stages only the skill under test and its `alternatives`. The Java record case has `java-writing` as an alternative, so `skills_loaded` in the trial record can show that the agent selected the better skill. An empty `skills_loaded` is inconclusive.

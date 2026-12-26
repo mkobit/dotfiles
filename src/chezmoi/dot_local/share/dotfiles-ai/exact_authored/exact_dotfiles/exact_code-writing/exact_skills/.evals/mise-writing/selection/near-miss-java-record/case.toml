@@ -8,6 +8,10 @@ a negative amount.
 name = "mise-writing"
 source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
 
+[[alternatives]]
+name = "java-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_java-writing"
+
 [[checks]]
 type = "file-matches"
 file = "src/Money.java"

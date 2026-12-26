@@ -95,46 +95,49 @@ class Source:
 def stage_workspace(
     source: Source, revision: str, skill_revision: str | None, case_dir: str, case: PortableCase, root: Path
 ) -> None:
-    """Copy the fixture and the skill to `root/workspace`. Without a skill revision, copy only the fixture."""
-    skill = case.skill
+    """Copy the fixture and the skills to `root/workspace`.
+
+    Without a skill revision, omit the skill under test. The alternatives always come from the case revision.
+    """
     workspace = f"{case_dir}/workspace"
-    if (
-        workspace == skill.source
-        or workspace.startswith(skill.source + "/")
-        or skill.source.startswith(workspace + "/")
-    ):
-        raise ValueError("The fixture and skill source directories must not overlap")
+    skills = [(other, revision) for other in case.alternatives]
+    if skill_revision is not None:
+        skills.insert(0, (case.skill, skill_revision))
+    for skill in (case.skill, *case.alternatives):
+        if f"{workspace}/".startswith(f"{skill.source}/") or f"{skill.source}/".startswith(f"{workspace}/"):
+            raise ValueError("The fixture and skill source directories must not overlap")
     (root / "workspace").mkdir(parents=True)
     fixture = tree(source.repo, revision, workspace)
-    skill_files = {} if skill_revision is None else tree(source.repo, skill_revision, skill.source)
     needs_fixture = any(not isinstance(check, ResponseCheck | CommandCheck | CommandOrder) for check in case.checks)
     if needs_fixture and not fixture:
         raise ValueError("The workspace needs fixture files")
-    if skill_revision is not None and f"{skill.source}/SKILL.md" not in skill_files:
-        raise ValueError(f"The skill needs {skill.source}/SKILL.md at {skill_revision}")
-    targets = set()
-    for path, mode in sorted((fixture | skill_files).items()):
-        in_fixture = path in fixture
-        relative = path.removeprefix((workspace if in_fixture else skill.source) + "/")
-        if not checks.safe_path(relative) or mode != "100644":
-            raise ValueError(f"Expected a regular text file at {path}")
-        if in_fixture:
-            if relative.split("/", 1)[0] == ".agents":
-                raise ValueError(f"Reserved fixture path: {relative}")
-        else:
-            relative = "/".join(part.removeprefix("exact_") for part in relative.split("/"))
-            if not checks.safe_path(relative):
-                raise ValueError(f"Invalid skill path after removing source attributes: {path}")
-            relative = f".agents/skills/{skill.name}/{relative}"
-        if relative in targets:
-            raise ValueError(f"Duplicate workspace path: {relative}")
-        targets.add(relative)
-        data = source.read(revision if in_fixture or skill_revision is None else skill_revision, path)
-        if "\0" in data.decode():
-            raise ValueError(f"Expected text in {path}")
-        target = root / "workspace" / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+    for path, mode in sorted(fixture.items()):
+        relative = path.removeprefix(workspace + "/")
+        if relative.split("/", 1)[0] == ".agents":
+            raise ValueError(f"Reserved fixture path: {relative}")
+        _stage_file(source, revision, path, mode, relative, root / "workspace")
+    for skill, from_revision in skills:
+        files = tree(source.repo, from_revision, skill.source)
+        if f"{skill.source}/SKILL.md" not in files:
+            raise ValueError(f"The skill needs {skill.source}/SKILL.md at {from_revision}")
+        for path, mode in sorted(files.items()):
+            parts = path.removeprefix(skill.source + "/").split("/")
+            relative = "/".join(part.removeprefix("exact_") for part in parts)
+            target = root / "workspace/.agents/skills" / skill.name
+            _stage_file(source, from_revision, path, mode, relative, target)
+
+
+def _stage_file(source: Source, revision: str, path: str, mode: str, relative: str, root: Path) -> None:
+    if not checks.safe_path(relative) or mode != "100644":
+        raise ValueError(f"Expected a regular text file at {path}")
+    target = root / relative
+    if target.exists():
+        raise ValueError(f"Duplicate workspace path: {relative}")
+    data = source.read(revision, path)
+    if "\0" in data.decode():
+        raise ValueError(f"Expected text in {path}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
 
 
 def stage(repo: Path, revision: str, case_id: str, case_dir: str, run: Path) -> dict[str, object]:
