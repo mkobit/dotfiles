@@ -15,21 +15,17 @@ from urllib.parse import quote
 import typer
 
 from bin_updater.catalog_guard import companion_groups
-from bin_updater.cooldown import is_release_mature, parse_cooldown_to_seconds
 from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX
-from bin_updater.policy import configured_age, load_policy
+from bin_updater.policy import load_policy
 from bin_updater.pr_summary import (
     RELEASE_NOTES_CLOSE,
     RELEASE_NOTES_OPEN,
-    release_notes_details,
-    update_table,
     update_title,
 )
 
 app = typer.Typer(help="Validate data from the binary updater and publish catalog-only pull requests.")
 
 CATALOGS = Path("src/chezmoi/.chezmoidata/bin")
-MISE_CATALOG = Path("src/chezmoi/.chezmoidata/mise_global_tools.toml")
 TOOL = re.compile(r"[a-z0-9][a-z0-9_-]*")
 VERSION = re.compile(r"v?[0-9]{1,9}(?:\.[0-9]{1,9}){1,5}")
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
@@ -52,10 +48,6 @@ def _fail(message: str) -> NoReturn:
 @cache
 def update_policy() -> dict[str, Any]:
     return dict(load_policy())
-
-
-def mise_tools() -> dict[str, Any]:
-    return dict(update_policy()["mise"])
 
 
 def mute_mentions(body: str) -> str:
@@ -94,9 +86,6 @@ def version_key(version: object) -> tuple[int, ...]:
 def catalog_path(name: str) -> Path:
     if name.startswith(NAME_PREFIX):
         return DEFAULT_PLUGIN_DIR / f"{name.removeprefix(NAME_PREFIX)}.toml"
-    tool = name.removeprefix("mise-")
-    if name.startswith("mise-") and tool in mise_tools():
-        return MISE_CATALOG
     return CATALOGS / f"{name}.toml"
 
 
@@ -109,41 +98,14 @@ def catalog_fields(document: dict[str, Any], name: str) -> tuple[dict[str, Any],
 def upstream_notes(original: str, name: str, new: str) -> str:
     if name.startswith(NAME_PREFIX):
         return f"https://github.com/{quote(plugin_fields(tomllib.loads(original), name)['repo'], safe='/')}/releases"
-    if name.startswith("mise-") and (tool := name.removeprefix("mise-")) in mise_tools():
-        return str(mise_tools()[tool]["release_notes_url"]).format(version=new)
     fields, source, release = catalog_fields(tomllib.loads(original), name)
     metadata = fields["updater"] if source == "direct_release" else release
     return f"https://github.com/{quote(metadata['repo'], safe='/')}/releases"
 
 
-def mise_version_key(tool: str, version: object) -> tuple[int, ...]:
-    pattern = mise_tools()[tool]["version_pattern"]
-    match = re.fullmatch(pattern, version) if isinstance(version, str) else None
-    if match is None:
-        raise ValueError("Expected a stable version within the supported mise release series")
-    numeric = ".".join(match.groups()) if match.groups() else version
-    return version_key(numeric)
-
-
-def with_mise_version(document: dict[str, Any], tool: str, version: str) -> tuple[str, dict[str, dict[str, str]]]:
-    fields = document["mise"]["global_tools"][tool]
-    old_version = fields["version"]
-    fields["version"] = version
-    return old_version, {f"mise.global_tools.{tool}": {"version": version}}
-
-
 def approved_catalog(base: str, candidate: str, name: str) -> tuple[str, str, str]:
     original = tomllib.loads(base)
     proposed = tomllib.loads(candidate)
-    tool = name.removeprefix("mise-")
-    if name.startswith("mise-") and tool in mise_tools():
-        new = proposed["mise"]["global_tools"][tool]["version"]
-        old, replacements = with_mise_version(original, tool, new)
-        if mise_version_key(tool, new) <= mise_version_key(tool, old):
-            raise ValueError("Expected a forward mise version")
-        if original != proposed:
-            raise ValueError("Catalog edit exceeds the selected mise version field")
-        return rebuild_catalog(base, original, replacements), old, new
     if name.startswith(NAME_PREFIX):
         return approved_plugin_catalog(base, original, proposed, name)
     return approved_binary_catalog(base, original, proposed, name)
@@ -417,61 +379,6 @@ def publish(name: str, artifact: Path, base: str, repo: str) -> None:
             )
 
 
-def generate_mise_updates(artifact: Path, target: str) -> None:
-    source = command("git", "show", f"HEAD:{MISE_CATALOG}")
-    tools = tuple(mise_tools()) if target == "all" else (target.removeprefix("mise-"),)
-    for tool in tools:
-        name = f"mise-{tool}"
-        try:
-            policy = mise_tools()[tool]
-            document = tomllib.loads(source)
-            age = configured_age(update_policy(), name, mise=True)
-            cooldown = parse_cooldown_to_seconds(age)
-            age_arg = f"{cooldown // 86400}d"
-            releases = json.loads(
-                command("mise", "ls-remote", "--json", "--minimum-release-age", age_arg, policy["request"])
-            )
-            old = document["mise"]["global_tools"][tool]["version"]
-            old_key = mise_version_key(tool, old)
-            candidates = []
-            for row in releases:
-                version = row["version"]
-                published_at = row.get("created_at")
-                if row.get("prerelease") is True or not isinstance(published_at, str):
-                    continue
-                try:
-                    key = mise_version_key(tool, version)
-                    if key > old_key and is_release_mature(published_at, cooldown):
-                        candidates.append((key, version, published_at))
-                except ValueError:
-                    continue
-            if not candidates:
-                continue
-            _, new, published_at = max(candidates)
-            _, replacements = with_mise_version(document, tool, new)
-            updated = rebuild_catalog(source, document, replacements)
-            title = update_title(name, old, new)
-            notes_url = policy["release_notes_url"].format(version=new)
-            table = update_table(old, new, published_at, cooldown)
-            notes = release_notes_details(f"[Read the upstream release notes]({notes_url})")
-            report = [
-                {
-                    "tool_name": name,
-                    "changed": True,
-                    "old_version": old,
-                    "new_version": new,
-                    "pr_title": title,
-                    "pr_body": f"{table}\n\n{notes}\n",
-                }
-            ]
-            (artifact / f"{name}.toml").write_text(updated, encoding="utf-8")
-            (artifact / f"{name}.json").write_text(json.dumps(report), encoding="utf-8")
-        except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
-            print(f"Generation failed for {name}: {error}", file=sys.stderr)
-            with (artifact / "failures.txt").open("a", encoding="utf-8") as log:
-                print(name, file=log)
-
-
 def _collect_artifact_pairs(artifact: Path) -> dict[str, set[str]]:
     if artifact.is_symlink() or not artifact.is_dir():
         _fail("Expected an update artifact directory")
@@ -498,20 +405,8 @@ def _collect_artifact_pairs(artifact: Path) -> dict[str, set[str]]:
 @app.command()
 def main(
     artifact: Annotated[Path, typer.Argument(help="Artifact directory for updates")],
-    generate_mise: Annotated[
-        str | None, typer.Option("--generate-mise", metavar="TOOL", help="Generate mise updates for TOOL or all")
-    ] = None,
 ) -> None:
     """Validate data from the binary updater and publish catalog-only pull requests."""
-    if generate_mise is not None:
-        try:
-            tools = mise_tools()
-        except ValueError as error:
-            _fail(str(error))
-        if generate_mise not in {"all", *(f"mise-{tool}" for tool in tools)}:
-            _fail("Unknown mise update target")
-        generate_mise_updates(artifact, generate_mise)
-        return
     repo = os.environ["GITHUB_REPOSITORY"]
     base = os.environ["GITHUB_SHA"]
     if not os.environ.get("GH_TOKEN", ""):

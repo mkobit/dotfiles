@@ -120,9 +120,6 @@ installation_method = "none"
 [data.local.mise.global_tools.python]
 installation_method = "none"
 
-[data.local.mise.global_tools.java]
-installation_method = "none"
-
 [data.local.mise.global_tools.bun]
 installation_method = "none"
 

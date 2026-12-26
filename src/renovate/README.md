@@ -83,7 +83,6 @@ It groups the uv runtime pins and refreshes the mise lock.
 Python, Bun, and Node.js share one PR, `language runtimes`.
 Their annotations in `mise_global_tools.toml` keep each one in its release series: Python 3.14, Bun 1, and Node.js 22.
 Ollama gets its own PR.
-Java stays on the daily updater.
 See [Catalog checksums](#catalog-checksums) for the binary catalogs and [Python dependencies](#python-dependencies) for `uv.lock`.
 Both Renovate auto-merge settings are off.
 The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.

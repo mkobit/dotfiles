@@ -10,10 +10,6 @@
   # renovate: datasource=python-version depName=python extractVersion=^(?<version>3\.14\.[0-9]{1,9})$
   version = "3.14.10"
 
-  [mise.global_tools.java]
-  # renovate: datasource=github-releases depName=adoptium/temurin21-binaries extractVersion=^jdk-(?<version>21\.[0-9]{1,9}\.[0-9]{1,9}\+[0-9]{1,9})$
-  version = "temurin-21.0.13+9.0.LTS"
-
   [mise.global_tools.bun]
   # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>1\.[0-9]{1,9}\.[0-9]{1,9})$
   version = "1.4.5"

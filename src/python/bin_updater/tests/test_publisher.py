@@ -89,79 +89,8 @@ def test_publisher_checks_remote_lease(tmp_path: Path, monkeypatch: pytest.Monke
     assert publisher.remote_tip(ref) == base
 
 
-MISE_BASE = """[mise.global_tools.java]
-version = "temurin-21.0.12+101.0.LTS"
-
-[mise.global_tools.node]
-version = "22.23.2"
-"""
-MISE_NEW = MISE_BASE.replace("temurin-21.0.12+101.0.LTS", "temurin-21.0.13+9.0.LTS")
-
-
-def test_publisher_updates_only_selected_mise_pin() -> None:
-    candidate = MISE_NEW.replace('version = "temurin-21.0.13+9.0.LTS"', 'version = "temurin-21.0.13+9.0.LTS" # Hint')
-    assert approved_catalog(MISE_BASE, candidate, "mise-java") == (
-        MISE_NEW,
-        "temurin-21.0.12+101.0.LTS",
-        "temurin-21.0.13+9.0.LTS",
-    )
-
-
-@pytest.mark.parametrize(
-    "candidate",
-    [
-        MISE_NEW.replace("21.0.13", "25.0.13"),
-        MISE_NEW.replace("21.0.13+9", "21.0.12+9"),
-        MISE_NEW.replace("22.23.2", "22.23.5"),
-        MISE_NEW + '\n[mise.updates]\nminimum_release_age = "0d"\n',
-    ],
-)
-def test_publisher_rejects_disallowed_mise_pin_edit(candidate: str) -> None:
-    with pytest.raises(ValueError):
-        approved_catalog(MISE_BASE, candidate, "mise-java")
-
-
-def test_mise_generator_isolates_updates_and_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    source = MISE_BASE + '\n[mise.global_tools.other]\nversion = "0.40.16"\n'
-    tools = publisher.mise_tools() | {"other": {"request": "other", "version_pattern": r"[0-9.]+"}}
-    monkeypatch.setattr(publisher, "mise_tools", lambda: tools)
-    new_version = "temurin-21.0.13+9.0.LTS"
-
-    def command(*args: str) -> str:
-        if args[0] == "git":
-            assert args == ("git", "show", "HEAD:src/chezmoi/.chezmoidata/mise_global_tools.toml")
-            return source
-        assert args[:5] == ("mise", "ls-remote", "--json", "--minimum-release-age", "21d")
-        if args[5] == "other":
-            raise subprocess.CalledProcessError(1, args)
-        return json.dumps(
-            [
-                {"version": new_version, "created_at": "2025-01-02T00:00:00Z"},
-                {"version": "temurin-21.0.99+1.0.LTS"},
-                {"version": "temurin-21.0.98+1.0.LTS", "created_at": "2099-01-01T00:00:00Z"},
-                {"version": "temurin-22.0.1+1.0.LTS", "created_at": "2025-01-02T00:00:00Z"},
-            ]
-        )
-
-    monkeypatch.setattr(publisher, "command", command)
-    publisher.generate_mise_updates(tmp_path, "all")
-
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["failures.txt", "mise-java.json", "mise-java.toml"]
-    assert (tmp_path / "failures.txt").read_text() == "mise-other\n"
-    candidate = (tmp_path / "mise-java.toml").read_text()
-    approved, old, new = approved_catalog(source, candidate, "mise-java")
-    assert (approved, new) == (candidate, new_version)
-    report = json.loads((tmp_path / "mise-java.json").read_text())[0]
-    assert (report["old_version"], report["new_version"]) == (old, new)
-    assert f"| `{old}` | `{new}` | 2025-01-02 | `21d` |" in report["pr_body"]
-    assert report["pr_body"].endswith(
-        "<details>\n<summary>Release notes</summary>\n\n"
-        "[Read the upstream release notes](https://adoptium.net/temurin/releases/?version=21)\n\n</details>\n"
-    )
-
-
 @pytest.mark.parametrize("existing", [False, True])
-@pytest.mark.parametrize("case", ["fits", "expands", "contracts", "raw-oversize", "mise-oversize", "details-oversize"])
+@pytest.mark.parametrize("case", ["fits", "expands", "contracts", "raw-oversize", "details-oversize"])
 def test_publisher_does_not_send_mentions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool, case: str
 ) -> None:
@@ -169,11 +98,6 @@ def test_publisher_does_not_send_mentions(
     publication = publish.__globals__
     name, old, new, original, updated = "bkt", "0.8.2", "0.8.3", BASE, NEW
     upstream = "https://github.com/example/bkt/releases"
-    if case == "mise-oversize":
-        name, old, new = "mise-java", "temurin-21.0.12+101.0.LTS", "temurin-21.0.13+9.0.LTS"
-        original = f'[mise.global_tools.java]\nversion = "{old}"\n'
-        updated = original.replace(old, new)
-        upstream = "https://adoptium.net/temurin/releases/?version=21"
     body = (
         "Thanks @alice and @alice-dev, &#64;bob, &#x40;carol, and &commat;org/team.\n"
         "[@maintainer](https://unpkg.com/@scope/tool@1.2.3/README.md)\n"
@@ -341,8 +265,3 @@ def test_publisher_rejects_disallowed_plugin_edit(candidate: str) -> None:
 
 def test_publisher_maps_plugin_name_to_data_file() -> None:
     assert publisher.catalog_path("ai-plugin-egm") == Path("src/chezmoi/.chezmoidata/ai/plugins/egm.toml")
-
-
-def test_publisher_maps_mise_runtime_and_binary_to_separate_files() -> None:
-    assert publisher.catalog_path("mise-java") == Path("src/chezmoi/.chezmoidata/mise_global_tools.toml")
-    assert publisher.catalog_path("mise") == Path("src/chezmoi/.chezmoidata/bin/mise.toml")

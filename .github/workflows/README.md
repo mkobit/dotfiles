@@ -46,7 +46,7 @@ The [binary upgrade workflow](binary-tool-updates.yml) includes the old and new 
 It skips the tools in `renovate_tools` in the update policy, because [Renovate](../../src/renovate/README.md#live-pr-pilot) updates them.
 The description includes a table that shows both versions, the target release date in UTC, and the cooldown.
 For direct binary updates, the table precedes release notes and comparison links.
-The [update policy](../../src/chezmoi/.chezmoidata/bin-updates.toml) defines cooldowns and the mise release series.
+The [update policy](../../src/chezmoi/.chezmoidata/bin-updates.toml) defines the cooldowns.
 Both jobs use `chezmoi data` to read the policy from their checkout.
 Before publication, the updater inserts a zero-width space after at signs in text, including encoded at signs, to prevent GitHub mentions.
 It uses `%40` for at signs in absolute HTTP and HTTPS URL paths without user information, such as scoped package links.
