@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from dotfiles_eval.record import StagedSkill, Tokens, TurnRecord
+from dotfiles_eval.runner.limits import raise_claude_limit
 
 CONFIG_DIR = "/tmp/claude-config"  # noqa: S108 -- a path in the disposable guest, not on the host
 
@@ -45,6 +46,10 @@ class Usage(EventModel):
     output_tokens_details: dict[str, Any] | None = None
 
 
+class RateLimit(EventModel):
+    status: str
+
+
 class ResultEvent(EventModel):
     subtype: str
     is_error: bool
@@ -52,6 +57,10 @@ class ResultEvent(EventModel):
     errors: list[str] = []
     session_id: str | None = None
     usage: Usage | None = None
+
+    @property
+    def message(self) -> str:
+        return self.result or ". ".join(self.errors)
 
 
 @dataclass
@@ -63,10 +72,13 @@ class Trace:
     parents: set[str] = field(default_factory=set)
     finals: list[ResultEvent] = field(default_factory=list)
     models: list[str] = field(default_factory=list)
+    rejected: bool = False
 
     def add(self, event: dict[str, Any]) -> None:
         if event["type"] == "result":
             self.finals.append(ResultEvent.model_validate(event))
+        elif event["type"] == "rate_limit_event":
+            self.rejected = RateLimit.model_validate(event.get("rate_limit_info")).status == "rejected"
         elif event["type"] in {"assistant", "user"}:
             if event.get("parent_tool_use_id") is not None:
                 self.parents.add(event["parent_tool_use_id"])
@@ -89,7 +101,10 @@ class Trace:
 
 
 def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | None:
-    """Fill the record from the stream. Return why the stream is not a complete trial, if it is not."""
+    """Fill the record from the stream. Return why the stream is not a complete trial, if it is not.
+
+    Raise `UsageLimitError` after that if the account has no more usage.
+    """
     problems: list[str] = []
     trace = Trace()
     events = 0
@@ -109,9 +124,7 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
             problems.append(f"Line {number} of claude.jsonl has an unexpected {kind} shape")
     if not events:
         return ". ".join(problems) or "claude.jsonl is empty"
-    problems += [
-        f"Claude Code failed ({f.subtype}): {f.result or '. '.join(f.errors)}" for f in trace.finals if f.is_error
-    ]
+    problems += [f"Claude Code failed ({f.subtype}): {f.message}" for f in trace.finals if f.is_error]
     completed = [final for final in trace.finals if not final.is_error]
     if not completed and not problems:
         problems.append("claude.jsonl has no completed turn")
@@ -129,6 +142,8 @@ def read_stream(data: bytes, skill: StagedSkill, record: TurnRecord) -> str | No
         record.session_id = trace.finals[-1].session_id
     if completed:
         record.final_response = completed[-1].result
+    if trace.finals and trace.finals[-1].is_error:
+        raise_claude_limit(trace.finals[-1].message, rejected=trace.rejected)
     return ". ".join(problems) or None
 
 
