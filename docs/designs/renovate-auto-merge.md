@@ -9,7 +9,7 @@
 * Each dependency has one updater.
   Dependabot updates GitHub Actions together with `actions.lock`.
   Renovate updates binaries, mise tools, AI plugins, and uv dependencies.
-  The daily binary updater keeps the catalogs that Renovate does not own yet.
+  Until each dependency moves to Renovate, its current updater keeps it.
 * Updates run weekly with a 21-day release cooldown.
   SBX and OpenShell run daily with a 2-day cooldown.
 * Auto-merge is denied by default.
@@ -98,7 +98,7 @@ An updater must not be able to weaken the checks that permit its merge.
 * The Renovate App has no `workflows` permission and no ruleset bypass.
 * The live run takes its global configuration from trusted `main`.
   Its `force` block has priority over [renovate.json](../../.github/renovate.json).
-  It permits no post-upgrade commands and uses no source builds.
+  It permits no post-upgrade commands.
 * [Separate jobs](../../src/renovate/README.md#catalog-checksums) calculate checksums and write them.
   The write token stays away from downloaded files.
 * `Validate catalog updates` runs its validator from trusted `main`, not from the PR.
