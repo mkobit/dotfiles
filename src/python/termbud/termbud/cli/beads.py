@@ -439,6 +439,11 @@ def build_fzf_command(
     return args
 
 
+def _run_watcher_safe(watcher: PaneBeadsWatcher) -> None:
+    with contextlib.suppress(ZellijError):
+        watcher.watch()
+
+
 def run_browse(
     *,
     cwd: Path | None = None,
@@ -448,6 +453,7 @@ def run_browse(
     scope: str = "session",
     auto_opened: bool = False,
     stay_open: bool = False,
+    watch_panes: bool = False,
     base_state_dir: Path | None = None,
     base_runtime_dir: Path | None = None,
 ) -> int:
@@ -461,7 +467,7 @@ def run_browse(
 
     session_name = os.environ.get("ZELLIJ_SESSION_NAME", "").strip() or None
     effective_listen = listen
-    if effective_listen is None and listen_auto:
+    if effective_listen is None and (listen_auto or watch_panes):
         effective_listen = socket_path(
             session_name or "default",
             get_project_id(root),
@@ -486,6 +492,31 @@ def run_browse(
             register_owner(effective_listen, owner_pid)
         if active_owners(effective_listen):
             _start_owner_watchdog(effective_listen, stop_event)
+
+    watcher: PaneBeadsWatcher | None = None
+    watcher_thread: threading.Thread | None = None
+    if watch_panes and "ZELLIJ" in os.environ:
+        self_pane_id = os.environ.get("ZELLIJ_PANE_ID", "").strip()
+        exclude_ids = (self_pane_id,) if self_pane_id else ()
+        watcher = PaneBeadsWatcher(
+            ZellijClient(session=session_name),
+            session_name=session_name or "default",
+            state_dir=base_state_dir,
+            anchor_root=root,
+            exclude_pane_ids=exclude_ids,
+            reload_on_mention=True,
+            reload_socket=effective_listen,
+            reload_scope_file=scope_file,
+            base_runtime_dir=base_runtime_dir,
+            stop_event=stop_event,
+        )
+        watcher_thread = threading.Thread(
+            target=_run_watcher_safe,
+            args=(watcher,),
+            name="beads-pane-watcher",
+            daemon=True,
+        )
+        watcher_thread.start()
 
     if not auto_opened and not stay_open and not listen_auto and "ZELLIJ" in os.environ:
         atexit.register(lambda: zellij_action("switch-mode", "normal"))
@@ -516,6 +547,10 @@ def run_browse(
         return result.returncode
     finally:
         stop_event.set()
+        if watcher is not None:
+            watcher.stop()
+        if watcher_thread is not None:
+            watcher_thread.join(timeout=2.0)
         if effective_listen is not None:
             with contextlib.suppress(OSError):
                 effective_listen.unlink()
@@ -691,6 +726,11 @@ def browse_cmd(
         "--stay-open",
         help="Pre-placed layout drawer mode: exit 0 outside Beads repos, hide floating pane on Esc, and skip locking Zellij mode",
     ),
+    watch_panes: bool = typer.Option(
+        False,
+        "--watch-panes/--no-watch-panes",
+        help="Watch Zellij panes in the background and live-reload fzf on new mentions",
+    ),
 ) -> None:
     """Open an interactive live fzf browser for recently mentioned Beads issues."""
     if scope not in SCOPES:
@@ -705,6 +745,7 @@ def browse_cmd(
         scope=scope,
         auto_opened=auto_opened,
         stay_open=stay_open,
+        watch_panes=watch_panes,
     )
     if code not in {0, 130}:
         raise typer.Exit(code)
@@ -740,6 +781,16 @@ def watch_panes_cmd(
         "-s",
         help="Target Zellij session name (defaults to active $ZELLIJ_SESSION_NAME)",
     ),
+    cwd: Path | None = typer.Option(
+        None,
+        "--cwd",
+        help="Anchor watching to the Beads repository containing this directory (including its git worktrees)",
+    ),
+    exclude_pane_ids: list[str] | None = typer.Option(
+        None,
+        "--exclude-pane-id",
+        help="Zellij pane ID to exclude from watching (repeatable)",
+    ),
     once: bool = typer.Option(
         False,
         "--once",
@@ -761,6 +812,11 @@ def watch_panes_cmd(
         "--state-dir",
         help="Override Beads mentions feed directory (default: $XDG_STATE_HOME/termbud/beads)",
     ),
+    reload_fzf: bool = typer.Option(
+        True,
+        "--reload/--no-reload",
+        help="Trigger live fzf reload over the session socket when new mentions are appended",
+    ),
     json_output: bool = typer.Option(
         False,
         "--json",
@@ -778,6 +834,19 @@ def watch_panes_cmd(
         print("termbud: must be run inside a Zellij session or specify --session", file=sys.stderr)
         raise typer.Exit(1)
 
+    anchor_root: Path | None = None
+    if cwd is not None:
+        anchor_root = find_beads_root(cwd)
+        if anchor_root is None:
+            print("termbud: not in a Beads repository (no .beads directory found)", file=sys.stderr)
+            raise typer.Exit(1)
+
+    excluded: list[str] = list(exclude_pane_ids or ())
+    if session is None:
+        self_pane_id = os.environ.get("ZELLIJ_PANE_ID", "").strip()
+        if self_pane_id:
+            excluded.append(self_pane_id)
+
     client = ZellijClient(session=session)
 
     def _emit(mention: PaneBeadMention) -> None:
@@ -792,7 +861,10 @@ def watch_panes_cmd(
         client,
         session_name=session or os.environ.get("ZELLIJ_SESSION_NAME", ""),
         state_dir=state_dir,
+        anchor_root=anchor_root,
+        exclude_pane_ids=excluded,
         on_mention=_emit,
+        reload_on_mention=reload_fzf,
     )
 
     try:
