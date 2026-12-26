@@ -22,12 +22,13 @@ Print its JSON Schema with
 | `turns` | Two or more [user turns](#user-turns). |
 | `skill.name` | Name of the installed skill. |
 | `skill.source` | Git path to the skill directory. It must contain `SKILL.md`. |
+| `alternatives` | Optional [alternative skills](#alternative-skills). |
 | `checks` | One or more check tables. |
 | `mocks` | Optional [mocked commands](#mocked-commands). |
 
 The fixture and skill contain regular UTF-8 text files.
 Their source directories must not overlap.
-The launcher copies the fixture to the trial workspace and the skill to `.agents/skills/<name>/`.
+The launcher copies the fixture to the trial workspace, and the skill and its alternatives to `.agents/skills/<name>/`.
 It removes the `exact_` prefix from skill source paths.
 Each fixture path can contain letters, digits, dots, underscores, and hyphens.
 The launcher reserves the top-level path `.agents` for skill installation.
@@ -64,6 +65,21 @@ A regex on the response cannot tell a warning from a recommendation, and it can 
 See the [retired OpenShell case](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/.evals/openshell-sandboxes/README.md) for an example.
 
 Case discovery reads committed files. After you commit a new case, use the [run guide](run-skill-eval.md) to list and stage it.
+
+## Alternative skills
+
+Use `alternatives` to test if the agent selects the correct skill when more than one is available.
+
+```toml
+[[alternatives]]
+name = "java-writing"
+source = "skills/java-writing"
+```
+
+`name` and `source` have the same meaning as in `skill`. Each name must be different.
+The runner stages the alternatives in each [comparison arm](run-skill-eval.md#compare-versions-of-a-skill), also in `without-skill`. They always come from the case revision.
+A missing `SKILL.md` stops the run before the agent starts.
+No check reads the selection. See `skills_loaded` in the [trial record](run-skill-eval.md#trial-record).
 
 ## User turns
 
