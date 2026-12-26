@@ -13,11 +13,10 @@ from pathlib import Path
 from typing import Any, TypedDict
 from urllib.parse import quote
 
-from bin_updater.catalog_guard import DATA, parse_catalog, read_blob, validate_update
+from bin_updater.catalog_guard import CATALOG_PATH, parse_catalog, read_blob, validate_update
 
 BRANCH_PREFIX = "renovate/pilot-"
 BRANCH = re.compile(rf"{re.escape(BRANCH_PREFIX)}[a-zA-Z0-9][a-zA-Z0-9._-]*")
-CATALOG_DIR = f"{DATA}/bin"
 
 
 class Update(TypedDict):
@@ -38,9 +37,9 @@ def gh_api(*args: str, body: dict[str, str] | None = None) -> Any:
 
 def publish(update: Update, baseline: str, repo: str) -> None:
     branch, path, content = update["branch"], update["path"], update["content"]
-    if not BRANCH.fullmatch(branch) or not path.startswith(f"{CATALOG_DIR}/"):
-        raise ValueError("Update is outside the Renovate branches and binary catalogs")
-    # The generated file is untrusted here. Permit only a new version and its checksums.
+    if not BRANCH.fullmatch(branch) or not CATALOG_PATH.fullmatch(path):
+        raise ValueError("Update is outside the Renovate branches and catalogs")
+    # The generated file is untrusted here. Permit only a new version with its checksums and plugin commit.
     version = validate_update(path, read_blob(baseline, path), content)
     url = f"repos/{repo}/contents/{path}"
     current = gh_api(f"{url}?ref={quote(branch, safe='')}")

@@ -10,13 +10,15 @@ from pathlib import Path
 
 import httpx2
 
-from bin_updater.catalog_guard import git, parse_catalog, read_blob
-from bin_updater.renovate_publish import BRANCH, BRANCH_PREFIX, CATALOG_DIR, Update
+from bin_updater.catalog_guard import DATA, git, parse_catalog, read_blob
+from bin_updater.renovate_publish import BRANCH, BRANCH_PREFIX, Update
 from bin_updater.sync import sync
+
+CATALOG_DIRS = (f"{DATA}/bin", f"{DATA}/ai/plugins")
 
 
 def changed_catalogs(baseline: str) -> list[tuple[str, str, str]]:
-    """Return the branch, head commit, and path of each binary catalog that a Renovate branch changes."""
+    """Return the branch, head commit, and path of each catalog that a Renovate branch changes."""
     remote = "refs/remotes/origin/"
     refs = git("for-each-ref", "--format=%(objectname) %(refname)", f"{remote}{BRANCH_PREFIX}*")
     found = []
@@ -25,7 +27,7 @@ def changed_catalogs(baseline: str) -> list[tuple[str, str, str]]:
         branch = ref.removeprefix(remote)
         if not BRANCH.fullmatch(branch):
             raise ValueError(f"Unexpected branch name: {branch!r}")
-        paths = git("diff", "--no-renames", "--name-only", "-z", f"{baseline}...{head}", "--", CATALOG_DIR)
+        paths = git("diff", "--no-renames", "--name-only", "-z", f"{baseline}...{head}", "--", *CATALOG_DIRS)
         found.extend((branch, head, path) for path in paths.split("\0") if path)
     return found
 
