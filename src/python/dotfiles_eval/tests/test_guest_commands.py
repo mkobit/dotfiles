@@ -171,10 +171,12 @@ def assert_no_process_stays(pids: list[int]) -> None:
 
 # The stop flag and the signals apply to the whole process, so use a new one for each test.
 RUN_AGENT = """
-import os, sys
+import os, signal, sys
 from pathlib import Path
 from dotfiles_eval.runner.host import run_agent, stop_agents
 
+# A background job can start with SIGINT ignored.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 if sys.argv[1] == "stopped":
     stop_agents()
 with open(os.devnull, "wb") as null:
