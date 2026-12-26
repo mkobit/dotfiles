@@ -1,64 +1,55 @@
 # Dependency update and auto-merge policy
 
-* **Status:** Policy accepted. Auto-merge is off until the [preconditions](#preconditions) are complete.
-* **Decision date:** 2026-12-25. This replaces the 2026-12-24 decision that a person merges every update PR.
+* **Status:** Policy accepted. In this repository, auto-merge is off until the [preconditions](#preconditions) are complete.
+* **Decision date:** 2026-12-26. This replaces the 2026-12-25 decision that denied auto-merge by default.
 * **Tracking:** Beads `dotfiles-264`
 
 ## Policy
 
+* Auto-merge is the default for patch and minor updates.
+  An update is manual when a passed build does not show that it is safe.
 * Each dependency has one updater.
-  Dependabot updates GitHub Actions together with `actions.lock`.
-  Renovate updates binaries, mise tools, AI plugins, and uv dependencies.
+  Renovate updates all dependencies except GitHub Actions.
+  Dependabot updates GitHub Actions together with `actions.lock`, and a person merges them.
   Until each dependency moves to Renovate, its current updater keeps it.
-* Updates run weekly with a 21-day release cooldown.
-  These tools have a different cooldown, by owner decision:
-
-  | Tool | Cooldown | Run |
-  | :--- | :--- | :--- |
-  | `sbx`, `openshell` | 2 days | Daily |
-  | `agy`, `claude`, `codex` | 5 days | Weekly |
-  | `mise` | 14 days | Weekly |
-* Auto-merge is denied by default.
-  Only the updates in the [allow list](#allow-list) can use it, and only with the 21-day cooldown and all required checks.
+* The Renovate App has no `workflows` permission.
+  Renovate merges its own PRs, so it must not be able to change the workflows that check them.
+* Each repository has its own workflow and rules.
+  Some duplication between repositories is acceptable.
+* Updates run weekly with a 21-day release cooldown, unless the [groups](#update-groups) give a different one.
 * A repository that cannot enforce required checks does not use auto-merge.
-  This includes private repositories on the current GitHub plan.
-* AI plugins and agent skills never use auto-merge, because of their supply chain risk.
-  Their cooldown is at least 21 days.
-* Other repositories set their own allow list.
-  They start with no auto-merge.
 
-## Allow list
+## Repositories
 
-### Development dependencies: patch and minor
+| Repositories | Updater | Auto-merge |
+| :--- | :--- | :--- |
+| `dotfiles`, `chezmoi-skills`, `canopy`, `bases-chartkit`, `routine-flow`, `ublock-ux-filters`, `storagemaxxing`, `allbugsarefixed` | Renovate | Yes |
+| `homelab` | Renovate | Not yet: it has no required checks, and its updates can change live machines |
+| `rulette` (paused), the two Jenkins repositories | Dependabot | No |
+| Private repositories | Dependabot, quarterly or yearly | No: GitHub does not enforce required checks on the current plan |
 
-`ruff`, `ty`, `pytest`, and `pytest-*`.
-Required CI runs them, and no deployed tool uses them.
-A minor update of a `0.x` version is manual, so `ruff` and `ty` get only patch updates now.
+Private repositories must have `actions.lock`, a workflow that verifies it, and a lock for each package manager.
 
-A PR can use auto-merge only if each package that it changes in `uv.lock` is used only by development dependencies.
-For example, `pytest` shares `packaging` and `pygments` with deployed tools.
-An update that also changes one of them is manual.
+## Update groups
 
-### Command-line binaries: patch only
+| Group | Cooldown | Auto-merge |
+| :--- | :--- | :--- |
+| Development tools, for example `cspell`, ESLint, `ruff`, `ty`, `pytest` | 21 days | Patch and minor, also `0.x` minor |
+| Libraries, for example `remeda`, `zod`, `effect`, `react` | 21 days | Patch and minor; `0.x` minor is manual |
+| Runtimes and command-line tools, for example Bun, `shellcheck`, `jq` | 21 days | Patch and minor; `0.x` minor is manual |
+| Beads | 21 days | Patch only: a minor update can need a database upgrade |
+| `sbx`, `openshell` | 2 days, daily | No: releases change fast, and they are the sandbox boundary |
+| `agy`, `claude`, `codex` | 5 days | No: agents can read credentials and change code |
+| AI plugins and agent skills | 21 days | No: their text instructs agents, and CI cannot check it |
+| GitHub Actions, Docker images, Renovate config | 21 days | No: they control CI or guests |
+| All major updates | As for the group | No: one PR for each |
 
-| Binary | Use |
-| :--- | :--- |
-| `bat` | Shows files |
-| `btop` | Shows system load |
-| `eza` | Lists files |
-| `fd` | Finds files |
-| `jq` | Reads JSON |
-| `ripgrep` | Searches text |
-| `shellcheck` | Checks shell scripts in CI |
-| `watchexec` | Runs a command when files change |
+Packages that must have the same version, such as `react` and `react-dom`, share one PR.
 
-These tools run only on request.
-They hold no credentials.
+## Manual tools in this repository
 
-## Always manual
-
-All major updates and all `0.x` minor updates are manual.
-A binary that is not in the allow list is manual.
+These tools stay manual here, because a bad release affects the host immediately or has access to credentials.
+All other binaries follow the groups above.
 
 | Dependency | Reason |
 | :--- | :--- |
@@ -69,13 +60,8 @@ A binary that is not in the allow list is manual.
 | `delta` | Git starts it for each diff |
 | `nvim` | It loads plugins and is the default editor |
 | `chafa` | Its catalog has no Renovate annotation |
-| `claude`, `codex`, `agy`, `pi` | Agents can read credentials and change code |
-| `sbx`, `openshell` | They are the sandbox boundary |
-| `mise`, `uv`, `chezmoi` | They install other software |
-| mise global tools | They are runtimes or services |
-| AI plugins | Their text instructs agents, so a person must read it |
-| Docker images, GitHub Actions, Renovate config | They control CI or guests |
-| Other Python dependencies | Deployed tools use them |
+| `pi` | It is an agent |
+| `mise`, `uv`, `chezmoi` | They install other software. The `mise` cooldown is 14 days |
 
 ## Required checks on `main`
 
@@ -122,22 +108,24 @@ An updater must not be able to weaken the checks that permit its merge.
 
 ## Preconditions
 
+These apply to this repository, because its updates reach the host at the next `chezmoi apply`.
+
 1. Renovate owns the allowed dependencies and has opened correct PRs for them.
 2. Allowed updates have their own Renovate groups and branch prefix.
-   One group must not mix allowed and manual packages, or patch and minor updates of binaries.
+   One group must not mix updates that can auto-merge with manual updates.
 3. A scope check runs from trusted `main` as part of a required check.
-   For the auto-merge branch prefix, it fails on a file, package, or update type that is not in the allow list.
-   It also fails when `uv.lock` changes a package that a deployed tool uses, or a release that is less than 21 days old.
-4. Required Linux CI runs each allowed binary, for example with `--version`.
+   For the auto-merge branch prefix, it fails on a file, package, or update type that the [groups](#update-groups) or the [manual tools](#manual-tools-in-this-repository) keep manual.
+   It also fails on a release that is less than 21 days old, including indirect packages in `uv.lock`.
+4. Required Linux CI runs each binary that can auto-merge, for example with `--version`.
    Most current tests check only that the binary is on `PATH`.
 5. Tests show that these PRs cannot merge: missing checksums, an extra file, a manual package, and a failed binary.
 
-## Rollout
+## Rollout in this repository
 
 1. Complete the preconditions with auto-merge off.
 2. Enable auto-merge for the binaries, and watch one PR from creation to merge.
    Confirm that the `main` ruleset accepts a PR from the App without an extra approval.
-3. Enable it for the development dependencies.
+3. Enable it for the Python dependencies.
 4. To stop, set `automerge` and `platformAutomerge` to `false` in [config-live.json](../../src/renovate/config-live.json), and disable auto-merge on open PRs.
 
 ## Sources
