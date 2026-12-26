@@ -23,7 +23,9 @@ Use `clone: false` in a separate local environment file when you want a direct h
 The same `./kit` mixin supports multiple agents:
 
 - `codex`: default active runner in [sbxenv.yaml](sbxenv.yaml).
-- `claude`: supported with the same mixin via `sbx create claude --kit ./.sbx/kit` or by setting `agent: claude` in a local environment file.
+- `claude`: starts with the same mixin via `sbx create claude --kit ./.sbx/kit` or by setting `agent: claude` in a local environment file.
+  SBX `0.57.0` cannot set up a Claude membership login on the host, so this repository has no supported Claude login for SBX.
+  See [membership logins in guests](../docs/evals/guest-logins.md).
 - `shell`: supported for manual debugging via `sbx create shell --kit ./.sbx/kit`.
 - `agy`: planned placeholder only until upstream login, file-binding, and file-copying issues are fixed.
 

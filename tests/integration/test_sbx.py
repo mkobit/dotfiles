@@ -700,9 +700,11 @@ def _run_sbx_oauth_script(
             "  printf '%s\\n' \"$SBX_TEST_SECRETS_JSON\"\n"
             "  exit 0\n"
             "fi\n"
-            'if [ "$1 $2" = "secret set" ]; then\n'
+            # SBX 0.57.0 starts host OAuth for openai only.
+            'if [ "$*" = "secret set openai --oauth" ]; then\n'
             "  exit 0\n"
             "fi\n"
+            'echo "error: $3 OAuth cannot be started from sbx secret set" >&2\n'
             "exit 1\n",
             encoding="utf-8",
         )
@@ -764,46 +766,24 @@ def _run_sbx_oauth_script(
     return rc, stdout, recorded_calls
 
 
+def _global_oauth(service: str) -> dict[str, str]:
+    return {"scope": "global", "type": "service", "name": service, "secret": "(oauth configured)"}
+
+
 @pytest.mark.parametrize(
-    ("secrets_payload", "expected_calls"),
+    ("secrets", "logins"),
     [
-        (
-            {"secrets": []},
-            [
-                "secret ls --format json",
-                "secret set openai --oauth",
-                "secret set anthropic --oauth",
-            ],
-        ),
-        (
-            {
-                "secrets": [
-                    {"scope": "global", "type": "service", "name": "openai", "secret": "(oauth configured)"},
-                ]
-            },
-            [
-                "secret ls --format json",
-                "secret set anthropic --oauth",
-            ],
-        ),
-        (
-            {
-                "secrets": [
-                    {"scope": "global", "type": "service", "name": "openai", "secret": "(oauth configured)"},
-                    {"scope": "global", "type": "service", "name": "anthropic", "secret": "(oauth configured)"},
-                ]
-            },
-            [
-                "secret ls --format json",
-            ],
-        ),
+        ([], ["secret set openai --oauth"]),
+        ([_global_oauth("anthropic")], ["secret set openai --oauth"]),
+        ([_global_oauth("openai")], []),
     ],
-    ids=["both-missing", "only-anthropic-missing", "both-configured"],
+    ids=["none", "only-anthropic", "openai"],
 )
-def test_sbx_oauth_script_configures_only_missing_global_oauth_secrets(tmp_path, secrets_payload, expected_calls):
-    rc, output, calls = _run_sbx_oauth_script(tmp_path, secrets_payload, use_pty=True)
+def test_sbx_oauth_script_starts_only_the_missing_supported_login(tmp_path, secrets, logins):
+    rc, output, calls = _run_sbx_oauth_script(tmp_path, {"secrets": secrets}, use_pty=True)
     assert rc == 0, output
-    assert calls == expected_calls
+    assert "WARN" not in output
+    assert [call for call in calls if call.startswith("secret set")] == logins
 
 
 def test_sbx_oauth_script_skips_in_ci_and_non_interactive_sessions(tmp_path):

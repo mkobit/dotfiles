@@ -46,6 +46,8 @@ Follow the platform escalation policy and retry before claiming expired sign-in,
 If `sbx` reports an expired Docker session and starts sign-in, show the verification URL and one-time code to the user immediately.
 Ask the user to run `sbx login` in an external terminal and complete browser sign-in.
 Wait for the user to finish, then verify with `sbx diagnose --format json`.
+SBX `0.57.0` can start the OpenAI login on the host (`sbx secret set openai --oauth`), but not the Claude membership login.
+Do not log in inside a guest. For Claude Code with a membership, use an OpenShell guest.
 Do not run `sbx diagnose --upload` without separate user approval; it sends diagnostics to Docker support.
 
 ## Teardown and pruning

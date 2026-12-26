@@ -93,7 +93,7 @@ CLI introspection (`sbx --help`, `sbx settings --help`, `sbx settings ls --forma
 | `sbx kit pack` on v3 source kit | Known limitation | `sbx kit pack ./.sbx/kit --output <zip>` exited `1` (`field dockerfile not found in type spec.SpecFile`). |
 | `sbx env create --clone` from a Git worktree | Known limitation | Documented in [sandbox-isolation.md](sandbox-isolation.md); run from a fresh clone. |
 | Full `sbx env create` with `codex` + `./kit` mixin from a standalone clone | Verified | Baseline passed on `2026-12-21` (`94.8 s`) and `2026-12-22` (`114.8 s`, `dotfiles-mkobit-probe` from `/tmp/dotfiles-sbx-mkobit-probe`); after build-time pre-staging, `sbx env create .sbx/sbxenv.yaml --name dotfiles-buildtime-probe --force --no-input` exited `0` in `49.701 s` (`49701 ms`) with `39.8 s` in install hooks (down from `97.0 s`). Verified `mise 2026.11.15`, `uv 0.12.10`, `chezmoi v2.74.0`, `python3 3.14.10`, `bd` absent, and `/home/mkobit`, `/home/agent/.ssh`, `/home/agent/.gnupg`, and `/home/agent/.config/github-apps` absent inside the guest. |
-| Full `sbx env create` with `claude` + `./kit` mixin and live Claude OAuth | `[UNVERIFIED]` | Pending returning Claude subscription and standalone clone run. |
+| Full `sbx env create` with `claude` + `./kit` mixin and live Claude OAuth | `[UNVERIFIED]` | Blocked on SBX `0.57.0`: it has no host-side Claude login (see [membership logins in guests](../evals/guest-logins.md)), and logins inside guests are not permitted. |
 | Publishing and pulling a `ghcr.io` OCI kit artifact | `[UNVERIFIED]` | Blocked by missing `write:packages` scope and `kit.allowedSources` host override. |
 | AGY running inside SBX `0.57.0` with `./kit` | `[UNVERIFIED]` | Blocked on upstream AGY login, file-binding, and file-copying issues. |
 
