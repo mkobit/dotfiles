@@ -107,6 +107,27 @@ def test_limit_stops_new_trials_and_retries_and_keeps_results(
     assert "guest failure" in captured.err
 
 
+def test_cleanup_error_does_not_hide_usage_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(inspect, "MAX_PARALLEL_TRIALS", 1)
+
+    def act(trial: str, attempt: int) -> str:
+        try:
+            raise UsageLimitError("No more usage", "3:35 PM")
+        finally:
+            raise RuntimeError("cleanup failure")
+
+    code, attempts = run_trials(staged_run(tmp_path), act, trials=2, retries=2)
+
+    assert code == 2
+    assert attempts == {"1": 1}
+    output = capsys.readouterr().out
+    assert "no more usage" in output
+    assert "3:35 PM" in output
+    assert "trials not started: 2 (candidate)" in output
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
 @pytest.mark.parametrize(
     ("runner", "guest", "stream", "faults"),

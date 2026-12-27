@@ -342,6 +342,7 @@ def test_stop_signal_removes_the_guest(
         process.kill()
 
     assert process.returncode != 0
+    assert (fake.root / "created").exists()
     assert fake.guests() == []
     assert any("rm" in call for call in fake.calls())
 
@@ -371,6 +372,16 @@ def test_host_trial_keeps_the_codex_sandbox(repo: Path) -> None:
     argv = json.loads((repo.parent / "bin/codex.argv").read_text())
     assert argv[argv.index("--sandbox") + 1] == "workspace-write"
     assert "--dangerously-bypass-approvals-and-sandbox" not in argv
+    overrides = [value for flag, value in pairwise(argv) if flag == "-c"]
+    assert "sandbox_workspace_write.network_access=false" in overrides
+
+
+def test_host_trial_keeps_the_agy_sandbox(repo: Path) -> None:
+    result, _ = trial(repo, "{}", "agy")
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    argv = json.loads((repo.parent / "bin/agy.argv").read_text())
+    assert "--sandbox" in argv
 
 
 def staged_run(tmp_path: Path) -> Path:
