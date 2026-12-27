@@ -39,6 +39,10 @@
       "pyproject.toml",
       "src/python/*/pyproject.toml",
       "uv.lock",
+      ".sbx/kit/Dockerfile",
+      "src/chezmoi/dot_local/share/sbx-kits/*/Dockerfile",
+      "src/chezmoi/dot_local/share/sbx-kits/beads/beads.toml",
+      "src/chezmoi/dot_local/share/sbx-kits/dolt/dolt.toml",
       ".mise/config.toml",
       ".mise/mise.lock",
       "src/chezmoi/.chezmoidata/ai/plugins/chezmoi.toml",
@@ -80,13 +84,13 @@
         "matchManagers": ["mise", "custom.regex"],
         "matchDepNames": ["uv", "astral-sh/uv"],
         "groupName": "uv runtime pins",
-        "minimumGroupSize": 2,
+        "minimumGroupSize": 3,
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"
       },
       {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/mise_global_tools.toml"],
+        "matchFileNames": ["src/chezmoi/.chezmoidata/mise_global_tools.toml", ".sbx/kit/Dockerfile"],
         "matchDepNames": ["python", "oven-sh/bun", "node"],
         "groupName": "language runtimes",
         "minimumReleaseAge": "21d",
@@ -101,15 +105,24 @@
         "internalChecksFilter": "strict"
       },
       {
-        "matchFileNames": [".mise/config.toml"],
-        "matchDepNames": ["github:gastownhall/beads"],
+        "matchFileNames": [".mise/config.toml", "src/chezmoi/dot_local/share/sbx-kits/beads/beads.toml"],
+        "matchDepNames": ["github:gastownhall/beads", "gastownhall/beads"],
+        "groupName": "Beads",
+        "minimumGroupSize": 2,
         "extractVersion": "^v(?<version>.+)$",
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"
       },
       {
-        "matchFileNames": ["src/chezmoi/.chezmoidata/bin/*.toml", "src/chezmoi/.chezmoidata/ai/plugins/*.toml"],
+        "matchFileNames": [
+          "src/chezmoi/.chezmoidata/bin/*.toml",
+          "src/chezmoi/.chezmoidata/ai/plugins/*.toml",
+          ".sbx/kit/Dockerfile",
+          "src/chezmoi/dot_local/share/sbx-kits/*/Dockerfile",
+          "src/chezmoi/dot_local/share/sbx-kits/beads/beads.toml",
+          "src/chezmoi/dot_local/share/sbx-kits/dolt/dolt.toml"
+        ],
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",
         "internalChecksFilter": "strict"

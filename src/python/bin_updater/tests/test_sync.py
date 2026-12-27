@@ -13,7 +13,7 @@ import httpx2
 import pytest
 
 from bin_updater import renovate_publish
-from bin_updater.catalog_guard import DATA, validate_annotation, validate_diff, validate_update
+from bin_updater.catalog_guard import DATA, KIT_CATALOGS, KITS, validate_annotation, validate_diff, validate_update
 from bin_updater.policy import configured_age
 from bin_updater.renovate_generate import changed_catalogs, fill_catalog
 from bin_updater.sync import sync
@@ -465,15 +465,17 @@ def test_runtime_annotations_match_upstream_tags():
     content = (ROOT / DATA / "mise_global_tools.toml").read_text()
     tools = tomllib.loads(content)["mise"]["global_tools"]
     expected = {
-        "python": ("python-version", "python", "3.14.10", "3.14.10"),
-        "bun": ("github-releases", "oven-sh/bun", "bun-v1.4.5", "1.4.5"),
-        "node": ("node-version", "node", "v22.23.5", "22.23.5"),
-        "uv": ("github-releases", "astral-sh/uv", "0.12.10", "0.12.10"),
-        "ollama": ("github-releases", "ollama/ollama", "v0.40.19", "0.40.19"),
+        "python": ("python-version", "python", ""),
+        "bun": ("github-releases", "oven-sh/bun", "bun-v"),
+        "node": ("node-version", "node", "v"),
+        "uv": ("github-releases", "astral-sh/uv", ""),
+        "ollama": ("github-releases", "ollama/ollama", "v"),
     }
     assert set(tools) == set(expected)
     assert content.count("# renovate:") == len(expected)
-    for tool, (datasource, repo, tag, version) in expected.items():
+    for tool, (datasource, repo, tag_prefix) in expected.items():
+        version = tools[tool]["version"]
+        tag = tag_prefix + version
         annotation, pin = content.split(f"[mise.global_tools.{tool}]\n", 1)[1].splitlines()[:2]
         prefix = f"# renovate: datasource={datasource} depName={repo} extractVersion="
         assert annotation.strip().startswith(prefix)
@@ -689,3 +691,48 @@ def test_renovate_and_the_checksum_job_use_the_same_cooldown():
             if "minimumReleaseAge" in rule and any(fnmatch(path, glob) for glob in rule.get("matchFileNames", []))
         ]
         assert ages[-1] == configured_age(policy, name), name
+
+
+@pytest.mark.parametrize("path", KIT_CATALOGS)
+def test_kit_catalog_requires_both_new_checksums(path):
+    before = (ROOT / path).read_text()
+    validate_annotation(path, before)
+    pin = tomllib.loads(before)["bin"][KIT_CATALOGS[path]]
+    version = pin["version"]
+    prefix, patch = version.rsplit(".", 1)
+    new = f"{prefix}.{int(patch) + 1}"
+    candidate = before.replace(version, new)
+    for index, sha in enumerate(pin["github_releases"]["checksums"].values()):
+        with pytest.raises(ValueError, match="Stale kit checksum"):
+            validate_update(path, before, candidate)
+        candidate = candidate.replace(sha, str(index) * 64)
+    assert validate_update(path, before, candidate) == new
+
+
+def test_renovate_extracts_each_kit_pin_once():
+    config = json.loads((ROOT / ".github/renovate.json").read_text())
+    live = json.loads((ROOT / "src/renovate/config-live.json").read_text())["force"]
+    expected = {
+        ".sbx/kit/Dockerfile": ["mise", "twpayne/chezmoi", "astral-sh/uv", "python"],
+        f"{KITS}/personal-base/Dockerfile": ["mise", "twpayne/chezmoi"],
+        f"{KITS}/chromium-headless/Dockerfile": ["chrome-headless-shell"],
+        f"{KITS}/beads/Dockerfile": [],
+        f"{KITS}/dolt/Dockerfile": [],
+    }
+    for deps in expected.values():
+        deps.append("public.ecr.aws/docker/library/debian")
+    for path in KIT_CATALOGS:
+        expected[path] = [
+            tomllib.loads((ROOT / path).read_text())["bin"][KIT_CATALOGS[path]]["github_releases"]["repo"]
+        ]
+    for path, deps in expected.items():
+        for pilot in (config, live):
+            assert any(fnmatch(path, glob) for glob in pilot["includePaths"])
+        found = []
+        for manager in config["customManagers"]:
+            if any(fnmatch(path, glob) for glob in manager["managerFilePatterns"]):
+                for pattern in manager["matchStrings"]:
+                    found.extend(
+                        m["depName"] for m in re.finditer(pattern.replace("(?<", "(?P<"), (ROOT / path).read_text())
+                    )
+        assert sorted(found) == sorted(deps)

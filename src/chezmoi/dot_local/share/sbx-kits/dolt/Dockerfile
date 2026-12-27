@@ -1,7 +1,7 @@
 FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS builder
 
 ARG TARGETARCH
-ARG DOLT_VERSION=2.8.3
+COPY dolt.toml /tmp/pin.toml
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -9,11 +9,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl tar gzip \
     && rm -rf /var/lib/apt/lists/* \
     && arch="${TARGETARCH:-amd64}" \
-    && case "$arch" in \
-        amd64) sha="48841c8c8f84de37703ebf42225a7d2d0bd44a5b837339e63d9d11eb794c4d65" ;; \
-        arm64) sha="4f2ac2eaea8337b49c93a973f520aea7fd2702a92e2a55903ef0cea33cdcf1b1" ;; \
-        *) echo "Unsupported TARGETARCH: $arch" >&2; exit 1 ;; \
-    esac \
+    && DOLT_VERSION="$(awk -F'"' '/^version = / {print $2}' /tmp/pin.toml)" \
+    && sha="$(awk -F'"' -v key="linux_$arch = " '$1 == key && length($2) == 64 {print $2}' /tmp/pin.toml)" \
+    && test -n "$DOLT_VERSION" && test -n "$sha" \
     && archive="dolt-linux-${arch}.tar.gz" \
     && curl -fsSL "https://github.com/dolthub/dolt/releases/download/v${DOLT_VERSION}/${archive}" -o "/tmp/${archive}" \
     && printf '%s  %s\n' "$sha" "/tmp/${archive}" | sha256sum -c - \

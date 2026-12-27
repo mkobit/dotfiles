@@ -9,7 +9,12 @@ from dataclasses import dataclass
 from typing import Any
 
 DATA = "src/chezmoi/.chezmoidata"
-CATALOG_PATH = re.compile(rf"{re.escape(DATA)}/(bin|ai/plugins)/([a-z0-9][a-z0-9_-]*)\.toml")
+KITS = "src/chezmoi/dot_local/share/sbx-kits"
+KIT_CATALOGS = {f"{KITS}/{name}/{name}.toml": name for name in ("beads", "dolt")}
+CATALOG_PATHS = (f"{DATA}/bin", f"{DATA}/ai/plugins", *KIT_CATALOGS)
+CATALOG_PATH = re.compile(
+    rf"{re.escape(DATA)}/(bin|ai/plugins)/([a-z0-9][a-z0-9_-]*)\.toml|" + "|".join(map(re.escape, KIT_CATALOGS))
+)
 SHA256 = re.compile(r"[a-fA-F0-9]{64}")
 # Updaters push to these branches. Auto-merge must not apply to other branches.
 UPDATER_BRANCHES = ("automation/", "renovate/")
@@ -55,7 +60,7 @@ def parse_catalog(path: str, content: str) -> Catalog:
     match = CATALOG_PATH.fullmatch(path)
     if match is None:
         raise ValueError(f"Unsupported catalog path: {path}")
-    kind, name = match.groups()
+    kind, name = ("bin", KIT_CATALOGS[path]) if path in KIT_CATALOGS else match.groups()
     data = tomllib.loads(content)
     plugin = kind == "ai/plugins"
     entries = data["ai"]["plugins"] if plugin else data["bin"]
@@ -176,6 +181,10 @@ def _validate_pin(path: str, baseline: Catalog, candidate: Catalog) -> list[str]
             if not isinstance(value, str) or not pattern.fullmatch(value) or value == baseline.entry[key]:
                 raise ValueError(f"Invalid or unchanged {key} in {path}")
         return ["ref", "sha256"]
+    if path in KIT_CATALOGS:
+        old = {sha.lower() for sha in baseline.download["checksums"].values()}
+        if any(sha.lower() in old for sha in candidate.download["checksums"].values()):
+            raise ValueError(f"Stale kit checksum in {path}")
     keys = _validate_checksums(path, baseline.download, candidate.download)
     for group, companion in baseline.companions.items():
         for release, download in companion["releases"].items():
@@ -225,7 +234,7 @@ def read_blob(commit: str, path: str) -> str:
 def validate_diff(base: str, head: str, *, updater: bool = True) -> None:
     if not COMMIT.fullmatch(base) or not COMMIT.fullmatch(head):
         raise ValueError("Expected full commit IDs")
-    changes = git("diff", "--no-renames", "--name-status", "-z", base, head, "--", f"{DATA}/bin", f"{DATA}/ai/plugins")
+    changes = git("diff", "--no-renames", "--name-status", "-z", base, head, "--", *CATALOG_PATHS)
     fields = changes.split("\0")[:-1]
     for status, path in zip(fields[::2], fields[1::2], strict=True):
         if updater:

@@ -5,7 +5,7 @@
 Both pilots use the [repository configuration](../../.github/renovate.json) for dependency extraction and release policy.
 Each pilot also loads a checked-in global configuration that controls what Renovate can do with its token.
 The dry run uses [config.ts](config.ts) to force dry-run mode and allow the catalog helper with a read-only token.
-The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the Beads pin, the Python, Bun, and Node.js runtimes, Ollama, some binary catalogs, the AI plugin pins, and the Python dependencies, and to allow no post-upgrade commands.
+The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the SBX kits, the Beads pin, the Python, Bun, and Node.js runtimes, Ollama, some binary catalogs, the AI plugin pins, and the Python dependencies, and to allow no post-upgrade commands.
 Keep these two global configurations separate so a change to the dry-run helper or its command allowlist cannot grant that helper access to the live token.
 
 ## Dry-run image
@@ -83,9 +83,8 @@ It groups the uv runtime pins and refreshes the mise lock.
 Python, Bun, and Node.js share one PR, `language runtimes`.
 Their annotations in `mise_global_tools.toml` keep each one in its release series: Python 3.14, Bun 1, and Node.js 22.
 Ollama gets its own PR.
-The Beads pin in `.mise/config.toml` gets its own PR, which also refreshes its entries in `.mise/mise.lock`.
-Renovate does not change the Beads version and checksums in the [SBX kit](../chezmoi/dot_local/share/sbx-kits/beads/Dockerfile).
-The integration tests fail until a person adds that change to the PR.
+The Beads PR updates the project pin, the mise lock, and the [kit catalog](../chezmoi/dot_local/share/sbx-kits/beads/beads.toml).
+See [SBX kits](#sbx-kits) for the other kit pins.
 See [Catalog checksums](#catalog-checksums) for the binary catalogs and [Python dependencies](#python-dependencies) for `uv.lock`.
 Both Renovate auto-merge settings are off.
 The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.
@@ -108,14 +107,32 @@ The workflow requests a repository-scoped token after checkout, image download, 
 
 To verify the pilot, confirm that the run opens at most one PR for each group under `renovate/pilot-`.
 Check that the dedicated App is the author and that the PR has the `dependencies` label and no auto-merge request.
-Check that the uv PR changes only the uv pin in `.mise/config.toml`, the uv pin in `src/chezmoi/.chezmoidata/mise_global_tools.toml`, and the uv entries in `.mise/mise.lock`.
-Check that both pins and the lock use the same version, that the lock contains entries for all seven platforms, and that the required CI checks run.
-Check that the binary catalog PRs change only versions and checksums in `src/chezmoi/.chezmoidata/bin/`.
+Check that the uv PR changes only the uv pin in `.mise/config.toml`, the uv pin in `src/chezmoi/.chezmoidata/mise_global_tools.toml`, the uv pin in `.sbx/kit/Dockerfile`, and the uv entries in `.mise/mise.lock`.
+Check that all three pins and the lock use the same version, that the lock contains entries for all seven platforms, and that the required CI checks run.
+Check that the binary catalog PRs change only versions and checksums in `src/chezmoi/.chezmoidata/bin/` or the kit catalogs.
 Check that each plugin PR changes only `version`, `ref`, and `sha256`.
-Check that the Beads PR changes only the Beads pin in `.mise/config.toml` and the Beads entries in `.mise/mise.lock`, before a person adds the SBX kit change.
+Check that the Beads PR changes only the Beads pin in `.mise/config.toml` and its entries in `.mise/mise.lock` and the kit catalog. Compare both Linux checksums with the lock.
 These checks are part of the pilot review.
 A successful run with no eligible update does not verify PR publication.
 To pause the pilot, disable the live workflow in GitHub Actions.
+
+### SBX kits
+
+Each build can read files only in its kit directory.
+The [project kit](../../.sbx/kit/Dockerfile) uses the same uv and Python versions as the global tools catalog.
+Renovate updates each pair in the same PR.
+The project and personal base kits share the npm mise and chezmoi pins.
+The npm release must be at least 21 days old. The host mise catalog uses GitHub releases and keeps its 14-day limit.
+
+The Docker regex tracks only the Debian digest in all five kits. Dependabot keeps the OpenShell Dockerfile.
+For Chrome headless shell, Renovate uses the [Linux stable release dates](https://developer.chrome.com/docs/web-platform/versionhistory/guide).
+Before merge, check that [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) has the Linux archive for the new version.
+This kit has no archive checksum.
+
+The Beads and [Dolt](../chezmoi/dot_local/share/sbx-kits/dolt/dolt.toml) kits each copy a catalog into the build stage.
+The [checksum jobs](#catalog-checksums) verify both Linux archives and commit the checksums to the version PR.
+The daily binary updater reads only the host catalogs.
+Run `sbx kit validate` on each changed kit before you merge. CI does not build the kits.
 
 ### Python dependencies
 

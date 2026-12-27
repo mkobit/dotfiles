@@ -1,0 +1,17 @@
+[bin.dolt]
+# renovate: datasource=github-releases depName=dolthub/dolt extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
+version = "2.8.3"
+
+[bin.dolt.github_releases]
+repo = "dolthub/dolt"
+checksum_type = "sha256"
+filename_format = "dolt-linux-{arch}.tar.gz"
+url_format = "{base}/{repo}/releases/download/{tag}/{filename}"
+
+[bin.dolt.github_releases.platforms]
+linux_amd64 = "amd64"
+linux_arm64 = "arm64"
+
+[bin.dolt.github_releases.checksums]
+linux_amd64 = "48841c8c8f84de37703ebf42225a7d2d0bd44a5b837339e63d9d11eb794c4d65"
+linux_arm64 = "4f2ac2eaea8337b49c93a973f520aea7fd2702a92e2a55903ef0cea33cdcf1b1"
