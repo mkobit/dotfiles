@@ -1,0 +1,17 @@
+[bin.beads]
+# renovate: datasource=github-releases depName=gastownhall/beads extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
+version = "1.4.2"
+
+[bin.beads.github_releases]
+repo = "gastownhall/beads"
+checksum_type = "sha256"
+filename_format = "beads_{version}_linux_{arch}.tar.gz"
+url_format = "{base}/{repo}/releases/download/{tag}/{filename}"
+
+[bin.beads.github_releases.platforms]
+linux_amd64 = "amd64"
+linux_arm64 = "arm64"
+
+[bin.beads.github_releases.checksums]
+linux_amd64 = "14b7d8edd3c45a1799f45bdfdfcf1a57dd85a83ec05432d9bcc8f4eb434d676b"
+linux_arm64 = "984bb87255cba294343b22cc2e783531edf2e08842a1eb4b5568313dd80f3318"

@@ -81,9 +81,15 @@ def test_reusable_v3_mixins_follow_scratch_and_security_invariants(kit_name):
 def test_personal_base_mixin_prestages_tools_and_appends_path_safely():
     kit_dir = SHARED_KITS_ROOT / "personal-base"
     recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
-    assert "mise@2026.11.15" in recipe
-    assert "chezmoi@2.74.0" in recipe
-    assert "mise which --tool chezmoi@2.74.0 chezmoi" in recipe
+    local = (KIT_SOURCE / "Dockerfile").read_text()
+    for tool in ("MISE", "CHEZMOI"):
+        pin = re.search(rf"^ARG {tool}_VERSION=\d+\.\d+\.\d+$", local, re.MULTILINE)
+        assert pin and pin[0] in recipe.splitlines()
+    for dockerfile in (recipe, local):
+        assert "mise@${MISE_VERSION}" in dockerfile
+        assert "21 days ago" in dockerfile
+    assert "mise install chezmoi@${CHEZMOI_VERSION}" in recipe
+    assert "mise which --tool chezmoi@${CHEZMOI_VERSION} chezmoi" in recipe
     assert "COPY 10-personal-base.sh /etc/profile.d/10-personal-base.sh" in recipe
 
     install_text = (kit_dir / "install.sh").read_text(encoding="utf-8")
@@ -106,12 +112,49 @@ def test_personal_base_mixin_prestages_tools_and_appends_path_safely():
     assert entries.count("/home/agent/.local/share/mise/shims") == 1
 
 
+def test_kit_runtimes_match_the_global_catalog():
+    recipe = (KIT_SOURCE / "Dockerfile").read_text()
+    catalog = REPO_ROOT / "src/chezmoi/.chezmoidata/mise_global_tools.toml"
+    tools = tomllib.loads(catalog.read_text())["mise"]["global_tools"]
+    for tool in ("python", "uv"):
+        assert f"ARG {tool.upper()}_VERSION={tools[tool]['version']}" in recipe.splitlines()
+    assert "/installs/python/${PYTHON_VERSION}/bin/python3" in recipe
+
+
+@pytest.mark.parametrize("name", ["beads", "dolt"])
+@pytest.mark.parametrize("arch", ["amd64", "arm64"])
+def test_kit_reads_the_archive_pin(name, arch):
+    directory = SHARED_KITS_ROOT / name
+    recipe = (directory / "Dockerfile").read_text()
+    assert f"COPY {name}.toml /tmp/pin.toml" in recipe
+    pin = tomllib.loads((directory / f"{name}.toml").read_text())["bin"][name]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", pin["version"])
+    script = recipe[recipe.index("arch=") : recipe.index("    && curl")].replace("/tmp/pin.toml", f"{name}.toml")
+    result = subprocess.run(
+        ["sh", "-c", script + ' && echo "$archive $sha"'],
+        cwd=directory,
+        env={"TARGETARCH": arch},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    release = pin["github_releases"]
+    archive = release["filename_format"].format(version=pin["version"], arch=arch)
+    assert result.stdout.strip() == f"{archive} {release['checksums'][f'linux_{arch}']}"
+
+
 def test_beads_mixin_prestages_pinned_bd_binary():
     kit_dir = SHARED_KITS_ROOT / "beads"
     recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
     with (REPO_ROOT / ".mise" / "config.toml").open("rb") as config:
         host_version = tomllib.load(config)["tools"]["github:gastownhall/beads"]
-    assert f"BEADS_VERSION={host_version}" in recipe
+    pin = tomllib.loads((kit_dir / "beads.toml").read_text())["bin"]["beads"]
+    lock = tomllib.loads((REPO_ROOT / ".mise/mise.lock").read_text())["tools"]["github:gastownhall/beads"][0]
+    assert pin["version"] == host_version == lock["version"]
+    for arch, platform in (("amd64", "x64"), ("arm64", "arm64")):
+        sha = pin["github_releases"]["checksums"][f"linux_{arch}"]
+        assert lock[f"platforms.linux-{platform}"]["checksum"] == f"sha256:{sha}"
+    assert "beads_${BEADS_VERSION}_linux_${arch}.tar.gz" in recipe
     assert "gastownhall/beads" in recipe
     assert "sha256sum -c -" in recipe
     assert "COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/bd /home/agent/.local/bin/bd" in recipe
@@ -120,7 +163,7 @@ def test_beads_mixin_prestages_pinned_bd_binary():
 def test_dolt_mixin_prestages_pinned_dolt_binary():
     kit_dir = SHARED_KITS_ROOT / "dolt"
     recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
-    assert "DOLT_VERSION=2.8.3" in recipe
+    assert "releases/download/v${DOLT_VERSION}/" in recipe
     assert "dolthub/dolt" in recipe
     assert "sha256sum -c -" in recipe
     assert "COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/dolt /home/agent/.local/bin/dolt" in recipe

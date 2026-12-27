@@ -1,5 +1,10 @@
 FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS builder
 
+# renovate: datasource=npm depName=mise
+ARG MISE_VERSION=2026.11.15
+# renovate: datasource=github-releases depName=twpayne/chezmoi extractVersion=^v(?<version>.+)$
+ARG CHEZMOI_VERSION=2.74.0
+
 ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/home/agent \
     MISE_YES=1 \
@@ -11,10 +16,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /home/agent/.local/bin /home/agent/.local/share/personal-base/bootstrap \
     && npm install --prefix /home/agent/.local/share/personal-base/bootstrap --no-audit --no-fund \
-        --before="$(date -u -d '21 days ago' +%Y-%m-%dT%H:%M:%SZ)" mise@2026.11.15 \
+        --before="$(date -u -d '21 days ago' +%Y-%m-%dT%H:%M:%SZ)" mise@${MISE_VERSION} \
     && ln -sf /home/agent/.local/share/personal-base/bootstrap/node_modules/.bin/mise /home/agent/.local/bin/mise \
-    && mise install chezmoi@2.74.0 \
-    && ln -sf "$(mise which --tool chezmoi@2.74.0 chezmoi)" /home/agent/.local/bin/chezmoi
+    && mise install chezmoi@${CHEZMOI_VERSION} \
+    && ln -sf "$(mise which --tool chezmoi@${CHEZMOI_VERSION} chezmoi)" /home/agent/.local/bin/chezmoi
 
 FROM scratch
 COPY --from=builder --chown=1000:1000 /home/agent/.local /home/agent/.local

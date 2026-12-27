@@ -130,7 +130,7 @@ SBX `0.57.0` probes (`sbx-proof-057`, `docker.io/sbx/codex@sha256:53110f994db3cf
 ### Open unknowns
 
 - `[⚠️ UNVERIFIED]` **Auth token rotation and expiry**: Short-lived provider token renewal and fail-closed abort behavior during long autonomous OpenShell and SBX runs.
-- **Current SBX kit state (updated after #1457)**: [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) now uses `agent: codex`, `clone: true`, and the local `./kit` v3 mixin with no `docker.io` refs. [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) pre-stages `mise@2026.11.15`, `python@3.14.10`, `uv@0.12.10`, and `chezmoi@2.74.0` (`FROM scratch`). Publishing an OCI kit to `ghcr.io` remains deferred.
+- **Current SBX kit state (updated after #1457)**: [`sbxenv.yaml`](../../.sbx/sbxenv.yaml) now uses `agent: codex`, `clone: true`, and the local `./kit` v3 mixin with no `docker.io` refs. [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) pre-stages [mise, Python, uv, and chezmoi](../../src/renovate/README.md#sbx-kits) (`FROM scratch`). Publishing an OCI kit to `ghcr.io` remains deferred.
 - `[⚠️ UNVERIFIED]` **Agent Plugins 1.1 runtime format**: Confirm whether existing chezmoi/image builds are actually a bottleneck (vs. `3.58 s` cached OpenShell or `65.2 s` SBX cold start) before building dynamic plugin reload.
 - `[⚠️ UNVERIFIED]` **Zero-network task path**: Confirm whether zero-network tasks remain required now that `sidekick.py` is removed, and how native OpenShell/SBX policies express zero egress.
 - **Multi-sandbox scale (`~10x` parallel)**: Neither runtime has been benchmarked provisioning ~10 concurrent disposable sandboxes coordinating over a shared Beads backlog and lightweight message board.
@@ -209,7 +209,6 @@ Trade-off caveats:
 Open SBX remediation items before or during direct signing and delivery verification:
 
 - **Do not use `docker.io` or Docker-hosted images**: Replace the retired `docker.io/docker/sbx-kit-codex` ref (which now returns HTTP 404/401) in [`sbxenv.yaml`](../../.sbx/sbxenv.yaml), and avoid `docker.io` and Docker-hosted images anywhere as long as SBX supports kits and overlays from alternate non-login registries (such as `ghcr.io`). Verify alternate-registry kit/overlay loading before updating the kit spec.
-- Update stale `mise@2026.10.18` and `python = "3.14.7"` pins in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) to align with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) (`v2026.11.15`, `python = "3.14.10"`).
 - Update [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) to match the updated kit ref and `mise` pin cutoff.
 - Run `sbx env create --clone` from a fresh clone, not from a checkout in daily use or a Git worktree. The guest can read every file in the mounted directory, including untracked files.
 - Mitigate domain-only `github.com` egress with a short-lived GitHub App installation token scoped to the one target repository and protected by GitHub branch rulesets (see [GitHub App token brokerage](sandbox-github-app.md)).

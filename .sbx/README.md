@@ -34,7 +34,7 @@ Native SBX creates a `sandbox-NAME` Git remote on the host for change recovery.
 Preserve guest changes and logs before removing or recreating a guest.
 
 `kit/Dockerfile` keeps release-age limits enabled (`--before` 21 days for npm `mise`, `minimum_release_age = "7d"` for `mise`, and `UV_EXCLUDE_NEWER = "P7D"` for `uv`).
-When you update the `mise` npm pin in `kit/Dockerfile`, verify its npm publication date against the regression test in [test_sbx_project_environment.py](../tests/integration/test_sbx_project_environment.py).
+[Renovate](../src/renovate/README.md#sbx-kits) updates the kit pins. The tests compare the shared pins and check both Linux checksums for Beads.
 
 See [kit compatibility](https://docs.docker.com/ai/sandboxes/customize/use-kits/) and [v3 mixins](https://docs.docker.com/ai/sandboxes/customize/author/tool-mixins/).
 
@@ -119,7 +119,7 @@ mise run verify
 mise exec -- uv run --frozen pytest tests/integration/test_sbx_project_environment.py
 ```
 
-Hosted CI checks package structure, shell syntax, private-clone configuration, bootstrap input handling, release-age pin compliance, and the installed SBX CLI version.
+Hosted CI checks package structure, shell syntax, private-clone configuration, bootstrap input handling, release-age settings, and the installed SBX CLI version.
 It does not build the native v3 kit or boot a guest.
 
 ## Required runtime inputs

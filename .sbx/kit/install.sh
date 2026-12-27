@@ -36,7 +36,7 @@ case "${1:-}" in
         export MISE_YES=1
         export MISE_MINIMUM_RELEASE_AGE=7d
         export UV_EXCLUDE_NEWER=P7D
-        export UV_PYTHON=/home/agent/.local/share/mise/installs/python/3.14.10/bin/python3
+        export UV_PYTHON=/home/agent/.local/bin/python3
         export UV_PYTHON_PREFERENCE=system
         cd "$WORKSPACE_DIR"
         test -d .git

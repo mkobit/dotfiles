@@ -12,7 +12,11 @@
     "src/openshell/images/shared/Dockerfile",
     "src/chezmoi/.chezmoidata/mise_global_tools.toml",
     "src/chezmoi/.chezmoidata/bin/*.toml",
-    "src/chezmoi/.chezmoidata/ai/plugins/*.toml"
+    "src/chezmoi/.chezmoidata/ai/plugins/*.toml",
+    ".sbx/kit/Dockerfile",
+    "src/chezmoi/dot_local/share/sbx-kits/*/Dockerfile",
+    "src/chezmoi/dot_local/share/sbx-kits/beads/beads.toml",
+    "src/chezmoi/dot_local/share/sbx-kits/dolt/dolt.toml"
   ],
   "customManagers": [
     {
@@ -20,11 +24,36 @@
       "managerFilePatterns": [
         "src/chezmoi/.chezmoidata/mise_global_tools.toml",
         "src/chezmoi/.chezmoidata/bin/*.toml",
-        "src/chezmoi/.chezmoidata/ai/plugins/*.toml"
+        "src/chezmoi/.chezmoidata/ai/plugins/*.toml",
+        "src/chezmoi/dot_local/share/sbx-kits/beads/beads.toml",
+        "src/chezmoi/dot_local/share/sbx-kits/dolt/dolt.toml"
       ],
       "matchStrings": [
         "(?:^|\\r?\\n)[ \\t]*# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)[ \\t]*\\r?\\n[ \\t]*version[ \\t]*=[ \\t]*\"(?<currentValue>[^\"\\r\\n]+?)\""
       ]
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        ".sbx/kit/Dockerfile",
+        "src/chezmoi/dot_local/share/sbx-kits/*/Dockerfile"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\r?\\nARG [A-Z_]+_VERSION=(?<currentValue>[0-9.]+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        ".sbx/kit/Dockerfile",
+        "src/chezmoi/dot_local/share/sbx-kits/*/Dockerfile"
+      ],
+      "matchStrings": [
+        "FROM (?<depName>public\\.ecr\\.aws/docker/library/debian):(?<currentValue>bookworm-slim)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "packageNameTemplate": "docker.io/library/debian",
+      "versioningTemplate": "exact"
     }
   ],
   "packageRules": [
@@ -80,7 +109,7 @@
         "astral-sh/uv"
       ],
       "groupName": "uv runtime pins",
-      "minimumGroupSize": 2
+      "minimumGroupSize": 3
     },
     {
       "matchCurrentVersion": "/^v?0\\./",
@@ -89,6 +118,42 @@
         "major"
       ],
       "automerge": false
+    },
+    {
+      "matchDepNames": [
+        "chrome-headless-shell"
+      ],
+      "versioning": "loose"
+    },
+    {
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchFileNames": [
+        ".sbx/kit/Dockerfile",
+        "src/chezmoi/dot_local/share/sbx-kits/*/Dockerfile"
+      ],
+      "enabled": false
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchFileNames": [
+        ".sbx/kit/Dockerfile",
+        "src/chezmoi/dot_local/share/sbx-kits/*/Dockerfile"
+      ],
+      "groupName": "SBX Debian digest",
+      "allowedVersions": "/^bookworm-slim$/"
     }
-  ]
+  ],
+  "customDatasources": {
+    "chrome-stable": {
+      "defaultRegistryUrlTemplate": "https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions/all/releases",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [releases.{\"version\": version, \"releaseTimestamp\": serving.startTime}]}"
+      ]
+    }
+  }
 }
