@@ -1,0 +1,14 @@
+{{- $destDir := .chezmoi.destDir | replace "%" "%%" -}}
+[Unit]
+Description=Claude Code remote control server
+
+[Service]
+WorkingDirectory={{ .remote_agent_host.directory | replace "%" "%%" }}
+Environment={{ printf "PATH=%s/.local/share/mise/shims:%s/.local/bin:/usr/local/bin:/usr/bin:/bin" $destDir $destDir | quote }}
+ExecStart={{ printf ":%s/.local/bin/claude" $destDir | quote }} remote-control --spawn worktree --permission-mode auto
+# The server exits after a long network loss. A restart brings its sessions back.
+Restart=always
+RestartSec=30s
+
+[Install]
+WantedBy=default.target
