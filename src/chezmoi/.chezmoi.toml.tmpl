@@ -329,11 +329,11 @@ installation_method = "chezmoi_external"
 [data.wsl]
 windows_integration = {{ if and (eq .chezmoi.os "linux") (contains "microsoft" (get (default dict .chezmoi.kernel) "osrelease" | default "" | lower)) (lookPath "wslpath") }}true{{ else }}false{{ end }}
 
-# Keep this WSL host reachable for remote agents. See docs/remote-agent-host.md.
+# Run Claude remote control as a user service on this WSL host. See docs/remote-agent-host.md.
 {{- $isWsl2 := and (eq .chezmoi.os "linux") (contains "microsoft-standard-wsl2" (get (default dict .chezmoi.kernel) "osrelease" | default "" | lower)) }}
 {{- $agentHostEnabled := dig "remote_agent_host" "enabled" false . }}
 {{- if and $isWsl2 (not (env "CI")) stdinIsATTY }}
-{{-   $agentHostEnabled = promptBoolOnce . "remote_agent_host.enabled" "Keep WSL running and start Claude remote control for phone access" false }}
+{{-   $agentHostEnabled = promptBoolOnce . "remote_agent_host.enabled" "Run Claude remote control as a service for phone access" false }}
 {{- end }}
 [data.remote_agent_host]
 enabled = {{ and $isWsl2 $agentHostEnabled }}

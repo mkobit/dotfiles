@@ -16,9 +16,3 @@ maxCrashDumpCount={{ .wsl.wsl2.maxCrashDumpCount }}
 [experimental]
 autoMemoryReclaim={{ .wsl.experimental.autoMemoryReclaim }}
 sparseVhd={{ .wsl.experimental.sparseVhd }}
-{{- if dig "remote_agent_host" "enabled" false . }}
-
-[general]
-# systemd services do not keep a distribution running. Disable idle shutdown.
-instanceIdleTimeout=-1
-{{- end }}

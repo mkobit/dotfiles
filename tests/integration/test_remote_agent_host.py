@@ -55,8 +55,6 @@ def test_opt_in_controls_deployed_state(cli: ChezmoiCli, tmp_path: Path, *, enab
     data = _data(enabled=enabled)
     managed = _run(cli.managed(override_data=data)).splitlines()
     assert {UNIT, ENABLE_LINK}.intersection(managed) == ({UNIT, ENABLE_LINK} if enabled else set())
-    wslconfig = _run(cli.execute_template('{{ template "wsl/wslconfig" . }}', override_data=data))
-    assert ("instanceIdleTimeout=-1" in wslconfig) is enabled
 
     if enabled:
         home = tmp_path / "home"
