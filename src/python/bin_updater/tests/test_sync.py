@@ -719,8 +719,14 @@ def test_renovate_extracts_each_kit_pin_once():
         f"{KITS}/beads/Dockerfile": [],
         f"{KITS}/dolt/Dockerfile": [],
     }
-    for deps in expected.values():
+    (docker,) = (manager for manager in config["customManagers"] if manager.get("datasourceTemplate") == "docker")
+    assert docker["packageNameTemplate"] == "docker.io/library/debian"
+    assert docker["versioningTemplate"] == "exact"  # The Docker version parser rejects nonnumeric tags.
+    for path, deps in expected.items():
         deps.append("public.ecr.aws/docker/library/debian")
+        rules = [rule for rule in live["packageRules"] if any(fnmatch(path, g) for g in rule.get("matchFileNames", []))]
+        assert rules[-1]["minimumReleaseAge"] == "21d"
+        assert rules[-1]["minimumReleaseAgeBehaviour"] == "timestamp-required"
     for path in KIT_CATALOGS:
         expected[path] = [
             tomllib.loads((ROOT / path).read_text())["bin"][KIT_CATALOGS[path]]["github_releases"]["repo"]

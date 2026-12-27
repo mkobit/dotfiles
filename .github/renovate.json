@@ -52,7 +52,8 @@
         "FROM (?<depName>public\\.ecr\\.aws/docker/library/debian):(?<currentValue>bookworm-slim)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker",
-      "versioningTemplate": "docker"
+      "packageNameTemplate": "docker.io/library/debian",
+      "versioningTemplate": "exact"
     }
   ],
   "packageRules": [
