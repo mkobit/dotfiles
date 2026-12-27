@@ -124,6 +124,7 @@ if sys.argv[1:] == ["--version"]:
     raise SystemExit(0)
 if sys.argv[1:2] == ["usage"]:
     raise SystemExit(1)
+Path(sys.argv[0]).with_suffix(".argv").write_text(json.dumps(sys.argv[1:]), encoding="utf-8")
 resumed = "--conversation" in sys.argv
 if resumed:
     # A resumed conversation keeps its paths.
