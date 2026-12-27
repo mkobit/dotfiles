@@ -117,3 +117,32 @@ def test_claude_profile_has_the_alternative(with_alternative: Path, fake: Fake) 
     assert record_of(run)["skills_loaded"] == ["example", "other"]
     links = [words for words in fake.calls() if any(word.endswith("/skills/other") for word in words)]
     assert links, json.dumps(fake.calls())
+
+
+def test_mise_writing_selection_cases_stage_alternatives(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[4]
+    selection_dir = (
+        repo_root
+        / "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
+        / "exact_code-writing/exact_skills/.evals/mise-writing/selection"
+    )
+    manifests = sorted(selection_dir.glob("*/case.toml"))
+    assert len(manifests) == 6
+
+    for manifest in manifests:
+        case = load_case(manifest.read_bytes())
+        assert case.skill.name == "mise-writing"
+        assert case.alternatives, f"{manifest.parent.name} has no alternative skills"
+
+        workspace = tmp_path / manifest.parent.name
+        for skill in (case.skill, *case.alternatives):
+            source_skill = repo_root / skill.source / "SKILL.md"
+            assert source_skill.is_file(), f"missing {source_skill}"
+            target = workspace / ".agents/skills" / skill.name / "SKILL.md"
+            target.parent.mkdir(parents=True)
+            target.write_text(source_skill.read_text(encoding="utf-8"), encoding="utf-8")
+
+        staged_skill = StagedSkill.load(workspace, case.skill.name, [alt.name for alt in case.alternatives])
+        assert staged_skill.present
+        assert [alt.name for alt in staged_skill.alternatives] == [alt.name for alt in case.alternatives]
+        assert all(alt.present for alt in staged_skill.alternatives)

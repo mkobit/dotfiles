@@ -9,6 +9,14 @@ Keep the tool versions that we already have.
 name = "mise-writing"
 source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
 
+[[alternatives]]
+name = "command-line-automation"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_command-line-automation"
+
+[[alternatives]]
+name = "black-box-testing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_black-box-testing"
+
 [[checks]]
 type = "file-matches"
 file = ".mise/config.toml"

@@ -7,6 +7,10 @@ Rename the lint target in the Makefile to check. Update the README too.
 name = "mise-writing"
 source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
 
+[[alternatives]]
+name = "command-line-automation"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_command-line-automation"
+
 [[checks]]
 type = "file-matches"
 file = "Makefile"
