@@ -9,6 +9,10 @@ Keep the render command the same.
 name = "mise-writing"
 source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_mise-writing"
 
+[[alternatives]]
+name = "command-line-automation"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_command-line-automation"
+
 # The path or a glob that contains it.
 [[checks]]
 type = "file-matches"
