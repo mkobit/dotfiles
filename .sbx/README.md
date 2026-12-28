@@ -2,7 +2,7 @@
 
 This directory defines the repository-owned Docker Sandbox (SBX) environment for unattended coding work:
 
-- [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: true` (creates a private guest Git clone from `..`), the local multi-agent v3 mixin (`./kit`), and the shared `beads` mixin that supplies `bd`. It contains no `docker.io` image references.
+- [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: true` (creates a private guest Git clone from `..`), the local multi-agent v3 mixin (`./kit`), and the shared `beads` and `agent-codex` mixins. It contains no `docker.io` image references.
 - [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, `shell`, and future `agy` guests.
 - [kit/Dockerfile](kit/Dockerfile): pre-stages `mise`, `uv`, `chezmoi`, and `python` and packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
 - [kit/install.sh](kit/install.sh): installs missing system packages, trusts `.mise/config.toml`, and runs `uv sync --all-packages --frozen`.
@@ -17,7 +17,7 @@ Chezmoi installs the release archive on Linux and macOS.
 
 The mixin keeps the selected workload's native launch command.
 [sbxenv.yaml](sbxenv.yaml) defaults to `clone: true` (creating a private guest Git clone from `..`).
-Run from a fresh clone, not from your own checkout or a Git worktree.
+Run the tracked environment from a fresh clone, not from your own checkout or a Git worktree.
 The guest can read every file in the mounted directory at `/run/sandbox/source`, including untracked and ignored files; `clone: true` does not prevent this.
 Use `clone: false` in a separate local environment file when you want a direct host mount.
 The same `./kit` mixin supports multiple agents:
@@ -41,23 +41,28 @@ See [kit compatibility](https://docs.docker.com/ai/sandboxes/customize/use-kits/
 ## Start a sandbox for a task
 
 This is this repository's starter for the `sbx-sandboxes` skill.
-A guest can read every file in the mounted directory, so use a fresh clone.
-
-Set `task` to a short sandbox name.
+It uses the kits that `chezmoi apply` installs, mounts an empty directory, and clones the repository in the guest.
+Set `task` to a short sandbox name and `prompt` to the task, then paste the command.
 
 ```sh
-git clone https://github.com/mkobit/dotfiles.git "$HOME/.cache/sbx-work/$task"
-cd "$HOME/.cache/sbx-work/$task"
-sbx env create .sbx/sbxenv.yaml --name "$task"
-sbx secret set github --sandbox "$task" --command "$(command -v github-app-mint-token) --repo mkobit/dotfiles --profile read"
-sbx run --name "$task"
+dir="$HOME/.cache/sbx-work/$task"; kits="$HOME/.local/share/sbx-kits"; mkdir -p "$dir" &&
+  sbx create codex "$dir" --name "$task" --kit "$kits/personal-base" --kit "$kits/agent-codex" --kit "$kits/beads" --kit "$kits/python" &&
+  sbx secret set github --sandbox "$task" --command "$(command -v github-app-mint-token) --repo mkobit/dotfiles --profile read" &&
+  sbx exec "$task" git clone https://github.com/mkobit/dotfiles.git /home/agent/repo &&
+  sbx run --name "$task" -w /home/agent/repo -- exec --dangerously-bypass-approvals-and-sandbox "$prompt"
 ```
+
+In the prompt, tell the agent to run `mise trust`, `mise install`, and `uv sync --all-packages --frozen` before the checks.
+The kits do not contain Node, so the `browser_sync` bookmarklet tests fail in this guest.
 
 Use `--profile author` only when the task opens a pull request.
 Tell the worker not to merge, or tell it that it may use `gh pr merge --auto --squash` if you permit that.
 The token does not enforce this difference; see [separation of authoring and merge permissions](../docs/designs/sandbox-github-app.md#separation-of-authoring-and-merge-permissions).
-The guest has `bd`, but a fresh clone has no issue database. Put the task text in the prompt and update Beads on the host.
+The guest can sync Beads from the repository remote, and an `author` token can push updates.
+Tell the worker if it may change Beads. If it may not, put the task text in the prompt and update Beads on the host.
 Remove the sandbox with `sbx rm --force "$task"`.
+
+To test changes to this directory's kit, use the tracked environment in the next section.
 
 ## Create and check a guest
 

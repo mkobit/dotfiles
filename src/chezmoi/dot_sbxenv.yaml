@@ -6,3 +6,4 @@ args:
 agent: ${{ env.args.agent }}
 kits:
   - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base
+  - ${{ env.fileDir }}/.local/share/sbx-kits/agent-codex

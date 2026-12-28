@@ -13,3 +13,4 @@ workspace:
 kits:
   - ./kit
   - ../src/chezmoi/dot_local/share/sbx-kits/beads
+  - ../src/chezmoi/dot_local/share/sbx-kits/agent-codex
