@@ -93,6 +93,8 @@ def complete(request: pytest.FixtureRequest):
         ("cat ", "beta", "cat beta.txt"),
         ("cd wi", ".", "cd with\\ space/"),
         ("cat nomatch", ".", "cat nomatch"),
+        ("true && cat al", ".", "true && cat alpha.txt"),
+        ("true | cd wi", ".", "true | cd with\\ space/"),
     ],
 )
 def test_tab_inserts_the_chosen_candidate(complete, work: Path, typed: str, pick: str, expected: str):

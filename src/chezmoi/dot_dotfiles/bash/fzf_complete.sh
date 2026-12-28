@@ -45,11 +45,14 @@ _fzfc_complete() {
     local COMP_LINE=$READLINE_LINE COMP_POINT=$READLINE_POINT COMP_TYPE=9 COMP_KEY=9
     local -a COMP_WORDS COMPREPLY
     local COMP_CWORD current='' previous='' prefix
+    # Complete the last command of a pipeline or list. A quoted separator also splits.
+    local command_line=${line##*[;|&]}
+    command_line=${command_line#"${command_line%%[![:space:]]*}"}
 
     # Without -r, an escaped space stays inside its word.
     # shellcheck disable=SC2162
-    read -a COMP_WORDS <<<"$line"
-    if [[ -z $line || $line == *' ' ]]; then
+    read -a COMP_WORDS <<<"$command_line"
+    if [[ -z $command_line || $command_line == *' ' ]]; then
         COMP_WORDS+=('')
     fi
     COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
