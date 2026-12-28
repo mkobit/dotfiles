@@ -205,6 +205,13 @@ def test_beads_mixin_sends_ssh_github_remotes_through_https():
     assert result.stdout.strip() == "https://github.com/owner/repo.git"
 
 
+def test_beads_mixin_turns_off_usage_metrics():
+    kit_dir = SHARED_KITS_ROOT / "beads"
+    recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "bd-config.yaml /home/agent/.config/bd/config.yaml" in recipe
+    assert yaml.safe_load((kit_dir / "bd-config.yaml").read_text(encoding="utf-8")) == {"metrics": {"disabled": True}}
+
+
 def test_dolt_mixin_prestages_pinned_dolt_binary():
     kit_dir = SHARED_KITS_ROOT / "dolt"
     recipe = (kit_dir / "Dockerfile").read_text(encoding="utf-8")

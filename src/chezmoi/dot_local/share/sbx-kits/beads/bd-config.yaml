@@ -1,0 +1,3 @@
+# The guest network policy blocks the usage metrics host, so stop the requests.
+metrics:
+  disabled: true
