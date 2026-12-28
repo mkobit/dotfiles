@@ -19,3 +19,7 @@
 # Unused command cache tool and Dockerfile linter
 .local/bin/bkt
 .local/bin/hadolint
+
+# Third-party fzf Tab plugins, replaced by first-party modules
+.dotfiles/external/fzf-tab
+.dotfiles/external/fzf-tab-completion
