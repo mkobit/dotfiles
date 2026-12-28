@@ -1,0 +1,25 @@
+[bin.ffmpeg]
+# Linux only. macOS uses the Homebrew formula in .chezmoidata/packages/ffmpeg.toml.
+# Update by hand: the asset names contain a commit ID that Renovate cannot derive.
+# Use a month-end autobuild, because BtbN keeps it for two years and removes daily builds after 14 days.
+# Change the version, the build name in filename_format and path_format, and both checksums together.
+version = "2026-11-30-12-45"
+
+[bin.ffmpeg.github_releases]
+repo            = "BtbN/FFmpeg-Builds"
+external_type   = "archive-file"
+executable      = true
+checksum_type   = "sha256"
+tag_format      = "autobuild-{version}"
+filename_format = "ffmpeg-n9.1-7-gb19b76de55-{target}-gpl-9.1.tar.xz"
+path_format     = "ffmpeg-n9.1-7-gb19b76de55-{target}-gpl-9.1/bin/ffmpeg"
+extra_bins      = ["ffprobe"]
+url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
+
+[bin.ffmpeg.github_releases.platforms]
+linux_amd64 = "linux64"
+linux_arm64 = "linuxarm64"
+
+[bin.ffmpeg.github_releases.checksums]
+linux_amd64 = "1baa4ab43583a6c9882e7c7e61ed3bf16f8f09254c9a4265d616c30fe1fdf173"
+linux_arm64 = "4d1269102e02fc809d6564c8c914b955e8210c7cda4a0ae6abaa8601a6388c0f"

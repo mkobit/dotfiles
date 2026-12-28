@@ -84,7 +84,10 @@ def main(
     renovate_tools = set(policy.get("renovate_tools", []))
     for name in sorted({catalog.name for catalog in [*catalogs, *pins]} & renovate_tools):
         typer.echo(f"Skipping {name}: Renovate updates it")
-    catalogs = [catalog for catalog in catalogs if catalog.name not in renovate_tools]
+    manual_tools = set(policy.get("manual_tools", []))
+    for name in sorted({catalog.name for catalog in catalogs} & manual_tools):
+        typer.echo(f"Skipping {name}: update it by hand")
+    catalogs = [catalog for catalog in catalogs if catalog.name not in renovate_tools | manual_tools]
     pins = [pin for pin in pins if pin.name not in renovate_tools]
 
     with HttpxReleaseClient(token=auth_token) as client:

@@ -27,6 +27,17 @@ def test_cli_tool_available(host, binary, shell_cmd):
 
 
 @pytest.mark.integration
+@pytest.mark.chezmoi_installation("local.bin.ffmpeg", methods={"github_releases"})
+@pytest.mark.parametrize("binary", ["ffmpeg", "ffprobe"])
+def test_ffmpeg_version(host, binary):
+    """Verify the user-space ffmpeg build runs on this host."""
+    result = host.run(
+        f"""bash -l -c 'test "$(command -v {binary})" = "$HOME/.local/bin/{binary}" && {binary} -version'"""
+    )
+    assert result.rc == 0, f"'{binary} -version' failed.\nstderr: {result.stderr}"
+
+
+@pytest.mark.integration
 @pytest.mark.chezmoi_installation("local.bin.watchexec", methods={"github_releases"})
 @pytest.mark.parametrize("shell_cmd", ["bash -l -c", "zsh -l -c"])
 def test_watchexec_help(host, shell_cmd):

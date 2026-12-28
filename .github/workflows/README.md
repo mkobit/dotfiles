@@ -40,6 +40,7 @@ See the [v0.4.0 limitations](https://github.com/github/gh-actions-lock/tree/v0.4
 
 The [binary upgrade workflow](binary-tool-updates.yml) includes the old and new versions in each PR title.
 It skips the tools in `renovate_tools` in the update policy, because [Renovate](../../src/renovate/README.md#live-pr-pilot) updates them.
+It also skips the tools in `manual_tools`, which you update by hand.
 The description includes a table that shows both versions, the target release date in UTC, and the cooldown.
 For direct binary updates, the table precedes release notes and comparison links.
 The [update policy](../../src/chezmoi/.chezmoidata/bin-updates.toml) defines the cooldowns.

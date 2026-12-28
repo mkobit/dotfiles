@@ -1,6 +1,4 @@
-[packages.ffmpeg.package.apt]
-name = "ffmpeg"
-
+# Linux uses the external in .chezmoidata/bin/ffmpeg.toml.
 [packages.ffmpeg.package.homebrew]
 name = "ffmpeg"
 type = "formula"

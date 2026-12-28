@@ -1,6 +1,7 @@
 {{- /*
   Emits a chezmoi externals TOML block for one github_releases tool.
   Context dict keys: name, tool (root bin entry), platform, base (github base URL).
+  github_releases.extra_bins adds more files from the same archive directory as path_format.
 */ -}}
 {{- $name     := .name -}}
 {{- $tool     := .tool -}}
@@ -32,7 +33,9 @@
 {{- end -}}
 {{- if not $binName -}}{{- $binName = $name -}}{{- end -}}
 
-["{{ $binName }}"]
+{{- range $entry := prepend (dig "extra_bins" list $gr) $binName }}
+
+["{{ $entry }}"]
 type       = {{ $gr.external_type | quote }}
 url        = {{ $url | quote }}
 {{- if dig "executable" false $gr }}
@@ -40,6 +43,9 @@ executable = true
 {{- end }}
 {{- if eq $gr.external_type "archive-file" }}
 {{-   $path := $gr.path_format | replace "{version}" $tool.version | replace "{target}" $target }}
+{{-   if ne $entry $binName }}
+{{-     $path = printf "%s/%s" (dir $path) $entry }}
+{{-   end }}
 path = {{ $path | quote }}
 {{- end }}
 {{- $stripByPlatform := dig "strip_components_by_platform" dict $gr }}
@@ -52,6 +58,7 @@ stripComponents = {{ $gr.strip_components }}
 exact = {{ $gr.exact }}
 {{- end }}
 {{- if $checksum }}
-["{{ $binName }}".checksum]
+["{{ $entry }}".checksum]
 {{- printf "\n%s = %s" $gr.checksum_type ($checksum | quote) }}
+{{- end }}
 {{- end }}

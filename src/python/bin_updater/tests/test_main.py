@@ -61,8 +61,8 @@ def test_main_skips_non_github_release_tool(tmp_path: Path) -> None:
     assert "Skipping chafa" in result.stdout
 
 
-def test_main_leaves_renovate_tools_to_renovate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("mine", "theirs"):
+def test_main_updates_only_tools_that_it_owns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("mine", "theirs", "manual"):
         (tmp_path / f"{name}.toml").write_text(
             f'[bin.{name}]\nversion = "1.0.0"\n[bin.{name}.github_releases]\nrepo = "org/{name}"\n'
             f'filename_format = "{name}"\n[bin.{name}.github_releases.platforms]\nlinux_amd64 = "x"\n',
@@ -74,7 +74,7 @@ def test_main_leaves_renovate_tools_to_renovate(tmp_path: Path, monkeypatch: pyt
         (plugins / f"{name}.toml").write_text(
             f'[ai.plugins.{name}]\nversion = "1.0.0"\nrepo = "org/{name}"\nref = "{"a" * 40}"\n', encoding="utf-8"
         )
-    policy = {"minimum_release_age": "7d", "renovate_tools": ["theirs", "ai-plugin-theirs"]}
+    policy = {"minimum_release_age": "7d", "renovate_tools": ["theirs", "ai-plugin-theirs"], "manual_tools": ["manual"]}
     monkeypatch.setattr("bin_updater.main.load_policy", lambda _source: policy)
     updated: list[str] = []
 
@@ -83,7 +83,7 @@ def test_main_leaves_renovate_tools_to_renovate(tmp_path: Path, monkeypatch: pyt
         return []
 
     monkeypatch.setattr("bin_updater.main.run_updates", run_updates)
-    for selection in (["--all"], ["--tool", "theirs"], ["--tool", "ai-plugin-theirs"]):
+    for selection in (["--all"], ["--tool", "theirs"], ["--tool", "manual"], ["--tool", "ai-plugin-theirs"]):
         arguments = [*selection, "--catalog-dir", str(tmp_path), "--plugin-dir", str(plugins)]
         assert runner.invoke(app, arguments).exit_code == 0
     assert updated == ["mine", "ai-plugin-mine"]
