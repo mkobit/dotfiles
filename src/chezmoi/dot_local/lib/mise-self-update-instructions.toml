@@ -1,2 +1,4 @@
-# A file at this path turns off `mise self-update` for every caller.
+# mise looks for this file in lib/ beside the folder of its binary.
+# While it exists, `mise self-update` stops and prints `message`.
+# Package managers use it when they own the mise version. Here chezmoi does.
 message = "Self-update is off. The dotfiles pin mise: change .chezmoidata/bin/mise.toml and run chezmoi apply."
