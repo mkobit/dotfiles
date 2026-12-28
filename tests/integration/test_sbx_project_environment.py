@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import subprocess
@@ -185,6 +186,23 @@ def test_beads_mixin_prestages_pinned_bd_binary():
     assert "gastownhall/beads" in recipe
     assert "sha256sum -c -" in recipe
     assert "COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/bd /home/agent/.local/bin/bd" in recipe
+
+
+def test_beads_mixin_sends_ssh_github_remotes_through_https():
+    kit_dir = SHARED_KITS_ROOT / "beads"
+    assert "COPY gitconfig /etc/gitconfig" in (kit_dir / "Dockerfile").read_text(encoding="utf-8").splitlines()
+    result = subprocess.run(
+        ["git", "ls-remote", "--get-url", "ssh://git@github.com/owner/repo.git"],
+        env={
+            "PATH": os.environ["PATH"],
+            "GIT_CONFIG_SYSTEM": str(kit_dir / "gitconfig"),
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == "https://github.com/owner/repo.git"
 
 
 def test_dolt_mixin_prestages_pinned_dolt_binary():

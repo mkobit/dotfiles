@@ -17,7 +17,7 @@ To change the agent, change the agent name and its `agent-` kit. The other kits 
 | --- | --- |
 | `personal-base` | `mise`, `chezmoi`, base command-line tools, and GitHub access |
 | `agent-codex` | Codex settings that stop usage events, which the network policy blocks |
-| `beads` | `bd` |
+| `beads` | `bd`, and HTTPS access to a Beads remote that has an SSH URL. Only for a repository that has a `.beads` directory |
 | `dolt` | `dolt` |
 | `python` | Access to PyPI |
 | `chromium-headless`, `xvfb-electron` | Browser and desktop app tests |
@@ -35,7 +35,8 @@ mkdir -p "$dir"
 sbx create codex "$dir" --name "$task" --kit "$kits/personal-base" --kit "$kits/agent-codex"
 ```
 
-Add `--kit "$kits/beads"` and `--kit "$kits/python"` when the project needs them.
+Add `--kit "$kits/python"` when the project needs it.
+If the repository has a `.beads` directory, also read [Beads in a guest](#beads-in-a-guest).
 [Give GitHub access](#give-github-access) before you clone a private repository.
 
 ```sh
@@ -94,6 +95,34 @@ sbx run --name "$task" -w /home/agent/repo -- exec --dangerously-bypass-approval
 The guest is the boundary, so the bypass option applies only in the guest.
 Omit `-w` for a tracked environment. For a worker that another agent starts, use [delegated runs](delegated-runs.md).
 Join the commands with `&&` when the user wants one line to paste.
+
+## Beads in a guest
+
+Skip this section when the repository has no `.beads` directory.
+
+Give each worker its own actor, so that its issues, comments, and claims show who made them.
+Add these options to `sbx create`; the name is `AGENT-RUNTIME-TASK`:
+
+```sh
+--kit "$kits/beads" --env BEADS_ACTOR="codex-sbx-$task"
+```
+
+After the clone, get the issue database:
+
+```sh
+sbx exec -w /home/agent/repo "$task" sh -c 'chmod 700 .beads && bd bootstrap --yes'
+```
+
+State in the prompt if the worker may change Beads.
+If it may, use the `author` profile, and tell the worker to close or unclaim its issue and to run `bd dolt push` at the end.
+The `read` profile cannot push Beads.
+
+After each run, also after a run that failed, release the claims that the worker still holds.
+This does nothing when there are none:
+
+```sh
+sbx exec -w /home/agent/repo "$task" sh -c 'ids=$(bd list --assignee "$BEADS_ACTOR" --status in_progress --limit 0 --json | jq -r ".[].id"); [ -z "$ids" ] || { bd unclaim $ids && bd dolt pull && bd dolt push; }'
+```
 
 ## Remove
 

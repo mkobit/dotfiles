@@ -22,3 +22,4 @@ RUN apt-get update \
 
 FROM scratch
 COPY --from=builder --chown=1000:1000 /home/agent/.local/bin/bd /home/agent/.local/bin/bd
+COPY gitconfig /etc/gitconfig

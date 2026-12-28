@@ -1,0 +1,3 @@
+# A guest has no SSH key. Beads sync remotes use SSH URLs, so send them through the HTTPS proxy credential.
+[url "https://github.com/"]
+	insteadOf = ssh://git@github.com/
