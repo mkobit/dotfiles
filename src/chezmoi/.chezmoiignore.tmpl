@@ -56,6 +56,10 @@
 .config/openshell/microvm-gateway.toml
 .config/systemd/user/openshell-microvm.service
 {{- end }}
+{{- if not (dig "remote_agent_host" "enabled" false .) }}
+.config/systemd/user/claude-remote-control.service
+.config/systemd/user/default.target.wants/claude-remote-control.service
+{{- end }}
 {{- if not (and $microvmEnabled (dig "openshell" "github_app" "enabled" false .)) }}
 .config/github-apps/mkobit-agent-dev.json
 .local/bin/openshell-enroll-github-app

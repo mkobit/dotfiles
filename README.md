@@ -9,6 +9,8 @@ See [workflow dependencies](.github/workflows/README.md) for Actions locks and u
 
 Chezmoi installs pinned GitHub CLI extensions with local registration; see [extension configuration and updates](src/chezmoi/dot_local/share/gh-managed/README.md).
 
+To keep a WSL host reachable from a phone, see [remote agent host](docs/remote-agent-host.md).
+
 ## Setup output
 
 Messages from the shared shell log helper include UTC timestamps.
