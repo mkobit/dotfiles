@@ -1,0 +1,2 @@
+# A file at this path turns off `mise self-update` for every caller.
+message = "Self-update is off. The dotfiles pin mise: change .chezmoidata/bin/mise.toml and run chezmoi apply."
