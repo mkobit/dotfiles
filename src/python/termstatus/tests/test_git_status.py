@@ -74,7 +74,7 @@ async def test_git_probe_launches_exactly_two_commands_and_falls_back_after_shar
 
     processes = [
         FinishedProcess(b"# branch.oid abc123\n# branch.head enriched\n"),
-        FinishedProcess(b"git@github.com:stripe/example.git\n"),
+        FinishedProcess(b"git@github.com:example-org/example-repo.git\n"),
     ]
 
     async def delayed_start(*_args: object, **_kwargs: object) -> FinishedProcess:
@@ -115,7 +115,7 @@ async def test_git_probe_falls_back_when_porcelain_parsing_crosses_shared_deadli
 
     processes = [
         FinishedProcess(b"# branch.oid abc123\n# branch.head enriched\n"),
-        FinishedProcess(b"git@github.com:stripe/example.git\n"),
+        FinishedProcess(b"git@github.com:example-org/example-repo.git\n"),
     ]
 
     async def start(*_args: object, **_kwargs: object) -> FinishedProcess:

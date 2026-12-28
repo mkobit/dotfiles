@@ -44,10 +44,10 @@ def test_comment_only_line_is_removed() -> None:
 
 
 def test_double_slash_inside_string_is_not_treated_as_comment() -> None:
-    source = '// title: Example\nconst url = "https://go/x"; // real comment\n'
+    source = '// title: Example\nconst url = "https://example.com/x"; // real comment\n'
     url = _js_to_bookmarklet_url(source)
 
-    assert url == 'javascript:const url = "https://go/x";'
+    assert url == 'javascript:const url = "https://example.com/x";'
     _assert_valid_javascript(url)
 
 
@@ -63,14 +63,14 @@ def test_source_without_comments_is_unchanged_from_prior_collapsing_behavior() -
 
 
 def test_realistic_bookmarklet_with_every_hazard_at_once() -> None:
-    # Mirrors add-stripe-id-links.js's actual shape: a leading full-line comment, a
-    # regex literal, URL strings containing "//", and a trailing inline comment.
+    # Combine a leading full-line comment, a regex literal, a URL containing "//",
+    # and a trailing inline comment.
     source = """\
 // title: Example
 (function () {
   // full-line comment before any code
   const pattern = /\\bfoo\\b/g;
-  const template = "https://go/x/%s";
+  const template = "https://example.com/x/%s";
   pattern.lastIndex = 0; // reset before reuse
 })();
 """
