@@ -8,31 +8,54 @@ Get the repository's own facts first, from its `AGENTS.md`, its `.sbx/` director
 
 In the commands, set `repo` to `owner/name` and `task` to a short sandbox name.
 
-## Clone, then create
+## Select the layers
 
-Mount a fresh clone, not the user's checkout.
+Start from an agent and add only the kits that the task needs.
+To change the agent, change the agent name and its `agent-` kit. The other kits stay the same.
+
+| Kit in `~/.local/share/sbx-kits` | Adds |
+| --- | --- |
+| `personal-base` | `mise`, `chezmoi`, base command-line tools, and GitHub access |
+| `agent-codex` | Codex settings that stop usage events, which the network policy blocks |
+| `beads` | `bd` |
+| `dolt` | `dolt` |
+| `python` | Access to PyPI |
+| `chromium-headless`, `xvfb-electron` | Browser and desktop app tests |
+
+If a task needs something that no kit has, make a new small kit. Do not add it to `personal-base`.
+Claude Code has no supported membership login in SBX, so there is no `agent-claude` kit. Use an OpenShell guest.
+
+## Create, then clone in the guest
+
+Mount an empty directory and clone in the guest, so that the guest cannot read host files.
+
+```sh
+dir="$HOME/.cache/sbx-work/$task"; kits="$HOME/.local/share/sbx-kits"
+mkdir -p "$dir"
+sbx create codex "$dir" --name "$task" --kit "$kits/personal-base" --kit "$kits/agent-codex"
+```
+
+Add `--kit "$kits/beads"` and `--kit "$kits/python"` when the project needs them.
+[Give GitHub access](#give-github-access) before you clone a private repository.
+
+```sh
+sbx exec "$task" git clone "https://github.com/$repo.git" /home/agent/repo
+```
+
+### Use a tracked environment
+
+A repository `.sbx/sbxenv.yaml` with `clone: true` needs a host clone.
+Use it when the task needs the project kit, and mount a fresh clone, not the user's checkout.
 A guest can read every file in the mounted directory at `/run/sandbox/source`, including untracked files such as `.env`.
 
 ```sh
 git clone "https://github.com/$repo.git" "$HOME/.cache/sbx-work/$task"
 cd "$HOME/.cache/sbx-work/$task"
-```
-
-For commits that are not on GitHub, clone the local repository with `git clone --no-local`.
-
-With a tracked environment:
-
-```sh
 sbx env create .sbx/sbxenv.yaml --name "$task"
 ```
 
-Without one, with `agent` set to `codex` or `claude`:
-
-```sh
-sbx create "$agent" --clone . --kit "$HOME/.local/share/sbx-kits/personal-base" --name "$task"
-```
-
-The global network policy denies all hosts that no kit declares, so the kit is necessary for GitHub access.
+For commits that are not on GitHub, clone the local repository with `git clone --no-local`.
+SBX asks for approval the first time that it mounts the clone.
 
 ## Give GitHub access
 
@@ -56,20 +79,30 @@ sbx secret set github --sandbox "$task" --command "$(command -v github-app-mint-
 
 ## Start the agent
 
+For an interactive session in the guest clone:
+
 ```sh
-sbx run --name "$task"
+sbx run --name "$task" -w /home/agent/repo
 ```
 
-For a non-interactive worker, use [delegated runs](delegated-runs.md).
+For one task without prompts, put the goal, the checks, and the pull request rule in the prompt:
+
+```sh
+sbx run --name "$task" -w /home/agent/repo -- exec --dangerously-bypass-approvals-and-sandbox "$prompt"
+```
+
+The guest is the boundary, so the bypass option applies only in the guest.
+Omit `-w` for a tracked environment. For a worker that another agent starts, use [delegated runs](delegated-runs.md).
+Join the commands with `&&` when the user wants one line to paste.
 
 ## Remove
 
-Fetch guest commits that are not pushed, then remove the sandbox and its token.
+Push the guest commits that you need first, because removal deletes the guest clone.
+With a tracked environment, `git fetch "sandbox-$task"` in the host clone also saves them.
 
 ```sh
-git fetch "sandbox-$task"
 sbx rm --force "$task"
 ```
 
 Check `sbx secret ls` for a token that remains.
-Delete the clone only after you have the commits you need.
+Delete the directory only after you have the commits you need.

@@ -9,7 +9,7 @@ Run `sbx` on the host under the central command policy. The `docker` CLI cannot 
 Inside a guest, run repository commands directly; the guest has no `sbx`.
 Keep `~/.config/github-apps/*.pem`, human signing keys, and raw host tokens outside every guest.
 
-A guest can read every file in the directory that you mount, including untracked files, so start from a fresh clone.
+A guest can read every file in the directory that you mount, including untracked files, so mount an empty directory and clone in the guest.
 
 - Read [start a sandbox](references/starter.md) when the user asks to start a sandbox or workers, or wants a command to start one.
 - Read [CLI and authentication](references/cli-and-auth.md) for command selection, JSON output, permissions, teardown and pruning, and sign-in or socket failures.

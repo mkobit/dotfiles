@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 KIT_SOURCE = REPO_ROOT / ".sbx" / "kit"
 SHARED_KITS_ROOT = REPO_ROOT / "src" / "chezmoi" / "dot_local" / "share" / "sbx-kits"
 USER_SBXENV = REPO_ROOT / "src" / "chezmoi" / "dot_sbxenv.yaml"
-SHARED_KIT_NAMES = ("personal-base", "beads", "dolt", "xvfb-electron", "chromium-headless")
+SHARED_KIT_NAMES = ("personal-base", "beads", "dolt", "python", "agent-codex", "xvfb-electron", "chromium-headless")
 
 
 def _packaged_source(tmp_path):
@@ -30,7 +30,11 @@ def test_private_clone_uses_local_mixin_without_docker_io_refs():
     assert environment["agent"] == "${{ env.args.agent }}"
     assert environment["workspace"]["clone"] is True
     assert environment["workspace"]["path"] == ".."
-    assert environment["kits"] == ["./kit", "../src/chezmoi/dot_local/share/sbx-kits/beads"]
+    assert environment["kits"] == [
+        "./kit",
+        "../src/chezmoi/dot_local/share/sbx-kits/beads",
+        "../src/chezmoi/dot_local/share/sbx-kits/agent-codex",
+    ]
     for kit in environment["kits"]:
         assert (REPO_ROOT / ".sbx" / kit / "spec.yaml").is_file()
     assert "sandboxOptions" not in environment
@@ -44,7 +48,10 @@ def test_user_default_sbxenv_uses_parameterized_agent_and_personal_base():
     assert environment["schemaVersion"] == "1"
     assert environment["args"]["agent"]["default"] == "codex"
     assert environment["agent"] == "${{ env.args.agent }}"
-    assert environment["kits"] == ["${{ env.fileDir }}/.local/share/sbx-kits/personal-base"]
+    assert environment["kits"] == [
+        "${{ env.fileDir }}/.local/share/sbx-kits/personal-base",
+        "${{ env.fileDir }}/.local/share/sbx-kits/agent-codex",
+    ]
 
 
 @pytest.mark.parametrize("kit_name", SHARED_KIT_NAMES)
@@ -57,13 +64,14 @@ def test_reusable_v3_mixins_follow_scratch_and_security_invariants(kit_name):
     assert "sandbox" not in spec
     assert ".pem" not in spec_text
 
-    recipe = (kit_dir / spec["dockerfile"]).read_text(encoding="utf-8")
-    assert ".pem" not in recipe
-    from_lines = [line.strip() for line in recipe.splitlines() if line.strip().startswith("FROM ")]
-    assert from_lines[-1] == "FROM scratch"
-    assert not re.search(r"^(ENTRYPOINT|CMD|USER|WORKDIR)\b", recipe, re.MULTILINE)
+    if "dockerfile" in spec:
+        recipe = (kit_dir / spec["dockerfile"]).read_text(encoding="utf-8")
+        assert ".pem" not in recipe
+        from_lines = [line.strip() for line in recipe.splitlines() if line.strip().startswith("FROM ")]
+        assert from_lines[-1] == "FROM scratch"
+        assert not re.search(r"^(ENTRYPOINT|CMD|USER|WORKDIR)\b", recipe, re.MULTILINE)
 
-    capabilities = {item["type"]: item["config"] for item in spec["capabilities"]}
+    capabilities = {item["type"]: item["config"] for item in spec.get("capabilities", [])}
     assert "com.docker.sandbox/sbx@1" not in capabilities
     if "com.docker.sandbox/lifecycle@1" in capabilities:
         assert "interactive" not in capabilities["com.docker.sandbox/lifecycle@1"]
@@ -76,6 +84,25 @@ def test_reusable_v3_mixins_follow_scratch_and_security_invariants(kit_name):
             assert 'Dpkg::Options::="--force-confold"' in script_text
         parsed = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True, check=False)
         assert parsed.returncode == 0, f"{script.name}: {parsed.stderr}"
+
+
+def test_only_the_python_kit_adds_pypi_access():
+    pypi = {"pypi.org", "files.pythonhosted.org"}
+    for name in SHARED_KIT_NAMES:
+        spec = yaml.safe_load((SHARED_KITS_ROOT / name / "spec.yaml").read_text(encoding="utf-8"))
+        policies = [c["config"] for c in spec.get("capabilities", []) if "network-policy" in c["type"]]
+        hosts = {host for policy in policies for phase in policy.values() for host in phase["allow"]}
+        assert hosts & pypi == (pypi if name == "python" else set()), name
+
+
+def test_agent_codex_kit_turns_off_usage_events_without_new_access():
+    kit_dir = SHARED_KITS_ROOT / "agent-codex"
+    spec = yaml.safe_load((kit_dir / "spec.yaml").read_text(encoding="utf-8"))
+    config = tomllib.loads((kit_dir / "config.toml").read_text(encoding="utf-8"))
+    assert "capabilities" not in spec
+    assert config["analytics"]["enabled"] is False
+    assert config["feedback"]["enabled"] is False
+    assert config["features"]["statsig_gates"] is False
 
 
 def test_personal_base_mixin_prestages_tools_and_appends_path_safely():

@@ -1,0 +1,10 @@
+# The system layer of the Codex configuration. SBX writes the user layer in ~/.codex.
+# The network policy blocks ab.chatgpt.com, so these features only print errors in a guest.
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+[features]
+statsig_gates = false

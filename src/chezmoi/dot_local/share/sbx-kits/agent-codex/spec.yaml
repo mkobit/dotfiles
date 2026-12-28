@@ -1,0 +1,7 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Codex agent settings
+version: "0.1.0"
+description: Codex-only settings that turn off usage events, feedback, and remote feature flags
+dockerfile: Dockerfile
