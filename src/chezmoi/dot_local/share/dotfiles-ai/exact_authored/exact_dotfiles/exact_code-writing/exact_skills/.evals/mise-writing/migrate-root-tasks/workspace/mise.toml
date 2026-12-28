@@ -1,0 +1,70 @@
+[settings]
+locked = true
+
+[env]
+PROJECT_NAME = "sample-ledger"
+
+[tasks.format]
+description = "Format project files"
+alias = "fmt"
+run = "echo 'format-ok'"
+
+[tasks."format:check"]
+description = "Check formatting"
+run = "echo 'format-check-ok'"
+
+[tasks.lint]
+description = "Lint source files"
+run = "echo 'lint-ok'"
+
+[tasks.typecheck]
+description = "Type-check source files"
+run = "echo 'typecheck-ok'"
+
+[tasks."lint:sql"]
+description = "Lint SQL queries"
+run = "echo 'lint-sql-ok'"
+
+[tasks.test]
+description = "Run unit tests"
+run = "echo 'test-ok'"
+
+[tasks."check:artifacts"]
+description = "Check public artifacts"
+run = "echo 'check-artifacts-ok'"
+
+[tasks."check:ledger"]
+description = "Validate sample ledger fixture"
+run = """
+if [ ! -f README.md ]; then
+  echo "missing README.md" >&2
+  exit 1
+fi
+echo 'check-ledger-ok'
+"""
+
+[tasks.check]
+description = "Run all checks"
+depends = [
+  "format:check",
+  "lint",
+  "typecheck",
+  "lint:sql",
+  "check:artifacts",
+  "check:ledger",
+  "test",
+]
+
+[tasks.setup]
+description = "Configure local workspace"
+run = """
+set -eu
+echo 'setup-ok'
+"""
+
+[tasks.bd-dolt-push]
+description = "Scan and push issue metadata"
+run = """
+set -eu
+echo 'bd-dolt-push-ok'
+"""
