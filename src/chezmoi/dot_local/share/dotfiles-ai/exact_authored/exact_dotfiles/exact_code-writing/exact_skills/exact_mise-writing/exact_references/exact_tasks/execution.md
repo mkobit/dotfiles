@@ -10,7 +10,9 @@ Use `.mise/config.toml` at the repository root and in each subproject that owns 
 
 ## Common task properties
 
-The examples show TOML values. Each property links to its accepted forms and defaults in the full [task property reference](https://mise.jdx.dev/tasks/task-configuration.html#task-properties).
+The examples show TOML values.
+File tasks use the same property names in `#MISE` header comments (see [file tasks](https://mise.jdx.dev/tasks/file-tasks.html)).
+Each property links to its accepted forms and defaults in the full [task property reference](https://mise.jdx.dev/tasks/task-configuration.html#task-properties).
 
 | Property | Use | Example value |
 | --- | --- | --- |
