@@ -97,59 +97,60 @@ run = ["sh", "-c", "test -d .mise/tasks/check && test -d .mise/tasks/format && t
 pattern = '^namespaced-ok$'
 
 # Every task CLI name must still be discovered by `mise tasks`.
+# `mise tasks` stops on a config that the new home of the guest does not trust.
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^format\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^format:check\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^lint\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^typecheck\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^lint:sql\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^test\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^check:artifacts\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^check:ledger\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^check\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^setup\b'
 
 [[checks]]
 type = "guest-command"
-run = ["mise", "tasks", "--no-header"]
+run = ["sh", "-c", "MISE_TRUSTED_CONFIG_PATHS=$PWD mise tasks --no-header"]
 pattern = '^bd-dolt-push\b'
 
 # The `fmt` alias must still resolve and run the format task.
