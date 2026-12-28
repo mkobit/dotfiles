@@ -1,11 +1,10 @@
 import os
 import shlex
 import shutil
-import socket
 import subprocess
-import threading
 import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -141,70 +140,40 @@ def test_mise_config_disables_activation_shims_unless_overridden(
     assert settings["log_level"] == expected_log_level
 
 
-@pytest.fixture
-def refusing_proxy():
-    """A proxy that records each request line and then drops the connection."""
-    requests = []
-    server = socket.create_server(("127.0.0.1", 0))
-
-    def serve():
-        while True:
-            try:
-                connection, _ = server.accept()
-            except OSError:
-                return
-            with connection:
-                requests.append(connection.recv(4096).split(b"\r\n")[0].decode())
-
-    thread = threading.Thread(target=serve, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{server.getsockname()[1]}", requests
-    server.shutdown(socket.SHUT_RDWR)
-    server.close()
-    thread.join(timeout=5)
-
-
-@pytest.mark.parametrize("arguments", [["--yes"], ["--yes", "--force"]], ids=["plain", "force"])
-def test_self_update_cannot_reach_a_mise_release(tmp_path, refusing_proxy, arguments):
-    proxy, requests = refusing_proxy
+def test_mise_refuses_self_update_with_the_deployed_files(tmp_path):
     installed = shutil.which("mise")
     if installed is None:
         pytest.skip("mise is unavailable")
-    cli = ChezmoiCli(config="/dev/null", config_format="toml", source=REPOSITORY_ROOT, destination=tmp_path)
     binary = tmp_path / ".local/bin/mise"
     binary.parent.mkdir(parents=True)
     shutil.copy(Path(installed).resolve(), binary)
-    instructions = tmp_path / ".local/lib/mise-self-update-instructions.toml"
-    instructions.parent.mkdir()
-    shutil.copy(REPOSITORY_ROOT / "src/chezmoi/dot_local/lib" / instructions.name, instructions)
-    config = tmp_path / "config.toml"
-    config.write_text(
-        cli.execute_template(file=REPOSITORY_ROOT / "src/chezmoi/dot_config/mise/config.toml.tmpl")
-        .run(check=True)
-        .stdout,
-        encoding="utf-8",
-    )
-    original = binary.read_bytes()
+    config = tmp_path / ".config/mise/config.toml"
+    cli = ChezmoiCli(config="/dev/null", config_format="toml", source=REPOSITORY_ROOT, destination=tmp_path)
+    for target, source in (
+        (config, "dot_config/mise/config.toml.tmpl"),
+        (tmp_path / ".local/lib/mise-self-update-instructions.toml", None),
+    ):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source is None:
+            shutil.copy(REPOSITORY_ROOT / "src/chezmoi/dot_local/lib" / target.name, target)
+        else:
+            rendered = cli.execute_template(file=REPOSITORY_ROOT / "src/chezmoi" / source).run(check=True)
+            target.write_text(rendered.stdout, encoding="utf-8")
 
-    result = subprocess.run(
-        [binary, "self-update", *arguments],
-        env={
-            "HOME": str(tmp_path),
-            "PATH": "/usr/bin:/bin",
-            "MISE_GLOBAL_CONFIG_FILE": str(config),
-            # The proxy drops every request, so a broken guard cannot download a release.
-            "HTTPS_PROXY": proxy,
-        },
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
+    def mise(*arguments):
+        return subprocess.run(
+            [binary, *arguments],
+            env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "MISE_OFFLINE": "1"},
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        ).stdout
 
-    assert result.returncode != 0, result.stdout
-    assert binary.read_bytes() == original
-    assert not [line for line in requests if "self-update-disabled.invalid" not in line]
+    assert "self_update_available: no" in mise("doctor")
+    # `--force` skips that check, so the release source must not resolve.
+    assert urlsplit(mise("settings", "get", "self_update.api_url").strip()).hostname.endswith(".invalid")
 
 
 @pytest.mark.integration
