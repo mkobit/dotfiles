@@ -1,0 +1,33 @@
+{{- if .zsh.set_as_default_login_shell }}#!/usr/bin/env bash
+
+source "{{ .chezmoi.sourceDir }}/.chezmoitemplates/shell/logging.sh"
+
+zsh_path="$(command -v zsh || true)"
+if [[ -z "$zsh_path" ]]; then
+    log_warn "zsh not found — the default shell stays unchanged"
+    exit 0
+fi
+
+# Read the account, because $SHELL keeps its old value until the next login.
+{{ if eq .chezmoi.os "darwin" -}}
+login_shell="$(dscl . -read "/Users/$(id -un)" UserShell | awk '{print $2}')"
+{{ else -}}
+login_shell="$(getent passwd "$(id -un)" | cut -d: -f7)"
+{{ end -}}
+if [[ "${login_shell##*/}" == zsh ]]; then
+    exit 0
+fi
+
+if ! check_sudo_access; then
+    log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping default shell change, will retry next apply"
+    exit 0
+fi
+
+log_info "Changing default shell from $login_shell to $zsh_path"
+if sudo chsh -s "$zsh_path" "$(id -un)"; then
+    log_success "Default shell changed to zsh"
+else
+    log_error "Failed to change shell to $zsh_path"
+    exit 1
+fi
+{{- end }}
