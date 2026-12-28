@@ -35,5 +35,9 @@ disable_hints   = ["self_update"]
 http_retries    = 5
 minimum_release_age = "7d"
 log_level     = "warn"
+# `mise self-update --force` ignores the instructions file, so give it no release source.
+[mise.settings.self_update]
+api_url = "https://self-update-disabled.invalid"
+
 [mise.settings.npm]
 package_manager = "bun"
