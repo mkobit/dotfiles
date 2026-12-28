@@ -52,29 +52,36 @@ if [ -n "$FZF_BINARY" ]; then
 
     # Configure Alt+T (file/directory finder; uses FZF_CTRL_T_OPTS)
     if [ -z "$FZF_CTRL_T_OPTS" ]; then
-        FZF_CTRL_T_OPTS="--walker-skip .git,node_modules,target"
+        FZF_CTRL_T_OPTS="--walker-skip {{ includeTemplate "shell/ignored_globs" . | replace "|" "," }}"
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --bind 'ctrl-/:change-preview-window(down|hidden|)'"
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview2 'git log -n 10 --oneline --color=always -- {}'"
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview2-window '30%,hidden'"
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --bind 'alt-/:toggle-preview2'"
 
-        # Add preview with bat if available, fallback to cat
+        # Preview files with bat or cat, and directories with eza or ls
         if command -v bat &> /dev/null; then
-            FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview 'bat -n --color=always {}'"
+            fzf_file_preview="bat -n --color=always {}"
         else
-            FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview 'cat {}'"
+            fzf_file_preview="cat {}"
         fi
+        if command -v eza &> /dev/null; then
+            fzf_dir_preview='eza --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob="{{ includeTemplate "shell/ignored_globs" . }}" {}'
+        else
+            fzf_dir_preview="ls -la {}"
+        fi
+        FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview 'if [ -d {} ]; then $fzf_dir_preview; else $fzf_file_preview; fi'"
+        unset fzf_file_preview fzf_dir_preview
 
         export FZF_CTRL_T_OPTS
     fi
 
     # Configure Alt+C (directory navigation)
     if [ -z "$FZF_ALT_C_OPTS" ]; then
-        FZF_ALT_C_OPTS="--walker-skip .git,node_modules,target"
+        FZF_ALT_C_OPTS="--walker-skip {{ includeTemplate "shell/ignored_globs" . | replace "|" "," }}"
 
-        # Add preview with tree if available, fallback to ls
-        if command -v tree &> /dev/null; then
-            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'tree -C {} | head -50'"
+        # Add preview with eza if available, fallback to ls
+        if command -v eza &> /dev/null; then
+            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'eza --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob=\"{{ includeTemplate "shell/ignored_globs" . }}\" {}'"
         else
             FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'ls -la {}'"
         fi

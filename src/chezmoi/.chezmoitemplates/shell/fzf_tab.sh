@@ -65,7 +65,7 @@ if [[ -f "$FZF_TAB_DIR/fzf-tab.plugin.zsh" ]]; then
     # Preview directory content when completing cd
     # Use eza if available (preferred), otherwise fall back to ls
     if command -v eza >/dev/null 2>&1; then
-        zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always $realpath'
+        zstyle ':fzf-tab:complete:(cd|ls|eza|z):*' fzf-preview 'eza -1 --color=always --group-directories-first $realpath'
     else
         # Handle macOS vs Linux ls differences for color
         if ls --color >/dev/null 2>&1; then
