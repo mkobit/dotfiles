@@ -9,6 +9,14 @@ See [GitHub App token brokerage](https://github.com/mkobit/dotfiles/blob/main/do
 - Configure the Gateway's built-in `github_app_installation` refresh strategy (`refresh_before: "300s"`, `max_lifetime: "3600s"`) scoped to the single target `repository_ids` and minimal permissions (`contents`, `pull_requests`, `checks`).
 - The guest receives only a placeholder `GITHUB_TOKEN`; the Gateway substitutes the real bearer token on allowlisted L7 endpoints.
 
+For a task shorter than one hour, a provider that holds one minted token is sufficient and leaves no writer on the Gateway:
+
+```sh
+GITHUB_TOKEN=$(github-app-mint-token --repo "$repo" --profile author) openshell provider create --name "github-$task" --type "$profile" --credential GITHUB_TOKEN
+```
+
+Delete this provider after the task.
+
 ## L7 policy and merge separation
 
 - Default to read-only Git access (`src/openshell/policies/dotfiles/github-read-only.yaml`).

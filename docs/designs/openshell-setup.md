@@ -9,7 +9,7 @@ Start one disposable guest per task from a reviewed commit in one repository.
 Give the guest its project tools, writable workspace, and approved providers.
 For GitHub write access, attach a Gateway provider that uses the [GitHub App](sandbox-github-app.md) to issue a short-lived installation token for that one repository.
 The guest receives only a placeholder. Do not put a personal access token or the App private key in the guest.
-The repository does not track a writer provider profile now (see the [OpenShell runbook](../openshell-bootstrap.md#deliver-a-public-repository-task-from-a-guest)).
+The tracked writer profile `github-dotfiles.json` has no merge route (see the [OpenShell runbook](../openshell-bootstrap.md#start-claude-code-for-a-task)).
 Use OpenShell policies to allow the Git and GitHub API requests that the task needs.
 The guest checks out the code, changes it, runs project checks, and creates a commit.
 

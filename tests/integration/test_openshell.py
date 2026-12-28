@@ -362,6 +362,31 @@ def test_claude_policy_and_provider_profile_limit_access_to_anthropic_api() -> N
     ]
 
 
+def test_github_writer_profile_is_limited_to_one_repository_and_cannot_merge() -> None:
+    profile = json.loads((OPENSHELL_ROOT / "provider-profiles" / "github-dotfiles.json").read_text(encoding="utf-8"))
+    routes = [
+        (endpoint["host"], rule["allow"]["method"], rule["allow"]["path"])
+        for endpoint in profile["endpoints"]
+        for rule in endpoint["rules"]
+    ]
+    assert all(endpoint["enforcement"] == "enforce" for endpoint in profile["endpoints"])
+    assert {host for host, _, _ in routes} == {"github.com", "api.github.com"}
+    for _, _, path in routes:
+        assert re.match(r"(/repos)?/mkobit/dotfiles(\.git/|/|$)", path), path
+    assert ("github.com", "POST", "/mkobit/dotfiles.git/git-receive-pack") in routes
+    assert ("api.github.com", "POST", "/repos/mkobit/dotfiles/pulls") in routes
+    assert not any(method == "PUT" or "merge" in path for _, method, path in routes)
+
+
+@pytest.mark.parametrize("name", ["github-releases", "python-packages"])
+def test_download_profiles_are_read_only_and_hold_no_credential(name: str) -> None:
+    profile = json.loads((OPENSHELL_ROOT / "provider-profiles" / f"{name}.json").read_text(encoding="utf-8"))
+    assert profile["credentials"] == []
+    for endpoint in profile["endpoints"]:
+        assert endpoint["enforcement"] == "enforce"
+        assert {rule["allow"]["method"] for rule in endpoint["rules"]} <= {"GET", "HEAD"}
+
+
 def test_chezmoi_skills_policy_allows_codex_dispatch_home() -> None:
     policy = yaml.safe_load(CHEZMOI_SKILLS_POLICY.read_text(encoding="utf-8"))
     assert set(policy["filesystem_policy"]["read_write"]) == {"/sandbox/.codex-dispatch", "/tmp", "/dev/null"}
