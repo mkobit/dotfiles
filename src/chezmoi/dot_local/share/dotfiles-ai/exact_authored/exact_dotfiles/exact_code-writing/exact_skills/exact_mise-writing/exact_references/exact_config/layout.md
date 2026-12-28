@@ -1,6 +1,8 @@
 # Config layout and profiles
 
-Put project tasks in `.mise/tasks/` (see [task layout](../tasks/layout.md)) instead of inline in `.mise/config.toml`. Keep `.mise/config.toml` focused on `[tools]`, `[settings]`, `[env]`, and minimal composition or aliases only. Use a named `.mise/conf.d/<group>.toml` fragment only when the user or project explicitly keeps TOML task groups there.
+Put project tasks in `.mise/tasks/` (see [task layout](../tasks/layout.md)) instead of inline in `.mise/config.toml`.
+Keep `.mise/config.toml` focused on `[tools]`, `[settings]`, `[env]`, and minimal composition or aliases only.
+Use a named `.mise/conf.d/<group>.toml` fragment only when the user or project explicitly keeps TOML task groups there.
 
 Use `.mise/config.<env>.toml` for shared profiles. Select the profile with `mise -E <env>` or `MISE_ENV=<env>`. Use `.mise/config.local.toml` or `.mise/config.<env>.local.toml` for machine-specific overrides. Ignore those config files and the corresponding lockfiles, such as `.mise/mise.local.lock`.
 
