@@ -20,7 +20,11 @@ SHA256 = re.compile(r"[a-fA-F0-9]{64}")
 UPDATER_BRANCHES = ("automation/", "renovate/")
 COMMIT = re.compile(r"[a-f0-9]{40}")
 TRIPLET = r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}"
-VERSION_PATTERNS = {"mise": r"v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,9}", "zellij": rf"v{TRIPLET}"}
+VERSION_PATTERNS = {
+    "ffmpeg": r"20[0-9]{2}(-[0-9]{2}){4}",
+    "mise": r"v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,9}",
+    "zellij": rf"v{TRIPLET}",
+}
 ASSIGNMENT = r'(?m)^(\s*(?:{keys})[ \t]*=[ \t]*)"[^"\r\n]*"(?=[ \t]*(?:#|$))'
 
 
@@ -85,7 +89,7 @@ def annotation(catalog: Catalog) -> str:
 
 def validate_annotation(path: str, content: str) -> None:
     annotations = [line for line in content.splitlines() if line.lstrip().startswith("# renovate:")]
-    if path in {f"{DATA}/bin/chafa.toml", f"{DATA}/bin/openshell.toml"}:
+    if path in {f"{DATA}/bin/{name}.toml" for name in ("chafa", "ffmpeg", "openshell")}:
         if annotations:
             raise ValueError(f"Unexpected annotation in unsupported catalog: {path}")
         return
