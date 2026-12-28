@@ -1,6 +1,8 @@
 # Read-only and non-mutating subcommands for mise.
 # Safe for AI agents to run without prompting or mutating state/configuration.
 [ai.command_policy.commands]
+# mise is pinned in chezmoi, so agents must not replace the binary.
+"mise self-update" = "deny"
 "mise backends ls" = "allow"
 "mise bin-paths" = "allow"
 "mise cache path" = "allow"
