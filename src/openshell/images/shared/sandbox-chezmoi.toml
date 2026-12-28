@@ -69,6 +69,9 @@ installation_method = "github_releases"
 [data.local.bin.fd]
 installation_method = "github_releases"
 
+[data.local.bin.ffmpeg]
+installation_method = "none"
+
 [data.local.bin.fzf]
 installation_method = "github_releases"
 

@@ -92,6 +92,7 @@ The release age filters and the repository's required CI checks still apply.
 The dry run and the binary updater stay active during this pilot.
 Dependabot updates GitHub Actions and the OpenShell Docker image only.
 The binary updater skips the catalogs in `renovate_tools` in the [update policy](../chezmoi/.chezmoidata/bin-updates.toml), so each catalog has one updater.
+It also skips the catalogs in `manual_tools`, which you update by hand.
 
 The existing `renovate` environment permits only `main`.
 Before the first run, install a dedicated GitHub App on `mkobit/dotfiles` only.

@@ -30,6 +30,8 @@ renovate_tools = [
   "zellij",
   "zoxide",
 ]
+# No updater can derive the asset names of these catalogs. The daily updater skips them.
+manual_tools = ["ffmpeg"]
 # These releases publish checksums of the unpacked binary, not of the downloaded file.
 # The checksum job compares the download with the digest from the GitHub API instead.
 unpacked_checksum_tools = ["zellij"]

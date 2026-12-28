@@ -211,6 +211,10 @@ installation_method = {{ $ghExtensionMethod | quote }}
 [data.gh.extensions.gh-actions-lock]
 installation_method = {{ $ghExtensionMethod | quote }}
 
+# Static ffmpeg and ffprobe builds are for Linux only.
+[data.local.bin.ffmpeg]
+installation_method = {{ if and (eq .chezmoi.os "linux") (has .chezmoi.arch (list "amd64" "arm64")) }}"github_releases"{{ else }}"none"{{ end }}
+
 # Secret scanner binary; also enables its config and the pre-commit hook below.
 [data.local.bin.betterleaks]
 installation_method = "github_releases"
@@ -297,8 +301,9 @@ installation_method = {{ if eq (env "GITHUB_ACTIONS") "true" }}"none"{{ else if 
 [data.packages.at]
 installation_method = {{ if eq .chezmoi.os "linux" }}"apt"{{ else }}"none"{{ end }}
 
+# Linux gets ffmpeg from [data.local.bin.ffmpeg].
 [data.packages.ffmpeg]
-installation_method = {{ if eq .chezmoi.os "darwin" }}"homebrew"{{ else if eq .chezmoi.os "linux" }}"apt"{{ else }}"none"{{ end }}
+installation_method = {{ if eq .chezmoi.os "darwin" }}"homebrew"{{ else }}"none"{{ end }}
 
 # Wayland clipboard tools are for native Linux desktops. WSL uses clip.exe and
 # GitHub runners are headless.
