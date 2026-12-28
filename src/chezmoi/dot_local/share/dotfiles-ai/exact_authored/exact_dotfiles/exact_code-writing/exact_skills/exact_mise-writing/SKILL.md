@@ -7,7 +7,7 @@ description: Configure and troubleshoot mise projects, including task layout, ex
 
 Keep project configuration, tasks, profiles, and lockfiles under `.mise/` at each project root. Use another location only if the user, an integration, or the supported mise version requires it. Use `.mise/config.toml` for the shared config.
 
-Use TOML for short commands and file tasks in `.mise/tasks/` for scripts. Start with a flat file task layout. Group related public tasks in folders when the group gives the tasks a useful namespace. Preserve the task CLI when moving a task.
+Move tasks out of `.mise/config.toml` into file tasks under `.mise/tasks/` in nearly every case, including short commands. Keep `.mise/config.toml` focused on `[tools]`, `[settings]`, `[env]`, and minimal composition or aliases only, unless the user asks to keep tasks inline or in `.mise/conf.d/`. Start with a flat layout for standalone tasks and group related public tasks in namespaced folders (such as `.mise/tasks/check/`, `.mise/tasks/format/`, `.mise/tasks/lint/`). Preserve each task's CLI name, aliases, arguments, and behavior when moving it.
 
 Use `[vars]` for values that only mise templates need and `[env]` for variables that commands need. Use the task's `env` property when only that task needs the variable.
 
