@@ -46,11 +46,20 @@ Set `task` to a short sandbox name and `prompt` to the task, then paste the comm
 
 ```sh
 dir="$HOME/.cache/sbx-work/$task"; kits="$HOME/.local/share/sbx-kits"; mkdir -p "$dir" &&
-  sbx create codex "$dir" --name "$task" --kit "$kits/personal-base" --kit "$kits/agent-codex" --kit "$kits/beads" --kit "$kits/python" &&
+  sbx create codex "$dir" --name "$task" --env BEADS_ACTOR="codex-sbx-$task" --kit "$kits/personal-base" --kit "$kits/agent-codex" --kit "$kits/beads" --kit "$kits/python" &&
   sbx secret set github --sandbox "$task" --command "$(command -v github-app-mint-token) --repo mkobit/dotfiles --profile read" &&
   sbx exec "$task" git clone https://github.com/mkobit/dotfiles.git /home/agent/repo &&
+  sbx exec -w /home/agent/repo "$task" sh -c 'chmod 700 .beads && bd bootstrap --yes' &&
   sbx run --name "$task" -w /home/agent/repo -- exec --dangerously-bypass-approvals-and-sandbox "$prompt"
 ```
+
+After each run, also after a run that failed, release the Beads claims that the worker still holds:
+
+```sh
+sbx exec -w /home/agent/repo "$task" sh -c 'ids=$(bd list --assignee "$BEADS_ACTOR" --status in_progress --limit 0 --json | jq -r ".[].id"); [ -z "$ids" ] || { bd unclaim $ids && bd dolt pull && bd dolt push; }'
+```
+
+Do this before you remove the sandbox. It changes only the claims of this worker, and does nothing when there are none.
 
 In the prompt, tell the agent to run `mise trust`, `mise install`, and `uv sync --all-packages --frozen` before the checks.
 The kits do not contain Node, so the `browser_sync` bookmarklet tests fail in this guest.
@@ -58,8 +67,10 @@ The kits do not contain Node, so the `browser_sync` bookmarklet tests fail in th
 Use `--profile author` only when the task opens a pull request.
 Tell the worker not to merge, or tell it that it may use `gh pr merge --auto --squash` if you permit that.
 The token does not enforce this difference; see [separation of authoring and merge permissions](../docs/designs/sandbox-github-app.md#separation-of-authoring-and-merge-permissions).
-The guest can sync Beads from the repository remote, and an `author` token can push updates.
-Tell the worker if it may change Beads. If it may not, put the task text in the prompt and update Beads on the host.
+Each worker has its own Beads actor, `codex-sbx-$task`, so its issues, comments, and claims show which sandbox made them.
+Tell the worker if it may change Beads.
+If it may, use `--profile author`, and tell it to close or unclaim its issue and to run `bd dolt push` at the end.
+If it may not, use the `read` token, which cannot push Beads, put the task text in the prompt, and update Beads on the host.
 Remove the sandbox with `sbx rm --force "$task"`.
 
 To test changes to this directory's kit, use the tracked environment in the next section.
