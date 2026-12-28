@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -137,6 +138,42 @@ def test_mise_config_disables_activation_shims_unless_overridden(
     settings = tomllib.loads(rendered.stdout)["settings"]
     assert settings.get("activate_shims") is expected_shims
     assert settings["log_level"] == expected_log_level
+
+
+def test_mise_refuses_self_update_with_the_deployed_files(tmp_path):
+    installed = shutil.which("mise")
+    if installed is None:
+        pytest.skip("mise is unavailable")
+    binary = tmp_path / ".local/bin/mise"
+    binary.parent.mkdir(parents=True)
+    shutil.copy(Path(installed).resolve(), binary)
+    config = tmp_path / ".config/mise/config.toml"
+    cli = ChezmoiCli(config="/dev/null", config_format="toml", source=REPOSITORY_ROOT, destination=tmp_path)
+    for target, source in (
+        (config, "dot_config/mise/config.toml.tmpl"),
+        (tmp_path / ".local/lib/mise-self-update-instructions.toml", None),
+    ):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source is None:
+            shutil.copy(REPOSITORY_ROOT / "src/chezmoi/dot_local/lib" / target.name, target)
+        else:
+            rendered = cli.execute_template(file=REPOSITORY_ROOT / "src/chezmoi" / source).run(check=True)
+            target.write_text(rendered.stdout, encoding="utf-8")
+
+    def mise(*arguments):
+        return subprocess.run(
+            [binary, *arguments],
+            env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "MISE_OFFLINE": "1"},
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        ).stdout
+
+    assert "self_update_available: no" in mise("doctor")
+    # `--force` skips that check, so the release source must not resolve.
+    assert urlsplit(mise("settings", "get", "self_update.api_url").strip()).hostname.endswith(".invalid")
 
 
 @pytest.mark.integration
