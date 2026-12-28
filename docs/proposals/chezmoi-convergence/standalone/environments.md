@@ -87,3 +87,67 @@ That documents ways to supply files to Gemini Web. It does not establish that Ge
 A capability check must show how to supply the fixture, call the same renderer, and retrieve the plan and package for comparison.
 Until that check runs, the Gemini Web result is unverified. A generated text answer does not count as a render result.
 The choice between a browser runtime and a renderer that runs elsewhere stays open in [Q18](questions/q18.md).
+
+## Sync skills to Gemini Web
+
+Use a Gemini overlay like the work overlay. It selects skill files from the base,
+adds Gemini-specific instructions, and owns the Gemini skills it generates.
+Keep its inputs in a private overlay when they contain personal instructions.
+The overlay's sync list pairs each selected source with the name of its Gemini output.
+
+### Select and resolve the package
+
+The overlay profile selects a named output and its variant. The environment
+reports which operations it can perform. For example, a workstation can stage
+inputs for a Gemini Web output, and Gemini Web can perform the live sync. Keep
+the selection in the profile so shared rules need no Gemini-specific enable
+flags. See [execution selection](paper-port/execution-selection.md).
+
+A variant can render a single `SKILL.md`, move detail into linked reference
+files, or generate plugin metadata. Resolve the requested variant through
+its dependencies. Use the Buck2 model for discovery: when a declared step
+produces a manifest, its contents can determine the files and work needed to
+finish that package. The preview shows pending inputs and fills in the file
+list as they resolve. Evaluate the resolved package for each variant. Wait
+for a complete selection and successful staging before disabling any live
+outputs. See [Buck2 dynamic dependencies](https://buck2.build/docs/rule_authors/dynamic_dependencies/)
+and [the v3 discovery case](paper-port/dynamic-dependencies.md).
+
+### Run the sync
+
+From the composed source, stage the sync list, overlay instructions, and selected
+skill files in a fresh temporary directory. Stage any shell helpers as files.
+In this example, `composed_source` names the composed source directory,
+`stage` names the temporary destination, and `stage_config` supplies the overlay's
+staging configuration. Use a private scratch directory for `stage_state`.
+
+```sh
+chezmoi --source "$composed_source" --destination "$stage" \
+  --config "$stage_config" --cache "$stage_state/cache" \
+  --persistent-state "$stage_state/chezmoistate.boltdb" \
+  apply --exclude=scripts,externals --parent-dirs \
+  "$stage/gemini-sync.txt" "$stage/gemini-instructions.md" \
+  "$stage/skills/example/SKILL.md" "$stage/skills/example/scripts/check.sh"
+```
+
+Pass each selected file as a target. The example excludes chezmoi script and
+external entries. [Chezmoi apply flags](https://www.chezmoi.io/reference/commands/apply/) ·
+[Entry types](https://www.chezmoi.io/reference/command-line-flags/common/#available-entry-types)
+
+After staging succeeds, have Gemini read the list and regenerate the selected
+skills with the overlay instructions. Use the
+[write-agent-context skill][write-agent-context]
+to review the generated instructions.
+
+Give Gemini the record from the last successful sync. For each selected source,
+reuse its recorded output when that output still belongs to the overlay. Let
+Gemini resolve naming conflicts while preserving existing Gemini-authored
+skills. Disable an overlay output when the new list drops its source. After
+sync succeeds, record each source with the output name Gemini actually used.
+
+The staging command was checked with synthetic inputs. Live Gemini regeneration
+and disabling still need a trial. Use a disposable skill to check an update
+and then remove it from the list. If the skill calls a shell helper, run the
+helper with fictional inputs in the intended environment.
+
+[write-agent-context]: ../../../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/exact_write-agent-context/SKILL.md
