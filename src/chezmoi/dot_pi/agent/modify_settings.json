@@ -13,4 +13,10 @@
 {{- range $key, $value := $configured -}}
 {{- $_ := set $settings $key $value -}}
 {{- end -}}
-{{- $settings | toPrettyJson -}}
+{{- /* Keep the live text when it is semantically equal: the app writes its own key order.
+   Parse stdin again because the steps above change the first parse in place. */ -}}
+{{- if and .chezmoi.stdin (eq (toJson (fromJson .chezmoi.stdin)) (toJson $settings)) -}}
+{{-   .chezmoi.stdin -}}
+{{- else -}}
+{{-   $settings | toPrettyJson -}}
+{{- end -}}
