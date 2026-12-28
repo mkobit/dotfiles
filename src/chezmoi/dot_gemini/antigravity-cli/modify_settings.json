@@ -73,4 +73,10 @@
 {{- else -}}
 {{-   $config = omit $config "statusLine" "title" "context" "enableTelemetry" "experimental" "general" "security" "telemetry" "tools" "ui" -}}
 {{- end -}}
-{{- $config | toPrettyJson | trimSuffix "\n" -}}
+{{- /* Keep the live text when it is semantically equal: the app writes its own key order.
+   Parse stdin again because the steps above change the first parse in place. */ -}}
+{{- if and .chezmoi.stdin (eq (toJson (fromJson .chezmoi.stdin)) (toJson $config)) -}}
+{{-   .chezmoi.stdin -}}
+{{- else -}}
+{{-   $config | toPrettyJson | trimSuffix "\n" -}}
+{{- end -}}

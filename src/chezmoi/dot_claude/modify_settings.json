@@ -140,4 +140,11 @@
 {{- if dig "claude_code" "privacy" "enabled" false . -}}
 {{-   $settings = mergeOverwrite $settings (dict "env" (deepCopy $privacyEnv)) -}}
 {{- end -}}
-{{- mergeOverwrite $config $settings | toPrettyJson | trimSuffix "\n" -}}
+{{- /* Keep the live text when it is semantically equal: the app writes its own key order.
+   Parse stdin again because the steps above change the first parse in place. */ -}}
+{{- $result := mergeOverwrite $config $settings -}}
+{{- if and .chezmoi.stdin (eq (toJson (fromJson .chezmoi.stdin)) (toJson $result)) -}}
+{{-   .chezmoi.stdin -}}
+{{- else -}}
+{{-   $result | toPrettyJson | trimSuffix "\n" -}}
+{{- end -}}
