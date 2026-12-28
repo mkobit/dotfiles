@@ -53,7 +53,7 @@ elif [ "$has_sudo_access" -eq 1 ]; then
         exit 1
     fi
 else
-    log_warn "No TTY and no cached sudo credentials — skipping {{ $name }} snap install, will retry next apply"
+    log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping {{ $name }} snap install, will retry next apply"
     skipped_any=1
 fi
 {{- end }}

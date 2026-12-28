@@ -28,6 +28,11 @@ fi
 # Linux - use apt (Ubuntu/Debian)
 # Install first so cached packages and current package lists are reused.
 # Refresh the package lists only when that install fails.
+if ! check_sudo_access; then
+    log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping zsh install, will retry next apply"
+    exit 0
+fi
+
 if sudo apt-get install -y zsh >/dev/null 2>&1 \
     || { sudo apt-get update >/dev/null && sudo apt-get install -y zsh >/dev/null; }; then
     log_success "zsh installed successfully"

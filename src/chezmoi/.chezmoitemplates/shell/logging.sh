@@ -35,12 +35,8 @@ check_command() {
     command -v "$1" >/dev/null 2>&1
 }
 
+# True only when sudo works without a password prompt, so that apply never
+# stops to ask. To allow system changes, run `sudo -v` before `chezmoi apply`.
 check_sudo_access() {
-    if sudo -n true 2>/dev/null; then
-        return 0
-    fi
-    if [ -t 0 ] && [ -t 1 ] && [ -z "${ANTIGRAVITY_AGENT:-}" ] && [ -z "${CI:-}" ] && [ "${DEBIAN_FRONTEND:-}" != "noninteractive" ]; then
-        return 0
-    fi
-    return 1
+    sudo -n true 2>/dev/null
 }

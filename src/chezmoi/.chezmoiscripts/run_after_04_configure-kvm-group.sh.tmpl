@@ -31,7 +31,7 @@ else
 fi
 
 if [ "$has_sudo_access" -ne 1 ]; then
-    log_warn "No TTY and no cached sudo credentials — skipping kvm group and permission configuration, will retry next apply"
+    log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping kvm group and permission configuration, will retry next apply"
     exit 0
 fi
 

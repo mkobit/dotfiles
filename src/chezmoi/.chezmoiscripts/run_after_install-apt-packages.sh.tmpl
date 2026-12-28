@@ -151,7 +151,7 @@ if dpkg -l {{ $name }} 2>/dev/null | grep "^ii" >/dev/null; then
 elif [ "$has_sudo_access" -eq 1 ]; then
     missing_packages+=({{ $name | quote }})
 else
-    log_warn "No TTY and no cached sudo credentials — skipping {{ $name }} install, will retry next apply"
+    log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping {{ $name }} install, will retry next apply"
     skipped_any=1
 fi
 {{-   end }}
@@ -198,7 +198,7 @@ elif [ "$has_sudo_access" -eq 1 ]; then
     done
     run_apt_get update
 else
-    log_warn "No TTY and no cached sudo credentials — skipping repository {{ $ppa }}, will retry next apply"
+    log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping repository {{ $ppa }}, will retry next apply"
     skipped_any=1
 fi
 
@@ -210,7 +210,7 @@ elif [ "$has_sudo_access" -eq 1 ]; then
         || { log_error "Failed to install {{ $name }} via apt"; exit 1; }
     log_success "{{ $name }} installed"
 else
-    log_warn "No TTY and no cached sudo credentials — skipping {{ $name }} install, will retry next apply"
+    log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping {{ $name }} install, will retry next apply"
     skipped_any=1
 fi
 {{- end }}
@@ -225,7 +225,7 @@ if check_command systemctl; then
             || { log_error "Failed to enable {{ $service }} service"; exit 1; }
         log_success "{{ $service }} enabled and started"
     else
-        log_warn "No TTY and no cached sudo credentials — skipping {{ $service }} enable, will retry next apply"
+        log_warn "sudo needs a password (run 'sudo -v', then apply) — skipping {{ $service }} enable, will retry next apply"
         skipped_any=1
     fi
 else
