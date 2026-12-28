@@ -65,7 +65,7 @@ if [ -n "$FZF_BINARY" ]; then
             fzf_file_preview="cat {}"
         fi
         if command -v eza &> /dev/null; then
-            fzf_dir_preview='eza --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob="{{ includeTemplate "shell/ignored_globs" . }}" {}'
+            fzf_dir_preview='eza --icons=always --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob="{{ includeTemplate "shell/ignored_globs" . }}" {}'
         else
             fzf_dir_preview="ls -la {}"
         fi
@@ -81,7 +81,7 @@ if [ -n "$FZF_BINARY" ]; then
 
         # Add preview with eza if available, fallback to ls
         if command -v eza &> /dev/null; then
-            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'eza --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob=\"{{ includeTemplate "shell/ignored_globs" . }}\" {}'"
+            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'eza --icons=always --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob=\"{{ includeTemplate "shell/ignored_globs" . }}\" {}'"
         else
             FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'ls -la {}'"
         fi
