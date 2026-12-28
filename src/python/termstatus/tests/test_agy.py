@@ -391,9 +391,11 @@ def test_parse_porcelain_v2_and_renders_github_origin_as_osc8_link() -> None:
     assert vcs == VcsState("feature/demo", True, True, "origin/feature/demo", 2, 1, commit="abc123")
     line = render_statusline(
         decode_payload({"terminal_width": 160}),
-        VcsState("feature/demo", False, True, "origin/feature/demo", 2, 1, "git@github.com:stripe/example.git"),
+        VcsState(
+            "feature/demo", False, True, "origin/feature/demo", 2, 1, "git@github.com:example-org/example-repo.git"
+        ),
     )
-    assert _has_osc8_link(line, "https://github.com/stripe/example/tree/feature/demo", "feature/demo")
+    assert _has_osc8_link(line, "https://github.com/example-org/example-repo/tree/feature/demo", "feature/demo")
 
 
 def test_parse_porcelain_v2_detached_head_extracts_commit_and_renders_link() -> None:
@@ -406,13 +408,13 @@ def test_parse_porcelain_v2_detached_head_extracts_commit_and_renders_link() -> 
             None,
             False,
             True,
-            origin_url="git@github.com:stripe/example.git",
+            origin_url="git@github.com:example-org/example-repo.git",
             commit="113285f1a6ea58a80bde1e59f5d626779fd6180a",
         ),
     )
     assert _has_osc8_link(
         line,
-        "https://github.com/stripe/example/commit/113285f1a6ea58a80bde1e59f5d626779fd6180a",
+        "https://github.com/example-org/example-repo/commit/113285f1a6ea58a80bde1e59f5d626779fd6180a",
         "113285f",
     )
     assert "(detached@" in line
@@ -427,7 +429,7 @@ def test_fallback_vcs_preserves_untracked_state() -> None:
 
 
 def test_osc8_git_branch_uses_only_visible_width_when_fitting_slots() -> None:
-    vcs = VcsState("界界", False, True, origin_url="git@github.com:stripe/example.git")
+    vcs = VcsState("界界", False, True, origin_url="git@github.com:example-org/example-repo.git")
 
     assert display_width(branch_text(vcs)) == 4
     assert "界界" in render_statusline(decode_payload({"terminal_width": 10}), vcs)

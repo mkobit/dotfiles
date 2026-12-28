@@ -5,7 +5,7 @@ import pytest
 from browser_sync._terminal import _shortcut_mode_for_key
 from browser_sync.shortcuts import _build_sync_script, _Shortcut
 
-_SHORTCUTS = (_Shortcut(keyword="@stripe", name="Stripe", url="https://go/search/%s"),)
+_SHORTCUTS = (_Shortcut(keyword="@example", name="Example", url="https://example.com/search/%s"),)
 
 
 @pytest.mark.parametrize(
