@@ -1,7 +1,88 @@
 # OpenShell host bootstrap and sandbox workflow
 
 This guide covers OpenShell 0.1.12 on WSL 2, public repository work, and guest commit signing with a host-held key.
-Use anonymous GitHub access in the guest and publish from the host after verification.
+To start a task on a host that is already set up, use the next section. The numbered sections are the host setup and the older manual workflow.
+
+## Start Claude Code for a task
+
+These commands start Claude Code in a disposable MicroVM, with the repository cloned in the guest and no host files mounted.
+Each provider is one layer:
+
+| Provider | Adds |
+| --- | --- |
+| `claude-dispatch` | Claude Code model access. This is the only agent layer |
+| `github-$task` | Clone, push, and pull requests for `mkobit/dotfiles` only. It has no merge route |
+| `github-releases` | Read-only release downloads for `mise` and `uv` |
+| `python-packages` | Read-only PyPI downloads |
+
+Do this one time, after [Claude Code provider setup](#provision-the-claude-code-provider):
+
+```sh
+export OPENSHELL_GATEWAY=openshell-microvm
+for p in github-dotfiles github-releases python-packages; do openshell profile import --file "$HOME/.local/share/chezmoi/src/openshell/provider-profiles/$p.json"; done
+for p in github-releases python-packages; do openshell provider create --name "$p" --type "$p"; done
+```
+
+Set `task` to a short sandbox name and `prompt` to the task, then paste the commands.
+The first start with a new image takes about 90 seconds more, because OpenShell builds the disk image.
+
+```sh
+export OPENSHELL_GATEWAY=openshell-microvm
+GITHUB_TOKEN=$(github-app-mint-token --repo mkobit/dotfiles --profile author) openshell provider create --name "github-$task" --type github-dotfiles --credential GITHUB_TOKEN &&
+  openshell sandbox create --name "$task" --template dotfiles-task --policy "$HOME/.local/share/chezmoi/src/openshell/policies/agents/claude.yaml" --no-auto-providers --provider claude-dispatch --provider "github-$task" --provider github-releases --provider python-packages --detach -- sleep infinity &&
+  openshell sandbox exec "$task" --no-tty --no-login-shell -- sh -euc '
+    mkdir /tmp/home; cat >/tmp/home/env <<EOF
+export HOME=/tmp/home GIT_CONFIG_GLOBAL=/tmp/home/.gitconfig BEADS_ACTOR=$1 DO_NOT_TRACK=1
+export PATH=/tmp/home/.local/share/mise/shims:/sandbox/.local/bin:$PATH
+EOF
+    . /tmp/home/env
+    git config --global user.name "$1"
+    git config --global user.email "$1@localhost"
+    git config --global url.https://github.com/.insteadOf ssh://git@github.com/
+    git config --global credential.https://github.com.helper "!gh auth git-credential"
+    git clone -q https://github.com/mkobit/dotfiles.git /tmp/home/repo
+    cd /tmp/home/repo
+    chmod 700 .beads
+    mise trust; mise install; uv sync --all-packages --frozen; bd bootstrap --yes' sh "claude-openshell-$task" &&
+  openshell sandbox exec "$task" --no-tty --no-login-shell -- sh -c '
+    . /tmp/home/env; cd /tmp/home/repo
+    export CLAUDE_CONFIG_DIR=/tmp/home/.claude; mkdir -p "$CLAUDE_CONFIG_DIR"
+    [ -e "$CLAUDE_CONFIG_DIR/.claude.json" ] || echo "{\"projects\":{\"$PWD\":{\"hasTrustDialogAccepted\":true}}}" >"$CLAUDE_CONFIG_DIR/.claude.json"
+    exec claude -p "$1" --dangerously-skip-permissions </dev/null' sh "$prompt"
+```
+
+`claude -p` prints its answer when it is finished.
+To give more work to the same guest, set a new `prompt` and paste only the last `openshell sandbox exec` command.
+
+Put the delivery rule in the prompt:
+
+- For a pull request, tell the worker to push a branch and then to use `gh api repos/mkobit/dotfiles/pulls -f title=TITLE -f head=BRANCH -f base=main -f body=BODY`. `gh pr create` does not work, because it uses GraphQL, which the profile does not allow.
+- For a test, tell the worker to use only `git push --dry-run`.
+- For a read-only task, use `--profile read` in the first command. GitHub then refuses each push.
+
+A worker cannot merge, because the profile has no merge route. Merge from the host.
+The commits are not signed; see [commit signatures](designs/sandbox-github-app.md#commit-signatures).
+The worker has its own Beads actor, `claude-openshell-$task`. Tell it if it may change Beads. If it may, tell it to close or unclaim its issue and to run `bd dolt push` at the end.
+
+After each run, also after a run that failed, release the Beads claims that the worker still holds:
+
+```sh
+openshell sandbox exec "$task" --no-tty --no-login-shell -- sh -c '. /tmp/home/env; cd /tmp/home/repo; ids=$(bd list --assignee "$BEADS_ACTOR" --status in_progress --limit 0 --json | jq -r ".[].id"); [ -z "$ids" ] || { bd unclaim $ids && bd dolt pull && bd dolt push; }'
+```
+
+The GitHub token expires after one hour. To renew it for a longer task:
+
+```sh
+GITHUB_TOKEN=$(github-app-mint-token --repo mkobit/dotfiles --profile author) openshell provider update "github-$task" --credential GITHUB_TOKEN
+```
+
+Make sure that the work you need is pushed, then remove the guest and its token:
+
+```sh
+openshell sandbox delete "$task"; openshell provider delete "github-$task"
+```
+
+To use a different agent, change `claude-dispatch` to that agent's provider, and change the last `sandbox exec` command.
 
 ## 1. Enable and install OpenShell
 
@@ -228,7 +309,7 @@ Add a separate model provider when the task needs inference.
 > The legacy guest delivery wrapper (`delivery.py`), askpass shim (`github-askpass`), profile renderer (`github-delivery-profile.py`), `github-delivery` image stage, and task checkpoint CLI (`task-checkpoint.py`) were retired and removed in favor of GitHub App API workflows (`mkobit-agent-dev`). See the [GitHub App identity design](designs/sandbox-github-app.md).
 
 Use the [GitHub App setup](#enroll-a-github-app-key) to enroll credentials outside worker guests.
-The repository does not track a writer provider profile after that removal. The [push policy](../src/openshell/policies/dotfiles/github-push.yaml) permits only Git transport for `mkobit/dotfiles`, not GitHub API calls.
+The tracked [writer profile](../src/openshell/provider-profiles/github-dotfiles.json) permits Git transport and pull request calls for `mkobit/dotfiles`; see [Start Claude Code for a task](#start-claude-code-for-a-task). The [push policy](../src/openshell/policies/dotfiles/github-push.yaml) permits only Git transport for `mkobit/dotfiles`, not GitHub API calls.
 Exact-ID resume returned `list_turns is not supported yet` with Codex 0.171.0 and 0.174.0.
 Use NVIDIA [OpenShell sandbox lifecycle documentation](https://docs.nvidia.com/openshell/latest/how-it-works/sandboxes/overview) and the [OpenAI developer commands documentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli) when wiring a scoped launch.
 

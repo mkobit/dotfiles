@@ -1,0 +1,78 @@
+{
+  "id": "github-releases",
+  "display_name": "Read-only GitHub release downloads for mise and uv",
+  "category": "other",
+  "credentials": [],
+  "endpoints": [
+    {
+      "host": "github.com",
+      "port": 443,
+      "protocol": "rest",
+      "enforcement": "enforce",
+      "rules": [
+        {
+          "allow": {
+            "method": "GET",
+            "path": "/*/*/releases/download/**"
+          }
+        },
+        {
+          "allow": {
+            "method": "HEAD",
+            "path": "/*/*/releases/download/**"
+          }
+        }
+      ]
+    },
+    {
+      "host": "release-assets.githubusercontent.com",
+      "port": 443,
+      "protocol": "rest",
+      "enforcement": "enforce",
+      "rules": [
+        {
+          "allow": {
+            "method": "GET",
+            "path": "/**"
+          }
+        },
+        {
+          "allow": {
+            "method": "HEAD",
+            "path": "/**"
+          }
+        }
+      ]
+    },
+    {
+      "host": "api.github.com",
+      "port": 443,
+      "protocol": "rest",
+      "enforcement": "enforce",
+      "rules": [
+        {
+          "allow": {
+            "method": "GET",
+            "path": "/repos/*/*/releases/**"
+          }
+        },
+        {
+          "allow": {
+            "method": "GET",
+            "path": "/repos/*/*/releases"
+          }
+        },
+        {
+          "allow": {
+            "method": "GET",
+            "path": "/repos/*/*/attestations/**"
+          }
+        }
+      ]
+    }
+  ],
+  "binaries": [
+    "/sandbox/.local/bin/mise",
+    "/tmp/**/uv"
+  ]
+}
