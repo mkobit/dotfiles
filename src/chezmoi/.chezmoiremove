@@ -23,3 +23,6 @@
 # Third-party fzf Tab plugins, replaced by first-party modules
 .dotfiles/external/fzf-tab
 .dotfiles/external/fzf-tab-completion
+
+# Orphan of the removed eza-completions external
+.dotfiles/external/eza-completions
