@@ -22,7 +22,7 @@ It has no command to prune only unreferenced external downloads.
 ## Command approval policy
 
 Shared command catalog for Claude Code and Antigravity allow, prompt, and deny rules.
-Codex SBX rules use a separate renderer in `dot_codex/rules/dotfiles-sbx.rules.tmpl`. This catalog does not set Cursor or Pi approvals.
+Codex rules use a separate renderer in `dot_codex/rules/dotfiles-sbx.rules.tmpl`. It renders the SBX entries and every `deny` entry. This catalog does not set Cursor or Pi approvals.
 Documented here rather than inside `.chezmoidata/ai/command_policy/` itself: chezmoi parses every file under `.chezmoidata/` as a data source, so a `.md` file there breaks every template reading chezmoi data with an "unknown format" error.
 
 - One file per domain under `.chezmoidata/ai/command_policy/*.toml` (e.g. `git.toml`, `beads.toml`); every file contributes keys to `[ai.command_policy.commands]` or host-gated `[ai.command_policy.host_commands.<feature>]` (e.g. `openshell.toml`, merged only when `local.bin.<feature>.installation_method` is not `"none"`).
