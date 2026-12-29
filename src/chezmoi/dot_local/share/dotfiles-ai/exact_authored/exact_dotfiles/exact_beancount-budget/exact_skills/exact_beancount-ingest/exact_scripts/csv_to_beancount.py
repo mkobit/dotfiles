@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
+import sys
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from pathlib import Path
+from typing import Any
 
 TRANSFER_ACCOUNT = "Assets:Transfers:InTransit"
 
@@ -122,3 +122,57 @@ def convert_csv(
         msg = "Internal conservation check failed"
         raise ValueError(msg)
     return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="csv-to-beancount",
+        description="Convert a CSV statement to Beancount transactions using only the stdlib.",
+    )
+    parser.add_argument("csv_path", type=Path, help="Path to the input CSV file.")
+    parser.add_argument("source_account", help="Beancount account for the statement source.")
+    parser.add_argument(
+        "--default-account",
+        default="Expenses:Uncategorized",
+        help="Fallback account when no attribution matches (default: Expenses:Uncategorized).",
+    )
+    parser.add_argument(
+        "--attributions-dir",
+        type=Path,
+        default=None,
+        help="Optional directory containing attributions/*.json files.",
+    )
+    parser.add_argument(
+        "--expected-rows",
+        type=int,
+        default=None,
+        help="Expected number of CSV rows (requires --expected-sum).",
+    )
+    parser.add_argument(
+        "--expected-sum",
+        type=Decimal,
+        default=None,
+        help="Expected penny-sum of the CSV amount column (requires --expected-rows).",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if (args.expected_rows is None) != (args.expected_sum is None):
+        sys.stderr.write("--expected-rows and --expected-sum must be provided together\n")
+        return 2
+    expected = (args.expected_rows, args.expected_sum) if args.expected_rows is not None else None
+    output = convert_csv(
+        args.csv_path,
+        args.source_account,
+        default_account=args.default_account,
+        attributions_dir=args.attributions_dir,
+        expected=expected,
+    )
+    sys.stdout.write(output)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

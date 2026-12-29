@@ -17,10 +17,20 @@ Keep all real ledger files, statements, receipts, CSV exports, and `attributions
   ```
 
   Add `beanquery` only when running queries.
-- **Local (`uv` available)**: Run the PEP 723 validator without modifying repository dependencies:
+- **Local (`uv` / `uvx` available)**: Run tools without modifying repository dependencies:
 
   ```sh
-  uv run scripts/ledger_check.py /path/to/ledger/main.beancount
+  # Zero-install Beancount and Beanquery commands
+  uvx --from beancount bean-check /tmp/check.beancount
+  uvx --from beanquery bean-query /path/to/ledger/main.beancount "SELECT date, payee, narration LIMIT 5"
+
+  # PEP 723 cross-file validator (isolated cache with only beancount)
+  uv run --script scripts/ledger_check.py /path/to/ledger/main.beancount
+  uvx --with beancount python scripts/ledger_check.py /path/to/ledger/main.beancount
+
+  # Stdlib-only CSV converter
+  python3 scripts/csv_to_beancount.py statement.csv Assets:Checking --attributions-dir attributions
+  uv run --no-project scripts/csv_to_beancount.py statement.csv Assets:Checking --attributions-dir attributions
   ```
 
 ## Drive-only ledger layout
@@ -57,8 +67,8 @@ For brokerage accounts, lots, dividends, and capital gains, see [references/inve
   include "imports/2026-01-checking.beancount"
   ```
 
-  Run `bean-check /tmp/check.beancount` (with matching paths) and fix all errors before saving to Drive.
-- **Cross-file integrity checks**: Run [scripts/ledger_check.py](scripts/ledger_check.py) locally to check:
+  Run `bean-check /tmp/check.beancount` (or `uvx --from beancount bean-check /tmp/check.beancount`) with matching paths and fix all errors before saving to Drive.
+- **Cross-file integrity checks**: Run [scripts/ledger_check.py](scripts/ledger_check.py) locally via `uv run --script scripts/ledger_check.py /path/to/ledger/main.beancount` or `uvx --with beancount python scripts/ledger_check.py /path/to/ledger/main.beancount` to check:
   - Full `beancount.loader.load_file` errors.
   - Non-zero or >14-day-aged `Assets:Transfers:InTransit` balances.
   - Cross-file duplicate `fingerprint:` values.
@@ -70,7 +80,7 @@ Route transfers between owned accounts through `Assets:Transfers:InTransit` so e
 
 ## CSV conversion invariants
 
-Use [scripts/csv_to_beancount.py](scripts/csv_to_beancount.py) as the stdlib-only (`csv`, `hashlib`, `json`, `dataclasses`, `Decimal`) reference converter. Enforce:
+Use [scripts/csv_to_beancount.py](scripts/csv_to_beancount.py) as the stdlib-only (`csv`, `hashlib`, `json`, `dataclasses`, `Decimal`) reference converter (`python3 scripts/csv_to_beancount.py ...` or `uv run --no-project scripts/csv_to_beancount.py ...`). Enforce:
 
 - **Exact row-count conservation**: `len(rows) == expected_rows` and `len(blocks) == len(rows)`.
 - **Exact penny-sum conservation**: `sum(amounts) == expected_sum` and split penny-sum equals `-row.amount`.
