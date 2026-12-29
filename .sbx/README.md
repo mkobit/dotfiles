@@ -111,7 +111,7 @@ Note whether you pass `--exclude=scripts,externals`; a limited apply does not pr
 ```sh
 mise run test:workflow
 mise run verify
-mise exec -- uv run --frozen pytest tests/integration/test_sbx_project_environment.py
+mise exec -- uv run --frozen pytest tests/integration/sandboxes/test_sbx_project_environment.py
 ```
 
 Hosted CI checks package structure, shell syntax, private-clone configuration, bootstrap input handling, release-age settings, and the installed SBX CLI version.
