@@ -1,0 +1,4 @@
+# Identity of the authored github-workflows plugin.
+[ai.authored_plugins.dotfiles.github-workflows]
+description = "GitHub repository setup, governance, and alignment guidance."
+author = "mkobit"

@@ -7,7 +7,13 @@ from chezmoi_cli import ChezmoiCli
 
 # The compiler builds one tree for each host.
 BUILT = Path(".local/share/dotfiles-ai/built")
-AUTHORED_PLUGINS = ("beads-workflows", "code-writing", "agent-workflows", "writing-guidelines")
+AUTHORED_PLUGINS = (
+    "beads-workflows",
+    "code-writing",
+    "agent-workflows",
+    "github-workflows",
+    "writing-guidelines",
+)
 MANIFESTS = {
     "antigravity": "plugin.json",
     "claude": ".claude-plugin/plugin.json",
@@ -88,6 +94,7 @@ def test_built_plugin_is_valid(chezmoi_dest, chezmoi_data, plugin_name, plugin_h
         ("code-writing", "test-invariants", "Test invariants"),
         ("code-writing", "black-box-testing", "Black-box testing"),
         ("writing-guidelines", "technical-writing", "Technical writing"),
+        ("github-workflows", "new-github-project-setup", "New GitHub project setup"),
     ],
 )
 def test_codex_base_skill_display_name_and_id(chezmoi_dest, plugin_name, skill_name, display_name):

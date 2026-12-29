@@ -138,7 +138,12 @@ def overlay(tmp_path):
 def test_overlay_that_follows_the_section_applies(overlay):
     overlay.apply()
     claude, codex = overlay.hosts("claude")["plugins"], overlay.hosts("codex")["plugins"]
-    base = {"agent-workflows@dotfiles", "code-writing@dotfiles", "writing-guidelines@dotfiles"}
+    base = {
+        "agent-workflows@dotfiles",
+        "code-writing@dotfiles",
+        "github-workflows@dotfiles",
+        "writing-guidelines@dotfiles",
+    }
     team = {"notes@team", "runbooks@team"}
     assert set(claude) == {*base, *team, "alpha@hosted-one"}
     assert set(codex) == {*base, *team}
