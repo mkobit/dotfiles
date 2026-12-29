@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """Reference CSV-to-Beancount converter using only the Python standard library."""
 
 from __future__ import annotations
