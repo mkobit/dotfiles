@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import select
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
-from collections.abc import Mapping, Sequence
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Generator, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, NoReturn
@@ -19,6 +25,12 @@ from rich.panel import Panel
 from rich.table import Table
 
 app = typer.Typer(help="Live project watcher panes")
+
+_DEFAULT_PR_INTERVAL = 120
+_DEFAULT_PENDING_CI_INTERVAL = 25
+_DEFAULT_FULL_SYNC_INTERVAL = 300
+_LOCAL_POLL_STEP = 1.0
+_GITHUB_API_TIMEOUT = 10.0
 
 _FAILED_CHECK_STATES = frozenset(
     {
@@ -86,14 +98,101 @@ def _exec_shell(console: Console, message: str) -> NoReturn:
     os.execvp(shell, [shell])  # noqa: S606
 
 
-def _wait_for_refresh(interval: int) -> None:
-    """Sleep for interval seconds, waking early if the user presses Enter on a TTY."""
-    if sys.stdin.isatty():
-        ready, _, _ = select.select([sys.stdin], [], [], interval)
-        if ready:
-            sys.stdin.readline()
-    else:
-        time.sleep(interval)
+def _remotes_refs_signature(git_dir: Path | None) -> tuple[tuple[str, int], ...]:
+    """Return a sorted snapshot of mtimes for remote-tracking refs and packed-refs."""
+    if git_dir is None:
+        return ()
+
+    entries: list[tuple[str, int]] = []
+    remotes_dir = git_dir / "refs" / "remotes"
+    if remotes_dir.is_dir():
+        with contextlib.suppress(OSError):
+            entries.append(("refs/remotes", remotes_dir.stat().st_mtime_ns))
+        for path in remotes_dir.rglob("*"):
+            with contextlib.suppress(OSError):
+                entries.append((path.relative_to(git_dir).as_posix(), path.stat().st_mtime_ns))
+
+    packed_refs = git_dir / "packed-refs"
+    if packed_refs.is_file():
+        with contextlib.suppress(OSError):
+            entries.append(("packed-refs", packed_refs.stat().st_mtime_ns))
+
+    entries.sort()
+    return tuple(entries)
+
+
+def _drain_fd(fd: int) -> None:
+    """Drain all pending bytes from a non-blocking file descriptor."""
+    while True:
+        try:
+            chunk = os.read(fd, 1024)
+        except BlockingIOError:
+            break
+        if not chunk:
+            break
+
+
+@contextlib.contextmanager
+def _sigusr1_wake_pipe() -> Generator[int | None]:
+    """Register a SIGUSR1 handler backed by a self-pipe for immediate wakeup."""
+    if not hasattr(signal, "SIGUSR1") or threading.current_thread() is not threading.main_thread():
+        yield None
+        return
+
+    r_fd, w_fd = os.pipe()
+    os.set_blocking(r_fd, False)
+    os.set_blocking(w_fd, False)
+
+    def _handle_sigusr1(_signum: int, _frame: Any) -> None:
+        with contextlib.suppress(OSError):
+            os.write(w_fd, b"\x01")
+
+    prev_handler = signal.signal(signal.SIGUSR1, _handle_sigusr1)
+    try:
+        yield r_fd
+    finally:
+        signal.signal(signal.SIGUSR1, prev_handler)
+        os.close(r_fd)
+        os.close(w_fd)
+
+
+def _wait_for_refresh(
+    interval: int,
+    *,
+    wake_fd: int | None = None,
+    git_dir: Path | None = None,
+    poll_step: float = _LOCAL_POLL_STEP,
+) -> str:
+    """Wait up to interval seconds, waking early on Enter, SIGUSR1, or git remote ref changes."""
+    deadline = time.monotonic() + interval
+    baseline_refs = _remotes_refs_signature(git_dir) if git_dir is not None else None
+    stdin_tty = sys.stdin.isatty()
+
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return "timeout"
+
+        step = min(remaining, poll_step) if git_dir is not None else remaining
+        read_fds: list[Any] = []
+        if stdin_tty:
+            read_fds.append(sys.stdin)
+        if wake_fd is not None:
+            read_fds.append(wake_fd)
+
+        if read_fds:
+            ready, _, _ = select.select(read_fds, [], [], step)
+            if wake_fd is not None and wake_fd in ready:
+                _drain_fd(wake_fd)
+                return "signal"
+            if stdin_tty and sys.stdin in ready:
+                sys.stdin.readline()
+                return "stdin"
+        else:
+            time.sleep(step)
+
+        if git_dir is not None and _remotes_refs_signature(git_dir) != baseline_refs:
+            return "git"
 
 
 def _check_state(check: Mapping[str, Any]) -> str:
@@ -232,6 +331,156 @@ def _has_github_remote(cwd: Path) -> bool:
     return "github" in remotes.stdout.lower()
 
 
+def _has_pending_checks(prs: Sequence[Mapping[str, Any]]) -> bool:
+    """Return True if any PR has a check currently in a pending state."""
+    for pr in prs:
+        checks = pr.get("statusCheckRollup") or []
+        if any(_check_state(check) in _PENDING_CHECK_STATES for check in checks):
+            return True
+    return False
+
+
+def _compute_poll_interval(
+    prs: Sequence[Mapping[str, Any]],
+    base_interval: int,
+    pending_interval: int = _DEFAULT_PENDING_CI_INTERVAL,
+) -> int:
+    """Return a shorter poll interval while CI checks are pending."""
+    if _has_pending_checks(prs):
+        return min(base_interval, pending_interval)
+    return base_interval
+
+
+def _git_common_dir(cwd: Path) -> Path | None:
+    """Return the shared git directory for cwd (works in linked worktrees)."""
+    res = subprocess.run(
+        ["git", "rev-parse", "--git-common-dir"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    raw = Path(res.stdout.strip())
+    return raw if raw.is_absolute() else (cwd / raw).resolve()
+
+
+def _resolve_github_repo(gh_cmd: Sequence[str], cwd: Path) -> tuple[str, str] | None:
+    """Resolve (hostname, owner/repo) for the current repository via gh."""
+    res = subprocess.run(
+        [*gh_cmd, "repo", "view", "--json", "nameWithOwner,url"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    try:
+        payload = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, Mapping):
+        return None
+    owner_repo = payload.get("nameWithOwner")
+    url = payload.get("url")
+    if not isinstance(owner_repo, str) or "/" not in owner_repo:
+        return None
+    hostname = urllib.parse.urlparse(url).hostname if isinstance(url, str) else None
+    return (hostname or "github.com", owner_repo)
+
+
+def _pulls_api_url(hostname: str, owner_repo: str) -> str:
+    """Build the GitHub REST API URL for open pull requests."""
+    api_base = "https://api.github.com" if hostname == "github.com" else f"https://{hostname}/api/v3"
+    return f"{api_base}/repos/{owner_repo}/pulls?state=open&sort=updated&direction=desc&per_page=20"
+
+
+def _fetch_gh_token(gh_cmd: Sequence[str], cwd: Path, hostname: str) -> str | None:
+    """Fetch an auth token from gh for the given GitHub hostname."""
+    res = subprocess.run(
+        [*gh_cmd, "auth", "token", "--hostname", hostname],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        return None
+    token = res.stdout.strip()
+    return token or None
+
+
+class _PrEtagGate:
+    """Conditional ETag gate for open pull requests using stdlib urllib."""
+
+    def __init__(
+        self,
+        api_url: str,
+        token_fetcher: Callable[[], str | None],
+        *,
+        opener: Callable[..., Any] | None = None,
+        timeout: float = _GITHUB_API_TIMEOUT,
+    ) -> None:
+        if not api_url.startswith("https://"):
+            msg = f"Refusing non-HTTPS GitHub API URL: {api_url}"
+            raise ValueError(msg)
+        self._api_url = api_url
+        self._token_fetcher = token_fetcher
+        self._opener = opener
+        self._timeout = timeout
+        self._token: str | None = None
+        self._etag: str | None = None
+
+    def _get_token(self, *, force_refresh: bool = False) -> str | None:
+        if self._token is None or force_refresh:
+            self._token = self._token_fetcher()
+        return self._token
+
+    def _request(self, *, use_etag: bool, retry_auth: bool = True) -> bool:
+        token = self._get_token()
+        if token is None or not token:
+            return True
+
+        headers: dict[str, str] = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "termbud-watch-prs",
+            "Authorization": f"Bearer {token}",
+        }
+        if use_etag and self._etag is not None:
+            headers["If-None-Match"] = self._etag
+
+        req = urllib.request.Request(self._api_url, headers=headers, method="GET")  # noqa: S310
+        opener = self._opener if self._opener is not None else urllib.request.urlopen
+        try:
+            with opener(req, timeout=self._timeout) as resp:
+                etag = resp.headers.get("ETag")
+                if etag is not None and etag:
+                    self._etag = etag
+                return True
+        except urllib.error.HTTPError as err:
+            if err.code == 304:
+                etag = err.headers.get("ETag")
+                if etag is not None and etag:
+                    self._etag = etag
+                return False
+            if err.code == 401 and retry_auth and self._get_token(force_refresh=True) is not None:
+                return self._request(use_etag=use_etag, retry_auth=False)
+            return True
+        except urllib.error.URLError, OSError:
+            return True
+
+    def prime(self) -> None:
+        """Best-effort fetch to populate the initial ETag before a full refresh."""
+        self._request(use_etag=False)
+
+    def check_modified(self) -> bool:
+        """Return False on 304 Not Modified, True when changed or on fallback."""
+        return self._request(use_etag=True)
+
+
 @app.command("prs")
 def watch_prs(
     interval: int | None = typer.Option(
@@ -244,7 +493,10 @@ def watch_prs(
     """Watch open GitHub pull requests in a Rich table."""
     console = Console()
     cwd = Path.cwd()
-    effective_interval = interval if interval is not None else int(os.environ.get("GH_PR_WATCH_INTERVAL", "120"))
+    effective_interval = (
+        interval if interval is not None else int(os.environ.get("GH_PR_WATCH_INTERVAL", str(_DEFAULT_PR_INTERVAL)))
+    )
+    full_sync_interval = max(effective_interval, _DEFAULT_FULL_SYNC_INTERVAL)
 
     gh_cmd = _resolve_tool_cmd("gh", cwd)
     if gh_cmd is None:
@@ -252,29 +504,69 @@ def watch_prs(
     if not _has_github_remote(cwd):
         _exec_shell(console, "No GitHub remote detected; opening shell.")
 
+    repo_info = _resolve_github_repo(gh_cmd, cwd)
+    etag_gate: _PrEtagGate | None = None
+    if repo_info is not None:
+        hostname, owner_repo = repo_info
+        etag_gate = _PrEtagGate(
+            _pulls_api_url(hostname, owner_repo),
+            lambda: _fetch_gh_token(gh_cmd, cwd, hostname),
+        )
+    git_dir = _git_common_dir(cwd)
+
+    last_prs: list[Mapping[str, Any]] = []
+    last_full_sync: float | None = None
+    trigger = "startup"
+
     try:
-        while True:
-            result = subprocess.run(
-                [*gh_cmd, "pr", "list", "--state", "open", "--limit", "20", "--json", _PR_FIELDS],
-                cwd=cwd,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            now = datetime.now().strftime("%H:%M:%S")
-            console.clear()
-            if result.returncode != 0:
-                detail = result.stderr.strip() or result.stdout.strip() or f"gh exited with {result.returncode}"
-                console.print(Panel(detail, title=f"GitHub PRs ({now})", border_style="red"))
-            else:
-                try:
-                    prs = json.loads(result.stdout)
-                    console.print(build_prs_table(prs, now, effective_interval))
-                except json.JSONDecodeError as err:
-                    console.print(
-                        Panel(f"Invalid JSON from gh: {err}", title=f"GitHub PRs ({now})", border_style="red")
+        with _sigusr1_wake_pipe() as wake_fd:
+            while True:
+                now_mono = time.monotonic()
+                has_pending = _has_pending_checks(last_prs)
+                full_sync_due = last_full_sync is None or (now_mono - last_full_sync) >= full_sync_interval
+                force_refresh = trigger != "timeout" or has_pending or full_sync_due or etag_gate is None
+
+                if force_refresh:
+                    if etag_gate is not None and not has_pending:
+                        etag_gate.prime()
+                    should_fetch = True
+                else:
+                    should_fetch = etag_gate.check_modified()
+
+                if should_fetch:
+                    result = subprocess.run(
+                        [*gh_cmd, "pr", "list", "--state", "open", "--limit", "20", "--json", _PR_FIELDS],
+                        cwd=cwd,
+                        capture_output=True,
+                        text=True,
+                        check=False,
                     )
-            _wait_for_refresh(effective_interval)
+                    now_str = datetime.now().strftime("%H:%M:%S")
+                    console.clear()
+                    if result.returncode != 0:
+                        detail = result.stderr.strip() or result.stdout.strip() or f"gh exited with {result.returncode}"
+                        console.print(Panel(detail, title=f"GitHub PRs ({now_str})", border_style="red"))
+                        next_interval = effective_interval
+                    else:
+                        try:
+                            prs = json.loads(result.stdout)
+                            last_prs = prs if isinstance(prs, list) else []
+                            last_full_sync = now_mono
+                            next_interval = _compute_poll_interval(last_prs, effective_interval)
+                            console.print(build_prs_table(last_prs, now_str, next_interval))
+                        except json.JSONDecodeError as err:
+                            console.print(
+                                Panel(
+                                    f"Invalid JSON from gh: {err}",
+                                    title=f"GitHub PRs ({now_str})",
+                                    border_style="red",
+                                )
+                            )
+                            next_interval = effective_interval
+                else:
+                    next_interval = _compute_poll_interval(last_prs, effective_interval)
+
+                trigger = _wait_for_refresh(next_interval, wake_fd=wake_fd, git_dir=git_dir)
     except KeyboardInterrupt:
         raise typer.Exit(0) from None
 

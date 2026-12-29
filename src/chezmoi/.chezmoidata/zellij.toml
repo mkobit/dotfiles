@@ -7,7 +7,7 @@ bars_hidden_on_start          = "status-bar"
 default_layout                = "zjstatus"
 mode_hints_when_bars_hidden   = true
 scrollback_lines_to_serialize = 75000
-show_startup_tips             = true
+show_startup_tips             = false
 theme                         = "tokyo-night"
 
 [zellij.web_client]
@@ -88,12 +88,19 @@ welcome_screen = true
                 close_on_exit true
             }
         }"""
+"alt-p-project-layout" = """bind "Alt p" {
+            OverrideLayout {
+                layout "project"
+                apply_only_to_active_tab true
+                retain_existing_terminal_panes false
+            }
+        }"""
 "alt-slash-toggle-status-bar" = """bind "Alt /" {
             ToggleBars "status-bar"
         }"""
 "alt-question-zellij-keys" = """bind "Alt ?" {
-            Run "termbud" "zellij" "keys" "--wait" {
-                floating true
+            Run "termbud" "zellij" "keys" "--notify" {
+                in_place true
                 close_on_exit true
             }
         }"""
