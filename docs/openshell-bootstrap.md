@@ -23,6 +23,18 @@ for p in github-dotfiles github-releases python-packages; do openshell profile i
 for p in github-releases python-packages; do openshell provider create --name "$p" --type "$p"; done
 ```
 
+After a change to a profile file, update the Gateway copy. The update must contain the current version number of that copy:
+
+```sh
+p=python-packages
+v=$(openshell profile export "$p" -o json | jq .resource_version)
+jq ".resource_version = $v" "$HOME/.local/share/chezmoi/src/openshell/provider-profiles/$p.json" >"/tmp/$p.json" && openshell profile update "$p" --file "/tmp/$p.json"
+```
+
+[`guest-setup.sh`](../src/openshell/guest-setup.sh) clones the repository and installs its tools in the guest.
+It uses `uv` and Beads from the image when their versions match `.mise/config.toml`, and downloads them if they do not.
+To test a pushed branch in a guest that is removed afterwards, run `mise run openshell:guest-check BRANCH`.
+
 Set `task` to a short sandbox name and `prompt` to the task, then paste the commands.
 The first start with a new image takes about 90 seconds more, because OpenShell builds the disk image.
 
@@ -30,20 +42,7 @@ The first start with a new image takes about 90 seconds more, because OpenShell 
 export OPENSHELL_GATEWAY=openshell-microvm
 GITHUB_TOKEN=$(github-app-mint-token --repo mkobit/dotfiles --profile author) openshell provider create --name "github-$task" --type github-dotfiles --credential GITHUB_TOKEN &&
   openshell sandbox create --name "$task" --template dotfiles-task --policy "$HOME/.local/share/chezmoi/src/openshell/policies/agents/claude.yaml" --no-auto-providers --provider claude-dispatch --provider "github-$task" --provider github-releases --provider python-packages --detach -- sleep infinity &&
-  openshell sandbox exec "$task" --no-tty --no-login-shell -- sh -euc '
-    mkdir /tmp/home; cat >/tmp/home/env <<EOF
-export HOME=/tmp/home GIT_CONFIG_GLOBAL=/tmp/home/.gitconfig BEADS_ACTOR=$1 DO_NOT_TRACK=1
-export PATH=/tmp/home/.local/share/mise/shims:/sandbox/.local/bin:$PATH
-EOF
-    . /tmp/home/env
-    git config --global user.name "$1"
-    git config --global user.email "$1@localhost"
-    git config --global url.https://github.com/.insteadOf ssh://git@github.com/
-    git config --global credential.https://github.com.helper "!gh auth git-credential"
-    git clone -q https://github.com/mkobit/dotfiles.git /tmp/home/repo
-    cd /tmp/home/repo
-    chmod 700 .beads
-    mise trust; mise install; uv sync --frozen; bd bootstrap --yes' sh "claude-openshell-$task" &&
+  openshell sandbox exec "$task" --no-tty --no-login-shell -- sh -s "claude-openshell-$task" <"$HOME/.local/share/chezmoi/src/openshell/guest-setup.sh" &&
   openshell sandbox exec "$task" --no-tty --no-login-shell -- sh -c '
     . /tmp/home/env; cd /tmp/home/repo
     export CLAUDE_CONFIG_DIR=/tmp/home/.claude; mkdir -p "$CLAUDE_CONFIG_DIR"
