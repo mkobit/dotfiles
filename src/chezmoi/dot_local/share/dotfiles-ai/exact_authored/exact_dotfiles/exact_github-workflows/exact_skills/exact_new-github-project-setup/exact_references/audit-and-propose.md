@@ -18,6 +18,11 @@ gh api "repos/OWNER/REPO/rulesets" --jq '.[] | {id, name, target, enforcement}'
 
 # Environments and secret metadata only (never print secret values)
 gh api "repos/OWNER/REPO/environments" --jq '.environments[].name'
+gh api "repos/OWNER/REPO/actions/secrets" --jq '.secrets[] | {name, updated_at}'
+
+# Dependabot vulnerability alerts and private vulnerability reporting
+gh api -i "repos/OWNER/REPO/vulnerability-alerts" | head -n 1
+gh api "repos/OWNER/REPO/private-vulnerability-reporting"
 
 # Secret scanning alerts (metadata only; never include the secret field)
 gh api "repos/OWNER/REPO/secret-scanning/alerts" \
@@ -26,8 +31,9 @@ gh api "repos/OWNER/REPO/secret-scanning/alerts" \
 
 Also inspect tracked files in the repository:
 
-- `.github/workflows/*.yml`: verify top-level `permissions:` and confirm no workflow uses `GITHUB_TOKEN` to create or approve PRs.
+- `.github/workflows/*.yml`: verify top-level `permissions:`, confirm no workflow uses `GITHUB_TOKEN` to create or approve PRs, confirm no `pull_request_target` triggers, and confirm `uses:` uses version tags with no `# vX` or SHA-plus-comment pins.
 - `.github/workflows/actions.lock`: verify existence and lock verification workflow.
+- Wrangler config (if present): verify `build.command` is unset and preview configs use `preview_urls = true` with a `previews` block.
 - `release-please-config.json`: verify `versioning`, `include-v-in-tag`, `draft`, and `extra-files`.
 - `.github/renovate.json` and `.github/dependabot.yml`: verify updater ownership does not overlap and cooldowns match policy.
 
@@ -46,6 +52,7 @@ For any open secret scanning alert:
 - Recommend a resolution (`false_positive`, `used_in_tests`, or `revoked`) and wait for owner approval before dismissing it.
 
 Ask the user for explicit approval before you run any mutating `gh api` call, push a branch, or change a repository setting.
+For secrets, never ask for a value; provide `gh secret set NAME --env ENV` for the user to run.
 
 ## 3. Apply and verify
 
