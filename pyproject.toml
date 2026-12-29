@@ -56,6 +56,9 @@ target-version = "py314"
 [tool.ruff.per-file-target-version]
 # The check engine also runs outside this workspace.
 "src/python/dotfiles_eval/dotfiles_eval/checks.py" = "py311"
+# Direct-Beancount skill scripts run in Python 3.11+ sandboxes (for example, Gemini Web).
+"src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/csv_to_beancount.py" = "py311"
+"src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/ledger_check.py" = "py311"
 
 [tool.ruff.lint]
 select = [
@@ -149,6 +152,9 @@ include = [
     "src/chezmoi",
     ".claude/hooks",
     "tests/integration/conftest.py",
+]
+exclude = [
+    "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/ledger_check.py",
 ]
 
 [tool.ty.rules]
