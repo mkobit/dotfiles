@@ -1,6 +1,6 @@
 [bin.codex]
 # renovate: datasource=github-releases depName=openai/codex extractVersion=^rust\-v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
-version = "0.179.0"
+version = "0.180.0"
 
 [bin.codex.github_releases]
 repo            = "openai/codex"
