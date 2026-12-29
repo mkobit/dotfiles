@@ -537,7 +537,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "beancount" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
@@ -546,6 +545,9 @@ dev = [
     { name = "pyyaml" },
     { name = "ruff" },
     { name = "ty" },
+]
+ledger = [
+    { name = "beancount" },
 ]
 skill-check = [
     { name = "markdown-it-py" },
@@ -559,7 +561,6 @@ requires-dist = [{ name = "chezmoi-cli", editable = "src/python/chezmoi_cli" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "beancount", specifier = ">=3.2.3" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-asyncio", specifier = ">=0.25" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
@@ -569,6 +570,7 @@ dev = [
     { name = "ruff", specifier = ">=0.15.22" },
     { name = "ty", specifier = ">=0.0.66" },
 ]
+ledger = [{ name = "beancount", specifier = ">=3.2.3" }]
 skill-check = [
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "pytest", specifier = ">=9.2.0" },

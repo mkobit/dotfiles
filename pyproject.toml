@@ -17,6 +17,9 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0.3",
+]
+# beancount can need a C compiler, so it is not in the default environment.
+ledger = [
     "beancount>=3.2.3",
 ]
 skill-check = [
