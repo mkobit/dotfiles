@@ -1,4 +1,4 @@
-# Release Please and Renovate alignment
+# Release Please, CalVer, and Renovate alignment
 
 Use these conventions to keep versioning, releases, and dependency updates predictable and safe.
 
@@ -6,11 +6,21 @@ Use these conventions to keep versioning, releases, and dependency updates predi
 
 - Default to unprefixed UTC CalVer tags (for example `2026.11.5`, matching `YYYY.M.PATCH`) for new repositories that publish releases.
 - Use SemVer only when an ecosystem, plugin host, or downstream contract requires it. Document the reason in the repository `README.md`.
-- Keep tag prefixes consistent with the versioning scheme (`include-v-in-tag: false` for unprefixed CalVer).
+- Keep tag prefixes consistent with the versioning scheme (`include-v-in-tag: false` for unprefixed CalVer; `include-v-in-tag: true` only when SemVer consumers expect a `v` prefix).
 
 ## Release Please configuration
 
-Baseline `release-please-config.json` pattern for a CalVer repository:
+Release Please tracks the current version in `.release-please-manifest.json` and reads its configuration from `release-please-config.json`.
+
+Baseline `.release-please-manifest.json`:
+
+```json
+{
+  ".": "2026.11.0"
+}
+```
+
+Baseline `release-please-config.json` for a CalVer repository:
 
 ```json
 {
@@ -41,17 +51,19 @@ Baseline `release-please-config.json` pattern for a CalVer repository:
 }
 ```
 
-Key rules:
+Release Please rules:
 
-- Set `draft: true` so a maintainer reviews the release before publication.
-- Add each versioned manifest file (such as `package.json`, `manifest.json`, or `plugin.json`) to `extra-files` so versions stay synchronized.
-- Keep the Release Please token in a `main`-only GitHub Environment (or use a scoped GitHub App when available).
-- Do not merge `release-please` PRs or start a release without explicit maintainer approval.
-- Use conventional commit types in PR titles that match `changelog-sections`.
+- Set `draft: true` so a maintainer reviews the release draft before publishing.
+- Set `force-tag-creation: true` when you want Release Please to keep release tags aligned with the published commit.
+- List every versioned manifest file (such as `package.json`, `manifest.json`, or `plugin.json`) in `extra-files` so versions stay synchronized.
+- Use conventional commit types in commit messages and PR titles (`feat:`, `fix:`, `perf:`, `deps:`, `docs:`, `chore:`, `ci:`, `build:`, `test:`, `refactor:`, `revert:`) matching `changelog-sections`.
+- Store the Release Please token in a `main`-only GitHub Environment (never as a repository-level secret). Prefer a scoped GitHub App token when available.
+- Keep `release-please.yml` top-level `permissions:` minimal and never rely on a write-capable default `GITHUB_TOKEN`.
+- Never merge `release-please` PRs (`release-please--branches--main` / `chore(main): release ...`) or publish a release without explicit maintainer approval.
 
 ## Renovate alignment
 
-- Give each dependency exactly one updater. For example, let Renovate update package dependencies and pinned binaries, and let Dependabot update GitHub Actions together with `actions.lock`.
+- Give each dependency exactly one updater. Let Renovate update package dependencies and pinned binaries, and let Dependabot update GitHub Actions together with `.github/workflows/actions.lock`.
 - Give the Renovate App no `workflows` write permission and no ruleset bypass actor.
 - Apply a release cooldown (for example, `minimumReleaseAge: "21d"` by default; shorter only for explicitly documented fast-moving tools kept manual).
 - Do not run post-upgrade commands with write tokens in the same job that handles untrusted downloaded files.
