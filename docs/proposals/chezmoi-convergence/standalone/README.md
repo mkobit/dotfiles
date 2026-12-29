@@ -14,19 +14,11 @@ The syntax is illustrative unless a decision says otherwise. No implementation i
 
 ## Comparable designs
 
-Nix is the reference for repeatable builds. [Flake locks](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-flake#lock-files) pin the input graph, and [Nix builds](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-build) produce store outputs before activation.
-[NixOS](https://nixos.org/manual/nixos/stable/#sec-changing-config) activates a system configuration. [Home Manager](https://nix-community.github.io/home-manager/usage/dotfiles.html) manages files in a user's home and stops activation by default if a generated file conflicts with an existing file.
-The v3 [render contract](paper-port/render-before-apply.md) also separates output from activation. It returns files and a plan that a caller can inspect without a live home directory.
+Nix is the reference for repeatable builds. [Flake locks](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-flake#lock-files) pin the input graph, and [Nix builds](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-build) produce store outputs before activation. [NixOS](https://nixos.org/manual/nixos/stable/#sec-changing-config) activates a system configuration. [Home Manager](https://nix-community.github.io/home-manager/usage/dotfiles.html) manages files in a user's home and stops activation by default if a generated file conflicts with an existing file. The v3 [render contract](paper-port/render-before-apply.md) also separates output from activation. It returns files and a plan that a caller can inspect without a live home directory.
 
-[Nami](https://namios.dev/docs/nami/config-repos) is a package and configuration manager for Linux and macOS. It supports shared sets and pins remote sets by commit.
-It [uses nixpkgs](https://namios.dev/docs/reference/how-it-works) and keeps generations of managed state. [NamiOS](https://namios.dev/namios/your-own) adds Linux system builds and bootable images.
-Nami's shared sets give us a comparison for [base and overlay selection](journeys/base-and-overlay.md). V3 also records which rule selected each output.
+[Nami](https://namios.dev/docs/nami/config-repos) is a package and configuration manager for Linux and macOS. It supports shared sets and pins remote sets by commit. It [uses nixpkgs](https://namios.dev/docs/reference/how-it-works) and keeps generations of managed state. [NamiOS](https://namios.dev/namios/your-own) adds Linux system builds and bootable images. Nami's shared sets give us a comparison for [base and overlay selection](journeys/base-and-overlay.md). V3 also records which rule selected each output.
 
-Nami [links managed settings and can merge changes from apps](https://namios.dev/docs/nami/program-settings).
-V3's [shared-file contract](paper-port/shared-file-edits.md) uses a supplied snapshot to show a diff and report a conflict before an edit writes.
-[Nix profiles](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-profile-rollback) and [Nami generations](https://namios.dev/docs/nami/changes#rollback) give us references for recovery of managed outputs.
-Recovery for [v3 host actions](paper-port/action-graph.md) depends on what each provider can undo.
-These comparisons do not change the accepted [Starlark grammar](decisions/d01.md) or [standalone scope](decisions/d02.md).
+Nami [links managed settings and can merge changes from apps](https://namios.dev/docs/nami/program-settings). V3's [shared-file contract](paper-port/shared-file-edits.md) uses a supplied snapshot to show a diff and report a conflict before an edit writes. [Nix profiles](https://nix.dev/manual/nix/latest/command-ref/new-cli/nix3-profile-rollback) and [Nami generations](https://namios.dev/docs/nami/changes#rollback) give us references for recovery of managed outputs. Recovery for [v3 host actions](paper-port/action-graph.md) depends on what each provider can undo. These comparisons do not change the accepted [Starlark grammar](decisions/d01.md) or [standalone scope](decisions/d02.md).
 
 ## Journeys
 
