@@ -16,6 +16,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from ai_inventory import authored_inventory
 
 from chezmoi_cli import ChezmoiCli
 
@@ -27,12 +28,6 @@ AUTHORED = "dot_local/share/dotfiles-ai/exact_authored"
 SOURCES = "dot_local/share/dotfiles-ai/exact_sources"
 ROOT = ".local/share/dotfiles-ai"
 FAKE_HOST = PYTHON / "ai_content/tests/fake_host.py"
-BASE_PACKAGES = {
-    "agent-workflows",
-    "beads-workflows",
-    "code-writing",
-    "writing-guidelines",
-}
 
 
 class Machine:
@@ -105,6 +100,15 @@ class Machine:
         plugins = self.home / ROOT / "built" / host / "dotfiles/plugins"
         return {path.name for path in plugins.iterdir()} if plugins.is_dir() else set()
 
+    def expected_authored_inventory(self, host: str) -> dict[str, set[Path]]:
+        """Read the expected local packages before the compiler builds them."""
+        managed = self.cli.managed(
+            include=("dirs", "files"), exclude=("externals", "scripts"), format="json", path_style="all"
+        )
+        catalog = json.loads(self.run(self.cli.data(format="json")).stdout)["ai"]
+        paths = map(Path, json.loads(self.run(managed).stdout))
+        return authored_inventory(paths, catalog, host)
+
     def hosts(self, name: str):
         return json.loads((self.home / f"{name}.json").read_text())
 
@@ -158,11 +162,17 @@ def machine(tmp_path):
 
 
 def test_apply_installs_the_base_plugins_and_is_idempotent(machine):
+    hosts = ("claude", "codex", "cursor", "antigravity")
+    expected = {host: machine.expected_authored_inventory(host) for host in hosts}
+    assert all(expected.values())
     machine.apply()
-    for host in ("claude", "codex", "cursor", "antigravity"):
-        assert machine.packages(host) == BASE_PACKAGES
-    for name in ("claude", "codex"):
-        assert set(machine.hosts(name)["plugins"]) == {f"{plugin}@dotfiles" for plugin in BASE_PACKAGES}
+    for host, plugins in expected.items():
+        assert machine.packages(host) == plugins.keys()
+        for plugin, skills in plugins.items():
+            root = machine.home / ROOT / "built" / host / "dotfiles/plugins" / plugin / "skills"
+            assert {path.parent.relative_to(root) for path in root.rglob("SKILL.md")} == skills
+    for host in ("claude", "codex"):
+        assert set(machine.hosts(host)["plugins"]) == {f"{plugin}@dotfiles" for plugin in expected[host]}
     assert (machine.home / ".cursor/plugins/local/code-writing/skills/black-box-testing/SKILL.md").is_file()
     authored = machine.home / ROOT / "authored/dotfiles"
     assert not (authored / "AGENTS.md").exists()
@@ -194,8 +204,10 @@ def test_guest_configuration_has_no_cursor_content(machine):
             f"default_hosts = {json.dumps(hosts)}" if line.startswith("default_hosts") else line for line in lines
         )
     )
+    expected = machine.expected_authored_inventory("claude")
+    assert expected
     machine.apply()
-    assert machine.packages("claude") == BASE_PACKAGES
+    assert machine.packages("claude") == expected.keys()
     assert machine.packages("cursor") == set()
     assert not (machine.home / ".cursor/plugins/local").exists()
 

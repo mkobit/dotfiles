@@ -136,12 +136,17 @@ def overlay(tmp_path):
 
 
 def test_overlay_that_follows_the_section_applies(overlay):
+    base = {
+        host: {f"{plugin}@dotfiles" for plugin in overlay.expected_authored_inventory(host)}
+        for host in ("claude", "codex")
+    }
     overlay.apply()
     claude, codex = overlay.hosts("claude")["plugins"], overlay.hosts("codex")["plugins"]
-    base = {"agent-workflows@dotfiles", "code-writing@dotfiles", "writing-guidelines@dotfiles"}
     team = {"notes@team", "runbooks@team"}
-    assert set(claude) == {*base, *team, "alpha@hosted-one"}
-    assert set(codex) == {*base, *team}
+    assert set(claude) == {*base["claude"], *team, "alpha@hosted-one"}
+    assert set(codex) == {*base["codex"], *team}
+    assert "beads-workflows@dotfiles" not in claude
+    assert "beads-workflows@dotfiles" not in codex
     assert set(overlay.hosts("codex")["marketplaces"]) == {"dotfiles", "team", "hosted-two"}
     assert overlay.skills("claude", "team", "notes") == ["claude-only", "daily"]
     assert overlay.skills("codex", "team", "notes") == ["daily"]
