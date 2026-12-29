@@ -245,7 +245,7 @@ Do not edit deployed configuration directly.
 | `src/chezmoi/.chezmoi.toml.tmpl` | Add extension installation choices under `data.gh.extensions`, separate from the generic binary installation choices. Enable supported personal installations; overlays can omit or disable each choice. |
 | `src/chezmoi/dot_local/share/gh-managed/.chezmoiexternals/extensions.toml.tmpl` | Create the guarded external definitions that download each enabled executable into its own managed extension directory. |
 | `src/chezmoi/.chezmoiscripts/run_after_09_register-gh-extensions.sh.tmpl` | Create an after script that checks and repairs enabled registrations on every apply. |
-| `tests/integration/test_gh_extensions.py` | Create integration coverage for rendered external definitions, declared versions, registration, disabled behavior, and repeated apply. |
+| `tests/integration/git/test_gh_extensions.py` | Create integration coverage for rendered external definitions, declared versions, registration, disabled behavior, and repeated apply. |
 | `README.md` | In the final documentation phase, add a short extension overview and link to `docs/README.md`. |
 | `docs/README.md` | In the final documentation phase, explain extension catalog metadata, init controls, local registration, and version updates. |
 
@@ -336,9 +336,9 @@ Run lock verification again after any such edit.
 
 ### Verification plan
 
-For PR 1, create isolated fixtures inside `tests/integration/test_gh_extensions.py`.
+For PR 1, create isolated fixtures inside `tests/integration/git/test_gh_extensions.py`.
 Do not use the shared initialized-deployment fixture for mutating apply cases.
-Follow the [copied-source and local-server pattern](../../tests/integration/test_claude_code.py) and [integration test instructions](../../tests/integration/AGENTS.md).
+Follow the [copied-source and local-server pattern](../../tests/integration/ai/test_claude_code.py) and [integration test instructions](../../tests/integration/AGENTS.md).
 Each case owns temporary source, config, destination, cache, and persistent state paths.
 Copy only the external template, registration script, shared release renderer, and required supporting templates into that source.
 Supply catalog data and init choices through the test's configuration.

@@ -40,7 +40,7 @@ The repository already contains metadata templating, host token minting, OpenShe
 - OpenShell enrollment script: `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` (retired and removed; use native `openshell secret` commands on the host when managing `github-app-key` in the local `openshell-microvm` Gateway).
 - OpenShell profile generator: `src/openshell/tools/github-delivery-profile.py` (retired and removed after GitHub App API verification).
   It rendered per-repository endpoint allowlists and configured `github_app_installation` refresh material (`client_id`, `installation_id`, `private_key`, `repository_ids`, `permissions`) with `refresh_before: "300s"` and `max_lifetime: "3600s"`.
-- Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/test_github_app_mint_token.py) and [`test_openshell_github_app_init.py`](../../tests/integration/test_openshell_github_app_init.py) (`test_openshell_guest_delivery.py` was retired with the delivery wrapper).
+- Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/git/test_github_app_mint_token.py) and [`test_openshell_github_app_init.py`](../../tests/integration/sandboxes/test_openshell_github_app_init.py) (`test_openshell_guest_delivery.py` was retired with the delivery wrapper).
 - Operational guide: [OpenShell host bootstrap — Enroll a GitHub App key](../openshell-bootstrap.md#enroll-a-github-app-key).
 
 ## Runtime-neutral architecture
