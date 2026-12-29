@@ -13,6 +13,7 @@ docker run --rm --network none --user 1000:1000 dotfiles-openshell-sandbox:ci sh
   claude --version
   fzf --version
   starship --version
+  /usr/local/share/uv/python/cpython-3.*.*/bin/python3 --version
   built=/sandbox/.local/share/dotfiles-ai/built
   test -s "$built/claude/dotfiles/plugins/code-writing/.claude-plugin/plugin.json"
   test -s "$built/codex/dotfiles/plugins/code-writing/.codex-plugin/plugin.json"

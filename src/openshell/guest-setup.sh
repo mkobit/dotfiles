@@ -35,6 +35,11 @@ EOF
     chmod 700 .beads
     mise trust
     step mise install
+    # uv ignores links to Python folders. With a copy in a writable folder, uv can also download a different version.
+    if [ -d /usr/local/share/uv/python ]; then
+        mkdir -p /tmp/home/.local/share/uv
+        step cp -R /usr/local/share/uv/python /tmp/home/.local/share/uv/
+    fi
     step uv sync --frozen
     step bd bootstrap --yes
 }
