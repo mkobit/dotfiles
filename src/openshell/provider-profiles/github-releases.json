@@ -73,6 +73,7 @@
   ],
   "binaries": [
     "/sandbox/.local/bin/mise",
+    "/sandbox/.local/share/mise/installs/uv/**/uv",
     "/tmp/**/uv"
   ]
 }

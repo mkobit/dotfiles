@@ -40,6 +40,7 @@
     }
   ],
   "binaries": [
+    "/sandbox/.local/share/mise/installs/uv/**/uv",
     "/tmp/**/uv"
   ]
 }
