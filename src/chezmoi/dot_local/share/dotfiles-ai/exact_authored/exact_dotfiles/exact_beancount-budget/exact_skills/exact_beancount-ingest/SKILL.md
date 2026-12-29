@@ -10,28 +10,28 @@ Keep all real ledger files, statements, receipts, CSV exports, and `attributions
 
 ## Environment bootstrap
 
-- **Gemini Web (Python 3.11.2 sandbox)**: Install the binary wheel directly:
+Treat this skill package as self-contained (do not assume `chezmoi` is installed).
+Use `uv` and `uvx` as the single command route. When `uv` is not installed (for example, in a Gemini Web sandbox), install the binary wheel first:
 
-  ```sh
-  pip install --only-binary=:all: beancount
-  ```
+```sh
+pip install --only-binary=:all: uv
+```
 
-  Add `beanquery` only when running queries.
-- **Local (`uv` / `uvx` available)**: Run tools without modifying repository dependencies:
+Run validation, conversion, and queries without modifying repository dependencies:
 
-  ```sh
-  # Zero-install Beancount and Beanquery commands
-  uvx --from beancount bean-check /tmp/check.beancount
-  uvx --from beanquery bean-query /path/to/ledger/main.beancount "SELECT date, payee, narration LIMIT 5"
+```sh
+# Validate a new file via the 2-line temp-include gate
+uvx --from beancount bean-check /tmp/check.beancount
 
-  # PEP 723 cross-file validator (isolated cache with only beancount)
-  uv run --script scripts/ledger_check.py /path/to/ledger/main.beancount
-  uvx --with beancount python scripts/ledger_check.py /path/to/ledger/main.beancount
+# Cross-file integrity checks (PEP 723 script)
+uv run scripts/ledger_check.py /path/to/ledger/main.beancount
 
-  # Stdlib-only CSV converter
-  python3 scripts/csv_to_beancount.py statement.csv Assets:Checking --attributions-dir attributions
-  uv run --no-project scripts/csv_to_beancount.py statement.csv Assets:Checking --attributions-dir attributions
-  ```
+# CSV conversion (PEP 723 stdlib-only script)
+uv run scripts/csv_to_beancount.py statement.csv Assets:Checking --attributions-dir attributions
+
+# Querying
+uvx --from beanquery bean-query /path/to/ledger/main.beancount "SELECT date, payee, narration LIMIT 5"
+```
 
 ## Drive-only ledger layout
 
@@ -67,8 +67,8 @@ For brokerage accounts, lots, dividends, and capital gains, see [references/inve
   include "imports/2026-01-checking.beancount"
   ```
 
-  Run `bean-check /tmp/check.beancount` (or `uvx --from beancount bean-check /tmp/check.beancount`) with matching paths and fix all errors before saving to Drive.
-- **Cross-file integrity checks**: Run [scripts/ledger_check.py](scripts/ledger_check.py) locally via `uv run --script scripts/ledger_check.py /path/to/ledger/main.beancount` or `uvx --with beancount python scripts/ledger_check.py /path/to/ledger/main.beancount` to check:
+  Run `uvx --from beancount bean-check /tmp/check.beancount` with matching paths and fix all errors before saving to Drive.
+- **Cross-file integrity checks**: Run [scripts/ledger_check.py](scripts/ledger_check.py) via `uv run scripts/ledger_check.py /path/to/ledger/main.beancount` to check:
   - Full `beancount.loader.load_file` errors.
   - Non-zero or >14-day-aged `Assets:Transfers:InTransit` balances.
   - Cross-file duplicate `fingerprint:` values.
@@ -80,7 +80,7 @@ Route transfers between owned accounts through `Assets:Transfers:InTransit` so e
 
 ## CSV conversion invariants
 
-Use [scripts/csv_to_beancount.py](scripts/csv_to_beancount.py) as the stdlib-only (`csv`, `hashlib`, `json`, `dataclasses`, `Decimal`) reference converter (`python3 scripts/csv_to_beancount.py ...` or `uv run --no-project scripts/csv_to_beancount.py ...`). Enforce:
+Use [scripts/csv_to_beancount.py](scripts/csv_to_beancount.py) as the stdlib-only (`csv`, `hashlib`, `json`, `dataclasses`, `Decimal`) reference converter (`uv run scripts/csv_to_beancount.py ...`). Enforce:
 
 - **Exact row-count conservation**: `len(rows) == expected_rows` and `len(blocks) == len(rows)`.
 - **Exact penny-sum conservation**: `sum(amounts) == expected_sum` and split penny-sum equals `-row.amount`.

@@ -30,7 +30,6 @@ FAKE_HOST = PYTHON / "ai_content/tests/fake_host.py"
 BASE_PACKAGES = {
     "agent-workflows",
     "beads-workflows",
-    "beancount-budget",
     "code-writing",
     "writing-guidelines",
 }

@@ -1,4 +1,4 @@
-"""Validate the migrated beancount-ingest skill, references, and scripts."""
+"""Validate the beancount-ingest skill, references, and scripts."""
 
 import importlib.util
 import json
@@ -6,13 +6,12 @@ import py_compile
 import re
 import subprocess
 import sys
-import types
-from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from beancount.loader import load_file
 from test_ai_content_apply import ROOT, Machine
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +23,16 @@ SKILL_DIR = (
 )
 CSV_SCRIPT = SKILL_DIR / "exact_scripts/csv_to_beancount.py"
 LEDGER_CHECK_SCRIPT = SKILL_DIR / "exact_scripts/ledger_check.py"
+
+ACCOUNTS_BEANCOUNT = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Checking USD
+2025-01-01 open Assets:Savings USD
+2025-01-01 open Assets:Transfers:InTransit USD
+2025-01-01 open Expenses:Food:Groceries USD
+2025-01-01 open Expenses:Shopping USD
+2025-01-01 open Expenses:Uncategorized USD
+"""
 
 
 def _load_module(name: str, path: Path):
@@ -43,48 +52,15 @@ def _load_csv_module():
     return _load_module("csv_to_beancount", CSV_SCRIPT)
 
 
-def _install_fake_beancount(monkeypatch: pytest.MonkeyPatch, load_result):
-    @dataclass
-    class FakeUnits:
-        number: Decimal | None
-        currency: str
-
-    @dataclass
-    class FakePosting:
-        account: str
-        units: FakeUnits | None
-
-    @dataclass
-    class FakeTransaction:
-        date: date
-        postings: list[FakePosting]
-        meta: dict[str, object]
-
-    @dataclass
-    class FakeError:
-        source: dict[str, object]
-        message: str
-
-    beancount_mod = types.ModuleType("beancount")
-    core_mod = types.ModuleType("beancount.core")
-    data_mod = types.ModuleType("beancount.core.data")
-    loader_mod = types.ModuleType("beancount.loader")
-
-    data_mod.Directive = object  # type: ignore[attr-defined]
-    data_mod.Transaction = FakeTransaction  # type: ignore[attr-defined]
-    loader_mod.load_file = lambda _path: load_result  # type: ignore[attr-defined]
-
-    monkeypatch.setitem(sys.modules, "beancount", beancount_mod)
-    monkeypatch.setitem(sys.modules, "beancount.core", core_mod)
-    monkeypatch.setitem(sys.modules, "beancount.core.data", data_mod)
-    monkeypatch.setitem(sys.modules, "beancount.loader", loader_mod)
-
-    return FakeTransaction, FakePosting, FakeUnits, FakeError
+def _load_ledger_check_module():
+    return _load_module("ledger_check", LEDGER_CHECK_SCRIPT)
 
 
 def test_plugin_and_skill_files_exist():
     assert PLUGIN_TOML.is_file()
-    assert "[ai.authored_plugins.dotfiles.beancount-budget]" in PLUGIN_TOML.read_text(encoding="utf-8")
+    plugin_text = PLUGIN_TOML.read_text(encoding="utf-8")
+    assert "[ai.authored_plugins.dotfiles.beancount-budget]" in plugin_text
+    assert "hosts = []" in plugin_text
 
     expected = [
         SKILL_DIR / "SKILL.md",
@@ -101,17 +77,24 @@ def test_plugin_and_skill_files_exist():
     assert 'display_name: "Beancount ingest"' in openai_yaml
 
 
-def test_skill_documents_bootstrap_and_uvx_commands():
+def test_skill_documents_unified_uv_route():
     content = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-    assert "pip install --only-binary=:all: beancount" in content
+    assert "pip install --only-binary=:all: uv" in content
     assert "uvx --from beancount bean-check" in content
+    assert "uv run scripts/ledger_check.py" in content
+    assert "uv run scripts/csv_to_beancount.py" in content
     assert "uvx --from beanquery bean-query" in content
-    assert "uv run --script scripts/ledger_check.py" in content
-    assert "uvx --with beancount python scripts/ledger_check.py" in content
-    assert "uv run --no-project scripts/csv_to_beancount.py" in content
+    assert "pip install --only-binary=:all: beancount" not in content
+    assert "uvx --with beancount python" not in content
+    assert "uv run --no-project" not in content
 
 
-def test_csv_to_beancount_converts_splits_and_transfers_deterministically(tmp_path):
+def test_csv_to_beancount_has_pep723_header_and_valid_beancount_output(tmp_path):
+    source = CSV_SCRIPT.read_text(encoding="utf-8")
+    assert source.startswith("# /// script\n")
+    assert 'requires-python = ">=3.11"' in source
+    assert "dependencies = []" in source
+
     mod = _load_csv_module()
 
     csv_path = tmp_path / "statement.csv"
@@ -162,6 +145,11 @@ def test_csv_to_beancount_converts_splits_and_transfers_deterministically(tmp_pa
     assert "Assets:Transfers:InTransit  200.00 USD" in first
     assert len(re.findall(r'fingerprint: "[0-9a-f]{16}"', first)) == 2
 
+    ledger_path = tmp_path / "check.beancount"
+    ledger_path.write_text(ACCOUNTS_BEANCOUNT + "\n" + first, encoding="utf-8")
+    _entries, errors, _options = load_file(str(ledger_path))
+    assert errors == []
+
 
 def test_csv_to_beancount_cli_subprocess(tmp_path):
     csv_path = tmp_path / "statement.csv"
@@ -209,6 +197,11 @@ def test_csv_to_beancount_cli_subprocess(tmp_path):
     assert "Expenses:Food:Groceries  42.50 USD" in result.stdout
     assert len(re.findall(r'fingerprint: "[0-9a-f]{16}"', result.stdout)) == 1
 
+    ledger_path = tmp_path / "check.beancount"
+    ledger_path.write_text(ACCOUNTS_BEANCOUNT + "\n" + result.stdout, encoding="utf-8")
+    _entries, errors, _options = load_file(str(ledger_path))
+    assert errors == []
+
 
 def test_csv_to_beancount_rejects_row_count_and_sum_mismatch(tmp_path):
     mod = _load_csv_module()
@@ -237,69 +230,92 @@ def test_ledger_check_has_pep723_header_and_compiles(tmp_path):
     assert cfile.is_file()
 
 
-def test_ledger_check_clean_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    txn_cls, posting_cls, units_cls, _err_cls = _install_fake_beancount(monkeypatch, ([], [], {}))
-    entries = [
-        txn_cls(
-            date=date(2026, 1, 10),
-            postings=[
-                posting_cls("Assets:Transfers:InTransit", units_cls(Decimal("100.00"), "USD")),
-                posting_cls("Assets:Transfers:InTransit", units_cls(Decimal("-100.00"), "USD")),
-            ],
-            meta={
-                "fingerprint": "aaaa1111bbbb2222",
-                "filename": "main.beancount",
-                "lineno": 1,
-                "attribution": "a.json",
-            },
-        )
-    ]
+def test_ledger_check_clean_ledger(tmp_path: Path):
+    (tmp_path / "accounts.beancount").write_text(ACCOUNTS_BEANCOUNT, encoding="utf-8")
+    imports_dir = tmp_path / "imports"
+    imports_dir.mkdir()
+    (imports_dir / "jan.beancount").write_text(
+        """\
+2026-01-10 * "Example Bank" "Transfer out"
+  fingerprint: "aaaa1111bbbb2222"
+  attribution: "attributions/a.json"
+  Assets:Checking  -100.00 USD
+  Assets:Transfers:InTransit  100.00 USD
+
+2026-01-12 * "Example Bank" "Transfer in"
+  fingerprint: "cccc3333dddd4444"
+  Assets:Transfers:InTransit  -100.00 USD
+  Assets:Savings  100.00 USD
+""",
+        encoding="utf-8",
+    )
+    main_path = tmp_path / "main.beancount"
+    main_path.write_text(
+        'include "accounts.beancount"\ninclude "imports/jan.beancount"\n',
+        encoding="utf-8",
+    )
     attrs_dir = tmp_path / "attributions"
     attrs_dir.mkdir()
     (attrs_dir / "a.json").write_text(json.dumps({"date": "2026-01-01"}), encoding="utf-8")
-    monkeypatch.setattr(sys.modules["beancount.loader"], "load_file", lambda _path: (entries, [], {}))
 
-    mod = _load_module("ledger_check", LEDGER_CHECK_SCRIPT)
-    assert mod.check_ledger(tmp_path / "main.beancount", as_of=date(2026, 3, 1)) == []
+    mod = _load_ledger_check_module()
+    assert mod.check_ledger(main_path, as_of=date(2026, 3, 1)) == []
 
 
-def test_ledger_check_reports_loader_transit_duplicate_and_stale_attribution(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-):
-    txn_cls, posting_cls, units_cls, err_cls = _install_fake_beancount(monkeypatch, ([], [], {}))
-    entries = [
-        txn_cls(
-            date=date(2026, 1, 1),
-            postings=[posting_cls("Assets:Transfers:InTransit", units_cls(Decimal("50.00"), "USD"))],
-            meta={"fingerprint": "dup123456789abcd", "filename": "imports/jan.beancount", "lineno": 10},
-        ),
-        txn_cls(
-            date=date(2026, 1, 2),
-            postings=[posting_cls("Expenses:Food:Groceries", units_cls(Decimal("20.00"), "USD"))],
-            meta={"fingerprint": "dup123456789abcd", "filename": "imports/feb.beancount", "lineno": 4},
-        ),
-    ]
-    errors = [err_cls(source={"filename": "main.beancount", "lineno": 7}, message="parse error")]
+def test_ledger_check_reports_loader_transit_duplicate_and_stale_attribution(tmp_path: Path):
+    (tmp_path / "accounts.beancount").write_text(ACCOUNTS_BEANCOUNT, encoding="utf-8")
+    imports_dir = tmp_path / "imports"
+    imports_dir.mkdir()
+    (imports_dir / "jan.beancount").write_text(
+        """\
+2026-01-01 * "Example Bank" "Unmatched transfer leg"
+  fingerprint: "dup123456789abcd"
+  Assets:Checking  -50.00 USD
+  Assets:Transfers:InTransit  50.00 USD
+""",
+        encoding="utf-8",
+    )
+    (imports_dir / "feb.beancount").write_text(
+        """\
+2026-01-02 * "Example Grocer" "Duplicate fingerprint entry"
+  fingerprint: "dup123456789abcd"
+  Assets:Checking  -20.00 USD
+  Expenses:Food:Groceries  20.00 USD
+
+2026-01-03 * "Broken" "Missing posting balance"
+  Assets:Checking  -10.00 USD
+  Expenses:Food:Groceries  12.00 USD
+""",
+        encoding="utf-8",
+    )
+    main_path = tmp_path / "main.beancount"
+    main_path.write_text(
+        'include "accounts.beancount"\ninclude "imports/jan.beancount"\ninclude "imports/feb.beancount"\n',
+        encoding="utf-8",
+    )
     attrs_dir = tmp_path / "attributions"
     attrs_dir.mkdir()
     (attrs_dir / "stale.json").write_text(json.dumps({"date": "2026-01-01"}), encoding="utf-8")
     (attrs_dir / "fresh.json").write_text(json.dumps({"date": "2026-02-10"}), encoding="utf-8")
-    monkeypatch.setattr(sys.modules["beancount.loader"], "load_file", lambda _path: (entries, errors, {}))
 
-    mod = _load_module("ledger_check", LEDGER_CHECK_SCRIPT)
-    issues = mod.check_ledger(tmp_path / "main.beancount", as_of=date(2026, 2, 15))
+    mod = _load_ledger_check_module()
+    issues = mod.check_ledger(main_path, as_of=date(2026, 2, 15))
 
-    assert any("beancount: main.beancount:7: parse error" in issue for issue in issues)
+    assert any("beancount:" in issue and "feb.beancount" in issue for issue in issues)
     assert any("non-zero aged balance 50.00 USD" in issue for issue in issues)
     assert any("duplicate fingerprint 'dup123456789abcd' across files" in issue for issue in issues)
     assert any("unlinked attribution stale.json" in issue for issue in issues)
     assert not any("fresh.json" in issue for issue in issues)
 
 
-def test_materialized_skill_preserves_scripts_directory(tmp_path: Path):
+def test_beancount_budget_gated_off_for_local_hosts_but_authored_is_materialized(tmp_path: Path):
     machine = Machine(tmp_path)
     machine.apply()
-    scripts_dir = machine.home / ROOT / "built/claude/dotfiles/plugins/beancount-budget/skills/beancount-ingest/scripts"
-    assert (scripts_dir / "csv_to_beancount.py").is_file()
-    assert (scripts_dir / "ledger_check.py").is_file()
+
+    authored_scripts = machine.home / ROOT / "authored/dotfiles/beancount-budget/skills/beancount-ingest/scripts"
+    assert (authored_scripts / "csv_to_beancount.py").is_file()
+    assert (authored_scripts / "ledger_check.py").is_file()
+
+    for host in ("claude", "codex", "cursor", "antigravity"):
+        built_plugin = machine.home / ROOT / f"built/{host}/dotfiles/plugins/beancount-budget"
+        assert not built_plugin.exists(), f"Expected beancount-budget to be gated off for {host}"

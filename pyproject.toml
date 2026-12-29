@@ -17,6 +17,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0.3",
+    "beancount>=3.2.3",
 ]
 skill-check = [
     "markdown-it-py>=4.2.0",
@@ -152,9 +153,6 @@ include = [
     "src/chezmoi",
     ".claude/hooks",
     "tests/integration/conftest.py",
-]
-exclude = [
-    "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/ledger_check.py",
 ]
 
 [tool.ty.rules]
