@@ -75,6 +75,7 @@ include "balances.beancount"
 ;; Assets
 2026-01-01 open Assets:Checking USD
 2026-01-01 open Assets:Savings USD
+2026-01-01 open Assets:Cash USD
 2026-01-01 open Assets:Transfers:InTransit USD
 2026-01-01 open Assets:Investments:Brokerage:Cash USD
 2026-01-01 open Assets:Investments:Brokerage:Positions:VTI VTI
@@ -88,6 +89,7 @@ include "balances.beancount"
 
 ;; Income
 2026-01-01 open Income:Salary USD
+2026-01-01 open Income:Sales USD
 2026-01-01 open Income:Investments:Dividends USD
 2026-01-01 open Income:Investments:Interest USD
 2026-01-01 open Income:Investments:CapitalGains USD
@@ -99,6 +101,8 @@ include "balances.beancount"
 2026-01-01 open Expenses:Housing:Utilities USD
 2026-01-01 open Expenses:Transportation USD
 2026-01-01 open Expenses:Shopping USD
+2026-01-01 open Expenses:Fees USD
+2026-01-01 open Expenses:Shipping USD
 2026-01-01 open Expenses:Subscriptions USD
 2026-01-01 open Expenses:Investments:Fees USD
 ```
@@ -112,6 +116,16 @@ include "balances.beancount"
 2026-01-16 balance Assets:Checking             757.50 USD
 2026-01-16 balance Assets:Savings              200.00 USD
 2026-01-16 balance Assets:Transfers:InTransit    0.00 USD
+```
+
+## Manual entries
+
+For cash or an account without a statement row, write the transaction directly in `imports/YYYY-manual.beancount` and include that file from `main.beancount`. Use the account that paid for the purchase. Record receipt metadata on the transaction so there is no pending attribution that can never match a CSV row. Use a new file such as `imports/YYYY-manual-02.beancount` for a later batch after validation.
+
+```beancount
+2026-01-17 * "Example shop" "Cash purchase"
+  Assets:Cash           -10.00 USD
+  Expenses:Shopping     10.00 USD
 ```
 
 ## `attributions/<id>.json` schema
@@ -130,10 +144,13 @@ Required fields:
 
 Optional fields:
 
-- `note` (string): Free-text context for the purchase.
+- `note` (string): Context to append to the statement narration. The fingerprint still uses the original statement narration.
+- `tags` and `links` (lists of strings): Beancount tag and link names without `#` or `^`. Use letters, digits, underscores, dashes, dots, or slashes.
 - `order_id` (string): Merchant order or invoice identifier.
 - `receipt` (string): Relative path to a receipt file in your external ledger folder.
+- `url` (string): HTTPS link to an order or receipt, such as an order email. Keep it in the private ledger and omit credentials, secret parameters, and path traversal.
 - `splits` (list of objects): Category splits where each item has `account` (string) and `amount` (decimal string).
+- `split_mode` (string): Defaults to `"absolute"`, which gives each split the sign opposite to the statement amount. Use `"signed"` with a nonempty split list to use each amount as written. In signed mode, the attribution `amount` must also match the sign of the statement amount. Signed split amounts must be whole cents and sum to the negative of the statement amount.
 
 Example (`attributions/example.json`):
 
@@ -146,6 +163,8 @@ Example (`attributions/example.json`):
   "merchant": "Example Grocer",
   "category": "Expenses:Food:Groceries",
   "note": "Weekly produce and household items",
+  "tags": ["groceries"],
+  "links": ["order-example-001"],
   "order_id": "ORD-0001",
   "receipt": "receipts/2026-01-15-example-grocer.pdf",
   "splits": [
@@ -157,6 +176,22 @@ Example (`attributions/example.json`):
       "account": "Expenses:Shopping",
       "amount": "10.00"
     }
+  ]
+}
+```
+
+### Net resale payouts
+
+Match the attribution `amount` to the net statement amount. For a deposit of 95.00 USD, set `"amount": "95.00"` and use these fields to record the gross sale, fees, and shipping:
+
+```json
+{
+  "category": "Income:Sales",
+  "split_mode": "signed",
+  "splits": [
+    {"account": "Income:Sales", "amount": "-120.00"},
+    {"account": "Expenses:Fees", "amount": "15.00"},
+    {"account": "Expenses:Shipping", "amount": "10.00"}
   ]
 }
 ```

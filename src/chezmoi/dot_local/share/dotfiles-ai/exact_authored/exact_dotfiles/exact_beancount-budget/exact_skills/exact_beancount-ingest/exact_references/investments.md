@@ -77,3 +77,11 @@ Record cash dividends in the same file:
   Assets:Investments:Brokerage:Cash             50.00 USD
   Income:Investments:Dividends                 -50.00 USD
 ```
+
+### Market value
+
+Add dated `price` directives to `investments.beancount` so reports can value holdings in the reporting currency. Each price gives the value of one unit on that date. Use the same form for a declared cryptocurrency commodity.
+
+```beancount
+2026-01-31 price VTI 212.00 USD
+```
