@@ -1,7 +1,7 @@
 ---
 title: Execution environments
 status: draft
-questions: [Q09, Q17, Q18]
+questions: [Q09, Q17, Q18, Q24]
 ---
 
 # Execution environments
@@ -87,6 +87,24 @@ That documents ways to supply files to Gemini Web. It does not establish that Ge
 A capability check must show how to supply the fixture, call the same renderer, and retrieve the plan and package for comparison.
 Until that check runs, the Gemini Web result is unverified. A generated text answer does not count as a render result.
 The choice between a browser runtime and a renderer that runs elsewhere stays open in [Q18](questions/q18.md).
+
+## Paper case: a guest image
+
+An image build is a deployment with no user, no services, and no later apply.
+The [shared OpenShell image](../../../../src/openshell/images/shared/Dockerfile) shows what the current stack does:
+
+| Observation | Requirement to consider |
+| --- | --- |
+| One `chezmoi apply` writes downloaded CLIs, mise tools, and rendered skills into one image layer of about 2 GB. The builder keeps the downloads, but a change to any source file writes the full layer again. | Group outputs by how often they change, so that a build can apply pinned downloads and rendered files in separate steps. |
+| The guest configuration turns off most host packages and tools one at a time. A new host tool is on in the guest until someone turns it off. | Let a profile start empty and select what the guest needs. |
+| The image is built for `/sandbox`, which is read-only in the guest. The guest uses a different, writable home directory, so mise did not find its installed tools and downloaded them again. | Keep the location of installed tools separate from the home directory, and tell each consumer where they are. |
+| The guest network rules name the path of each program. When `uv` ran from the image and not from the home directory, its downloads were refused. | Report the final path of each executable in the plan, because other policies depend on it. |
+
+On 2026-12-28, one environment variable that points mise to the tools in the image reduced `mise install` from 13 seconds to less than 1 second.
+Thus the last two rows do not need a new tool. The first two rows are also possible with chezmoi: select targets for each step, and change the defaults.
+Use this case to compare the designs, not as a reason to replace chezmoi.
+
+The question stays open in [Q24](questions/q24.md).
 
 ## Sync skills to Gemini Web
 

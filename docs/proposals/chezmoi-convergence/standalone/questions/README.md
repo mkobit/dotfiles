@@ -25,3 +25,4 @@ Use these questions to review the paper port. See the [record flow](../records.m
 - [Q21: Which flags configure the plan and which belong to a run?](q21.md)
 - [Q22: How do users request and complete manual actions?](q22.md)
 - [Q23: How should the tool prune unused external downloads?](q23.md)
+- [Q24: Which outputs can an image build cache and use at another path?](q24.md)
