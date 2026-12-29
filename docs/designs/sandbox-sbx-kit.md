@@ -18,7 +18,7 @@ Status markers used in this document:
 - Publishing or loading a remote `ghcr.io` OCI kit is currently blocked by host auth and settings (see [Why a local directory mixin is used](#why-a-local-directory-mixin-is-used)).
 - `sbx kit validate ./.sbx/kit` (with the local `sbx-kit-builder` sandbox) exits `0` and reports `valid (directory)`.
 - `sbx env plan .sbx/sbxenv.yaml --name dotfiles-private-guest` exits `0`.
-- `uv run --frozen pytest tests/integration/test_sbx_project_environment.py -q` exits `0` (`10 passed in 0.13s`).
+- `uv run --frozen pytest tests/integration/sandboxes/test_sbx_project_environment.py -q` exits `0` (`10 passed in 0.13s`).
 
 ## Multi-agent kit layout
 
@@ -114,7 +114,7 @@ All commands below ran on `2026-12-21` in the `swarm-sbx-kit-7e013e12` worktree 
 | `sbx env plan <scratch>/sbxenv-claude.yaml --name dotfiles-claude-probe` | `0` | `agent: claude`, `clone: true`, `3 to add · 0 to change · 0 to destroy · 1 needs approval` |
 | `sbx env plan <scratch>/sbxenv-shell.yaml --name dotfiles-shell-probe` | `0` | `agent: shell`, `clone: true`, `3 to add · 0 to change · 0 to destroy · 1 needs approval` |
 | `sbx kit pack ./.sbx/kit --output <scratch>/dotfiles-kit.zip` | `1` | `invalid spec.yaml: field dockerfile not found in type spec.SpecFile; field capabilities not found in type spec.SpecFile` |
-| `uv run --frozen pytest tests/integration/test_sbx_project_environment.py -q` | `0` | `10 passed in 0.13s` |
+| `uv run --frozen pytest tests/integration/sandboxes/test_sbx_project_environment.py -q` | `0` | `10 passed in 0.13s` |
 | `sbx kit validate ./.sbx/kit` | `0` | `✓ ./.sbx/kit — built (1s) sbx-kit-src:spec-678f1bd39819`, `✓ ./.sbx/kit — valid (directory)` |
 | `sbx kit inspect ./.sbx/kit` | `0` | `cached`, `Kind: mixin`, `Schema: v3`, `Network: 7 allow, 0 deny`, `Commands: 2 install, 0 startup, 0 init files` |
 | `sbx env plan .sbx/sbxenv.yaml --name dotfiles-private-guest` | `0` | `agent: codex`, `clone: true`, `KITS: + .../.sbx/kit`, `3 to add · 0 to change · 0 to destroy · 1 needs approval` |

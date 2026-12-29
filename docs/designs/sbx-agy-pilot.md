@@ -151,7 +151,7 @@ The release update itself needs one file: [`src/chezmoi/.chezmoidata/bin/agy.tom
 At the research baseline, it selected `1.5.3` and four platform archives.
 The existing [GitHub release template](../../src/chezmoi/.chezmoitemplates/bin/github-releases-entry.tmpl) supplies download, extraction, and checksum handling.
 The pilot must check the four archive hashes and the installed version.
-At the baseline, the [agy smoke test](../../tests/integration/test_antigravity.py) checked the exit code only.
+At the baseline, the [agy smoke test](../../tests/integration/ai/test_antigravity.py) checked the exit code only.
 
 At the baseline, the branch [delivery instructions](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_worker-handoff/exact_references/delivery.md) depended on a `pr:ship` task that the root [mise configuration](../../mise.toml) did not define.
 They also required host acceptance before merge.
@@ -421,7 +421,7 @@ Requiring execution approval also needs explicit ask behavior where a tool would
 For tools without an explicit ask rule, use the native confirmation default and prove that no effective broad allow defeats it.
 If a live permission or a tool mode defeats the selected boundary, report it and do not claim enforcement in that mode.
 Tests must prove this distinction, as well as the selected grants, overlays, preserved denials, and repeated apply.
-The existing [retirement tests](../../tests/integration/test_sbx_command_retirement.py) currently require version-only approval and must change with the policy.
+The existing [retirement tests](../../tests/integration/sandboxes/test_sbx_command_retirement.py) currently require version-only approval and must change with the policy.
 
 ### Pi exclusion
 
@@ -613,9 +613,9 @@ Only the selected host tool's policy is needed to launch that proof; finish the 
 | [`src/chezmoi/dot_claude/modify_settings.json`](../../src/chezmoi/dot_claude/modify_settings.json) | Modify: render the new action as native ask rules, preserve existing denials and unrelated settings, and retain the existing `ask` contract. |
 | [`src/chezmoi/dot_gemini/antigravity-cli/modify_settings.json`](../../src/chezmoi/dot_gemini/antigravity-cli/modify_settings.json) | Modify: render literal command-token rules and native asks for `prompt`, with existing installation gating and denial preservation. |
 | [`src/chezmoi/AGENTS.md`](../../src/chezmoi/AGENTS.md) | Modify narrowly: document `prompt`, unchanged `ask`, the four supported tools, native precedence limits, and Pi exclusion. |
-| [`tests/integration/test_sbx_command_retirement.py`](../../tests/integration/test_sbx_command_retirement.py) | Modify: replace version-only approval with the approved set; retain exact cleanup, overlay, removal, and repeated-apply coverage. |
-| [`tests/integration/test_ai_workflow_permissions.py`](../../tests/integration/test_ai_workflow_permissions.py) | Modify: test explicit SBX prompts, preserved asks and denials, unchanged old `ask` behavior, and absence of a broad SBX allow. |
-| [`tests/integration/test_sbx_command_policy.py`](../../tests/integration/test_sbx_command_policy.py) | Create: start the cross-tool policy suite with real disposable Chezmoi apply cases for the existing two renderers. Extend this same suite in units 2 and 4. |
+| [`tests/integration/sandboxes/test_sbx_command_retirement.py`](../../tests/integration/sandboxes/test_sbx_command_retirement.py) | Modify: replace version-only approval with the approved set; retain exact cleanup, overlay, removal, and repeated-apply coverage. |
+| [`tests/integration/sandboxes/test_ai_workflow_permissions.py`](../../tests/integration/sandboxes/test_ai_workflow_permissions.py) | Modify: test explicit SBX prompts, preserved asks and denials, unchanged old `ask` behavior, and absence of a broad SBX allow. |
+| [`tests/integration/sandboxes/test_sbx_command_policy.py`](../../tests/integration/sandboxes/test_sbx_command_policy.py) | Create: start the cross-tool policy suite with real disposable Chezmoi apply cases for the existing two renderers. Extend this same suite in units 2 and 4. |
 | [`mise.toml`](../../mise.toml) | Modify: add the new policy suite and the existing retirement suite to `test:workflow`; add the environment suite from unit 5 when it exists. |
 
 **Exit criteria:** Selected inspection and create/remove commands are allowed; launch and execution prompt; existing denials win; other catalog decisions retain their behavior.
@@ -627,7 +627,7 @@ Tests exercise a tool-specific broad allow so a rendered ask is tested against t
 | File | Action and reason |
 | --- | --- |
 | [`src/chezmoi/dot_codex/rules/dotfiles-sbx.rules.tmpl`](../../src/chezmoi/dot_codex/rules/dotfiles-sbx.rules.tmpl) | Create: render only the central SBX entries into one owned native rules file. Use token prefixes and native allow, prompt, or forbidden decisions. Preserve all user-owned rule files. |
-| [`tests/integration/test_sbx_command_policy.py`](../../tests/integration/test_sbx_command_policy.py) | Extend: apply the new target and check allowed heads, prompted execution, denial precedence, and near-match commands. |
+| [`tests/integration/sandboxes/test_sbx_command_policy.py`](../../tests/integration/sandboxes/test_sbx_command_policy.py) | Extend: apply the new target and check allowed heads, prompted execution, denial precedence, and near-match commands. |
 
 **Exit criteria:** Run native `codex execpolicy check --rules RENDERED_FILE -- COMMAND` for the policy cases on the installed Codex version.
 Do not replace `default.rules` or change the host's approval or filesystem-sandbox mode.
@@ -639,7 +639,7 @@ Only SBX entries from the shared catalog are added to this tool in this unit.
 | --- | --- |
 | [`src/chezmoi/.chezmoi.toml.tmpl`](../../src/chezmoi/.chezmoi.toml.tmpl) | Modify: select `github_releases` for supported Linux hosts, `homebrew` for Darwin arm64 on macOS 14 or later, and `none` for unsupported hosts. Keep this init control-plane choice independent of `ai.sandbox.provider`. |
 | [`src/chezmoi/.chezmoidata/bin/sbx.toml`](../../src/chezmoi/.chezmoidata/bin/sbx.toml) | Modify: add `[bin.sbx.homebrew]` with `name = 'docker/tap/sbx'` and `cask = true`. Keep the Linux release pin at `0.51.0`. |
-| [`tests/integration/test_sbx.py`](../../tests/integration/test_sbx.py) | Extend: check the init selection, cask metadata, Linux pin and symlink gating, installed CLI, and version. |
+| [`tests/integration/sandboxes/test_sbx.py`](../../tests/integration/sandboxes/test_sbx.py) | Extend: check the init selection, cask metadata, Linux pin and symlink gating, installed CLI, and version. |
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Modify: install SBX through Chezmoi on supported macOS CI and require an installed CLI and successful version check. Run the native offline local-kit check from unit 5 on enabled Linux and macOS jobs. |
 
 Reuse the existing Brewfile template, `dot_Brewfile.tmpl`, Homebrew install script, external dispatch, and symlink gating without changes.
@@ -664,7 +664,7 @@ These are required checks, not claims that CI has already run.
 | File | Action and reason |
 | --- | --- |
 | `src/chezmoi/dot_cursor/modify_private_cli-config.json` | Create: use a pure Chezmoi modifier to preserve live CLI settings and add SBX command-and-argument allow patterns. Remove known managed execution allows so native confirmation can apply. Preserve native denials. |
-| [`tests/integration/test_sbx_command_policy.py`](../../tests/integration/test_sbx_command_policy.py) | Extend: check exact commands, arguments, near matches, execution confirmation, preserved settings, and repeated apply. |
+| [`tests/integration/sandboxes/test_sbx_command_policy.py`](../../tests/integration/sandboxes/test_sbx_command_policy.py) | Extend: check exact commands, arguments, near matches, execution confirmation, preserved settings, and repeated apply. |
 
 **Exit criteria:** Prove argument matching and execution confirmation on the installed Cursor build, using its documented native policy behavior.
 Static JSON assertions alone do not establish compatibility.
@@ -680,7 +680,7 @@ Do not substitute a broad `Shell(sbx)` allow.
 | [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) | Create: package the bootstrap assets in the project mixin so installation does not depend on the old direct-mounted source path. |
 | [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) | Modify: adapt the existing pinned tool installation to the v3 kit lifecycle; provide the project tools, Beads `1.3.2`, GitHub CLI, GnuPG, and archive tools needed by the pilot. Retain minimum release ages and frozen project dependencies. Reuse declared package-manager sources; add no custom binary-download script. |
 | [`.sbx/README.md`](../../.sbx/README.md) | Create: document the dotfiles setup, required run inputs, private-clone commands, tested workload pin, native Beads replica setup and sync, scoped credentials, and manual subkey setup. Keep secrets out of this file. |
-| [`tests/integration/test_sbx_project_environment.py`](../../tests/integration/test_sbx_project_environment.py) | Create: separate portable checks of packaged bootstrap references from integration-marked native `sbx kit validate --offline` checks against a packaged local source. Fail enabled Linux and macOS CI if the CLI is absent or validation fails. Local portable checks without SBX do not count as native proof. |
+| [`tests/integration/sandboxes/test_sbx_project_environment.py`](../../tests/integration/sandboxes/test_sbx_project_environment.py) | Create: separate portable checks of packaged bootstrap references from integration-marked native `sbx kit validate --offline` checks against a packaged local source. Fail enabled Linux and macOS CI if the CLI is absent or validation fails. Local portable checks without SBX do not count as native proof. |
 | [`mise.toml`](../../mise.toml) | Extend the unit 1 change to include the environment suite in `test:workflow`. |
 
 **Exit criteria:** Native `sbx kit validate --offline` accepts the packaged local v3 kit source on enabled Linux and macOS CI.
@@ -707,7 +707,7 @@ Unit 3 owns host installation choices and the macOS CI change.
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_repo-bootstrap/SKILL.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_repo-bootstrap/SKILL.md) | Modify: replace the prerequisite for the absent `repo:bootstrap` helper with native project setup and explicit readiness checks. Require the project's latest-state and delegation instructions. |
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-sandboxes/SKILL.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-sandboxes/SKILL.md) | Modify: align the selected pilot mode with private-clone Git and guest signing; remove static SBX command grants from skill metadata so the central policy remains the single definition. |
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-sandboxes/exact_references/repository-setup.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-sandboxes/exact_references/repository-setup.md) | Modify: document v3 composition, private Git, shared and project skill discovery, native tracker sync, scoped credentials, subagent readiness, and subkey signing proofs. |
-| [`tests/integration/test_docker_sandboxes_skill.py`](../../tests/integration/test_docker_sandboxes_skill.py) | Modify incrementally: validate the deployed skill links and the central-policy ownership of grants. Keep unrelated environment-template coverage. |
+| [`tests/integration/sandboxes/test_docker_sandboxes_skill.py`](../../tests/integration/sandboxes/test_docker_sandboxes_skill.py) | Modify incrementally: validate the deployed skill links and the central-policy ownership of grants. Keep unrelated environment-template coverage. |
 
 **Exit criteria:** Scoped instructions agree on the selected mode.
 Skills and references resolve in the guest beside native readonly shared skills.
@@ -738,7 +738,7 @@ The host can contribute and sync tracker work without starting another guest or 
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/host-supervisor.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/host-supervisor.md) | Modify: supply queue scope and setup evidence, save the run record, capture output, and start one guest. Remove host-specific model names and worker-count assumptions from this mode. |
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/subagent-task.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/subagent-task.md) | Modify: provide queue authority, native sync instructions, model availability, pilot acceptance, output location, and the one-unit exit contract. |
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/worker-launch.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/worker-launch.md) | Modify: use the selected native launcher and private-clone Git, preserve the fixed coordinator model and session, and remove the pilot's `--skip-git-repo-check` assumption. |
-| [`tests/integration/test_docker_sandboxes_skill.py`](../../tests/integration/test_docker_sandboxes_skill.py) | Extend: preserve argument quoting, effective sandbox identity, output capture, exit codes, and launch/resume behavior. Allow links to the selected deployed worker skills where needed. |
+| [`tests/integration/sandboxes/test_docker_sandboxes_skill.py`](../../tests/integration/sandboxes/test_docker_sandboxes_skill.py) | Extend: preserve argument quoting, effective sandbox identity, output capture, exit codes, and launch/resume behavior. Allow links to the selected deployed worker skills where needed. |
 
 **Exit criteria:** The host record identifies the run, environment, clone, prompt, model, session, and logs.
 Quoted arguments remain literal and failures reach the host with their exit codes.
@@ -754,7 +754,7 @@ No background assignment loop or nested sandbox launcher is added.
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/recovery.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/recovery.md) | Modify: reconcile the selected issue, native sync, branch, PR, CI, and merge before retries; retain saved logs and same-run ownership. Remove the host review-ready wait and host-only close requirement for this mode. |
 | [`src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/nested-execution.md`](../../src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/exact_sbx-orchestrator/exact_references/nested-execution.md) | Modify: use signed pushed commits and the PR as this private clone's return path; record guest tracker closure and preserve any separate edit-only mode. |
 | `.agent-workflow.json` | Delete: its separate check-name list is stale and is not the selected CI policy source. Record expected jobs from the actual workflow in the unit evidence. |
-| [`tests/integration/test_docker_sandboxes_skill.py`](../../tests/integration/test_docker_sandboxes_skill.py) | Extend existing deployed-link and launcher coverage for the canonical procedure; do not add phrase-matching tests as proof of real delivery. |
+| [`tests/integration/sandboxes/test_docker_sandboxes_skill.py`](../../tests/integration/sandboxes/test_docker_sandboxes_skill.py) | Extend existing deployed-link and launcher coverage for the canonical procedure; do not add phrase-matching tests as proof of real delivery. |
 
 **Exit criteria:** No active pilot instruction requires `pr:ship`, routine host review acceptance, or a second check list.
 The guest waits for the seven applicable workflow results for its final PR head, then uses permitted squash merge with matching-head protection.
@@ -765,7 +765,7 @@ No GitHub rule or CI workflow change is required for this unit.
 
 | File | Action and reason |
 | --- | --- |
-| [`tests/integration/test_antigravity.py`](../../tests/integration/test_antigravity.py) | Modify: for `github_releases` installation, compare the installed `agy --version` with the selected catalog version from rendered Chezmoi data. Keep the existing operational smoke check for a preinstalled tool. |
+| [`tests/integration/ai/test_antigravity.py`](../../tests/integration/ai/test_antigravity.py) | Modify: for `github_releases` installation, compare the installed `agy --version` with the selected catalog version from rendered Chezmoi data. Keep the existing operational smoke check for a preinstalled tool. |
 | `notes/sbx-agy-pilot-verification.md` | Create: record tested versions, kit digest, guest Git and skill evidence, native tracker identity and sync results, subagent model choices, public signing fingerprint, command/check results, and remaining prerequisites. Extend it with the live outcome in unit 11. |
 
 Use manual or assisted setup for the sandbox-scoped forge credential and dedicated GPG subkey.

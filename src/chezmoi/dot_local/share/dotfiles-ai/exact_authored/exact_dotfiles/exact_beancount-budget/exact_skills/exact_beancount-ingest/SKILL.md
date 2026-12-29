@@ -51,11 +51,11 @@ For brokerage accounts, lots, dividends, and capital gains, see [references/inve
 - Keep the chart of accounts focused on broad functional categories (for example, `Expenses:Food:Groceries`, `Expenses:Food:Dining`). Store merchant identity in `payee` and `narration`, not in account names.
 - Use `#tags` and `^links` for granular classifications.
 - Attach these metadata keys to imported transactions:
-  - `source:` — provenance path or URL. Reject embedded credentials, `..` path traversal, and secret query parameters (`token`, `api_key`, `access_token`, `sig`, `signature`, `auth`, `credential`, `key`, `pass`, `password`, `secret`).
-  - `receipt:` — relative path to a receipt file in the external ledger root.
-  - `order_id:` — merchant order or invoice identifier.
+  - `source:` — provenance path or URL. The CSV converter uses the statement filename without its directory. Reject embedded credentials, `..` path traversal, and secret query parameters (`token`, `api_key`, `access_token`, `sig`, `signature`, `auth`, `credential`, `key`, `pass`, `password`, `secret`).
+  - `receipt:` — relative path to a receipt file in the external ledger root, when available.
+  - `order_id:` — merchant order or invoice identifier, when available.
   - `fingerprint:` — deterministic 16-hex-character SHA-256 prefix over `source_account|date|amount:.2f|currency|payee|narration` to detect cross-file duplicates without suppressing legitimate same-value transactions.
-  - `attribution:` — `"attributions/<id>.json"`.
+  - `attribution:` — `"attributions/<id>.json"` when an attribution matches.
 
 ## Validation gate and Drive write rules
 
@@ -70,7 +70,7 @@ For brokerage accounts, lots, dividends, and capital gains, see [references/inve
   Run `uvx --from beancount bean-check /tmp/check.beancount` with matching paths and fix all errors before saving to Drive.
 - **Cross-file integrity checks**: Run [scripts/ledger_check.py](scripts/ledger_check.py) via `uv run scripts/ledger_check.py /path/to/ledger/main.beancount` to check:
   - Full `beancount.loader.load_file` errors.
-  - Non-zero or >14-day-aged `Assets:Transfers:InTransit` balances.
+  - Nonzero `Assets:Transfers:InTransit` balances. Age starts when the balance for that currency moves away from zero. The check labels balances older than 14 days as aged.
   - Cross-file duplicate `fingerprint:` values.
   - Unlinked `attributions/*.json` files older than 30 days.
 
@@ -85,6 +85,7 @@ Use [scripts/csv_to_beancount.py](scripts/csv_to_beancount.py) as the stdlib-onl
 - **Exact row-count conservation**: `len(rows) == expected_rows` and `len(blocks) == len(rows)`.
 - **Exact penny-sum conservation**: `sum(amounts) == expected_sum` and split penny-sum equals `-row.amount`.
 - **Header whitespace handling**: Use `skipinitialspace=True` and `.strip()` on header keys and cell values (bank CSVs often put spaces after commas).
+- **Attribution matching**: Match absolute amount and currency. Match unique exact dates first. For a row without an exact candidate, consider receipts within three calendar days on either side, excluding receipts already matched. Leave ambiguous attributions unlinked and use the configured fallback account.
 - **Fail loud**: Raise on missing or unparseable dates, amounts, or unrecognized actions. Never silently skip rows or default missing numeric fields to `0`.
 
 ## Real-world gotchas and safety rules

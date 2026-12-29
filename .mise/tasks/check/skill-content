@@ -21,4 +21,4 @@ PYTHONPATH=src/python/ai_content "${skill_python[@]}" python -B -m ai_content bu
 for host in antigravity claude codex cursor; do
   "${skill_python[@]}" python scripts/check_skill_content.py "$scratch/built/$host/dotfiles" --host "$host"
 done
-"${skill_python[@]}" pytest -c /dev/null -p no:cacheprovider --noconftest tests/integration/test_skill_content.py tests/integration/test_skill_plugins.py
+"${skill_python[@]}" pytest -c /dev/null -p no:cacheprovider --noconftest tests/integration/ai/test_skill_content.py tests/integration/ai/test_skill_plugins.py

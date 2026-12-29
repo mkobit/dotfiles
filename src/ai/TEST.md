@@ -35,7 +35,7 @@ See the [Agent Skills specification](https://agentskills.io/specification#progre
 uv run --frozen ruff check .
 uv run --frozen ruff format --check .
 uv run --frozen --all-packages ty check
-uv run --frozen pytest -p no:cacheprovider -m 'not integration' --basetemp "$ai_test_run/pytest" tests/integration/test_ai_content_apply.py tests/integration/test_ai_skills.py src/python/ai_content/tests/
+uv run --frozen pytest -p no:cacheprovider -m 'not integration' --basetemp "$ai_test_run/pytest" tests/integration/ai/test_ai_content_apply.py tests/integration/ai/test_ai_skills.py src/python/ai_content/tests/
 ```
 
 The pytest marker excludes integration tests that inspect deployed targets.
