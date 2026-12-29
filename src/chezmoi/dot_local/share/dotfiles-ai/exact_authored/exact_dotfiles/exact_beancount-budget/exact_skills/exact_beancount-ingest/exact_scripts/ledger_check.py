@@ -35,7 +35,7 @@ def _attribution_date(path: Path) -> date:
 
 def _check_in_transit(entries: list[data.Directive], as_of: date) -> list[str]:
     balances: defaultdict[str, Decimal] = defaultdict(Decimal)
-    earliest: dict[str, date] = {}
+    started_at: dict[str, date] = {}
     for entry in entries:
         if not isinstance(entry, data.Transaction):
             continue
@@ -46,16 +46,15 @@ def _check_in_transit(entries: list[data.Directive], as_of: date) -> list[str]:
             currency = posting.units.currency
             if number is None:
                 continue
+            if balances[currency] == 0 and number != 0:
+                started_at[currency] = entry.date
             balances[currency] += number
-            prev = earliest.get(currency)
-            if prev is None or entry.date < prev:
-                earliest[currency] = entry.date
 
     issues: list[str] = []
     for currency, total in sorted(balances.items()):
         if total == 0:
             continue
-        oldest = earliest[currency]
+        oldest = started_at[currency]
         age_days = (as_of - oldest).days
         if age_days > IN_TRANSIT_MAX_DAYS:
             issues.append(

@@ -11,17 +11,22 @@ import csv
 import hashlib
 import json
 import sys
+from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 TRANSFER_ACCOUNT = "Assets:Transfers:InTransit"
+ATTRIBUTION_WINDOW_DAYS = 3
+AttributionKey = tuple[int, Decimal, str]
+Attribution = dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
 class Row:
-    date: str
+    date: date
     payee: str
     narration: str
     amount: Decimal
@@ -36,19 +41,52 @@ def fingerprint(source_account: str, row: Row) -> str:
 
 def load_attributions(
     attributions_dir: Path | None,
-) -> dict[tuple[str, Decimal, str], dict[str, Any]]:
+) -> dict[AttributionKey, list[Attribution]]:
     if attributions_dir is None or not attributions_dir.is_dir():
         return {}
-    index: dict[tuple[str, Decimal, str], dict[str, Any]] = {}
+    index: dict[AttributionKey, list[Attribution]] = defaultdict(list)
     for path in sorted(attributions_dir.glob("*.json")):
-        data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        data: Attribution = json.loads(path.read_text(encoding="utf-8"))
         key = (
-            str(data["date"]),
+            date.fromisoformat(data["date"]).toordinal(),
             abs(Decimal(str(data["amount"]))),
             str(data["currency"]),
         )
-        index[key] = data
+        index[key].append(data)
     return index
+
+
+def _match_attributions(rows: list[Row], index: dict[AttributionKey, list[Attribution]]) -> dict[int, Attribution]:
+    """Assign each receipt to at most one row, with exact matches taking priority."""
+    row_keys = {
+        position: (row.date.toordinal(), abs(row.amount), row.currency)
+        for position, row in enumerate(rows)
+        if not row.is_transfer
+    }
+    claims = Counter(row_keys.values())
+    exact_keys = claims.keys() & index.keys()
+    exact_matches = {key for key in exact_keys if claims[key] == len(index[key]) == 1}
+    available_keys = index.keys() - exact_matches
+    matches: dict[int, AttributionKey] = {}
+    for position, row_key in row_keys.items():
+        if row_key in exact_keys:
+            key = row_key
+        else:
+            day, amount, currency = row_key
+            nearby = [
+                candidate
+                for offset in range(-ATTRIBUTION_WINDOW_DAYS, ATTRIBUTION_WINDOW_DAYS + 1)
+                if (candidate := (day + offset, amount, currency)) in available_keys
+            ]
+            # An ambiguous row can still compete with another row for a receipt.
+            claims.update(candidate for candidate in nearby if candidate not in exact_keys)
+            if len(nearby) != 1 or nearby[0] in exact_keys:
+                continue
+            key = nearby[0]
+        if len(index[key]) == 1:
+            matches[position] = key
+
+    return {position: index[key][0] for position, key in matches.items() if claims[key] == 1}
 
 
 def _read_rows(csv_path: Path) -> list[Row]:
@@ -58,7 +96,7 @@ def _read_rows(csv_path: Path) -> list[Row]:
             r = {k.strip(): v for k, v in raw.items() if k is not None}
             rows.append(
                 Row(
-                    date=r["date"].strip(),
+                    date=date.fromisoformat(r["date"].strip()),
                     payee=r["payee"].strip(),
                     narration=r["narration"].strip(),
                     amount=Decimal(r["amount"].strip()),
@@ -98,11 +136,12 @@ def convert_csv(
             msg = f"Penny-sum mismatch: got {total:.2f}, expected {expected_sum:.2f}"
             raise ValueError(msg)
 
-    attrs = load_attributions(attributions_dir)
+    attributions = _match_attributions(rows, load_attributions(attributions_dir))
+    source = json.dumps(csv_path.name, ensure_ascii=False)
     blocks: list[str] = []
     emitted_sum = Decimal("0.00")
-    for row in rows:
-        attr = None if row.is_transfer else attrs.get((row.date, abs(row.amount), row.currency))
+    for position, row in enumerate(rows):
+        attr = attributions.get(position)
         account = (
             TRANSFER_ACCOUNT if row.is_transfer else (str(attr["category"]) if attr is not None else default_account)
         )
@@ -114,9 +153,15 @@ def convert_csv(
         lines = [
             f'{row.date} * "{payee}" "{narration}"',
             f'  fingerprint: "{fingerprint(source_account, row)}"',
+            f"  source: {source}",
         ]
         if attr is not None:
-            lines.append(f'  attribution: "attributions/{attr["id"]}.json"')
+            reference = json.dumps(f"attributions/{attr['id']}.json", ensure_ascii=False)
+            lines.append(f"  attribution: {reference}")
+            for field in ("receipt", "order_id"):
+                value = attr.get(field)
+                if isinstance(value, str) and value:
+                    lines.append(f"  {field}: {json.dumps(value, ensure_ascii=False)}")
         lines.append(f"  {source_account}  {row.amount:.2f} {row.currency}")
         lines.extend(_counter_postings(row, account, splits))
         blocks.append("\n".join(lines))
