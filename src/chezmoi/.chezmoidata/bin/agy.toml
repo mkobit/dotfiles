@@ -20,7 +20,7 @@ linux_amd64  = "linux_x64"
 linux_arm64  = "linux_arm64"
 
 [bin.agy.github_releases.checksums]
-darwin_arm64 = "9308bbf606a651a87bce3aa554c29aad4f4e3f7cec3af0c1b1099a7446dfccaf"
-darwin_amd64 = "09c458affd73bce52fb1336bd94795401dfafa2c8dbadb176ce48df89072b5a2"
-linux_amd64  = "773d7e6bdcd48d5d522e09ffa100b56d3247a95d570f41ad72fe4ce4dd2f963b"
-linux_arm64  = "ca5075ade756035c111c4e7a94387e28aa51d07e2eba7f3cdebd44a01ae895aa"
+darwin_arm64 = "3efb2d78bd8f0d22fa8114b04c915b242511fe7c857ebba16ab70a7126fa5ad8"
+darwin_amd64 = "9429e0cc40d6c7cca1318101afb1896cfd5ac841b27ae7100b5293fa034ef5d7"
+linux_amd64  = "67034c90fbd89a50bf474a1031c2aef8a4af9233ee9bab085a103636cd417ff0"
+linux_arm64  = "eeade1b2b4f13bb950c1eceea202ba3ed3476ddc09a356ee442c711293361564"
