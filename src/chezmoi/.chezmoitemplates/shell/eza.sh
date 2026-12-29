@@ -37,13 +37,9 @@ if command -v eza >/dev/null 2>&1; then
         compdef treea=eza
     fi
     {{- else if eq $.shell "bash" }}
-    complete -F _eza -o bashdefault -o default ls
-    complete -F _eza -o bashdefault -o default ll
-    complete -F _eza -o bashdefault -o default la
-    complete -F _eza -o bashdefault -o default l
-    complete -F _eza -o bashdefault -o default tree
-    complete -F _eza -o bashdefault -o default lt
-    complete -F _eza -o bashdefault -o default treea
+    if declare -F _eza >/dev/null; then
+        complete -F _eza -o bashdefault -o default ls ll la l tree lt treea
+    fi
     {{- end }}
 fi
 {{- end }}

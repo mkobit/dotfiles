@@ -1,5 +1,6 @@
 """The eza aliases list files in shells where stdin is not a terminal."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,6 +11,7 @@ from test_fzf_complete import _complete
 from chezmoi_cli import ChezmoiCli
 
 SHELLS = {"bash": ["bash", "--norc", "--noprofile"], "zsh": ["zsh", "-f"]}
+ALIAS_NAMES = ("ls", "ll", "la", "l", "tree", "lt", "treea")
 
 
 @pytest.fixture(params=SHELLS)
@@ -56,7 +58,7 @@ def _run(shell: str, aliases: Path, command: str, cwd: Path, stdin: str | None) 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("stdin", [None, ""], ids=["devnull", "pipe"])
-@pytest.mark.parametrize("name", ["ls", "ll", "la", "l", "tree", "lt", "treea"])
+@pytest.mark.parametrize("name", ALIAS_NAMES)
 def test_alias_without_path_lists_current_directory(shell, aliases, work, name, stdin):
     assert "top.txt" in _run(shell, aliases, name, work, stdin)
 
@@ -74,6 +76,42 @@ def test_explicit_stdin_option_reads_paths_from_pipe(shell, aliases, work):
     output = _run(shell, aliases, "ls --stdin", work, "nested\n")
     assert "inner.txt" in output
     assert "top.txt" not in output
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("with_completion", [False, True], ids=["without-eza-function", "with-eza-function"])
+def test_bash_alias_completions(tmp_path, monkeypatch, with_completion):
+    if not shutil.which("bash"):
+        pytest.skip("bash is necessary")
+
+    eza = tmp_path / "eza"
+    eza.write_text("#!/bin/sh\nexit 0\n")
+    eza.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.delenv("BASH_ENV", raising=False)
+
+    rendered = (
+        ChezmoiCli(source=Path.cwd())
+        .execute_template(
+            '{{ template "shell/eza.sh" . }}',
+            override_data={"shell": "bash", "local": {"bin": {"eza": {"installation_method": "github_releases"}}}},
+        )
+        .run(check=True)
+        .stdout
+    )
+    setup = "_eza() { :; }" if with_completion else "unset -f _eza"
+    result = subprocess.run(
+        [*SHELLS["bash"], "-e", "-s"],
+        input=f"{setup}\n{rendered}\nalias {' '.join(ALIAS_NAMES)} >/dev/null\ncomplete -p\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    expected = (
+        {f"complete -o bashdefault -o default -F _eza {name}" for name in ALIAS_NAMES} if with_completion else set()
+    )
+    assert set(result.stdout.splitlines()) == expected
 
 
 @pytest.mark.integration
