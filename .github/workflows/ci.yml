@@ -244,7 +244,7 @@ jobs:
         run: |
           report_dir="$RUNNER_TEMP/integration-reports"
           mkdir -p "$report_dir"
-          .venv/bin/pytest src/python --cov --cov-report=term-missing --junitxml="$report_dir/python.xml"
+          mise run python:test -- --junitxml="$report_dir/python.xml"
 
       - name: Prune uv cache
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}

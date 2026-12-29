@@ -2,11 +2,8 @@
 name = "dotfiles"
 version = "0.0.0"
 requires-python = ">=3.14"
+# Keep this small: every new clone and sandbox installs it. Tasks that need the other packages use --all-packages.
 dependencies = [
-    "termbud",
-    "transcribe",
-    "termstatus",
-    "browser-sync",
     "chezmoi-cli",
 ]
 
@@ -19,6 +16,7 @@ dev = [
     "pytest-testinfra>=10",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
+    "pyyaml>=6.0.3",
 ]
 skill-check = [
     "markdown-it-py>=4.2.0",

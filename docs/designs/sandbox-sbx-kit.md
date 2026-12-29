@@ -25,7 +25,7 @@ Status markers used in this document:
 Keeping [`.sbx/kit/`](../../.sbx/kit/spec.yaml) as a `kind: mixin` artifact separates the repository toolchain from the agent workload.
 The mixin pre-stages [pins for mise, uv, chezmoi, and Python](../../src/renovate/README.md#sbx-kits) at image build time in a multi-stage [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) ending in `FROM scratch`.
 `github:gastownhall/beads` was removed from dotfiles' `.sbx/kit/` because repositories that use `beads` can install it in their own kit or compose a separate kit. The dotfiles `.sbx/sbxenv.yaml` composes the shared `beads` kit.
-The runtime install hooks in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) only install missing OS packages and run `mise trust .mise/config.toml` plus `mise exec -- uv sync --all-packages --frozen`.
+The runtime install hooks in [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) only install missing OS packages and run `mise trust .mise/config.toml` plus `mise exec -- uv sync --frozen`.
 It does not install agent binaries, override `entrypoint`, or inject credentials.
 
 | Agent | Status | Launch path | Notes |
@@ -173,5 +173,5 @@ Our bar treats declarative schema files as acceptable and treats custom orchestr
 
 ## Tracked follow-ups
 
-1. **Move install/startup hooks to build time**: Completed for `mise`, `uv`, `chezmoi`, and `python` in [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) (`114.8 s` -> `49.7 s`). OS package prerequisites and `uv sync --all-packages --frozen` remain in `.sbx/kit/install.sh` (`39.8 s`).
+1. **Move install/startup hooks to build time**: Completed for `mise`, `uv`, `chezmoi`, and `python` in [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) (`114.8 s` -> `49.7 s`). OS package prerequisites and `uv sync --frozen` remain in `.sbx/kit/install.sh` (`39.8 s` when it installed all packages).
 2. **Decide `mkobit/dotfiles` ruleset review count**: Resolved — rulesets `28133808` and `7471743` stay at `required_approving_review_count: 0` (see [Security boundary](#security-boundary)).

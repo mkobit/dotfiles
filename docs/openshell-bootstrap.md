@@ -43,7 +43,7 @@ EOF
     git clone -q https://github.com/mkobit/dotfiles.git /tmp/home/repo
     cd /tmp/home/repo
     chmod 700 .beads
-    mise trust; mise install; uv sync --all-packages --frozen; bd bootstrap --yes' sh "claude-openshell-$task" &&
+    mise trust; mise install; uv sync --frozen; bd bootstrap --yes' sh "claude-openshell-$task" &&
   openshell sandbox exec "$task" --no-tty --no-login-shell -- sh -c '
     . /tmp/home/env; cd /tmp/home/repo
     export CLAUDE_CONFIG_DIR=/tmp/home/.claude; mkdir -p "$CLAUDE_CONFIG_DIR"

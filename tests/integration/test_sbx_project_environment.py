@@ -343,5 +343,5 @@ def test_project_phase_trusts_mise_and_syncs_frozen_dependencies(tmp_path, shell
     assert result.returncode == 0, result.stderr
     recorded = calls.read_text(encoding="utf-8").splitlines()
     assert recorded[0] == "mise trust .mise/config.toml"
-    assert recorded[1] == "mise exec -- uv sync --all-packages --frozen"
+    assert recorded[1] == "mise exec -- uv sync --frozen"
     assert not any(line.startswith("bd ") for line in recorded)

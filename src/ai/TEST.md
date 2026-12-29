@@ -34,7 +34,7 @@ See the [Agent Skills specification](https://agentskills.io/specification#progre
 ```sh
 uv run --frozen ruff check .
 uv run --frozen ruff format --check .
-uv run --frozen ty check
+uv run --frozen --all-packages ty check
 uv run --frozen pytest -p no:cacheprovider -m 'not integration' --basetemp "$ai_test_run/pytest" tests/integration/test_ai_content_apply.py tests/integration/test_ai_skills.py src/python/ai_content/tests/
 ```
 
