@@ -1,7 +1,7 @@
 FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS builder
 
 # renovate: datasource=npm depName=mise
-ARG MISE_VERSION=2026.11.15
+ARG MISE_VERSION=2026.12.5
 # renovate: datasource=github-releases depName=twpayne/chezmoi extractVersion=^v(?<version>.+)$
 ARG CHEZMOI_VERSION=2.74.0
 # renovate: datasource=github-releases depName=astral-sh/uv extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
