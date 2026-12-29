@@ -19,10 +19,10 @@ linux_amd64  = "linux-x64"
 linux_arm64  = "linux-arm64"
 
 [bin.mise.github_releases.checksums]
-darwin_arm64 = "ab31c418030fe7d384d7bdf78917e6acd63f130eb9129879dea2cbb394481dc2"
-darwin_amd64 = "54755969c5e2edd25d789b1e8cc7abdc950b2620949e59d72301f8f86a5a7241"
-linux_amd64  = "81d651c94870c76e34958b41ddf9b8ff5fa7aec0bd0a496b2c141c1d1cb75640"
-linux_arm64  = "6bb0706a6a4b227ea8e8994b160e7ee9659ebc5c2d1105c5eb28f9300fa5cdec"
+darwin_arm64 = "39cca66e14c44bdb6611dad32b44ae8c8dfd1c35302998af969c325118d08acd"
+darwin_amd64 = "57decc25905a816953c4744ecc5cf89fefae2a8339e4d2bc49891a4ea1c7ac23"
+linux_amd64  = "36e459756b4bbd30597f8218d87accd675a1ce41fc3494d9e7bb751966cf0d03"
+linux_arm64  = "fac352988badfe4f15f86e7e1e8667918200a459e1b4720b106fecbebc0eff51"
 
 [mise]
 
