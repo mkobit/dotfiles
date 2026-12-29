@@ -5,7 +5,7 @@ This directory defines the repository-owned Docker Sandbox (SBX) environment for
 - [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: true` (creates a private guest Git clone from `..`), the local multi-agent v3 mixin (`./kit`), and the shared `beads` and `agent-codex` mixins. It contains no `docker.io` image references.
 - [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, `shell`, and future `agy` guests.
 - [kit/Dockerfile](kit/Dockerfile): pre-stages `mise`, `uv`, `chezmoi`, and `python` and packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
-- [kit/install.sh](kit/install.sh): installs missing system packages, trusts `.mise/config.toml`, and runs `uv sync --all-packages --frozen`.
+- [kit/install.sh](kit/install.sh): installs missing system packages, trusts `.mise/config.toml`, and runs `uv sync --frozen`.
 - [pilot-checklist.md](pilot-checklist.md): manual host checklist for signing-subkey and tracker inputs.
 
 For the host SBX version pin and checksums, see [src/chezmoi/.chezmoidata/bin/sbx.toml](../src/chezmoi/.chezmoidata/bin/sbx.toml).
@@ -61,7 +61,7 @@ sbx exec -w /home/agent/repo "$task" sh -c 'ids=$(bd list --assignee "$BEADS_ACT
 
 Do this before you remove the sandbox. It changes only the claims of this worker, and does nothing when there are none.
 
-In the prompt, tell the agent to run `mise trust`, `mise install`, and `uv sync --all-packages --frozen` before the checks.
+In the prompt, tell the agent to run `mise trust`, `mise install`, and `uv sync --frozen` before the checks.
 The kits do not contain Node, so the `browser_sync` bookmarklet tests fail in this guest.
 
 Use `--profile author` only when the task opens a pull request.
@@ -117,7 +117,7 @@ sbx env exec --name dotfiles-guest .sbx/sbxenv.yaml -- sh -c '
   gh --version
   gpg --version
   codex --version
-  mise exec -- uv sync --all-packages --frozen
+  mise exec -- uv sync --frozen
   git diff --exit-code -- uv.lock
   mise run verify
 '

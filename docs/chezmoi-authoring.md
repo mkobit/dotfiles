@@ -68,4 +68,4 @@ uv run --no-project --with "ruff==${RUFF_VERSION}" ruff format --check .
 uv run --no-project --with "ty==${TY_VERSION}" ty check --python .venv
 ```
 
-These commands use the project's check settings and dependencies from `.venv`. Report the versions used; CI still uses the frozen lockfile.
+These commands use the project's check settings and dependencies from `.venv`. Before the type check, run `mise run python:sync` to install the dependencies of all packages. Report the versions used; CI still uses the frozen lockfile.

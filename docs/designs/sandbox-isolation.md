@@ -250,7 +250,7 @@ No scripts or skills are deleted by this document. Classifications guide cleanup
 | [`.sbx/sbxenv.yaml`](../../.sbx/sbxenv.yaml) | Repository environment using `agent: codex`, `clone: true`, and `./kit` | **Keep** as active SBX environment |
 | [`.sbx/kit/spec.yaml`](../../.sbx/kit/spec.yaml) | v3 mixin defining domain allowlists and install lifecycle hooks | **Keep** while SBX is evaluated |
 | [`.sbx/kit/Dockerfile`](../../.sbx/kit/Dockerfile) | Pre-stages `mise`, `uv`, `chezmoi`, and `python` and packages `install.sh` (`FROM scratch`) | **Keep** aligned with host [`mise.toml`](../../src/chezmoi/.chezmoidata/bin/mise.toml) and [global tools](../../src/chezmoi/.chezmoidata/mise_global_tools.toml) |
-| [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) | Installs missing system packages and runs `uv sync --all-packages --frozen` | **Keep** as active SBX install hook |
+| [`.sbx/kit/install.sh`](../../.sbx/kit/install.sh) | Installs missing system packages and runs `uv sync --frozen` | **Keep** as active SBX install hook |
 | [`.sbx/pilot-checklist.md`](../../.sbx/pilot-checklist.md) | Manual host checklist for signing-subkey and tracker inputs | **Keep** as manual preflight reference |
 
 ### Personal sandbox skills

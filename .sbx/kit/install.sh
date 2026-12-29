@@ -42,7 +42,7 @@ case "${1:-}" in
         test -d .git
         test -f uv.lock
         mise trust .mise/config.toml
-        mise exec -- uv sync --all-packages --frozen
+        mise exec -- uv sync --frozen
         mise --version
         mise exec -- uv --version
         chezmoi --version
