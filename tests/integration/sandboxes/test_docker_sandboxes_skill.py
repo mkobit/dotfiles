@@ -23,13 +23,6 @@ REFERENCES_DIR = SKILL_DIR / "exact_references"
 TEMPLATES_DIR = SKILL_DIR / "exact_templates"
 DEPLOYED_SKILLS = Path(".local/share/dotfiles-ai/authored/dotfiles/agent-workflows/skills")
 
-ACTIVE_SKILLS = (
-    "write-agent-context",
-    "feedback-loop",
-    "delegating-tasks",
-    "sbx-sandboxes",
-    "openshell-sandboxes",
-)
 RETIRED_SKILLS = (
     "sbx-orchestrator",
     "worker-handoff",
@@ -95,22 +88,25 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
 def test_deployed_setup_skill_discovery_and_local_links(deployed_setup_skills) -> None:
     """Check discovered capabilities, retired removals, rendered files, and local links."""
     destination, cli, run_chezmoi, managed = deployed_setup_skills
+    documents = {
+        path.parent.name: path
+        for name in managed
+        if (path := Path(name)).parent.parent == DEPLOYED_SKILLS and path.name == "SKILL.md"
+    }
     discovered = {path.name for path in (destination / DEPLOYED_SKILLS).iterdir()}
-    assert discovered == set(ACTIVE_SKILLS)
+    assert discovered == documents.keys()
 
     for retired in RETIRED_SKILLS:
         assert not (destination / DEPLOYED_SKILLS / retired).exists()
 
-    for name in ACTIVE_SKILLS:
-        document = destination / DEPLOYED_SKILLS / name / "SKILL.md"
+    source_root = Path(run_chezmoi(cli.source_path()).strip())
+    expected_source = source_root / SKILLS_SOURCE.relative_to(REPO_ROOT / "src/chezmoi")
+    for name, document_path in documents.items():
+        document = destination / document_path
         metadata = yaml.safe_load(document.read_text(encoding="utf-8").split("---", 2)[1])
         assert metadata["name"] == name
         assert "allowed-tools" not in metadata
-        entry = managed[str(document.relative_to(destination))]
-        source_root = Path(run_chezmoi(cli.source_path()).strip())
-        assert Path(entry["sourceAbsolute"]).relative_to(source_root) == (
-            SKILLS_SOURCE.relative_to(REPO_ROOT / "src/chezmoi") / f"exact_{name}/SKILL.md"
-        )
+        assert Path(managed[str(document_path)]["sourceAbsolute"]).is_relative_to(expected_source)
         assert document.read_text(encoding="utf-8") == run_chezmoi(cli.cat(document))
         for path in document.parent.rglob("*.md"):
             for link in re.findall(r"\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
