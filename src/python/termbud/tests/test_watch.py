@@ -223,7 +223,7 @@ def _setup_watch_prs_env(
     monkeypatch,
     tmp_path: Path,
     *,
-    pr_pages: list[list[dict]],
+    pr_pages: list[list[dict[str, object]]],
     repo_view_ok: bool = True,
     token: str | None = "tok-1",
     api_responses: list[object] | None = None,
