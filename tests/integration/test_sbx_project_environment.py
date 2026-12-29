@@ -345,3 +345,16 @@ def test_project_phase_trusts_mise_and_syncs_frozen_dependencies(tmp_path, shell
     assert recorded[0] == "mise trust .mise/config.toml"
     assert recorded[1] == "mise exec -- uv sync --frozen"
     assert not any(line.startswith("bd ") for line in recorded)
+
+
+@pytest.mark.parametrize(
+    "value", ["mkobit/dotfiles; true", "$(id)/dotfiles", "mkobit/dotfiles --profile author", "a/b\nid"]
+)
+def test_launch_file_rejects_unsafe_values_for_the_host_token_command(value: str) -> None:
+    launch = yaml.safe_load((REPO_ROOT / "src/chezmoi/dot_local/share/sbx-launch/codex.yaml").read_text())
+    used = re.findall(r"env\.args\.(\w+)", launch["secrets"]["github"]["command"])
+    assert used
+    for name in used:
+        argument = launch["args"][name]
+        assert re.fullmatch(argument["pattern"], argument["default"])
+        assert not re.fullmatch(argument["pattern"], value)

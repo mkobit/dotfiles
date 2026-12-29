@@ -37,7 +37,7 @@ depends = [
 
 [tasks."python:sync"]
 description = "Install the dependencies of all Python packages"
-run = "uv sync --all-packages --frozen"
+run = "uv sync --all-packages --group ledger --frozen"
 
 [tasks."python:lint"]
 description = "Lint Python packages"
@@ -71,7 +71,7 @@ run = "uv run --no-project --python 3.8 --with pytest --with pytest-xdist -- pyt
 
 [tasks."test:integration"]
 description = "Run system integration tests"
-run = "uv run --frozen pytest tests/integration -n auto --dist loadgroup"
+run = "uv run --frozen --group ledger pytest tests/integration -n auto --dist loadgroup"
 
 [tasks."openshell:build"]
 description = "Build OpenShell shared sandbox image from tracked files"

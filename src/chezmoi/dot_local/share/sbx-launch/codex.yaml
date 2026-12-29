@@ -1,0 +1,55 @@
+# Start a Codex worker in a new sandbox. The guest clones the repository and does the task.
+#   sbx env run ~/.local/share/sbx-launch/codex.yaml --name NAME -- "TASK"
+# The guest gets no files from the host.
+schemaVersion: "1"
+args:
+  repo:
+    default: mkobit/dotfiles
+    description: GitHub repository to clone, as owner/name
+    # SBX puts this value into a host command as raw text, so permit only safe characters.
+    pattern: "[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9._-]*"
+  access:
+    default: author
+    description: Token profile. author can push and open pull requests; read cannot
+    pattern: "author|read"
+  model:
+    default: gpt-6.2-sol
+    description: Codex model
+    pattern: "[a-z0-9.-]+"
+  effort:
+    default: medium
+    description: Codex reasoning effort
+    pattern: "[a-z]+"
+agent: codex
+env:
+  REPO: ${{ env.args.repo }}
+  MODEL: ${{ env.args.model }}
+  EFFORT: ${{ env.args.effort }}
+secrets:
+  github:
+    command: '"$HOME/.local/bin/github-app-mint-token" --repo ${{ env.args.repo }} --profile ${{ env.args.access }}'
+kits:
+  - ${{ env.fileDir }}/../sbx-kits/personal-base
+  - ${{ env.fileDir }}/../sbx-kits/agent-codex
+  - ${{ env.fileDir }}/../sbx-kits/beads
+  - ${{ env.fileDir }}/../sbx-kits/python
+# This runs in the guest. The text after -- is $1.
+entrypoint:
+  - sh
+  - -euc
+  - |
+    export BEADS_ACTOR="codex-sbx-$SANDBOX_NAME"
+    [ -d "$HOME/repo" ] || git clone -q "https://github.com/$REPO.git" "$HOME/repo"
+    cd "$HOME/repo"
+    if [ -d .beads ]; then chmod 700 .beads; bd bootstrap --yes >/dev/null; fi
+    if [ -e .mise/config.toml ] || [ -e mise.toml ]; then mise trust; mise install; fi
+    status=0
+    codex exec --dangerously-bypass-approvals-and-sandbox -m "$MODEL" -c "model_reasoning_effort=$EFFORT" "$1" </dev/null || status=$?
+    if [ -d .beads ]; then
+      claims=$(bd list --assignee "$BEADS_ACTOR" --status in_progress --limit 0 --json | jq -r ".[].id")
+      if [ -n "$claims" ]; then bd unclaim $claims; bd dolt pull; bd dolt push; fi
+    fi
+    exit "$status"
+  - sh
+cmd:
+  - Describe this repository in two sentences. Do not change anything.
