@@ -89,6 +89,28 @@ def test_main_updates_only_tools_that_it_owns(tmp_path: Path, monkeypatch: pytes
     assert updated == ["mine", "ai-plugin-mine"]
 
 
+def test_main_exits_zero_when_all_tools_are_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "manual.toml").write_text(
+        '[bin.manual]\nversion = "1.0.0"\n[bin.manual.github_releases]\nrepo = "org/manual"\n'
+        'filename_format = "manual"\n[bin.manual.github_releases.platforms]\nlinux_amd64 = "x"\n',
+        encoding="utf-8",
+    )
+    plugins = tmp_path / "plugins"
+    plugins.mkdir()
+    handoff_dir = tmp_path / "handoff"
+    monkeypatch.setattr(
+        "bin_updater.main.load_policy",
+        lambda _source: {"minimum_release_age": "7d", "manual_tools": ["manual"]},
+    )
+
+    result = runner.invoke(
+        app, ["--all", "--catalog-dir", str(tmp_path), "--plugin-dir", str(plugins), "--handoff-dir", str(handoff_dir)]
+    )
+    assert result.exit_code == 0
+    assert "Skipping manual: update it by hand" in result.stdout
+    assert not (handoff_dir / "failures.txt").exists()
+
+
 @pytest.mark.parametrize("stdout", ['{"bin_updates": {"minimum_release_age": "5d"}}', "not JSON", None])
 def test_load_policy_uses_chezmoi_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stdout: str | None) -> None:
     def run(
