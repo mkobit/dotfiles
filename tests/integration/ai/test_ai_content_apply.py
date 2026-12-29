@@ -31,6 +31,7 @@ BASE_PACKAGES = {
     "agent-workflows",
     "beads-workflows",
     "code-writing",
+    "open-format-docs",
     "writing-guidelines",
 }
 

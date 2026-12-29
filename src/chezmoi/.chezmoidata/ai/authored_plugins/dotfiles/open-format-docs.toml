@@ -1,0 +1,3 @@
+# Identity of the authored open-format-docs plugin.
+[ai.authored_plugins.dotfiles.open-format-docs]
+description = "Open, portable formats for Markdown notes, Obsidian views, and structured data."
