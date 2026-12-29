@@ -39,18 +39,16 @@ def _render_layout(repo_root: Path, tmp_path: Path, name: str) -> Path:
     return layout_file
 
 
-def test_rendered_zjstatus_layout_keeps_hidden_floating_beads_drawer(repo_root: Path, tmp_path: Path):
-    """Verify zjstatus layout keeps the hidden floating Beads drawer with main pane focus."""
+def test_rendered_zjstatus_layout_has_no_startup_beads_or_topbar_hints(repo_root: Path, tmp_path: Path):
+    """Verify zjstatus layout starts cleanly with one focused pane and no permanent top-bar hotkey hints."""
     layout_file = _render_layout(repo_root, tmp_path, "zjstatus")
     content = layout_file.read_text(encoding="utf-8")
 
-    assert "tab hide_floating_panes=true" in content
     assert "pane focus=true" in content
-    assert "floating_panes {" in content
-    assert 'pane name="Beads" x="65%" y="2%" width="34%" height="94%"' in content
-    assert 'args "beads" "browse" "--listen-auto" "--stay-open" "--watch-panes"' in content
-    assert "close_on_exit true" in content
-    assert "Alt+/ bars · Alt+? help" in content
+    assert "floating_panes {" not in content
+    assert 'pane name="Beads"' not in content
+    assert 'format_center ""' in content
+    assert "Alt+/ bars · Alt+? help" not in content
 
     if shutil.which("zellij") is not None:
         check = subprocess.run(

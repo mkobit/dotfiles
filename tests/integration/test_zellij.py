@@ -63,8 +63,8 @@ def test_zellij_rendered_config_alt_b_toggles_floating_drawer(repo_root: Path, t
         )
 
 
-def test_zellij_rendered_config_alt_question_opens_keys_help(repo_root: Path, tmp_path: Path):
-    """Verify Alt ? opens termbud zellij keys --wait in a floating close-on-exit pane."""
+def test_zellij_rendered_config_alt_question_opens_keys_notify_popup(repo_root: Path, tmp_path: Path):
+    """Verify Alt ? toggles termbud zellij keys --notify in-place without floating panes."""
     cli = ChezmoiCli(config="/dev/null", config_format="toml", source=repo_root, destination=tmp_path)
     rendered = cli.cat(tmp_path / ".config" / "zellij" / "config.kdl").run(check=True).stdout
 
@@ -75,9 +75,42 @@ def test_zellij_rendered_config_alt_question_opens_keys_help(repo_root: Path, tm
     )
     assert alt_q_match is not None, f'Expected `bind "Alt ?"` block in rendered config.kdl:\n{rendered}'
     alt_q_body = alt_q_match.group(1)
-    assert 'Run "termbud" "zellij" "keys" "--wait"' in alt_q_body
-    assert "floating true" in alt_q_body
+    assert 'Run "termbud" "zellij" "keys" "--notify"' in alt_q_body
+    assert "in_place true" in alt_q_body
     assert "close_on_exit true" in alt_q_body
+    assert "floating true" not in alt_q_body
+    assert "show_startup_tips false" in rendered
+
+    if shutil.which("zellij") is not None:
+        config_file = tmp_path / "config.kdl"
+        config_file.write_text(rendered, encoding="utf-8")
+        check = subprocess.run(
+            ["zellij", "--config", str(config_file), "setup", "--check"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert check.returncode == 0, (
+            f"Rendered zellij config is invalid.\nstderr: {check.stderr}\nstdout: {check.stdout}"
+        )
+
+
+def test_zellij_rendered_config_alt_p_overrides_active_tab_with_project_layout(repo_root: Path, tmp_path: Path):
+    """Verify Alt p applies the project layout to the active tab in-place via OverrideLayout."""
+    cli = ChezmoiCli(config="/dev/null", config_format="toml", source=repo_root, destination=tmp_path)
+    rendered = cli.cat(tmp_path / ".config" / "zellij" / "config.kdl").run(check=True).stdout
+
+    alt_p_match = re.search(
+        r'bind\s+"Alt p"\s*\{(.*?)\n\s*\}',
+        rendered,
+        flags=re.DOTALL,
+    )
+    assert alt_p_match is not None, f'Expected `bind "Alt p"` block in rendered config.kdl:\n{rendered}'
+    alt_p_body = alt_p_match.group(1)
+    assert "OverrideLayout" in alt_p_body
+    assert 'layout "project"' in alt_p_body
+    assert "apply_only_to_active_tab true" in alt_p_body
+    assert "retain_existing_terminal_panes false" in alt_p_body
 
     if shutil.which("zellij") is not None:
         config_file = tmp_path / "config.kdl"

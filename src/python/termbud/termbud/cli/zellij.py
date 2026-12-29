@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import hashlib
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import termios
+import time
 import tomllib
 import tty
 from pathlib import Path
@@ -235,14 +238,120 @@ _ZELLIJ_MODE_KEYS: tuple[tuple[str, str], ...] = (
     ("Ctrl+q", "Quit Zellij"),
 )
 
+_ZELLIJ_QUICK_KEYS: tuple[tuple[str, str], ...] = (
+    ("Alt+h/j/k/l", "Move focus (or tab on left/right)"),
+    ("Alt+n", "New pane"),
+    ("Alt+f", "Toggle floating panes"),
+    ("Alt+i / o", "Move tab left / right"),
+    ("Alt++ / -", "Increase / decrease pane size"),
+    ("Alt+[ / ]", "Previous / next swap layout"),
+)
+
 _CUSTOM_DOTFILES_KEYS: tuple[tuple[str, str], ...] = (
     ("Ctrl+y", "Room tab/pane switcher"),
+    ("Alt+p", "Apply project layout to current tab"),
     ("Alt+b", "Toggle Beads drawer"),
     ("Alt+B", "Pick Bead from pane scrollback"),
     ("Alt+/", "Toggle Zellij bottom status bar"),
-    ("Alt+?", "Show this keybind help"),
+    ("Alt+?", "Toggle this keybind help"),
     ("Super+t", "New tab (macOS)"),
 )
+
+
+def _format_keys_notify_text() -> str:
+    """Return compact multi-line keybind summary sized for `zellij prompt notify`."""
+    return "\n".join(
+        (
+            "Modes (Ctrl):",
+            "Ctrl+p Pane · Ctrl+t Tab · Ctrl+n Resize",
+            "Ctrl+h Move · Ctrl+s Scroll · Ctrl+o Session",
+            "Ctrl+g Lock · Ctrl+q Quit",
+            "",
+            "Quick (Alt):",
+            "Alt+h/j/k/l Focus · Alt+n New · Alt+f Float",
+            "Alt+i/o Move tab · Alt++/- Size · Alt+[/] Swap",
+            "",
+            "Custom:",
+            "Ctrl+y Room tab/pane switcher",
+            "Alt+p Apply project layout (active tab)",
+            "Alt+b Toggle Beads drawer",
+            "Alt+B Pick Bead from pane scrollback",
+            "Alt+/ Toggle bottom status bar",
+            "Alt+? Toggle this keybind help",
+            "Super+t New tab (macOS)",
+        )
+    )
+
+
+def _keys_notify_state_path(
+    session_name: str,
+    *,
+    base_runtime_dir: Path | None = None,
+) -> Path:
+    runtime_root = (
+        base_runtime_dir
+        if base_runtime_dir is not None
+        else Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "termbud"
+    )
+    digest = hashlib.sha256(session_name.encode("utf-8")).hexdigest()[:12]
+    return runtime_root / f"zellij-keys-notify-{digest}.ts"
+
+
+def _is_notify_active(state_path: Path, *, now: float) -> bool:
+    try:
+        raw = state_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    try:
+        expiry = float(raw)
+    except ValueError:
+        return False
+    return now < expiry
+
+
+def _toggle_keys_notify(*, at: str, timeout: int) -> None:
+    if not os.environ.get("ZELLIJ_PANE_ID", "").strip():
+        print(
+            "termbud: --notify must be run inside a Zellij pane (ZELLIJ_PANE_ID is not set)",
+            file=sys.stderr,
+        )
+        raise typer.Exit(1)
+
+    session_name = os.environ.get("ZELLIJ_SESSION_NAME", "").strip() or "default"
+    state_path = _keys_notify_state_path(session_name)
+    now = time.time()
+
+    if _is_notify_active(state_path, now=now):
+        subprocess.run(["zellij", "action", "dismiss-info-popups"], check=False)
+        with contextlib.suppress(OSError):
+            state_path.unlink()
+        return
+
+    cmd = [
+        "zellij",
+        "prompt",
+        "notify",
+        "--title",
+        "Zellij Keybinds",
+        "--at",
+        at,
+        "--no-pane-name",
+        "--no-tab-name",
+    ]
+    if timeout > 0:
+        cmd.extend(["--timeout", f"{timeout}s"])
+    cmd.append(_format_keys_notify_text())
+
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"zellij prompt notify exited with status {result.returncode}"
+        print(f"termbud: {detail}", file=sys.stderr)
+        raise typer.Exit(result.returncode)
+
+    expiry = (now + timeout) if timeout > 0 else float("inf")
+    with contextlib.suppress(OSError):
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(f"{expiry}\n", encoding="utf-8")
 
 
 def _build_keys_table(title: str, rows: tuple[tuple[str, str], ...]) -> Table:
@@ -292,10 +401,31 @@ def keys_cmd(
         "--wait/--no-wait",
         help="Wait for a keypress before exiting (defaults to true when interactive, false otherwise)",
     ),
+    notify: bool = typer.Option(
+        False,
+        "--notify",
+        help="Toggle a native no-input Zellij info popup (`zellij prompt notify`) instead of printing tables",
+    ),
+    at: str = typer.Option(
+        "center",
+        "--at",
+        help="Placement for `--notify` popup (e.g. center, bottom-right, top-right)",
+    ),
+    timeout: int = typer.Option(
+        20,
+        "--timeout",
+        help="Auto-dismiss timeout in seconds for `--notify` (0 for no timeout)",
+    ),
 ) -> None:
-    """Display Zellij mode-activation and custom dotfiles keybinds."""
+    """Display Zellij mode-activation, quick, and custom dotfiles keybinds."""
+    if notify:
+        _toggle_keys_notify(at=at, timeout=timeout)
+        return
+
     console = Console()
     console.print(_build_keys_table("Zellij mode activation (Ctrl)", _ZELLIJ_MODE_KEYS))
+    console.print()
+    console.print(_build_keys_table("Quick navigation and panes (Alt)", _ZELLIJ_QUICK_KEYS))
     console.print()
     console.print(_build_keys_table("Custom dotfiles keybinds", _CUSTOM_DOTFILES_KEYS))
 
