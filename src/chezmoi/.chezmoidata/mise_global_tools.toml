@@ -8,7 +8,7 @@
 
   [mise.global_tools.python]
   # renovate: datasource=python-version depName=python extractVersion=^(?<version>3\.14\.[0-9]{1,9})$
-  version = "3.14.10"
+  version = "3.14.11"
 
   [mise.global_tools.bun]
   # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>1\.[0-9]{1,9}\.[0-9]{1,9})$
@@ -16,7 +16,7 @@
 
   [mise.global_tools.node]
   # renovate: datasource=node-version depName=node extractVersion=^v(?<version>22\.[0-9]{1,9}\.[0-9]{1,9})$
-  version = "22.23.5"
+  version = "22.24.0"
 
   [mise.global_tools.uv]
   # renovate: datasource=github-releases depName=astral-sh/uv extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
