@@ -7,7 +7,7 @@ from chezmoi_cli import ChezmoiCli
 
 # The compiler builds one tree for each host.
 BUILT = Path(".local/share/dotfiles-ai/built")
-AUTHORED_PLUGINS = ("beads-workflows", "code-writing", "agent-workflows", "writing-guidelines")
+AUTHORED_PLUGINS = ("beads-workflows", "beancount-budget", "code-writing", "agent-workflows", "writing-guidelines")
 MANIFESTS = {
     "antigravity": "plugin.json",
     "claude": ".claude-plugin/plugin.json",
