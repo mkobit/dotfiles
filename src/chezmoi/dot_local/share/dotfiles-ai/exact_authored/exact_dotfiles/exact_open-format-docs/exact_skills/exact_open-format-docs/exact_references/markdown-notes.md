@@ -1,0 +1,60 @@
+# Obsidian Markdown note conventions
+
+Use these defaults when writing Obsidian vault notes or creating a Base view. Follow the vault's existing conventions when it defines them. Check its root `AGENTS.md` or schema documentation before changing the vault taxonomy or folder conventions. If no folder rules exist, group related notes by project, thread, or initiative.
+
+## 1. File granularity and linking
+
+- Split broad topics into multiple small, focused `.md` files when distinct concepts, decisions, or references stand on their own.
+- Express note-to-note relationships as **top-level typed predicate properties** (`related`, `part_of`, `derived_from`, `references`, `supersedes`) containing YAML lists of quoted `"[[wikilinks]]"`. Keeping predicates at top level with quoted wikilinks makes each edge both a `(subject, predicate, object)` semantic triple and a native Obsidian link (clickable in Properties, indexed in Backlinks/Graph View/Bases, and refactored on rename, avoiding nested-YAML `[object Object]` backlink issues).
+- Use canonical names for entity hub notes (`"[[Example topic]]"`) and `"[[YYYY-MM-DDTHH-MM-SS Filename|Display Title]]"` for timestamped notes. Keep external URLs under `source:` or in the note body rather than as wikilinks.
+
+## 2. Filename, identity, and casing
+
+- Name timestamped notes `YYYY-MM-DDTHH-MM-SS <friendly summary>.md` using local time and hyphens in the time portion for filesystem safety (e.g., `2025-01-01T09-00-00 Example note.md`).
+- Set `aliases` in frontmatter to the clean, timestamp-free canonical title.
+- **Always use sentence case** for Markdown headings, filenames, and `aliases` (capitalize only the first word, proper nouns, and acronyms—never Title Case).
+
+## 3. Frontmatter, authorship, and provenance
+
+- **Nest metadata under `meta:` and `source:`** as the vault standard (Bases formulas and nested-property plugins read them cleanly), while keeping typed link predicates at top level per Section 1.
+- **Separate low-cardinality grouping dimensions from high-cardinality values:**
+  - **Low-cardinality grouping dimensions** (keep values tight and reusable so Bases `groupBy`, filters, and dashboards stay clean):
+    - **Domain:** Encoded by the top-level vault folder (do not duplicate `domain` in YAML; add `meta.domains` as a list only when a note genuinely spans multiple domains).
+    - `meta.kind`: Note role (e.g., `concept`, `reference`, `decision`, `guide`, `log`, `clipping`, `idea`, `project`, `research`).
+    - `meta.lifecycle`: Maturity/state (`inbox`, `active`, `evergreen`, `archived`).
+    - `meta.authorship`: `human`, `hybrid`, or `ai` (default to `human` when ambiguous; never rewrite, condense, or split `human` prose autonomously—normalize frontmatter/links only).
+    - `tags`: Lowercase slash-hierarchical facets without `#` (e.g., `software/architecture`, `making/3d-printing`), keeping top-level prefixes controlled.
+  - **High-cardinality identifiers, provenance, and typed links** (unbounded, used for search, traceability, and graph edges):
+    - `aliases`: Canonical timestamp-free title(s).
+    - `meta.created`: Local ISO timestamp (`YYYY-MM-DDTHH:MM:SS`).
+    - `meta.provenance`: `surface` (for example, `web`, `cli`, or `editor`), optional `run_id` for scheduled automations, and optional `model` only when explicitly verified from runtime metadata (never guess or fabricate a model version).
+    - `source:` (`title`, `url`, `author`) for web clippings, articles, papers, or imported docs.
+    - Top-level typed link predicates: `related`, `part_of`, `derived_from`, `references`, `supersedes` (quoted `"[[wikilinks]]"`).
+- **Keep frontmatter minimal:** Do not add Schema.org `@type` fields, JSON-LD contexts, mandatory UUIDs, or empty `null` placeholders. Reuse existing low-cardinality `meta.kind` and tag values when already in context or during curation (do not run extra vault reads on routine writes).
+
+Example note with synthetic dates and links.
+
+```yaml
+---
+aliases:
+  - Example note
+tags:
+  - example/reference
+meta:
+  created: 2025-01-01T09:00:00
+  kind: concept
+  lifecycle: evergreen
+  authorship: ai
+  provenance:
+    surface: editor
+source:
+  title: Example reference
+  url: https://example.com/
+related:
+  - "[[2025-01-01T09-01-00 Related note|Embedded database comparison]]"
+---
+```
+
+## 4. Obsidian file formats
+
+For file syntax and examples, use the available `obsidian-markdown`, `obsidian-bases`, or `json-canvas` skill or consult the public format documentation. Apply the vault schema to your changes.

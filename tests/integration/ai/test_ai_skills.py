@@ -2,18 +2,12 @@ import json
 from pathlib import Path
 
 import pytest
+from ai_inventory import AUTHORED_ROOT, authored_inventory
 
 from chezmoi_cli import ChezmoiCli
 
 # The compiler builds one tree for each host.
 BUILT = Path(".local/share/dotfiles-ai/built")
-AUTHORED_PLUGINS = (
-    "beads-workflows",
-    "code-writing",
-    "agent-workflows",
-    "github-workflows",
-    "writing-guidelines",
-)
 MANIFESTS = {
     "antigravity": "plugin.json",
     "claude": ".claude-plugin/plugin.json",
@@ -62,46 +56,46 @@ def assert_entries_are_valid_skills(skills_dir: Path) -> None:
             assert_is_skill(child)
 
 
+@pytest.fixture(scope="module")
+def deployed_authored_paths(chezmoi_dest):
+    """Read the authored input that Chezmoi deployed before the compiler ran."""
+    return [path.relative_to(chezmoi_dest) for path in (chezmoi_dest / AUTHORED_ROOT).rglob("*")]
+
+
 @pytest.mark.integration
-@pytest.mark.parametrize("plugin_name", AUTHORED_PLUGINS)
 @pytest.mark.parametrize("plugin_host", MANIFESTS)
-def test_built_plugin_is_valid(chezmoi_dest, chezmoi_data, plugin_name, plugin_host):
+def test_built_plugins_are_valid(chezmoi_dest, chezmoi_data, deployed_authored_paths, plugin_host):
     """Every host has a package with its own manifest and the skills of the source, and no direct copies remain."""
     if plugin_host not in chezmoi_data["ai"]["default_hosts"]:
         pytest.skip(f"{plugin_host} is not selected")
-    plugin_dir = chezmoi_dest / BUILT / plugin_host / "dotfiles/plugins" / plugin_name
-    manifest = json.loads((plugin_dir / MANIFESTS[plugin_host]).read_text(encoding="utf-8"))
-    assert manifest["name"] == plugin_name
-    assert manifest["version"].startswith("1.0.0+")
-    assert manifest["author"] == {"name": "mkobit"}
-    assert manifest["skills"] == (["./skills"] if plugin_host == "antigravity" else "./skills")
-    assert_entries_are_valid_skills(plugin_dir / "skills")
-    names = {path.name for path in _entries(plugin_dir / "skills")}
-    source = (AUTHORED_SOURCE / f"exact_{plugin_name}/exact_skills").glob("exact_*")
-    assert names == {path.name.removeprefix("exact_") for path in source}
-    if plugin_host == "codex":
-        assert set(manifest["interface"]["capabilities"]) == names
-    for name in names if plugin_host != "antigravity" else ():
-        assert not (chezmoi_dest / f".{plugin_host}/skills" / name).exists(), f"{name} has a direct copy"
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize(
-    ("plugin_name", "skill_name", "display_name"),
-    [
-        ("beads-workflows", "beads", "Beads"),
-        ("code-writing", "java-writing", "Java writing"),
-        ("code-writing", "test-invariants", "Test invariants"),
-        ("code-writing", "black-box-testing", "Black-box testing"),
-        ("writing-guidelines", "technical-writing", "Technical writing"),
-        ("github-workflows", "new-github-project-setup", "New GitHub project setup"),
-    ],
-)
-def test_codex_base_skill_display_name_and_id(chezmoi_dest, plugin_name, skill_name, display_name):
-    """The deployed skill retains its ID and includes the Codex display name."""
-    skill = chezmoi_dest / BUILT / "codex/dotfiles/plugins" / plugin_name / "skills" / skill_name
-    assert f'display_name: "{display_name}"' in (skill / "agents/openai.yaml").read_text()
-    assert f"name: {skill_name}" in (skill / "SKILL.md").read_text()
+    ai = chezmoi_data["ai"]
+    inventory = authored_inventory(deployed_authored_paths, ai, plugin_host)
+    assert inventory
+    owner = ai["marketplaces"]["dotfiles"].get("owner", "dotfiles")
+    declarations = ai["authored_plugins"]["dotfiles"]
+    for plugin_name, skills in inventory.items():
+        plugin_dir = chezmoi_dest / BUILT / plugin_host / "dotfiles/plugins" / plugin_name
+        manifest = json.loads((plugin_dir / MANIFESTS[plugin_host]).read_text(encoding="utf-8"))
+        assert manifest["name"] == plugin_name
+        assert manifest["version"].startswith("1.0.0+")
+        assert manifest["author"] == {"name": declarations.get(plugin_name, {}).get("author", owner)}
+        built_skills = plugin_dir / "skills"
+        names = {path.name for path in _entries(built_skills)} if built_skills.is_dir() else set()
+        for skill in skills:
+            assert_is_skill(built_skills / skill)
+        if names:
+            assert manifest["skills"] == (["./skills"] if plugin_host == "antigravity" else "./skills")
+            assert_entries_are_valid_skills(built_skills)
+        if plugin_host == "codex":
+            assert set(manifest["interface"].get("capabilities", [])) == names
+            for skill in skills:
+                relative = Path("skills") / skill / "agents/openai.yaml"
+                source = chezmoi_dest / AUTHORED_ROOT / plugin_name
+                override = source / "codex" / relative
+                expected = override if override.is_file() else source / relative
+                assert (plugin_dir / relative).read_bytes() == expected.read_bytes()
+        for name in names if plugin_host != "antigravity" else ():
+            assert not (chezmoi_dest / f".{plugin_host}/skills" / name).exists(), f"{name} has a direct copy"
 
 
 @pytest.mark.integration
@@ -109,11 +103,13 @@ def test_codex_base_skill_display_name_and_id(chezmoi_dest, plugin_name, skill_n
     ("plugin_host", "index"),
     [("claude", ".claude-plugin/marketplace.json"), ("codex", ".agents/plugins/marketplace.json")],
 )
-def test_built_marketplace_index_is_valid(chezmoi_dest, plugin_host, index):
+def test_built_marketplace_index_is_valid(chezmoi_dest, chezmoi_data, deployed_authored_paths, plugin_host, index):
+    if plugin_host not in chezmoi_data["ai"]["default_hosts"]:
+        pytest.skip(f"{plugin_host} is not selected")
     data = json.loads((chezmoi_dest / BUILT / plugin_host / "dotfiles" / index).read_text(encoding="utf-8"))
     assert data["name"] == "dotfiles"
     sources = {plugin["name"]: plugin["source"] for plugin in data["plugins"]}
-    for name in AUTHORED_PLUGINS:
+    for name in authored_inventory(deployed_authored_paths, chezmoi_data["ai"], plugin_host):
         source = sources[name]["path"] if plugin_host == "codex" else sources[name]
         assert source == f"./plugins/{name}"
 
