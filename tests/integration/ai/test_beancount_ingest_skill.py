@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from beancount.core.data import Transaction
 from beancount.loader import load_file
 from test_ai_content_apply import ROOT, Machine
 
@@ -116,6 +117,8 @@ def test_csv_to_beancount_has_pep723_header_and_valid_beancount_output(tmp_path)
                 "currency": "USD",
                 "merchant": "Example Grocer",
                 "category": "Expenses:Food:Groceries",
+                "receipt": 'receipts/order "copy"\\scan.pdf',
+                "order_id": 'order "42"\\A',
                 "splits": [
                     {"account": "Expenses:Food:Groceries", "amount": "32.50"},
                     {"account": "Expenses:Shopping", "amount": "10.00"},
@@ -147,8 +150,137 @@ def test_csv_to_beancount_has_pep723_header_and_valid_beancount_output(tmp_path)
 
     ledger_path = tmp_path / "check.beancount"
     ledger_path.write_text(ACCOUNTS_BEANCOUNT + "\n" + first, encoding="utf-8")
-    _entries, errors, _options = load_file(str(ledger_path))
+    entries, errors, _options = load_file(str(ledger_path))
     assert errors == []
+    purchase, transfer = [entry for entry in entries if isinstance(entry, Transaction)]
+    assert purchase.meta["receipt"] == 'receipts/order "copy"\\scan.pdf'
+    assert purchase.meta["order_id"] == 'order "42"\\A'
+    assert purchase.meta["source"] == "statement.csv"
+    assert transfer.meta["source"] == "statement.csv"
+    assert "receipt" not in transfer.meta
+    assert "order_id" not in transfer.meta
+
+
+@pytest.mark.parametrize(
+    ("bank_rows", "receipt_dates", "expected_matches"),
+    [
+        pytest.param(
+            ["2026-01-15,false"],
+            ["2026-01-14", "2026-01-15", "2026-01-16"],
+            ["attributions/receipt-2.json"],
+            id="one-exact-with-nearby-receipts",
+        ),
+        pytest.param(
+            ["2026-01-15,false"],
+            ["2026-01-12"],
+            ["attributions/receipt-1.json"],
+            id="three-days-before",
+        ),
+        pytest.param(
+            ["2026-01-15,false"],
+            ["2026-01-18"],
+            ["attributions/receipt-1.json"],
+            id="three-days-after",
+        ),
+        pytest.param(["2026-01-15,false"], ["2026-01-19"], [None], id="outside-three-days"),
+        pytest.param(
+            ["2026-01-15,false"],
+            ["2026-01-15", "2026-01-15"],
+            [None],
+            id="duplicate-exact-receipts",
+        ),
+        pytest.param(
+            ["2026-01-15,false"],
+            ["2026-01-14", "2026-01-17"],
+            [None],
+            id="multiple-nearby-receipts",
+        ),
+        pytest.param(
+            ["2026-01-15,false", "2026-01-15,false"],
+            ["2026-01-15"],
+            [None, None],
+            id="two-exact-claims",
+        ),
+        pytest.param(
+            ["2026-01-14,false", "2026-01-17,false"],
+            ["2026-01-15"],
+            [None, None],
+            id="two-nearby-claims",
+        ),
+        pytest.param(
+            ["2026-01-15,false", "2026-01-19,false"],
+            ["2026-01-13", "2026-01-17"],
+            [None, None],
+            id="ambiguous-row-still-competes-for-receipt",
+        ),
+        pytest.param(
+            ["2026-01-14,false", "2026-01-15,false"],
+            ["2026-01-15"],
+            [None, "attributions/receipt-1.json"],
+            id="exact-claim-takes-priority",
+        ),
+        pytest.param(
+            ["2026-01-01,false", "2026-01-03,false"],
+            ["2026-01-01", "2026-01-05"],
+            ["attributions/receipt-1.json", "attributions/receipt-2.json"],
+            id="fallback-uses-other-receipt-after-exact-claim",
+        ),
+        pytest.param(
+            ["2026-01-01,false", "2026-01-03,false"],
+            ["2026-01-01", "2026-01-01", "2026-01-05"],
+            [None, None],
+            id="unresolved-exact-receipts-leave-fallback-ambiguous",
+        ),
+        pytest.param(
+            ["2026-01-14,true", "2026-01-15,false"],
+            ["2026-01-14"],
+            [None, "attributions/receipt-1.json"],
+            id="transfer-cannot-claim-receipt",
+        ),
+    ],
+)
+def test_csv_assigns_only_unambiguous_attributions(tmp_path, bank_rows, receipt_dates, expected_matches):
+    csv_path = tmp_path / "statement.csv"
+    csv_path.write_text(
+        "date,transfer,payee,narration,amount,currency\n"
+        + "".join(f"{row},Example Merchant,Row {index},-42.50,USD\n" for index, row in enumerate(bank_rows, 1)),
+        encoding="utf-8",
+    )
+    attrs_dir = tmp_path / "attributions"
+    attrs_dir.mkdir()
+    for index, receipt_date in enumerate(receipt_dates, 1):
+        receipt_id = f"receipt-{index}"
+        (attrs_dir / f"{receipt_id}.json").write_text(
+            json.dumps(
+                {
+                    "id": receipt_id,
+                    "date": receipt_date,
+                    "amount": "42.50",
+                    "currency": "USD",
+                    "merchant": "Example Merchant",
+                    "category": "Expenses:Shopping",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    mod = _load_csv_module()
+    output = mod.convert_csv(csv_path, "Assets:Checking", attributions_dir=attrs_dir)
+    ledger_path = tmp_path / "check.beancount"
+    ledger_path.write_text(ACCOUNTS_BEANCOUNT + "\n" + output, encoding="utf-8")
+    entries, errors, _options = load_file(str(ledger_path))
+
+    assert errors == []
+    transactions = [entry for entry in entries if isinstance(entry, Transaction)]
+    assert [txn.meta.get("attribution") for txn in transactions] == expected_matches
+    for txn, row, match in zip(transactions, bank_rows, expected_matches, strict=True):
+        assert txn.meta["source"] == "statement.csv"
+        if row.endswith(",true"):
+            assert txn.postings[1].account == "Assets:Transfers:InTransit"
+        elif match is None:
+            assert txn.postings[1].account == "Expenses:Uncategorized"
+        else:
+            assert txn.postings[1].account == "Expenses:Shopping"
 
 
 def test_csv_to_beancount_cli_subprocess(tmp_path):
@@ -306,6 +438,40 @@ def test_ledger_check_reports_loader_transit_duplicate_and_stale_attribution(tmp
     assert any("duplicate fingerprint 'dup123456789abcd' across files" in issue for issue in issues)
     assert any("unlinked attribution stale.json" in issue for issue in issues)
     assert not any("fresh.json" in issue for issue in issues)
+
+
+def test_ledger_check_ages_transit_from_latest_nonzero_balance(tmp_path: Path):
+    ledger_path = tmp_path / "main.beancount"
+    ledger_path.write_text(
+        ACCOUNTS_BEANCOUNT
+        + """
+2026-01-10 * "Example Bank" "Transfer out"
+  Assets:Checking  -100.00 USD
+  Assets:Transfers:InTransit  100.00 USD
+
+2026-01-12 * "Example Bank" "Transfer in"
+  Assets:Transfers:InTransit  -100.00 USD
+  Assets:Savings  100.00 USD
+
+2026-12-01 * "Example Bank" "New transfer out"
+  Assets:Checking  -35.00 USD
+  Assets:Transfers:InTransit  35.00 USD
+""",
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        [sys.executable, str(LEDGER_CHECK_SCRIPT), str(ledger_path), "--as-of", "2026-12-02"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+
+    assert result.returncode == 1, result.stderr
+    assert "non-zero balance 35.00 USD" in result.stderr
+    assert "2026-12-01" in result.stderr
+    assert re.search(r"\b1 days?\b", result.stderr)
 
 
 def test_beancount_budget_gated_off_for_local_hosts_but_authored_is_materialized(tmp_path: Path):
