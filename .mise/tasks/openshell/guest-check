@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 #MISE description="Start a disposable OpenShell guest, run the documented setup on a pushed branch, and remove the guest"
 #USAGE arg "[branch]" default="main" help="Pushed branch to clone in the guest"
+#USAGE flag "--image <image>" help="Local image to test in place of the dotfiles-task template"
 set -euo pipefail
 
 export OPENSHELL_GATEWAY=openshell-microvm
 name="guest-check-$$"
+source=(--template dotfiles-task)
+[[ -z "${usage_image:-}" ]] || source=(--from "$usage_image" --cpu 4 --memory 4Gi)
 
 cleanup() {
   openshell sandbox delete "$name" || true
@@ -15,7 +18,7 @@ trap cleanup EXIT
 # The token is read-only, and the guest gets no agent credentials.
 GITHUB_TOKEN=$(github-app-mint-token --repo mkobit/dotfiles --profile read) \
   openshell provider create --name "github-$name" --type github-dotfiles --credential GITHUB_TOKEN
-openshell sandbox create --name "$name" --template dotfiles-task --policy src/openshell/policies/agents/claude.yaml \
+openshell sandbox create --name "$name" "${source[@]}" --policy src/openshell/policies/agents/claude.yaml \
   --no-auto-providers --provider "github-$name" --provider github-releases --provider python-packages \
   --detach -- sleep infinity
 

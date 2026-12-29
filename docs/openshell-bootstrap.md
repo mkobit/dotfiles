@@ -32,8 +32,9 @@ jq ".resource_version = $v" "$HOME/.local/share/chezmoi/src/openshell/provider-p
 ```
 
 [`guest-setup.sh`](../src/openshell/guest-setup.sh) clones the repository and installs its tools in the guest.
-It uses `uv` and Beads from the image when their versions match `.mise/config.toml`, and downloads them if they do not.
+It uses `uv`, Beads, and Python from the image when their versions fit the repository, and downloads them if they do not.
 To test a pushed branch in a guest that is removed afterwards, run `mise run openshell:guest-check BRANCH`.
+To test an image before you update the template, add `--image IMAGE`.
 
 Set `task` to a short sandbox name and `prompt` to the task, then paste the commands.
 The first start with a new image takes about 90 seconds more, because OpenShell builds the disk image.

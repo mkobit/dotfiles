@@ -50,7 +50,36 @@ RUN --mount=type=bind,target=/tmp/dotfiles,readonly --mount=type=cache,id=opensh
     && install -d -m 0700 /sandbox/.codex-dispatch \
     && chown -R "${SANDBOX_UID}:${SANDBOX_GID}" /sandbox
 
+# This stage reads only the two files with the version pins, so other dotfiles changes reuse its layer.
+# The path is in /usr because the guest policies make /usr readable.
+FROM base AS python
+ARG TARGETARCH
+RUN --mount=type=bind,source=.mise/mise.lock,target=/tmp/pins/mise.lock \
+    --mount=type=bind,source=src/chezmoi/.chezmoidata/mise_global_tools.toml,target=/tmp/pins/tools.toml <<'EOF'
+set -eu
+cat >/tmp/pins.py <<'PY'
+import sys
+import tomllib
+from pathlib import Path
+
+pins = Path("/tmp/pins")
+platform = {"amd64": "platforms.linux-x64", "arm64": "platforms.linux-arm64"}[sys.argv[1]]
+uv = tomllib.loads((pins / "mise.lock").read_text())["tools"]["uv"][0][platform]
+python = tomllib.loads((pins / "tools.toml").read_text())["mise"]["global_tools"]["python"]
+print(uv["url"], uv["checksum"].removeprefix("sha256:"), python["version"])
+PY
+pins=$(python3 /tmp/pins.py "$TARGETARCH")
+read -r url checksum version <<PINS
+$pins
+PINS
+curl --retry 5 -fsSL -o /tmp/uv.tar.gz "$url"
+echo "$checksum  /tmp/uv.tar.gz" | sha256sum -c -
+tar -xzf /tmp/uv.tar.gz -C /tmp --strip-components=1
+/tmp/uv python install --no-cache --no-bin --install-dir /usr/local/share/uv/python "$version"
+EOF
+
 FROM base AS shared
+COPY --from=python /usr/local/share/uv /usr/local/share/uv
 COPY --from=builder /usr/local/bin/chezmoi /usr/local/bin/chezmoi
 COPY --from=builder --chown=${SANDBOX_UID}:${SANDBOX_GID} /sandbox /sandbox
 WORKDIR /sandbox
