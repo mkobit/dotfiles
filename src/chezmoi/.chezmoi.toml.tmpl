@@ -306,6 +306,11 @@ installation_method = "dotfiles.uv"
 [data.local_bin_tools.dotfiles_eval]
 installation_method = "dotfiles.uv"
 
+# The vault validator, its systemd units, and its timer. They are on only where the private config file exists.
+{{- $vaultConfig := joinPath .chezmoi.destDir ".config/vault-validation/config.json" }}
+[data.local_bin_tools.vault_validation]
+installation_method = {{ if and (eq .chezmoi.os "linux") (stat $vaultConfig) }}"dotfiles.uv"{{ else }}"none"{{ end }}
+
 # Fonts Installation Methods
 [data.fonts.fira_mono]
 installation_method = "chezmoi_external"

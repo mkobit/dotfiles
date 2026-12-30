@@ -1,0 +1,12 @@
+{{- if and (eq .chezmoi.os "linux") (eq (dig "local_bin_tools" "vault_validation" "installation_method" "none" .) "dotfiles.uv") -}}
+#!/usr/bin/env bash
+set -euo pipefail
+
+# A session without a user service manager cannot enable the timer. The next apply tries again.
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+  echo "[WARN] No systemd user session, skipping vault-validation.timer" >&2
+  exit 0
+fi
+systemctl --user daemon-reload
+systemctl --user enable --now --quiet vault-validation.timer
+{{- end }}

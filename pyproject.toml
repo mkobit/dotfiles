@@ -42,6 +42,7 @@ members = [
     "src/python/chezmoi_cli",
     "src/python/dotfiles_eval",
     "src/python/ai_content",
+    "src/python/vault_validation",
 ]
 
 [tool.uv.sources]
@@ -51,6 +52,7 @@ transcribe = { workspace = true }
 termstatus = { workspace = true }
 bin-updater = { workspace = true }
 chezmoi-cli = { workspace = true }
+vault-validation = { workspace = true }
 
 
 [tool.ruff]
@@ -149,7 +151,7 @@ ban-relative-imports = "all"
 max-complexity = 15
 
 [tool.ruff.lint.isort]
-known-first-party = ["ai_content", "browser_sync", "termbud", "termstatus", "transcribe", "bin_updater", "chezmoi_cli", "dotfiles_eval"]
+known-first-party = ["ai_content", "browser_sync", "termbud", "termstatus", "transcribe", "bin_updater", "chezmoi_cli", "dotfiles_eval", "vault_validation"]
 
 [tool.ty.src]
 include = [
