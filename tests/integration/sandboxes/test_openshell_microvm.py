@@ -239,7 +239,10 @@ case "$1 ${2:-}" in
     done
     ;;
   "image ls") cat "$STATE/images" ;;
-  "image rm") sed -i "/^${3#*:}\\$/d" "$STATE/images" ;;
+  "image rm")
+    grep -vx "${3#*:}" "$STATE/images" >"$STATE/kept" || true
+    mv "$STATE/kept" "$STATE/images"
+    ;;
 esac
 """
 OPENSHELL_STUB = """\
