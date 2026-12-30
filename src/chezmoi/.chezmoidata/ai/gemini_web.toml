@@ -7,8 +7,8 @@ beancount-ingest = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact
 agent-repository-audit = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/exact_agent-repository-audit"
 grounded-idea-explorer = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/exact_grounded-idea-explorer"
 yak-shave-guard = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/exact_yak-shave-guard"
-# Enable open-format-docs after its Drive operations move to a companion skill for Gemini Web only.
-# open-format-docs = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_open-format-docs/exact_skills/exact_open-format-docs"
+# Vault Drive operations are in a private companion skill that exists only in Gemini Web. Do not list it here.
+open-format-docs = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_open-format-docs/exact_skills/exact_open-format-docs"
 
 [ai.gemini_web.upstream_skills]
 socratic-tutor = { plugin = "janestreet-agent-skills", subpath = "socratic-tutor" }
