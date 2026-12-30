@@ -213,18 +213,14 @@ Open SBX remediation items before or during direct signing and delivery verifica
 - Run `sbx env create --clone` from a fresh clone, not from a checkout in daily use or a Git worktree. The guest can read every file in the mounted directory, including untracked files.
 - Mitigate domain-only `github.com` egress with a short-lived GitHub App installation token scoped to the one target repository and protected by GitHub branch rulesets (see [GitHub App token brokerage](sandbox-github-app.md)).
 
-### Phased retirement plan (pending user confirmation)
+### Runtime use
 
-Do not delete any OpenShell scripts, policies, or `agent-workflows` skills until the user confirms SBX `0.57.0` as the primary runtime.
-
-1. **After runtime confirmation**: Keep OpenShell files read-only as fallback documentation during Step 2. Freeze new OpenShell feature work.
-2. **During Step 2 (direct guest commit signing on SBX)**: Mark `src/openshell/tools/sign-commit.py` deprecated once SBX direct signing passes.
-3. **During Step 3 (scoped GitHub delivery on SBX)**: Retire `src/openshell/tools/sign-commit.py`, `src/openshell/tools/task-checkpoint.py`, `src/openshell/guest/github-delivery/delivery.py`, and (once zero-network requirements are settled) `src/openshell/tools/sidekick.py`.
-4. **After Step 3 passes**: Archive or remove the remaining OpenShell runtime wrappers (`github-check.py`, `github-delivery-profile.py`, `github-askpass`, pilot `run.py`/`setup.sh`) and consolidate `agent-workflows` skills (`exact_openshell-sandboxes`, `exact_sbx-orchestrator`, `exact_worker-handoff`, `exact_repo-bootstrap`, `exact_architect-scoping`).
+Keep both runtimes. SBX is preferred, and OpenShell runs Claude Code.
+See [Use a guest for local agent work](../decisions/2026-12-29-guests-for-local-agent-work.md) for the choice for each agent and the conditions to retire OpenShell.
 
 ## Script and skill inventory
 
-No scripts or skills are deleted by this document. Classifications guide cleanup once one primary runtime is selected.
+This inventory records the cleanup classifications from 2026-12-21.
 
 ### OpenShell scripts
 
@@ -271,7 +267,7 @@ All 9 skills under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_
 
 ## Verification and rollout plan
 
-1. **Prove egress deny, observability, and pick one primary runtime.** Completed on `2026-12-21` for OpenShell `0.1.12` and SBX `0.57.0` (see [Step 1 runtime selection rubric](#step-1-runtime-selection-rubric)). Recommended runtime: **SBX `0.57.0`**, pending user confirmation before deleting any OpenShell wrappers or skills.
+1. **Prove egress deny, observability, and pick one primary runtime.** Completed on `2026-12-21` for OpenShell `0.1.12` and SBX `0.57.0` (see [Step 1 runtime selection rubric](#step-1-runtime-selection-rubric)). Recommended runtime: **SBX `0.57.0`**. OpenShell stays for Claude Code (see [Runtime use](#runtime-use)).
 2. **Prove direct guest commit signing (active immediate gate).** This gate was only sequenced as Step 2 in the prior draft; the signing identity principal is decided (human account signing-only subkey for now; separate bot account or GitHub App remains a future option). Import a dedicated, passphrase-free signing-only subkey (short-lived GPG `sec#` Ed25519 or dedicated SSH key) via native transfer outside the workspace into a fresh guest, create a signed commit (using `--batch --pinentry-mode error` for GPG subkeys), verify the signature on the host with safe Git config, and confirm the key never enters Git state, history, or diagnostic logs.
 3. **Prove scoped GitHub delivery and retire legacy relays.** Run one end-to-end task in a repository protected by GitHub rulesets (pull request required, no bypass actors, required CI checks) using a short-lived GitHub App installation token so the guest publishes a commit, opens a PR, and (when authorized) merges directly. A `Verified` App API commit passed on SBX `0.57.0` on `2026-12-22`; this document records no guest-run PR or merge. The legacy relays are removed (see [OpenShell scripts](#openshell-scripts)).
 4. **Deferred: plugin reload and coordination endpoint.** Only after steps 1–3 pass, evaluate whether Agent Plugins 1.1 requires dynamic loading beyond existing image builds. When agent-to-agent coordination is needed, add one allowlisted, authenticated, per-task-scoped endpoint on top of the verified isolation boundary.

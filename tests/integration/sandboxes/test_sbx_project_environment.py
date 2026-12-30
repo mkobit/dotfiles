@@ -41,18 +41,14 @@ def test_private_clone_uses_local_mixin_without_docker_io_refs():
     assert "sandboxOptions" not in environment
 
 
-def test_user_default_sbxenv_uses_parameterized_agent_and_personal_base():
-    raw_environment = USER_SBXENV.read_text(encoding="utf-8")
-    assert "docker.io/" not in raw_environment
-    assert ".pem" not in raw_environment
-    environment = yaml.safe_load(raw_environment)
-    assert environment["schemaVersion"] == "1"
-    assert environment["args"]["agent"]["default"] == "codex"
-    assert environment["agent"] == "${{ env.args.agent }}"
-    assert environment["kits"] == [
-        "${{ env.fileDir }}/.local/share/sbx-kits/personal-base",
-        "${{ env.fileDir }}/.local/share/sbx-kits/agent-codex",
-    ]
+def test_user_sbxenv_mounts_no_host_files_and_uses_deployed_kits():
+    environment = yaml.safe_load(USER_SBXENV.read_text(encoding="utf-8"))
+    assert "workspace" not in environment
+    assert environment["kits"]
+    for kit in environment["kits"]:
+        prefix, name = kit.rsplit("/", 1)
+        assert prefix == "${{ env.fileDir }}/.local/share/sbx-kits"
+        assert (SHARED_KITS_ROOT / name / "spec.yaml").is_file()
 
 
 @pytest.mark.parametrize("kit_name", SHARED_KIT_NAMES)
@@ -350,11 +346,16 @@ def test_project_phase_trusts_mise_and_syncs_frozen_dependencies(tmp_path, shell
 @pytest.mark.parametrize(
     "value", ["mkobit/dotfiles; true", "$(id)/dotfiles", "mkobit/dotfiles --profile author", "a/b\nid"]
 )
-def test_launch_file_rejects_unsafe_values_for_the_host_token_command(value: str) -> None:
-    launch = yaml.safe_load((REPO_ROOT / "src/chezmoi/dot_local/share/sbx-launch/codex.yaml").read_text())
-    used = re.findall(r"env\.args\.(\w+)", launch["secrets"]["github"]["command"])
+def test_user_sbxenv_rejects_unsafe_values_for_the_host_token_command(value: str) -> None:
+    user = yaml.safe_load(USER_SBXENV.read_text(encoding="utf-8"))
+    used = re.findall(r"env\.args\.(\w+)", user["secrets"]["github"]["command"])
     assert used
     for name in used:
-        argument = launch["args"][name]
-        assert re.fullmatch(argument["pattern"], argument["default"])
-        assert not re.fullmatch(argument["pattern"], value)
+        assert not re.fullmatch(user["args"][name]["pattern"], value)
+
+
+def test_repository_sbxenv_selects_this_repository():
+    user = yaml.safe_load(USER_SBXENV.read_text(encoding="utf-8"))
+    repository = yaml.safe_load((REPO_ROOT / "sbxenv.yaml").read_text(encoding="utf-8"))
+    assert repository["args"]["repo"]["default"] == "mkobit/dotfiles"
+    assert re.fullmatch(user["args"]["repo"]["pattern"], repository["args"]["repo"]["default"])

@@ -1,13 +1,13 @@
 # Environments and kits
 
-Consuming repositories own their tracked `.sbx/sbxenv.yaml`, kit, tools, and checks.
+Consuming repositories own their tracked `sbxenv.yaml`, kits, tools, and checks.
 
 ## Environment discovery and composition
 
 SBX `0.57.0` supports three configuration layers:
 
 1. User defaults in `~/.sbxenv.yaml` (discovered automatically only when `sbx env` runs with no `PATH` argument).
-2. Repository environment in `./sbxenv.yaml` or `.sbx/sbxenv.yaml`.
+2. Repository environment in `./sbxenv.yaml`. SBX does not discover `.sbx/sbxenv.yaml` or a file in a parent directory.
 3. Composed v3 `kind: mixin` kits listed in `kits:` (for example base, capability, and project mixins).
 
 With no `PATH`, `sbx env` merges `~/.sbxenv.yaml` before `./sbxenv.yaml`.

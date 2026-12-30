@@ -276,7 +276,7 @@ This includes:
 
 Note: `src/openshell/tools/github-delivery-profile.py` and `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` were subsequently removed with explicit user approval.
 
-See the [phased retirement plan](sandbox-isolation.md#phased-retirement-plan-pending-user-confirmation) in `sandbox-isolation.md`.
+See [runtime use](sandbox-isolation.md#runtime-use) in `sandbox-isolation.md`.
 
 ## Open questions and verification steps
 

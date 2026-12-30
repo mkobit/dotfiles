@@ -1,0 +1,7 @@
+# Work on this repository in a sandbox: sbx env run
+# SBX merges this file with ~/.sbxenv.yaml, which has the agent, the shared kits, and the GitHub token.
+schemaVersion: "1"
+args:
+  repo:
+    required: false
+    default: mkobit/dotfiles
