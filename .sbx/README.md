@@ -49,7 +49,7 @@ sbx env run ~/.local/share/sbx-launch/codex.yaml --name "$task" -- "$prompt"
 [`codex.yaml`](../src/chezmoi/dot_local/share/sbx-launch/codex.yaml) declares the kits, the GitHub token, and the commands that the guest runs: clone, Beads database, mise tools, Codex, and release of the Beads claims.
 The guest mounts no host files. The `sbx-sandboxes` skill describes the arguments, the prompt rules, and removal.
 
-The kits do not contain Node or eza, so the `browser_sync` bookmarklet tests fail and the eza alias tests are skipped in this guest.
+The guest skips the eza alias tests because its kits omit eza.
 The token does not prevent a merge; see [separation of authoring and merge permissions](../docs/designs/sandbox-github-app.md#separation-of-authoring-and-merge-permissions).
 
 To test changes to this directory's kit, use the tracked environment in the next section.
