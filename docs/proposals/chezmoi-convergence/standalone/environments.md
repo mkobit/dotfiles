@@ -111,7 +111,10 @@ The question stays open in [Q24](questions/q24.md).
 Use a Gemini overlay like the work overlay. It selects skill files from the base,
 adds Gemini-specific instructions, and owns the Gemini skills it generates.
 Keep its inputs in a private overlay when they contain personal instructions.
-The overlay's sync list pairs each selected source with the name of its Gemini output.
+Use the [Gemini Web manifest](../../../../src/chezmoi/.chezmoidata/ai/gemini_web.toml)
+for the weekly sync's public skill selection.
+The manifest pairs Gemini skill names with their sources and lists the references
+to refresh within the overlay's existing Obsidian skill.
 
 ### Select and resolve the package
 
