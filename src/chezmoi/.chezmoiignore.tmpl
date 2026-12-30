@@ -53,3 +53,8 @@
 {{- if not (dig "ai" "agents" "sandboxes" "sbx" "github_app" "enabled" false .) }}
 .config/github-apps/mkobit-agent-dev.json
 {{- end }}
+
+# Only the vault validator has systemd units.
+{{- if ne (dig "local_bin_tools" "vault_validation" "installation_method" "none" .) "dotfiles.uv" }}
+.config/systemd
+{{- end }}

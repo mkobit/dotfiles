@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the private vault notes and ledger
+ConditionPathExists=%h/.config/vault-validation/config.json
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/dotfiles/vault-validation
+TimeoutStartSec=5min
+UMask=0077

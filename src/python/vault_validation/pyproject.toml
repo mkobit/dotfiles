@@ -1,0 +1,16 @@
+[project]
+name = "vault-validation"
+version = "0.0.0"
+description = "Check a private Obsidian vault and its ledger"
+requires-python = ">=3.14"
+dependencies = [
+    "beancount>=3.2.3",
+    "pyyaml>=6.0.3",
+]
+
+[project.scripts]
+vault-validation = "vault_validation.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
