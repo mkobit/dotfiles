@@ -29,6 +29,9 @@ uv run scripts/ledger_check.py /path/to/ledger/main.beancount
 # CSV conversion (PEP 723 stdlib-only script)
 uv run scripts/csv_to_beancount.py statement.csv Assets:Checking --attributions-dir attributions
 
+# Split an annual file into monthly files (PEP 723 stdlib-only script)
+uv run scripts/split_beancount.py YYYY-<account>.beancount --out-dir imports/YYYY-<account> --slug <account>
+
 # Querying
 uvx --from beanquery bean-query /path/to/ledger/main.beancount "SELECT date, payee, narration LIMIT 5"
 ```
@@ -41,7 +44,8 @@ Keep these files in the external ledger root (see [references/starter-ledger.md]
 - `accounts.beancount` — commodity declarations and `open` directives.
 - `balances.beancount` — opening balances and balance assertions (survives clean rebuilds).
 - `attributions/<id>.json` — pre-captured merchant, category, or split metadata.
-- `imports/` — new monthly or account `.beancount` files.
+- `imports/` — for low-volume accounts (checking, savings, mortgage, payslips, FSA), one annual file `YYYY-<account>.beancount`.
+  For high-volume cards and crypto exchanges, a flat folder `YYYY-<account>/` with only monthly files `YYYY-MM-<account>.beancount`, loaded by one glob in `main.beancount`: `include "imports/YYYY-<account>/*.beancount"`.
 - `receipts/` — optional PDFs or images.
 
 For entries without a statement row, resale payouts, and receipt attribution fields, see [the starter ledger](references/starter-ledger.md).
@@ -61,12 +65,12 @@ For brokerage accounts, lots, dividends, capital gains, and market prices, see [
 
 ## Validation gate and Drive write rules
 
-- **Append-by-new-file rule**: Write each new import as a new `.beancount` file under `imports/`. Never mutate historical `.beancount` files in place.
-- **Mandatory 2-line temp-include `bean-check` gate**: Before publishing a newly generated file, validate it with a temporary wrapper that includes `accounts.beancount` and the new file:
+- **Import write rule**: For a high-volume account, write each new import as a new monthly file. For a low-volume account, append to or regenerate the current year's annual file. Never change files for closed years or historical monthly files.
+- **Mandatory 2-line temp-include `bean-check` gate**: Before publishing a new or changed file, validate it with a temporary wrapper that includes `accounts.beancount` and that file:
 
   ```beancount
   include "accounts.beancount"
-  include "imports/2026-01-checking.beancount"
+  include "imports/2026-visa/2026-01-visa.beancount"
   ```
 
   Run `uvx --from beancount bean-check /tmp/check.beancount` with matching paths and fix all errors before saving to Drive.

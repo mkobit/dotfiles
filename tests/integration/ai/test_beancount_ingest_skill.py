@@ -24,6 +24,7 @@ SKILL_DIR = (
 )
 CSV_SCRIPT = SKILL_DIR / "exact_scripts/csv_to_beancount.py"
 LEDGER_CHECK_SCRIPT = SKILL_DIR / "exact_scripts/ledger_check.py"
+SPLIT_SCRIPT = SKILL_DIR / "exact_scripts/split_beancount.py"
 
 ACCOUNTS_BEANCOUNT = """\
 option "operating_currency" "USD"
@@ -73,6 +74,7 @@ def test_plugin_and_skill_files_exist():
         SKILL_DIR / "exact_references/investments.md",
         CSV_SCRIPT,
         LEDGER_CHECK_SCRIPT,
+        SPLIT_SCRIPT,
     ]
     for path in expected:
         assert path.is_file(), f"Missing {path}"
@@ -87,6 +89,7 @@ def test_skill_documents_unified_uv_route():
     assert "uvx --from beancount bean-check" in content
     assert "uv run scripts/ledger_check.py" in content
     assert "uv run scripts/csv_to_beancount.py" in content
+    assert "uv run scripts/split_beancount.py" in content
     assert "uvx --from beanquery bean-query" in content
     assert "pip install --only-binary=:all: beancount" not in content
     assert "uvx --with beancount python" not in content
@@ -649,6 +652,118 @@ def test_ledger_check_ages_transit_from_latest_nonzero_balance(tmp_path: Path):
     assert re.search(r"\b1 days?\b", result.stderr)
 
 
+SPLIT_INPUT = """\
+;; Example card, 2026
+
+2026-01-05 * "Example Grocer" "Weekly order"
+  fingerprint: "00000000000000aa"
+  Assets:Checking  -42.50 USD
+  Expenses:Food:Groceries  32.50 USD
+  Expenses:Shopping  10.00 USD
+
+2026-01-31 * "Example Cafe" "Coffee"
+  fingerprint: "00000000000000bb"
+  Assets:Checking  -0.10 USD
+  Expenses:Shopping  0.10 USD
+
+2026-02-01 ! "Example Cafe" "Coffee"
+  fingerprint: "00000000000000bb"
+  Assets:Checking  -0.20 USD
+  Expenses:Shopping  0.20 USD
+"""
+
+
+def _run_split(source: Path, out_dir: Path, *options: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SPLIT_SCRIPT), str(source), "--out-dir", str(out_dir), "--slug", "visa", *options],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+
+
+def test_split_beancount_conserves_transactions_fingerprints_and_posting_sums(tmp_path: Path):
+    source = tmp_path / "2026-visa.beancount"
+    source.write_text(SPLIT_INPUT, encoding="utf-8")
+    out_dir = tmp_path / "imports/2026-visa"
+
+    result = _run_split(source, out_dir)
+
+    assert result.returncode == 0, result.stderr
+    assert {path.name for path in out_dir.iterdir()} == {
+        "2026-01-visa.beancount",
+        "2026-02-visa.beancount",
+    }
+
+    (tmp_path / "accounts.beancount").write_text(ACCOUNTS_BEANCOUNT, encoding="utf-8")
+    main = tmp_path / "main.beancount"
+    main.write_text(
+        'include "accounts.beancount"\ninclude "imports/2026-visa/*.beancount"\n',
+        encoding="utf-8",
+    )
+    entries, errors, _options = load_file(str(main))
+    assert errors == []
+    transactions = [entry for entry in entries if isinstance(entry, Transaction)]
+
+    assert [(txn.date, Path(txn.meta["filename"]).name) for txn in transactions] == [
+        (date(2026, 1, 5), "2026-01-visa.beancount"),
+        (date(2026, 1, 31), "2026-01-visa.beancount"),
+        (date(2026, 2, 1), "2026-02-visa.beancount"),
+    ]
+    assert sorted(txn.meta["fingerprint"] for txn in transactions) == [
+        "00000000000000aa",
+        "00000000000000bb",
+        "00000000000000bb",
+    ]
+    sums: dict[str, Decimal] = {}
+    for txn in transactions:
+        for posting in txn.postings:
+            assert posting.units is not None and posting.units.number is not None
+            sums[posting.account] = sums.get(posting.account, Decimal(0)) + posting.units.number
+    assert sums == {
+        "Assets:Checking": Decimal("-42.80"),
+        "Expenses:Food:Groceries": Decimal("32.50"),
+        "Expenses:Shopping": Decimal("10.30"),
+    }
+
+
+def test_split_beancount_rejects_directives_that_it_would_drop(tmp_path: Path):
+    source = tmp_path / "2026-visa.beancount"
+    source.write_text("2026-01-01 open Assets:Checking USD\n\n" + SPLIT_INPUT, encoding="utf-8")
+    out_dir = tmp_path / "out"
+
+    result = _run_split(source, out_dir)
+
+    assert result.returncode != 0
+    assert "open Assets:Checking" in result.stderr
+    assert not out_dir.exists()
+
+
+def test_split_beancount_overwrites_existing_files_only_with_force(tmp_path: Path):
+    source = tmp_path / "2026-visa.beancount"
+    source.write_text(SPLIT_INPUT, encoding="utf-8")
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    january = out_dir / "2026-01-visa.beancount"
+    february = out_dir / "2026-02-visa.beancount"
+    february.write_text(";; Later addition\n", encoding="utf-8")
+
+    refused = _run_split(source, out_dir)
+
+    assert refused.returncode != 0
+    assert "2026-02-visa.beancount" in refused.stderr
+    assert february.read_text(encoding="utf-8") == ";; Later addition\n"
+    assert not january.exists()
+
+    forced = _run_split(source, out_dir, "--force")
+
+    assert forced.returncode == 0, forced.stderr
+    assert january.is_file()
+    assert "2026-02-01" in february.read_text(encoding="utf-8")
+    assert "Later addition" not in february.read_text(encoding="utf-8")
+
+
 def test_beancount_budget_gated_off_for_local_hosts_but_authored_is_materialized(tmp_path: Path):
     machine = Machine(tmp_path)
     machine.apply()
@@ -656,6 +771,7 @@ def test_beancount_budget_gated_off_for_local_hosts_but_authored_is_materialized
     authored_scripts = machine.home / ROOT / "authored/dotfiles/beancount-budget/skills/beancount-ingest/scripts"
     assert (authored_scripts / "csv_to_beancount.py").is_file()
     assert (authored_scripts / "ledger_check.py").is_file()
+    assert (authored_scripts / "split_beancount.py").is_file()
 
     for host in ("claude", "codex", "cursor", "antigravity"):
         built_plugin = machine.home / ROOT / f"built/{host}/dotfiles/plugins/beancount-budget"
