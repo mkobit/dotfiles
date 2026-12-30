@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#MISE description="Build the OpenShell image from HEAD, point the dotfiles-task template to it, and delete older images"
+set -euo pipefail
+
+export OPENSHELL_GATEWAY=openshell-microvm
+repository=dotfiles-openshell-sandbox
+tag="$(git rev-parse --short HEAD)"
+
+git archive --format=tar HEAD |
+  docker build --platform linux/amd64 --file src/openshell/images/shared/Dockerfile \
+    --tag "$repository:$tag" --tag "$repository:local" -
+
+# OpenShell cannot change a template, so replace it.
+templates="$(openshell sandbox template list)"
+if grep -q '^dotfiles-task ' <<<"$templates"; then
+  openshell sandbox template delete dotfiles-task
+fi
+openshell sandbox template create dotfiles-task --image "$repository:$tag" \
+  --cpu 4 --memory 4Gi --env MISE_JOBS=2 --env CODEX_HOME=/sandbox/.codex-dispatch
+
+# Delete only images that this task tagged with a commit. Keep names such as local and ci.
+docker image ls "$repository" --format '{{.Tag}}' | while read -r old; do
+  if [[ "$old" =~ ^[0-9a-f]{7,40}$ && "$old" != "$tag" ]]; then
+    docker image rm "$repository:$old"
+  fi
+done

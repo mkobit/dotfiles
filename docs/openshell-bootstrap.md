@@ -188,18 +188,16 @@ ENV HOME=/sandbox \
 WORKDIR /sandbox/workspace
 ```
 
-### Rebuild the image automatically with chezmoi
+### Update the image and the template
 
-On a WSL MicroVM host (outside CI), `chezmoi apply` runs the `run_onchange_` script ([`run_onchange_after_openshell_image.sh.tmpl`](../src/chezmoi/run_onchange_after_openshell_image.sh.tmpl)) automatically whenever `src/openshell/images/shared/Dockerfile` or `src/openshell/images/shared/sandbox-chezmoi.toml` changes.
-It rebuilds `dotfiles-openshell-sandbox:<short-sha>` and `dotfiles-openshell-sandbox:local` from tracked files, reuses BuildKit layers and the `openshell-chezmoi` cache mount for fast incremental rebuilds, and refreshes the `dotfiles-task` Gateway template.
-The rebuild requires `docker` and `openshell` in `PATH` and is skipped when `CI` is set.
+Run this task on the MicroVM host the first time, and again when you want guests to use newer dotfiles:
 
-To opt out on a host, set `auto_rebuild_image = false` in `~/.config/chezmoi/chezmoi.toml`:
-
-```toml
-[data.openshell]
-auto_rebuild_image = false
+```sh
+mise run openshell:update-template
 ```
+
+It builds `dotfiles-openshell-sandbox:<short-sha>` and `dotfiles-openshell-sandbox:local` from the tracked files at `HEAD`, points the `dotfiles-task` template to the new image, and deletes older images with a commit tag.
+`chezmoi apply` does not build images, because a build takes minutes and slows each update. Thus the image stays the same until you run the task.
 
 Builds run locally for now because of CI build and storage constraints.
 If local rebuilds become cumbersome, update the [OpenShell image workflow](../.github/workflows/openshell-image.yml) to publish the image to GHCR instead.
