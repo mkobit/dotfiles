@@ -10,7 +10,7 @@
 {{-   if hasKey $livePermissions $key -}}
 {{-     $kept := list -}}
 {{-     range $entry := get $livePermissions $key -}}
-{{-       if not (hasPrefix "command(openshell " $entry) -}}
+{{-       if not (hasPrefix "command(openshell" $entry) -}}
 {{-         $kept = append $kept $entry -}}
 {{-       end -}}
 {{-     end -}}

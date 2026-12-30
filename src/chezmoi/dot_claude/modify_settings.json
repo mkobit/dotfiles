@@ -15,7 +15,7 @@
 {{-   if hasKey $existingPermissions $key -}}
 {{-     $kept := list -}}
 {{-     range $entry := get $existingPermissions $key -}}
-{{-       if not (hasPrefix "Bash(openshell " $entry) -}}
+{{-       if not (hasPrefix "Bash(openshell" $entry) -}}
 {{-         $kept = append $kept $entry -}}
 {{-       end -}}
 {{-     end -}}
