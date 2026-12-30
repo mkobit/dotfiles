@@ -175,6 +175,7 @@ Check out the reviewed commit in a worktree and run this command from the reposi
 Git sends only tracked files to the builder.
 The Dockerfile pins the Debian base and the Dockerfile frontend by SHA-256.
 It verifies the pinned chezmoi release with a checksum for each supported architecture.
+The image requests Python 3.14. The uv release in the mise lockfile selects the patch version.
 APT selects Debian package versions at build time, and some chezmoi externals can also change between builds.
 Review base image updates in Dependabot pull requests.
 Update the frontend pin separately. [Docker build practices](https://docs.docker.com/build/building/best-practices/)
