@@ -5,7 +5,7 @@
 Both pilots use the [repository configuration](../../.github/renovate.json) for dependency extraction and release policy.
 Each pilot also loads a checked-in global configuration that controls what Renovate can do with its token.
 The dry run uses [config.ts](config.ts) to force dry-run mode and allow the catalog helper with a read-only token.
-The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the SBX kits, the Beads pin, the Python, Bun, and Node.js runtimes, Ollama, some binary catalogs, the AI plugin pins, and the Python dependencies, and to allow no post-upgrade commands.
+The live pilot uses [config-live.json](config-live.json) to restrict publication to the uv runtime pins, the SBX kits, the Beads pin, the Python and Bun runtimes, Ollama, some binary catalogs, the AI plugin pins, and the Python dependencies, and to allow no post-upgrade commands.
 Keep these two global configurations separate so a change to the dry-run helper or its command allowlist cannot grant that helper access to the live token.
 
 ## Dry-run image
@@ -80,8 +80,8 @@ It can have 18 open PRs with the `dependencies` label.
 This limit does not stop the SBX PR.
 Keep the PR limits and the schedule out of `force` in the live config, because a forced value wins over a package rule.
 It groups the uv runtime pins and refreshes the mise lock.
-Python, Bun, and Node.js share one PR, `language runtimes`.
-Their annotations in `mise_global_tools.toml` keep each one in its release series: Python 3.14, Bun 1, and Node.js 22.
+Python and Bun share one PR, `language runtimes`.
+Their annotations in `mise_global_tools.toml` keep each one in its release series: Python 3.14 and Bun 1.
 Ollama gets its own PR.
 The Beads PR updates the project pin, the mise lock, and the [kit catalog](../chezmoi/dot_local/share/sbx-kits/beads/beads.toml).
 See [SBX kits](#sbx-kits) for the other kit pins.

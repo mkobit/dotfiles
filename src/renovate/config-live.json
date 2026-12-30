@@ -77,7 +77,7 @@
     "packageRules": [
       {
         "matchFileNames": [".mise/config.toml", "src/chezmoi/.chezmoidata/mise_global_tools.toml"],
-        "matchDepNames": ["!uv", "!astral-sh/uv", "!python", "!oven-sh/bun", "!node", "!ollama/ollama", "!github:gastownhall/beads"],
+        "matchDepNames": ["!uv", "!astral-sh/uv", "!python", "!oven-sh/bun", "!ollama/ollama", "!github:gastownhall/beads"],
         "enabled": false
       },
       {
@@ -91,7 +91,7 @@
       },
       {
         "matchFileNames": ["src/chezmoi/.chezmoidata/mise_global_tools.toml", ".sbx/kit/Dockerfile"],
-        "matchDepNames": ["python", "oven-sh/bun", "node"],
+        "matchDepNames": ["python", "oven-sh/bun"],
         "groupName": "language runtimes",
         "minimumReleaseAge": "21d",
         "minimumReleaseAgeBehaviour": "timestamp-required",

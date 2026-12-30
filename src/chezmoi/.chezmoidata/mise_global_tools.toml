@@ -14,10 +14,6 @@
   # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>1\.[0-9]{1,9}\.[0-9]{1,9})$
   version = "1.4.5"
 
-  [mise.global_tools.node]
-  # renovate: datasource=node-version depName=node extractVersion=^v(?<version>22\.[0-9]{1,9}\.[0-9]{1,9})$
-  version = "22.24.0"
-
   [mise.global_tools.uv]
   # renovate: datasource=github-releases depName=astral-sh/uv extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
   version = "0.13.13"

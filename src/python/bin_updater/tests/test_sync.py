@@ -467,7 +467,6 @@ def test_runtime_annotations_match_upstream_tags():
     expected = {
         "python": ("python-version", "python", ""),
         "bun": ("github-releases", "oven-sh/bun", "bun-v"),
-        "node": ("node-version", "node", "v"),
         "uv": ("github-releases", "astral-sh/uv", ""),
         "ollama": ("github-releases", "ollama/ollama", "v"),
     }
