@@ -150,14 +150,14 @@ installation_method = "none"
 installation_method = {{ $sbxMethod | quote }}
 
 {{- /* The host mints GitHub tokens for the guests from this App. */}}
-{{- $githubApp := dig "github_app" (dict) . }}
+{{- $githubApp := dig "ai" "agents" "sandboxes" "sbx" "github_app" (dict) . }}
 {{- $askGithubApp := and (ne $sbxMethod "none") (not (env "CI")) stdinIsATTY }}
 {{- $githubAppEnabled := dig "enabled" false $githubApp }}
 {{- if $askGithubApp }}
-{{-   $githubAppEnabled = promptBoolOnce . "github_app.enabled" "Set up a GitHub App for sandbox guests" false }}
+{{-   $githubAppEnabled = promptBoolOnce . "ai.agents.sandboxes.sbx.github_app.enabled" "Set up a GitHub App for sandbox guests" false }}
 {{- end }}
 {{- if or $askGithubApp (hasKey $githubApp "enabled") }}
-[data.github_app]
+[data.ai.agents.sandboxes.sbx.github_app]
 enabled = {{ $githubAppEnabled }}
 {{-   if $githubAppEnabled }}
 {{-     $clientID := dig "client_id" "" $githubApp }}
@@ -167,9 +167,9 @@ enabled = {{ $githubAppEnabled }}
 {{-       if not (dig "enabled" false $githubApp) }}
 {{-         warnf "Register and install your GitHub App at https://github.com/settings/apps/new before entering its IDs." }}
 {{-       end }}
-{{-       $clientID = promptStringOnce . "github_app.client_id" "GitHub App client ID" "" | trim }}
-{{-       $installationID = promptStringOnce . "github_app.installation_id" "GitHub App installation ID" "" | trim }}
-{{-       $keyFile = promptStringOnce . "github_app.key_file" "Absolute path to the GitHub App private key file" $keyFile }}
+{{-       $clientID = promptStringOnce . "ai.agents.sandboxes.sbx.github_app.client_id" "GitHub App client ID" "" | trim }}
+{{-       $installationID = promptStringOnce . "ai.agents.sandboxes.sbx.github_app.installation_id" "GitHub App installation ID" "" | trim }}
+{{-       $keyFile = promptStringOnce . "ai.agents.sandboxes.sbx.github_app.key_file" "Absolute path to the GitHub App private key file" $keyFile }}
 {{-       if not (and (regexMatch "^[A-Za-z0-9._-]+$" $clientID) (regexMatch "^[1-9][0-9]*$" $installationID) (hasPrefix "/" $keyFile)) }}
 {{-         fail "Enter a client ID, a positive installation ID, and an absolute key file path." }}
 {{-       end }}
@@ -346,17 +346,17 @@ stitch_api_key = {{ $stitchApiKey | quote }}
 
 {{- $sbxRestartOnUpdate := true -}}
 {{- if not (env "CI") -}}
-{{-   $sbxRestartOnUpdate = promptBoolOnce . "sbx.daemon.restart_on_update" "Restart Docker Sandboxes daemon automatically on sbx update (stops running sandboxes)" true -}}
+{{-   $sbxRestartOnUpdate = promptBoolOnce . "ai.agents.sandboxes.sbx.daemon.restart_on_update" "Restart Docker Sandboxes daemon automatically on sbx update (stops running sandboxes)" true -}}
 {{- end }}
-[data.sbx.daemon]
+[data.ai.agents.sandboxes.sbx.daemon]
 restart_on_update = {{ $sbxRestartOnUpdate }}
 
 {{- $sbxOAuthConfigure := false -}}
 {{- if and (ne $sbxMethod "none") (not (env "CI")) -}}
 {{-   $sbxOAuthConfigure = true -}}
 {{-   if stdinIsATTY -}}
-{{-     $sbxOAuthConfigure = promptBoolOnce . "sbx.oauth.configure" "Configure the global SBX OAuth secret for Codex (interactive browser login)" true -}}
+{{-     $sbxOAuthConfigure = promptBoolOnce . "ai.agents.sandboxes.sbx.oauth.configure" "Configure the global SBX OAuth secret for Codex (interactive browser login)" true -}}
 {{-   end -}}
 {{- end }}
-[data.sbx.oauth]
+[data.ai.agents.sandboxes.sbx.oauth]
 configure = {{ $sbxOAuthConfigure }}

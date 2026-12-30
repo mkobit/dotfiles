@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 DEST_DIR = {{ .chezmoi.destDir | toJson }}
-GLOBAL_ALLOW = set(json.loads({{ dig "sbx" "policy" "global_allow" dict . | toJson | toJson }}).values())
+GLOBAL_ALLOW = set(json.loads({{ dig "ai" "agents" "sandboxes" "sbx" "policy" "global_allow" dict . | toJson | toJson }}).values())
 
 
 def warn(message: str) -> None:

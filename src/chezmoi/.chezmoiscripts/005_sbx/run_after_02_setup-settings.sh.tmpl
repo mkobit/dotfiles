@@ -2,7 +2,7 @@
 {{- if ne $method "none" -}}
 #!/usr/bin/env bash
 {{- $sources := list -}}
-{{- range $_, $source := dig "sbx" "settings" "kit_allowed_sources" dict . -}}
+{{- range $_, $source := dig "ai" "agents" "sandboxes" "sbx" "settings" "kit_allowed_sources" dict . -}}
 {{-   $sources = append $sources $source -}}
 {{- end }}
 
@@ -38,5 +38,5 @@ apply_setting() {
 apply_setting kit.allowedSources '{{ $sources | toJson }}'
 {{- end }}
 # SBX 0.57.0 asks for a daemon restart, but it blocks new agent connections in a few seconds.
-apply_setting ssh.agentForwardingEnabled '{{ dig "sbx" "settings" "ssh_agent_forwarding" false . }}'
+apply_setting ssh.agentForwardingEnabled '{{ dig "ai" "agents" "sandboxes" "sbx" "settings" "ssh_agent_forwarding" false . }}'
 {{- end -}}

@@ -73,7 +73,7 @@ def _render(global_allow: dict[str, str], destination: Path, method: str = "gith
             file=SCRIPT,
             override_data={
                 "local": {"bin": {"sbx": {"installation_method": method}}},
-                "sbx": {"policy": {"global_allow": global_allow}},
+                "ai": {"agents": {"sandboxes": {"sbx": {"policy": {"global_allow": global_allow}}}}},
             },
         )
         .run()

@@ -151,6 +151,16 @@ def test_execute_template_variants(tmp_path: Path) -> None:
         str(tmp_path / "t.tmpl"),
     )
 
+    answers = cli.execute_template(init=True, prompt_bool={"Set it up": True}, prompt_string={"Key file": "/a b"})
+    assert answers.argv[3:] == (
+        "execute-template",
+        "--init",
+        "--promptBool",
+        "Set it up=true",
+        "--promptString",
+        "Key file=/a b",
+    )
+
     stdin_only = cli.execute_template()
     assert stdin_only.argv == ("chezmoi", "--source", str(tmp_path), "execute-template")
 
@@ -158,6 +168,9 @@ def test_execute_template_variants(tmp_path: Path) -> None:
 def test_validation_errors() -> None:
     with pytest.raises(ValueError, match="at least one target"):
         Cat(targets=())
+
+    with pytest.raises(ValueError, match="only with init"):
+        ExecuteTemplate(prompt_bool={"Set it up": True})
 
     with pytest.raises(ValueError, match="either template or file"):
         ExecuteTemplate(template="{{ . }}", file=Path("a.tmpl"))
@@ -186,6 +199,7 @@ def test_run_sync_delegates_to_subprocess(monkeypatch: pytest.MonkeyPatch) -> No
     assert captured["argv"] == ("chezmoi", "--source", "/src", "data", "--format=json")
     assert captured["kwargs"] == {
         "input": "in",
+        "stdin": None,
         "env": None,
         "cwd": None,
         "capture_output": True,

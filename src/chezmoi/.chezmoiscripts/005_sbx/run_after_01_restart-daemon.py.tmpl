@@ -1,9 +1,9 @@
 {{- $method := dig "local" "bin" "sbx" "installation_method" "none" . -}}
-{{- $restartOnUpdate := dig "sbx" "daemon" "restart_on_update" true . -}}
+{{- $restartOnUpdate := dig "ai" "agents" "sandboxes" "sbx" "daemon" "restart_on_update" true . -}}
 {{- if ne $method "none" -}}
 #!/usr/bin/env python3
 """Restart the sbx daemon when client and running server versions differ."""
-# sbx.daemon.restart_on_update: {{ $restartOnUpdate }}
+# ai.agents.sandboxes.sbx.daemon.restart_on_update: {{ $restartOnUpdate }}
 
 import json
 import os
@@ -44,7 +44,7 @@ def main() -> int:
 
     if not RESTART_ON_UPDATE:
         print(
-            "WARN: SBX daemon restart required after update (sbx.daemon.restart_on_update=false). Skipping restart.",
+            "WARN: SBX daemon restart required after update (ai.agents.sandboxes.sbx.daemon.restart_on_update=false). Skipping restart.",
             file=sys.stderr,
         )
         return 0
