@@ -3,7 +3,7 @@ FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe
 # renovate: datasource=npm depName=mise
 ARG MISE_VERSION=2026.11.15
 # renovate: datasource=github-releases depName=twpayne/chezmoi extractVersion=^v(?<version>.+)$
-ARG CHEZMOI_VERSION=2.74.0
+ARG CHEZMOI_VERSION=2.74.2
 
 ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/home/agent \
