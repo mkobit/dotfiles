@@ -20,9 +20,6 @@ openshell sandbox exec "$guest" -- sha256sum "$target"
 Pass `--no-git-ignore` with an explicit file so Git ignore rules do not omit the draft, and upload any referenced files.
 Start a fresh agent session from the guest checkout to verify discovery.
 
-For a local Codex discovery test under Landlock, pass the tracked policy [chezmoi-skills task policy](https://github.com/mkobit/dotfiles/blob/main/src/openshell/policies/chezmoi-skills/task.yaml) with `--no-auto-providers` instead of modifying live Gateway policy.
-Start Codex with `SQLITE_TMPDIR=/tmp TMPDIR=/tmp` if SQLite cannot create temporary files under the restricted policy.
-
 ## Deploy a reviewed change
 
 Update the tracked chezmoi source (and verified archive SHA-256 for upstream skills), preview host changes with `chezmoi diff`, and apply from the correct source.

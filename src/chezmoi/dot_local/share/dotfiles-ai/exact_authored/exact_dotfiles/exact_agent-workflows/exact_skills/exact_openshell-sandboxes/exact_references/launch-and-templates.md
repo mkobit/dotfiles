@@ -11,7 +11,7 @@ Create a Gateway template with `openshell sandbox template create` when tasks sh
 ```sh
 openshell sandbox template create dotfiles-task \
   --image "$image_tag" --cpu 4 --memory 4Gi \
-  --env MISE_JOBS=2 --env CODEX_HOME=/sandbox/.codex-dispatch
+  --env MISE_JOBS=2
 ```
 
 Pass `--cpu 4 --memory 4Gi` and `MISE_JOBS=2` when running `mise` or project builds inside the microVM.
@@ -29,6 +29,7 @@ For another repository, keep the steps and change these parts:
 - Keep the Beads steps and `BEADS_ACTOR` only when the repository has a `.beads` directory.
 
 Attach one provider for each layer: agent, GitHub access, and each package registry.
+The GitHub token is for one repository and expires after one hour. Never copy `~/.config/github-apps/*.pem` or a signing key into a guest.
 Start the guest with `--detach -- sleep infinity`, because a guest whose main process is finished refuses `sandbox exec`.
 
 ## Interactive terminals
@@ -41,28 +42,11 @@ openshell sandbox exec --tty --workdir "$guest_checkout" "$sandbox_name" -- /usr
 
 Press `Ctrl-P` then `Ctrl-Q` to detach without stopping the shell, and run `openshell sandbox connect "$sandbox_name"` to reattach from another terminal.
 
-## Non-interactive agent dispatch
+## Claude Code only
 
-Attach the enrolled model provider at creation time; host sign-in alone does not attach a provider.
-
-- **Codex**: Attach a provider created from `src/openshell/provider-profiles/codex-dispatch.json` (which allows REST plus the `/backend-api/codex/responses` WebSocket endpoint), isolate writable state in `CODEX_HOME=/sandbox/.codex-dispatch`, and invoke `codex -a never exec --sandbox danger-full-access --skip-git-repo-check --ephemeral --ignore-user-config`.
-- **Antigravity CLI (AGY)**: Attach the provider from `src/openshell/provider-profiles/agy-dispatch.json` with `src/openshell/policies/agents/agy.yaml` (see [Antigravity provider setup](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#provision-the-antigravity-cli-provider)) and verify a model call before calling the session ready.
-- **Claude Code**: Attach the provider from `src/openshell/provider-profiles/claude-dispatch.json` with `src/openshell/policies/agents/claude.yaml` (see [Claude Code provider setup](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#provision-the-claude-code-provider)), set `CLAUDE_CONFIG_DIR` to an empty directory in `/tmp`, and run `claude -p` with `--dangerously-skip-permissions` only in this disposable guest. Do not log in inside the guest.
-
-## Read-only dotfiles probe
-
-To inspect the dotfiles repository under a read-only `/sandbox` policy, pass a local shared image tag and put Bash history in `/tmp`:
-
-```sh
-openshell sb create --name dotfiles-dev \
-  --from "$image_tag" --cpu 4 --memory 4Gi \
-  --policy src/openshell/policies/dotfiles/github-read-only.yaml \
-  --no-auto-providers --tty -- env HISTFILE=/tmp/dotfiles-bash-history \
-  bash --noprofile --norc
-```
-
-Keep the guest isolated from the host; do not expect the guest to send data back unless the task specifies an explicit return path.
-For private dependency updates, use a source-only snapshot and the [registry policy](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#update-dependencies-in-a-private-repository).
+Use OpenShell for Claude Code. Use SBX for Codex. The Antigravity CLI has no supported guest.
+Attach `claude-dispatch` with `src/openshell/policies/agents/claude.yaml`, set `CLAUDE_CONFIG_DIR` to an empty directory in `/tmp`, and use `--dangerously-skip-permissions` only in this disposable guest.
+Do not log in inside the guest. See [Claude Code provider setup](https://github.com/mkobit/dotfiles/blob/main/docs/openshell-bootstrap.md#provision-the-claude-code-provider).
 
 ## Teardown and pruning
 
