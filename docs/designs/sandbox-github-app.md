@@ -1,19 +1,19 @@
 # GitHub App identity and token brokerage for sandboxes
 
-This document defines a runtime-neutral design for using the existing GitHub App across autonomous coding sandboxes.
-It covers **SBX `0.57.0`** and **OpenShell `0.1.12`**.
+This document defines how autonomous coding sandboxes use the existing GitHub App.
+It covers **SBX `0.57.0`**.
 See [sandbox isolation](sandbox-isolation.md) for the threat and the requirements.
 
 Status markers:
 
-- `[⚠️ UNVERIFIED]`: Not yet verified on the pinned runtime version (`OpenShell 0.1.12` or `SBX 0.57.0`).
+- `[⚠️ UNVERIFIED]`: Not yet verified on the pinned runtime version (`SBX 0.57.0`).
 - Unmarked statements are directly observed in this repository or its recorded probes.
 
 ## Goals and non-goals
 
 Goals:
 
-- Reuse the existing GitHub App (`~/.config/github-apps/mkobit-agent-dev.pem` and `~/.config/github-apps/mkobit-agent-dev.json`) for both SBX and OpenShell.
+- Reuse the existing GitHub App (`~/.config/github-apps/mkobit-agent-dev.pem` and `~/.config/github-apps/mkobit-agent-dev.json`) for SBX.
 - Keep the App private key (`.pem`) and all human signing keys outside every worker guest.
 - Give worker guests GitHub-managed `Verified` commit signatures through the App identity.
 - Separate authoring permissions from merge approval and merge execution.
@@ -28,16 +28,23 @@ Non-goals:
 The repository contains the metadata template and the host token helper for the GitHub App:
 
 - Metadata file template: [`private_mkobit-agent-dev.json.tmpl`](../../src/chezmoi/dot_config/private_github-apps/private_mkobit-agent-dev.json.tmpl).
-  On the host, `~/.config/github-apps/mkobit-agent-dev.json` (mode `0600`) contains only four non-secret fields: `client_id`, `installation_id`, `key_file`, and `secret_name`.
+  On the host, `~/.config/github-apps/mkobit-agent-dev.json` (mode `0600`) contains only three non-secret fields: `client_id`, `installation_id`, and `key_file`.
 - Private key file: `~/.config/github-apps/mkobit-agent-dev.pem` (mode `0600`, owner-only, outside the source tree).
   This design never reads, prints, copies, or commits its contents.
 - Host token mint helper: [`executable_github-app-mint-token`](../../src/chezmoi/dot_local/bin/executable_github-app-mint-token).
-  Chezmoi deploys the helper without a condition, but deploys its metadata file only on a WSL MicroVM host with `openshell.github_app.enabled` set ([`.chezmoiignore.tmpl`](../../src/chezmoi/.chezmoiignore.tmpl)). SBX use needs the same opt-in or a `--config` path.
+  Chezmoi deploys the helper without a condition, but deploys its metadata file only on a host with `github_app.enabled` set ([`.chezmoiignore.tmpl`](../../src/chezmoi/.chezmoiignore.tmpl)). Other hosts need a `--config` path.
   It validates owner-only `0600` non-symlink permissions on `key_file`, signs a short-lived RS256 App JWT in memory via `openssl`, requires `--repo` or `--repo-id` (never omitting `repository_ids`), enforces `--profile read` or `--profile author`, and prints only the `ghs_...` installation token to stdout.
-- Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/git/test_github_app_mint_token.py) and [`test_openshell_github_app_init.py`](../../tests/integration/sandboxes/test_openshell_github_app_init.py).
-- Setup: [Set up the GitHub App](../openshell-bootstrap.md#set-up-the-github-app).
+- Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/git/test_github_app_mint_token.py) and [`test_github_app_init.py`](../../tests/integration/git/test_github_app_init.py).
 
-## Runtime-neutral architecture
+### Set up the GitHub App
+
+Install the App on the repositories that need it, with Contents write, Pull requests write, and Checks read. [GitHub App settings](https://github.com/settings/apps)
+
+Save its private key as `~/.config/github-apps/mkobit-agent-dev.pem`, readable only by your user.
+Then run `chezmoi init` in a terminal, opt in to the GitHub App setup, and enter the client ID and the installation ID.
+`chezmoi apply ~/.config/github-apps` writes `mkobit-agent-dev.json`, which `github-app-mint-token` reads. It contains no secret.
+
+## Architecture
 
 The architecture separates **key custody**, **token brokerage**, and **worker execution** into three boundaries.
 No runtime-specific detail leaks into the GitHub App identity or the repository ruleset model.
@@ -46,7 +53,7 @@ No runtime-specific detail leaks into the GitHub App identity or the repository 
 flowchart LR
     subgraph Custody["Host key custody (trusted)"]
         PEM["mkobit-agent-dev.pem (mode 0600)"]
-        META["mkobit-agent-dev.json (client_id, installation_id, key_file, secret_name)"]
+        META["mkobit-agent-dev.json (client_id, installation_id, key_file)"]
     end
 
     subgraph Broker["Token broker (outside worker guests)"]
@@ -62,7 +69,6 @@ flowchart LR
 
     subgraph Worker["Disposable worker guest (untrusted)"]
         SBX["SBX 0.57.0"]
-        OS["OpenShell 0.1.12"]
     end
 
     PEM --> AUTH
@@ -71,9 +77,7 @@ flowchart LR
     SCOPE --> MINT
     MINT --> TOKEN
     TOKEN -->|"Short-lived scoped token or proxy placeholder"| SBX
-    TOKEN -->|"Gateway proxy placeholder"| OS
     SBX -->|"Authoring only: branches, commits, PRs"| RULES
-    OS -->|"Authoring only: branches, commits, PRs"| RULES
 ```
 
 Boundary rules:
@@ -85,16 +89,16 @@ Boundary rules:
 3. **Worker guest**: Each disposable task guest receives only the minimal access required for one repository and one task.
    On teardown, the guest is deleted and any in-guest token expires automatically (or is revoked explicitly).
 
-### Adapter comparison by runtime
+### Use in SBX
 
-| Concern | SBX `0.57.0` | OpenShell `0.1.12` |
-| --- | --- | --- |
-| Where `.pem` lives | Host (`~/.config/github-apps/mkobit-agent-dev.pem`, mode `0600`). Never copied into guests. | The same host file. |
-| Broker implementation | Host-side `github-app-mint-token` CLI bound through `sbx secret set github --sandbox <name> --command '<abs-path> --repo <owner/repo> --profile <read\|author>' --refresh 55m` (verified `2026-12-22`). | The same helper mints one token for the task provider. Renew it by hand after one hour (see the [runbook](../openshell-bootstrap.md#start-claude-code-for-a-task)). |
-| What the worker guest sees | Proxy placeholder (`GH_TOKEN=gho_sbxproxy...`, 40 chars); zero `ghs_` tokens in `env`. Host proxy injects the scoped installation token on `api.github.com` (verified `2026-12-22`). | OpenShell placeholder env var (`GITHUB_TOKEN`); Gateway substitutes the bearer token on allowed endpoints. |
-| Network egress enforcement | Domain-only (`github.com`, `api.github.com`) via `com.docker.sandbox/network-policy@1`. Token scope is the primary per-repo guard. | L7 host, path, HTTP method, and binary path allowlists (`enforcement: enforce`), plus token scope. |
-| Persistent denial logs after teardown | Yes (`sbx policy log <name> --json` persists after `sbx rm --force`). | No (`logs --source sandbox` returns `sandbox not found` after delete). |
-| GitHub App `Verified` commit path | Create commits via GitHub REST/GraphQL API (git data or contents API) so GitHub signs as the App identity (verified `2026-12-22`). | `[⚠️ UNVERIFIED]` Same API commit path. |
+| Concern | SBX `0.57.0` |
+| --- | --- |
+| Where `.pem` lives | Host (`~/.config/github-apps/mkobit-agent-dev.pem`, mode `0600`). Never copied into guests. |
+| Broker implementation | Host-side `github-app-mint-token` CLI bound through `sbx secret set github --sandbox <name> --command '<abs-path> --repo <owner/repo> --profile <read\|author>' --refresh 55m` (verified `2026-12-22`). |
+| What the worker guest sees | Proxy placeholder (`GH_TOKEN=gho_sbxproxy...`, 40 chars); zero `ghs_` tokens in `env`. Host proxy injects the scoped installation token on `api.github.com` (verified `2026-12-22`). |
+| Network egress enforcement | Domain-only (`github.com`, `api.github.com`) via `com.docker.sandbox/network-policy@1`. Token scope is the primary per-repo guard. |
+| Persistent denial logs after teardown | Yes (`sbx policy log <name> --json` persists after `sbx rm --force`). |
+| GitHub App `Verified` commit path | Create commits via GitHub REST/GraphQL API (git data or contents API) so GitHub signs as the App identity (verified `2026-12-22`). |
 
 ### Live SBX `0.57.0` probe evidence (`2026-12-22`)
 
@@ -184,12 +188,11 @@ Every minted token must specify:
 - `permissions`: the explicit minimal subset (`{"checks":"read","contents":"write","pull_requests":"write"}` for authoring, or `{"contents":"read","checks":"read"}` for read-only tasks).
 
 This scoping is mandatory on SBX because SBX `0.57.0` network egress rules are domain-only (`github.com`, `api.github.com`).
-On OpenShell `0.1.12`, it acts as defense in depth alongside L7 path and HTTP method rules.
 
 ### Rotation and lifetime
 
 - **Installation tokens**: Expire automatically after **1 hour** (GitHub maximum).
-  SBX runs the helper again after 55 minutes by default. OpenShell needs a manual renewal.
+  SBX runs the helper again after 55 minutes by default.
 - **App private key (`.pem`)**:
   1. Generate a new private key in the GitHub App settings page.
   2. Store the new key in the password manager and write it to an owner-only file (`0600`).
@@ -201,7 +204,7 @@ On OpenShell `0.1.12`, it acts as defense in depth alongside L7 path and HTTP me
 
 Use the narrowest control first, escalating if key exposure is suspected:
 
-1. **Single task or runaway worker**: Stop and remove the sandbox (`sbx rm --force <name>` or `openshell sandbox delete <name>`).
+1. **Single task or runaway worker**: Stop and remove the sandbox (`sbx rm --force <name>`).
    Revoke its active installation token with `DELETE /installation/token` if the broker retained it.
 2. **Compromised single repository**: Remove that repository from the App installation in GitHub settings.
 3. **Suspected `.pem` exposure**: Immediately delete the compromised private key in GitHub App settings, generate a replacement key, and inspect `sbx policy log <name> --json` and GitHub App audit logs.

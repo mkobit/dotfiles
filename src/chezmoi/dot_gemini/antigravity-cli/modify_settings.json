@@ -4,19 +4,25 @@
 {{- if .chezmoi.stdin -}}
 {{-   $config = fromJson .chezmoi.stdin -}}
 {{- end -}}
+{{- /* Remove the rules of OpenShell, which is retired, from the live file. */ -}}
+{{- $livePermissions := dig "permissions" (dict) $config -}}
+{{- range $key := list "allow" "ask" -}}
+{{-   if hasKey $livePermissions $key -}}
+{{-     $kept := list -}}
+{{-     range $entry := get $livePermissions $key -}}
+{{-       if not (hasPrefix "command(openshell " $entry) -}}
+{{-         $kept = append $kept $entry -}}
+{{-       end -}}
+{{-     end -}}
+{{-     $config = set $config "permissions" (set $livePermissions $key $kept) -}}
+{{-   end -}}
+{{- end -}}
 {{- $agyMethod := dig "local" "bin" "agy" "installation_method" "none" . -}}
 {{- if ne $agyMethod "none" -}}
 {{-   $agAllow := list -}}
 {{-   $agDeny := concat (dig "permissions" "deny" (list) $config) (dig "gemini" "permissions" "deny" (list) .) -}}
 {{-   $agAsk := concat (dig "permissions" "ask" (list) $config) (dig "gemini" "permissions" "ask" (list) .) -}}
-{{-   $commands := dict -}}
-{{-   range $feature, $featureCommands := dig "ai" "command_policy" "host_commands" (dict) . -}}
-{{-     if ne (dig "local" "bin" $feature "installation_method" "none" $) "none" -}}
-{{-       $commands = mergeOverwrite $commands (deepCopy $featureCommands) -}}
-{{-     end -}}
-{{-   end -}}
-{{-   $commands = mergeOverwrite $commands (deepCopy (dig "ai" "command_policy" "commands" (dict) .)) -}}
-{{-   range $cmd, $mode := $commands -}}
+{{-   range $cmd, $mode := dig "ai" "command_policy" "commands" (dict) . -}}
 {{-     if eq $mode "allow" -}}
 {{-       $agAllow = append $agAllow (printf "command(%s)" $cmd) -}}
 {{-     else if eq $mode "prompt" -}}

@@ -1,4 +1,4 @@
-"""Chezmoi integration for the OpenShell GitHub App setup."""
+"""Chezmoi integration for the GitHub App setup."""
 
 import json
 import os
@@ -16,14 +16,7 @@ from chezmoi_cli import ChezmoiCli
 
 CHEZMOI_SOURCE = Path(__file__).resolve().parents[3] / "src" / "chezmoi"
 APP_CONFIG = ".config/github-apps/mkobit-agent-dev.json"
-GATEWAY_CONFIG = ".config/openshell/microvm-gateway.toml"
-WSL_PLATFORM = {
-    "chezmoi": {
-        "os": "linux",
-        "arch": "amd64",
-        "kernel": {"osrelease": "5.15.0-microsoft-standard-WSL2"},
-    },
-}
+PLATFORM = {"chezmoi": {"os": "linux", "arch": "amd64"}}
 KEY_CONTENTS = "Private key test contents"
 
 
@@ -54,73 +47,38 @@ def metadata(tmp_path: Path) -> dict[str, str]:
     return {"client_id": "Iv1.example", "installation_id": "123456", "key_file": str(key)}
 
 
-@pytest.fixture
-def wsl_env(tmp_path: Path) -> dict[str, str]:
-    wslpath = tmp_path / "wslpath"
-    wslpath.write_text("#!/bin/sh\nprintf '%s\\n' '/mnt/c/Users/example'\n", encoding="utf-8")
-    wslpath.chmod(0o755)
-    return {**os.environ, "PATH": f"{tmp_path}:{os.defpath}"}
-
-
-@pytest.mark.parametrize(
-    ("microvm", "opted_in", "managed_app"),
-    [
-        pytest.param(True, True, True, id="enabled"),
-        pytest.param(True, False, False, id="declined"),
-        pytest.param(True, None, False, id="missing"),
-        pytest.param(False, True, False, id="microvm-disabled"),
-    ],
-)
-def test_github_app_managed_targets(
-    cli: ChezmoiCli,
-    tmp_path: Path,
-    metadata: dict[str, str],
-    *,
-    microvm: bool,
-    opted_in: bool | None,
-    managed_app: bool,
+@pytest.mark.parametrize(("opted_in", "managed_app"), [(True, True), (False, False), (None, False)])
+def test_github_app_managed_target(
+    cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], *, opted_in: bool | None, managed_app: bool
 ) -> None:
-    override = {
-        **WSL_PLATFORM,
-        "local": {"bin": {"openshell": {"installation_method": "github_releases", "microvm": microvm}}},
-    }
-    if opted_in is not None:
-        override["openshell"] = {"github_app": {"enabled": opted_in, **metadata}}
+    override: dict[str, object] = {} if opted_in is None else {"github_app": {"enabled": opted_in, **metadata}}
 
-    destination = tmp_path / "dest"
     managed = set(cli.managed(override_data=override).run(check=True, timeout=15).stdout.splitlines())
     assert (APP_CONFIG in managed) is managed_app
-    assert (GATEWAY_CONFIG in managed) is microvm
-
-    if microvm:
-        rendered = cli.cat(destination / GATEWAY_CONFIG, override_data=override).run(check=True, timeout=15).stdout
-        gateway = tomllib.loads(rendered)["openshell"]["gateway"]
-        assert gateway.get("enable_workspace_secrets") is (True if managed_app else None)
-        assert KEY_CONTENTS not in rendered
 
     if managed_app:
-        app_config = destination / APP_CONFIG
+        app_config = tmp_path / "dest" / APP_CONFIG
         app_config.parent.mkdir(parents=True)
         cli.apply(app_config, exclude="scripts", override_data=override).run(check=True, timeout=15)
         rendered = app_config.read_text(encoding="utf-8")
-        assert json.loads(rendered) == {**metadata, "secret_name": "github-app-key"}
+        assert json.loads(rendered) == metadata
         assert S_IMODE(app_config.stat().st_mode) == 0o600
         assert KEY_CONTENTS not in rendered
 
 
 @pytest.mark.parametrize("enabled", [True, False], ids=["enabled", "declined"])
 def test_noninteractive_init_preserves_github_app_answers(
-    cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], wsl_env: dict[str, str], *, enabled: bool
+    cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], *, enabled: bool
 ) -> None:
     config = tmp_path / "config.toml"
     expected = {"enabled": enabled, **(metadata if enabled else {})}
     config.write_text(
-        "[data.openshell.github_app]\n" + "\n".join(f"{key} = {json.dumps(value)}" for key, value in expected.items()),
+        "[data.github_app]\n" + "\n".join(f"{key} = {json.dumps(value)}" for key, value in expected.items()),
         encoding="utf-8",
     )
     seeded_data = tomllib.loads(config.read_text(encoding="utf-8"))["data"]
-    expected = seeded_data["openshell"]["github_app"]
-    override = {**WSL_PLATFORM, **seeded_data}
+    expected = seeded_data["github_app"]
+    override = {**PLATFORM, **seeded_data}
     result = subprocess.run(
         (
             *cli.execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=override).argv,
@@ -129,21 +87,20 @@ def test_noninteractive_init_preserves_github_app_answers(
         capture_output=True,
         text=True,
         timeout=15,
-        env={**wsl_env, "CI": "true"},
+        env={**os.environ, "CI": "true"},
         check=False,
     )
     assert result.returncode == 0, result.stderr
     data = tomllib.loads(result.stdout)["data"]
-    assert data["local"]["bin"]["openshell"]["microvm"] is True
-    assert data["openshell"]["github_app"] == expected
+    assert data["github_app"] == expected
     assert "github app" not in (result.stdout + result.stderr).lower()
 
 
 @pytest.mark.parametrize("enabled", [True, False], ids=["enabled", "declined"])
 def test_interactive_init_records_github_app_answer(
-    cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], wsl_env: dict[str, str], *, enabled: bool
+    cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], *, enabled: bool
 ) -> None:
-    env = {**wsl_env}
+    env = {**os.environ}
     env.pop("CI", None)
     terminal, stdin = pty.openpty()
     try:
@@ -152,10 +109,10 @@ def test_interactive_init_records_github_app_answer(
             result = subprocess.run(
                 (
                     *replace(cli, no_tty=False)
-                    .execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=WSL_PLATFORM)
+                    .execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=PLATFORM)
                     .argv,
                     "--promptBool",
-                    f"Set up a GitHub App for OpenShell guest writers={str(answer).lower()}",
+                    f"Set up a GitHub App for sandbox guests={str(answer).lower()}",
                     "--promptString",
                     f"GitHub App client ID={metadata['client_id']}",
                     "--promptString",
@@ -172,7 +129,7 @@ def test_interactive_init_records_github_app_answer(
             )
             assert result.returncode == 0, result.stderr
             config = result.stdout
-            assert tomllib.loads(config)["data"]["openshell"]["github_app"] == expected, config
+            assert tomllib.loads(config)["data"]["github_app"] == expected, config
             assert KEY_CONTENTS not in config
     finally:
         os.close(stdin)

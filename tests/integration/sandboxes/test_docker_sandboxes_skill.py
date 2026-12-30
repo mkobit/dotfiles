@@ -18,7 +18,6 @@ SKILLS_SOURCE = (
     / "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills"
 )
 SKILL_DIR = SKILLS_SOURCE / "exact_sbx-sandboxes"
-OPENSHELL_SKILL_DIR = SKILLS_SOURCE / "exact_openshell-sandboxes"
 REFERENCES_DIR = SKILL_DIR / "exact_references"
 TEMPLATES_DIR = SKILL_DIR / "exact_templates"
 DEPLOYED_SKILLS = Path(".local/share/dotfiles-ai/authored/dotfiles/agent-workflows/skills")
@@ -31,16 +30,11 @@ RETIRED_SKILLS = (
 )
 
 
-@pytest.mark.parametrize(
-    "skill_dir",
-    [SKILL_DIR, OPENSHELL_SKILL_DIR],
-    ids=["sbx-sandboxes", "openshell-sandboxes"],
-)
-def test_setup_skills_leave_command_approvals_to_central_policy(skill_dir: Path) -> None:
+def test_setup_skill_leaves_command_approvals_to_central_policy() -> None:
     """Do not grant commands from sandbox skill metadata."""
-    metadata = yaml.safe_load((skill_dir / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1])
+    metadata = yaml.safe_load((SKILL_DIR / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1])
     assert "allowed-tools" not in metadata
-    assert metadata["name"] == skill_dir.name.removeprefix("exact_")
+    assert metadata["name"] == "sbx-sandboxes"
     assert isinstance(metadata["description"], str) and metadata["description"].strip()
 
 
@@ -75,7 +69,6 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
     targets = [str(destination / DEPLOYED_SKILLS)]
     managed = json.loads(run_chezmoi(cli.managed(include="files", exclude=exclusions, format="json", path_style="all")))
     assert str(DEPLOYED_SKILLS / "sbx-sandboxes/SKILL.md") in managed
-    assert str(DEPLOYED_SKILLS / "openshell-sandboxes/SKILL.md") in managed
     assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True))
     run_chezmoi(cli.apply(*targets, exclude=exclusions))
     assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True)) == ""
@@ -247,8 +240,7 @@ def test_skill_references_document_boundaries_and_brokerage() -> None:
         assert required in delegated
 
 
-@pytest.mark.parametrize("skill_dir", [SKILL_DIR, OPENSHELL_SKILL_DIR], ids=["sbx-sandboxes", "openshell-sandboxes"])
-def test_skill_has_no_host_managed_guest_customization_paths(skill_dir: Path) -> None:
+def test_skill_has_no_host_managed_guest_customization_paths() -> None:
     """Keep guest contents wholly owned by the consuming repository."""
     prohibited = (
         "optional-host-overlays",
@@ -261,7 +253,7 @@ def test_skill_has_no_host_managed_guest_customization_paths(skill_dir: Path) ->
         "sbx.personal",
     )
 
-    for path in skill_dir.rglob("*"):
+    for path in SKILL_DIR.rglob("*"):
         if path.is_file():
             content = path.read_text(encoding="utf-8")
             for phrase in prohibited:

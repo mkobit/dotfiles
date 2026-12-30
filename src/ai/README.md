@@ -83,7 +83,7 @@ hosts = []
 [data.ai.authored_plugins.dotfiles.code-writing.skills.java-writing]
 hosts = []
 
-[data.ai.plugins.openshell.select.debug-inference]
+[data.ai.plugins.janestreet-agent-skills.select.socratic-tutor]
 hosts = []
 
 [data.ai.plugins.egm]
@@ -132,7 +132,6 @@ chezmoi deploys the sources to `~/.local/share/dotfiles-ai/authored/`, and the c
 The desktop config selects Claude Code, Codex, Grok Build, and Antigravity by default.
 [Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build).
 The dotfiles still use the `cursor` host ID and the `~/.cursor/` directory.
-The [OpenShell image config](../openshell/images/shared/sandbox-chezmoi.toml) selects Claude Code, Codex, and Antigravity.
 Antigravity registration also requires an enabled `agy` installation method.
 A plugin can replace the host list. Put a file for one host, such as `.mcp.json`, in a `<host>/` folder of the plugin.
 

@@ -194,10 +194,8 @@ def test_built_plugin_passes_native_agy_validation(machine):
     assert components["skills"] == len(list((plugin / "skills").iterdir()))
 
 
-def test_guest_configuration_has_no_cursor_content(machine):
-    # The image also selects downloads, so take only its hosts.
-    guest = tomllib.loads((REPOSITORY_ROOT / "src/openshell/images/shared/sandbox-chezmoi.toml").read_text())
-    hosts = guest["data"]["ai"]["default_hosts"]
+def test_host_that_is_not_selected_gets_no_content(machine):
+    hosts = ["claude", "codex", "antigravity"]
     lines = machine.config.read_text().splitlines()
     machine.config.write_text(
         "\n".join(
@@ -301,6 +299,6 @@ def test_init_selects_the_upstream_sources(tmp_path, choice, obsidian):
         result = cli.init().run(env={**environment, **extra})
         assert result.returncode == 0, result.stderr
     plugins = tomllib.loads(config.read_text())["data"]["ai"]["plugins"]
-    for name in ("egm", "diataxis", "janestreet-agent-skills", "openshell"):
+    for name in ("egm", "diataxis", "janestreet-agent-skills"):
         assert plugins[name]["installation_method"] == "chezmoi_external"
     assert plugins["obsidian"] == {"installation_method": obsidian}
