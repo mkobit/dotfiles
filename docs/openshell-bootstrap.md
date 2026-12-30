@@ -1,6 +1,7 @@
 # OpenShell host bootstrap and sandbox workflow
 
-This guide covers OpenShell 0.1.12 on WSL 2, which runs Claude Code in a disposable guest.
+This guide covers OpenShell 0.1.12 on WSL 2, which runs Claude Code evals in a disposable guest.
+For repository work, start Claude Code in [SBX](../.sbx/README.md#start-a-sandbox-for-a-task) instead. It needs fewer steps.
 To start a task on a host that is already set up, use the next section. The numbered sections are the host setup.
 
 ## Start Claude Code for a task
@@ -82,7 +83,7 @@ Make sure that the work you need is pushed, then remove the guest and its token:
 openshell sandbox delete "$task"; openshell provider delete "github-$task"
 ```
 
-OpenShell runs only Claude Code here. Use [SBX](../.sbx/README.md#start-a-sandbox-for-a-task) for Codex.
+OpenShell runs only Claude Code here.
 
 ## 1. Enable and install OpenShell
 

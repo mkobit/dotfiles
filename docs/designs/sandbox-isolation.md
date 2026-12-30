@@ -1,7 +1,7 @@
 # Sandbox isolation
 
 This page states what a guest must protect, and what we measured on SBX `0.57.0` and OpenShell `0.1.12`.
-For the guest that each agent uses, see [Use a guest for local agent work](../decisions/2026-12-29-guests-for-local-agent-work.md).
+For the guest that each agent uses, see [Use SBX as the only guest](../decisions/2026-12-30-sbx-as-the-only-guest.md).
 To start one, see the [SBX guide](../../.sbx/README.md) or the [OpenShell runbook](../openshell-bootstrap.md).
 
 ## Threat

@@ -7,25 +7,27 @@ sbx env run --name "$task" -- "$prompt"
 ```
 
 Set `task` to a short sandbox name, and `prompt` to the goal, the checks, and the pull request rule.
-SBX merges `~/.sbxenv.yaml` (Codex, the shared kits, and the GitHub token) with the `sbxenv.yaml` in the current directory.
+For Claude Code, add `--env-arg agent=claude`. The default agent is Codex.
+SBX merges `~/.sbxenv.yaml` (the agents, the shared kits, and the GitHub token) with the `sbxenv.yaml` in the current directory.
 If the repository has no `sbxenv.yaml`, add `--env-arg repo=owner/name`, or [add the file](#add-the-file-to-a-repository).
 Run it, or give it to the user with the values filled in. Do not add setup commands: the guest does the setup.
 
-The guest clones the repository, gets the Beads database if the repository has one, installs the mise tools, and runs Codex.
-When Codex exits, the guest releases the Beads claims that the worker still holds.
+The guest clones the repository, gets the Beads database if the repository has one, installs the mise tools, and runs the agent.
+When the agent exits, the guest releases the Beads claims that the worker still holds.
 It mounts no host files, so work that is not pushed is lost when you remove the sandbox.
 SBX shows a plan and asks for approval, because the token command runs on the host. Without a terminal, review `sbx env plan` with the same arguments, then add `--force`.
 
 | `--env-arg` | Default | Use |
 | --- | --- | --- |
+| `agent` | `codex` | `codex` or `claude` |
 | `repo` | From the repository file | Repository to clone. The token is for this repository only |
 | `access` | `author` | `author` can push and open pull requests. Use `read` for a task that changes nothing |
-| `model`, `effort` | See the file | Codex model and reasoning effort |
+| `model`, `effort` | See the file | Model and reasoning effort |
 
 Run the same command with the same name and a new prompt to give more work to the same guest.
-For an interactive Codex session, omit `-- "$prompt"`. It needs a terminal, so give the command to the user.
+For an interactive session, omit `-- "$prompt"`. It needs a terminal, so give the command to the user.
 The guest clones from GitHub, so it does not have commits or files that are only on the host.
-Claude Code has no supported membership login in SBX. Use an OpenShell guest for it.
+If Claude Code says that it is not logged in, see [the login setup](https://github.com/mkobit/dotfiles/blob/main/docs/evals/guest-logins.md#set-up-the-claude-code-login).
 
 ## Write the prompt
 
@@ -35,7 +37,7 @@ Without required checks, `gh pr merge --auto` merges immediately, before CI fini
 GitHub uses the same write permission for a push and a merge, so the token does not enforce this difference. Only the repository rules can.
 
 If the repository has a `.beads` directory, state if the worker may change Beads.
-Its actor is `codex-sbx-NAME`. If it may, tell it to close or unclaim its issue and to run `bd dolt push` at the end.
+Its actor is `AGENT-sbx-NAME`. If it may, tell it to close or unclaim its issue and to run `bd dolt push` at the end.
 The `read` profile cannot push Beads.
 
 ## Look at the work
@@ -43,7 +45,8 @@ The `read` profile cannot push Beads.
 The command prints the worker's output. The guest keeps the full conversation:
 
 ```sh
-sbx exec "$task" sh -c 'cat ~/.codex/sessions/*/*/*/*.jsonl'
+sbx exec "$task" sh -c 'cat ~/.codex/sessions/*/*/*/*.jsonl'    # Codex
+sbx exec "$task" sh -c 'cat ~/.claude/projects/*/*.jsonl'       # Claude Code
 ```
 
 ## Add the file to a repository
@@ -62,7 +65,7 @@ A repository file can run commands on the host, so read the plan before you appr
 
 ## Add a kit
 
-`~/.sbxenv.yaml` uses the kits `personal-base`, `agent-codex`, `beads`, and `python` from `~/.local/share/sbx-kits`.
+`~/.sbxenv.yaml` uses the kits `personal-base`, `agent-codex`, `agent-claude`, `beads`, and `python` from `~/.local/share/sbx-kits`.
 `dolt`, `chromium-headless`, and `xvfb-electron` are also there.
 SBX joins the `kits` lists of the two files, so list a project's extra kits in its `sbxenv.yaml`.
 If a task needs something that no kit has, make a new small kit. Do not add it to `personal-base`.

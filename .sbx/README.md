@@ -22,7 +22,7 @@ The same `./kit` mixin supports multiple agents:
 
 - `codex`: default active runner in [sbxenv.yaml](sbxenv.yaml).
 - `claude`: starts with the same mixin via `sbx create claude --kit ./.sbx/kit` or by setting `agent: claude` in a local environment file.
-  SBX `0.57.0` cannot set up a Claude membership login on the host, so this repository has no supported Claude login for SBX.
+  This built-in agent does not accept a Claude membership login. To run Claude Code, [start a sandbox for a task](#start-a-sandbox-for-a-task).
   See [membership logins in guests](../docs/evals/guest-logins.md).
 - `shell`: supported for manual debugging via `sbx create shell --kit ./.sbx/kit`.
 - `agy`: planned placeholder only until upstream login, file-binding, and file-copying issues are fixed.
@@ -46,9 +46,11 @@ sbx env run -- "$prompt"    # one task
 sbx env rm                  # remove the sandbox and its token
 ```
 
+For Claude Code, add `--env-arg agent=claude` to `sbx env run`. Both agents use the same sandbox.
+
 Add `--name NAME` to each command to use more than one sandbox.
 SBX merges [`~/.sbxenv.yaml`](../src/chezmoi/dot_sbxenv.yaml) with the repository's [`sbxenv.yaml`](../sbxenv.yaml).
-The first file has the agent, the kits, the GitHub token, and the commands that the guest runs. The second file selects the repository.
+The first file has the agents, the kits, the GitHub token, and the commands that the guest runs. The second file selects the repository.
 The guest clones from GitHub and mounts no host files, so push your work first if the guest needs it.
 The `sbx-sandboxes` skill describes the arguments, the prompt rules, and removal.
 
