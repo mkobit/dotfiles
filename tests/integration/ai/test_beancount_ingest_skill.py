@@ -673,9 +673,9 @@ SPLIT_INPUT = """\
 """
 
 
-def _run_split(source: Path, out_dir: Path) -> subprocess.CompletedProcess[str]:
+def _run_split(source: Path, out_dir: Path, *options: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SPLIT_SCRIPT), str(source), "--out-dir", str(out_dir), "--slug", "visa"],
+        [sys.executable, str(SPLIT_SCRIPT), str(source), "--out-dir", str(out_dir), "--slug", "visa", *options],
         capture_output=True,
         text=True,
         check=False,
@@ -694,13 +694,12 @@ def test_split_beancount_conserves_transactions_fingerprints_and_posting_sums(tm
     assert {path.name for path in out_dir.iterdir()} == {
         "2026-01-visa.beancount",
         "2026-02-visa.beancount",
-        "index.beancount",
     }
 
     (tmp_path / "accounts.beancount").write_text(ACCOUNTS_BEANCOUNT, encoding="utf-8")
     main = tmp_path / "main.beancount"
     main.write_text(
-        'include "accounts.beancount"\ninclude "imports/2026-visa/index.beancount"\n',
+        'include "accounts.beancount"\ninclude "imports/2026-visa/*.beancount"\n',
         encoding="utf-8",
     )
     entries, errors, _options = load_file(str(main))
@@ -739,6 +738,30 @@ def test_split_beancount_rejects_directives_that_it_would_drop(tmp_path: Path):
     assert result.returncode != 0
     assert "open Assets:Checking" in result.stderr
     assert not out_dir.exists()
+
+
+def test_split_beancount_overwrites_existing_files_only_with_force(tmp_path: Path):
+    source = tmp_path / "2026-visa.beancount"
+    source.write_text(SPLIT_INPUT, encoding="utf-8")
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    january = out_dir / "2026-01-visa.beancount"
+    february = out_dir / "2026-02-visa.beancount"
+    february.write_text(";; Later addition\n", encoding="utf-8")
+
+    refused = _run_split(source, out_dir)
+
+    assert refused.returncode != 0
+    assert "2026-02-visa.beancount" in refused.stderr
+    assert february.read_text(encoding="utf-8") == ";; Later addition\n"
+    assert not january.exists()
+
+    forced = _run_split(source, out_dir, "--force")
+
+    assert forced.returncode == 0, forced.stderr
+    assert january.is_file()
+    assert "2026-02-01" in february.read_text(encoding="utf-8")
+    assert "Later addition" not in february.read_text(encoding="utf-8")
 
 
 def test_beancount_budget_gated_off_for_local_hosts_but_authored_is_materialized(tmp_path: Path):

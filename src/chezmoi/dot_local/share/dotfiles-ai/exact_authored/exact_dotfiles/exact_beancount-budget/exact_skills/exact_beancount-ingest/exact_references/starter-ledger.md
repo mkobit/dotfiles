@@ -15,7 +15,6 @@ ledger/
 ├── imports/          # Optional: imported .beancount files
 │   ├── 2026-checking.beancount
 │   └── 2026-visa/
-│       ├── index.beancount
 │       └── 2026-01-visa.beancount
 └── receipts/         # Optional: receipt PDFs or images kept outside git
 ```
@@ -124,7 +123,7 @@ include "balances.beancount"
 
 ## Manual entries
 
-For cash or an account without a statement row, write the transaction directly in `imports/YYYY-manual.beancount` and include that file from `main.beancount`. Use the account that paid for the purchase. Record receipt metadata on the transaction so there is no pending attribution that can never match a CSV row. Use a new file such as `imports/YYYY-manual-02.beancount` for a later batch after validation.
+For cash or an account without a statement row, write the transaction directly in `imports/YYYY-manual.beancount` and include that file from `main.beancount`. Use the account that paid for the purchase. Record receipt metadata on the transaction so there is no pending attribution that can never match a CSV row. Append later batches to the current year's file and validate it again.
 
 ```beancount
 2026-01-17 * "Example shop" "Cash purchase"

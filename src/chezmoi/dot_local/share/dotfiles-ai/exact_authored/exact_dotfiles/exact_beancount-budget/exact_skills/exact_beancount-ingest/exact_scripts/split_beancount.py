@@ -5,13 +5,15 @@
 """Deterministic, conservation-checked Beancount file splitter (by month or quarter).
 
 Splits a large single-account annual `.beancount` file into cohesive monthly
-(or quarterly) files plus an `index.beancount` manifest, enforcing:
+(or quarterly) files that one glob `include` can load, enforcing:
   1. Exact transaction count conservation
   2. Exact `fingerprint:` multiset conservation
   3. Exact per-(account, currency) Decimal posting-sum conservation
 
 Usage:
-  uv run split_beancount.py <input.beancount> --out-dir <dir> --slug <slug> [--granularity month|quarter] [--dry-run]
+  uv run split_beancount.py <input.beancount> --out-dir <dir> --slug <slug> [--granularity month|quarter] [--dry-run] [--force]
+
+Stops without writing if an output file exists, unless `--force` is set.
 """
 
 from __future__ import annotations
@@ -92,6 +94,7 @@ def main() -> int:
     ap.add_argument("--slug", type=str, required=True, help="Filename slug (e.g. example-visa)")
     ap.add_argument("--granularity", choices=["month", "quarter"], default="month")
     ap.add_argument("--dry-run", action="store_true", help="Verify split plan without writing files")
+    ap.add_argument("--force", action="store_true", help="Overwrite existing output files")
     args = ap.parse_args()
 
     raw = args.input_file.read_text(encoding="utf-8")
@@ -116,27 +119,26 @@ def main() -> int:
     assert split_fps == orig_fps, "Fingerprint multiset mismatch!"
     assert split_sums == orig_sums, "Posting penny-sum mismatch!"
 
+    names = {key: f"{key}-{args.slug}.beancount" for key in sorted(buckets)}
+    existing = [name for name in names.values() if (args.out_dir / name).exists()]
+    if existing and not args.force:
+        raise SystemExit(f"ERROR: {args.out_dir} already has {', '.join(existing)}. Use --force to overwrite.")
+
     print(
         f"[OK] {args.input_file.name}: {orig_count} txns -> {len(buckets)} {args.granularity} files "
         f"(fps={sum(orig_fps.values())}, accounts_checked={len(orig_sums)})"
     )
 
-    manifest_lines = [f";; Index for {args.slug} (split from {args.input_file.name}, {orig_count} txns)\n"]
     if not args.dry_run:
         args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    for key in sorted(buckets):
+    for key, fname in names.items():
         items = buckets[key]
-        fname = f"{key}-{args.slug}.beancount"
-        manifest_lines.append(f'include "{fname}"\n')
         content = f";; {args.slug} — {key} ({len(items)} transactions)\n\n" + "\n".join(blk for _, blk in items)
         line_count = content.count("\n")
         print(f"  {fname:45s} | {len(items):4d} txns | {line_count:4d} lines")
         if not args.dry_run:
             (args.out_dir / fname).write_text(content, encoding="utf-8")
-
-    if not args.dry_run:
-        (args.out_dir / "index.beancount").write_text("".join(manifest_lines), encoding="utf-8")
 
     return 0
 
