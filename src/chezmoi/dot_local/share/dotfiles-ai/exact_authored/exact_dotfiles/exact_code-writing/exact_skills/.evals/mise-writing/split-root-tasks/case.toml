@@ -33,7 +33,7 @@ file = ".mise/conf.d/build.toml"
 key = ["tasks"]
 value = { "build:preview" = { run = "echo 'preview-ok'" } }
 
-# These commands run in a guest that has no login and no network.
+# These commands run in a guest that has no network.
 [[checks]]
 type = "guest-command"
 run = ["mise", "run", "check:format"]

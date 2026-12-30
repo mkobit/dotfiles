@@ -5,10 +5,10 @@ You set up each login one time on the host. Do not log in inside a guest.
 
 | | Codex | Claude Code | Antigravity CLI (`agy`) |
 | --- | --- | --- | --- |
-| Result, 2026-12-24 | Pass | Pass | Not tested |
-| Guest | SBX 0.57.0 | OpenShell 0.1.12 MicroVM. SBX 0.57.0 also passes, 2026-12-30 | None |
-| Agent version | 0.180.0 | 2.1.355 | |
-| Host setup | `sbx secret set openai --oauth` | [Claude Code provider](../openshell-bootstrap.md#provision-the-claude-code-provider) | |
+| Result | Pass, 2026-12-24 | Pass, 2026-12-30 | Not tested |
+| Guest | SBX 0.57.0, `codex` agent | SBX 0.57.0, `shell` agent with the `agent-claude` kit | None |
+| Agent version | 0.180.0 | 2.1.352 | |
+| Host setup | `sbx secret set openai --oauth` | [Claude Code login](#set-up-the-claude-code-login) | |
 | Login renewal | Automatic | Each year, by hand | |
 | Credential in the guest | Placeholder | Placeholder | |
 | Host home in the guest | Absent | Absent | |
@@ -17,7 +17,7 @@ You set up each login one time on the host. Do not log in inside a guest.
 | Hosts used | `chatgpt.com`, `github.com`, `mcp-gateway.docker.internal` | `api.anthropic.com` is the only permitted host | |
 
 In each passing guest, one headless turn read a file from the workspace and used a project skill.
-In a Claude Code guest, `curl` could not reach `example.com`, `github.com`, or `api.anthropic.com`, because only the `claude` program has network access.
+The Claude Code turn was the eval case `mise-writing/split-root-tasks`, which passed all checks.
 
 ## Set up the Claude Code login
 
@@ -34,7 +34,6 @@ Each SBX guest then gets a placeholder in `CLAUDE_CODE_OAUTH_TOKEN`. SBX replace
 Start Claude Code with `sbx env run --env-arg agent=claude`.
 
 On 2026-12-30, Claude Code 2.1.352 passed one task and one interactive session in a clone of this repository. A search of the guest found no real token.
-Evals still run Claude Code in OpenShell.
 
 ## Limits
 

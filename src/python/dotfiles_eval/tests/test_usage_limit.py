@@ -134,7 +134,7 @@ def test_cleanup_error_does_not_hide_usage_limit(
     [
         # The network log of SBX also fails here. It must not hide the limit.
         ("codex", "sbx", ndjson(codex_failure(CODEX_LIMIT.format("3:35 PM"))), "log"),
-        ("claude", "openshell", ndjson(claude_failure(CLAUDE_LIMIT)), ""),
+        ("claude", "sbx", ndjson(claude_failure(CLAUDE_LIMIT)), ""),
     ],
     ids=["codex", "claude"],
 )
@@ -156,7 +156,7 @@ def test_limit_in_a_guest_has_no_retry_and_removes_the_guest(
 def test_failure_after_a_rejected_request_has_a_retry(repo: Path, fake: Fake) -> None:
     failure = claude_failure("API Error: 500 Internal server error")
     # The session continued after the rejection, for example with usage credits.
-    result, _ = cli_trial(repo, "claude", "openshell", "--retries", "1", FAKE_STREAM=ndjson(REJECTED, failure))
+    result, _ = cli_trial(repo, "claude", "sbx", "--retries", "1", FAKE_STREAM=ndjson(REJECTED, failure))
 
     assert result.exit_code == 2, result.stdout + result.stderr
     assert "no more usage" not in result.stdout

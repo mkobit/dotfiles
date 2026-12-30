@@ -148,7 +148,6 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
     def __init__(self, config: C) -> None:
         super().__init__()
         self.config = config
-        # OpenShell permits 19 characters.
         self.name = f"eval-{secrets.token_hex(6)}"
         self.version: str | None = None
         # Gets the network evidence. The trial sets it to its own directory.
@@ -167,9 +166,7 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
     def create_argv(self) -> list[str]: ...
 
     @abc.abstractmethod
-    def exec_argv(
-        self, cmd: list[str], *, cwd: str | None, env: dict[str, str], stdin: bool, login_shell: bool
-    ) -> list[str]: ...
+    def exec_argv(self, cmd: list[str], *, cwd: str | None, env: dict[str, str], stdin: bool) -> list[str]: ...
 
     @abc.abstractmethod
     def delete_argv(self) -> list[str]: ...
@@ -204,11 +201,10 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         stdout: Path | None = None,
         stderr: Path | None = None,
         timeout: float = STEP_TIMEOUT,
-        login_shell: bool = True,
         limit: int | None = None,
     ) -> Completed:
         """Run a command in the guest."""
-        argv = self.exec_argv(cmd, cwd=cwd, env=env or {}, stdin=stdin is not None, login_shell=login_shell)
+        argv = self.exec_argv(cmd, cwd=cwd, env=env or {}, stdin=stdin is not None)
         done = await run_host(argv, stdin=stdin, stdout=stdout, stderr=stderr, timeout=timeout, limit=limit)
         if done.code in self.unavailable_codes:
             detail = done.stderr.decode(errors="replace").strip()
@@ -415,9 +411,9 @@ class GuestEnvironment[C: GuestConfig](SandboxEnvironment):
         if user is not None:
             raise SandboxUserUnsupportedError(f"The {self.boundary} guest reads files as its default user only")
         path = str(PurePosixPath(GUEST_WORKSPACE) / file)
-        if (await self.command(["test", "-d", path], login_shell=False)).code == 0:
+        if (await self.command(["test", "-d", path])).code == 0:
             raise IsADirectoryError(path)
-        done = await self.command(["cat", path], login_shell=False)
+        done = await self.command(["cat", path])
         if done.code:
             raise FileNotFoundError(path)
         if len(done.stdout) > SandboxEnvironmentLimits.MAX_READ_FILE_SIZE:

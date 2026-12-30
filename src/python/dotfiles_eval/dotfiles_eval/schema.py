@@ -90,7 +90,7 @@ class ResponseAbsent(ResponseCheck):
 
 
 class GuestCommand(PatternModel):
-    """A command that runs on a copy of the final workspace, in a guest with no login and no network."""
+    """A command that runs on a copy of the final workspace, in a guest with no network."""
 
     type: Literal["guest-command"]
     run: Annotated[list[Annotated[str, StringConstraints(min_length=1)]], Field(min_length=1)]

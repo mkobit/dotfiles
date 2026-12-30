@@ -15,6 +15,9 @@ SBX = ["sbx", "--no-input"]
 class SbxConfig(GuestConfig):
     # The SBX agent, which selects the image and the host login that SBX supplies.
     agent: str
+    # A directory with an SBX mixin kit.
+    kit: str | None = None
+    network: bool = True
 
 
 @sandboxenv("sbx")
@@ -31,12 +34,11 @@ class SbxEnvironment(GuestEnvironment[SbxConfig]):
     @override
     def create_argv(self) -> list[str]:
         # No workspace path, so SBX mounts nothing from the host.
-        return [*SBX, "create", self.config.agent, "--name", self.name, "--skills", "off", "--no-progress"]
+        kit = [] if self.config.kit is None else ["--kit", self.config.kit]
+        return [*SBX, "create", self.config.agent, "--name", self.name, "--skills", "off", "--no-progress", *kit]
 
     @override
-    def exec_argv(
-        self, cmd: list[str], *, cwd: str | None, env: dict[str, str], stdin: bool, login_shell: bool
-    ) -> list[str]:
+    def exec_argv(self, cmd: list[str], *, cwd: str | None, env: dict[str, str], stdin: bool) -> list[str]:
         options = ["-i"] if stdin else []
         options += ["-w", cwd] if cwd is not None else []
         options += [part for name, value in env.items() for part in ("-e", f"{name}={value}")]
@@ -67,9 +69,10 @@ class SbxEnvironment(GuestEnvironment[SbxConfig]):
 
     @override
     async def upload(self, workspace: Path) -> None:
-        await self.checked(
-            self.exec_argv(["mkdir", "-p", GUEST_ROOT], cwd=None, env={}, stdin=False, login_shell=False)
-        )
+        if not self.config.network:
+            # A kit can need the network while SBX creates the guest, so deny it here, before the files arrive.
+            await self.checked([*SBX, "policy", "deny", "network", "--sandbox", self.name, "**"])
+        await self.checked(self.exec_argv(["mkdir", "-p", GUEST_ROOT], cwd=None, env={}, stdin=False))
         await self.checked([*SBX, "cp", str(workspace), f"{self.name}:{GUEST_ROOT}/"])
         # `sbx cp` keeps the host user ID, which can differ from the agent user.
         await self.checked([*SBX, "exec", "-u", "root", self.name, "chown", "-R", "agent:agent", GUEST_ROOT])

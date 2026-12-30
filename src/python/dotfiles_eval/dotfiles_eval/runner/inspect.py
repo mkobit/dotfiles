@@ -21,7 +21,7 @@ from inspect_ai.util import EarlyStop, SandboxEnvironmentSpec, sandbox
 from dotfiles_eval import checks
 from dotfiles_eval.record import CANDIDATE, RECORD_KEY, Outcome, Tokens, TrialRecord, TurnRecord
 from dotfiles_eval.report import TrialResult, exit_status, report
-from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, commands, mocks
+from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, SbxConfig, commands, mocks
 from dotfiles_eval.runner.guest.base import on_start_error
 from dotfiles_eval.runner.host import stop_agents
 from dotfiles_eval.runner.limits import UsageLimitError, limit_behind
@@ -245,7 +245,7 @@ async def _run_trial(
     record: TrialRecord,
     trial_dir: Path,
     choice: ModelChoice,
-    command_guest: OpenShellConfig | None,
+    command_guest: SbxConfig | None,
 ) -> None:
     """Run the agent, then the commands of the checks on the files that it left."""
     if isinstance(execute, GuestTrial):
@@ -304,7 +304,7 @@ def evaluate_task(
     choice: ModelChoice = AGENT_DEFAULT,
     trials: int = 1,
     retries: int = 0,
-    command_guest: OpenShellConfig | None = None,
+    command_guest: SbxConfig | None = None,
 ) -> int:
     """Run the trials of each arm and score each final workspace inside Inspect AI.
 

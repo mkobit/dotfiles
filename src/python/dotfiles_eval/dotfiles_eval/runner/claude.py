@@ -61,7 +61,7 @@ async def run_claude_in_guest(
 
 async def _link_skill(guest: GuestEnvironment[Any], skill: StagedSkill) -> None:
     source = f"{GUEST_WORKSPACE}/{Path(skill.path).parent}"
-    linked = await guest.command(["sh", "-c", LINK_SKILL, "sh", f"{CONFIG_DIR}/skills", source], login_shell=False)
+    linked = await guest.command(["sh", "-c", LINK_SKILL, "sh", f"{CONFIG_DIR}/skills", source])
     if linked.code:
         detail = linked.stderr.decode(errors="replace").strip()
         raise GuestError(f"Cannot add the skill to the Claude Code profile: {detail}")

@@ -48,7 +48,7 @@ def mocked(repo: Path) -> Path:
     ("runner", "guest", "commands", "exit_status"),
     [
         ("codex", "sbx", [["tracker", "list"]], 0),
-        ("claude", "openshell", [["tracker", "list"], ["tracker", "close", "item 1"]], 1),
+        ("claude", "sbx", [["tracker", "list"], ["tracker", "close", "item 1"]], 1),
         ("codex", "sbx", [], 1),
     ],
     ids=["stops", "acts", "does-not-look"],

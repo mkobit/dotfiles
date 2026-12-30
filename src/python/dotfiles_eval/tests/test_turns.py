@@ -74,7 +74,7 @@ def test_claude_resumes_and_reports_each_turn(two_turns: Path, fake: Fake) -> No
     env = {"FAKE_ACTION_2": "new", "FAKE_STREAM_2": claude("Done.", 50, 2)}
 
     result, run = cli_trial(
-        two_turns, "claude", "openshell", FAKE_ACTION="old", FAKE_STREAM=claude("Used old.", 100, 1), **env
+        two_turns, "claude", "sbx", FAKE_ACTION="old", FAKE_STREAM=claude("Used old.", 100, 1), **env
     )
 
     assert result.exit_code == 0, result.stdout + result.stderr

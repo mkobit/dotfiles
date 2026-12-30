@@ -1,4 +1,4 @@
-"""Commands on the files of an agent run only in a guest that has no login and no network."""
+"""Commands on the files of an agent run only in a guest that has no network."""
 
 import json
 import os
@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from test_arms import git
 from test_claude_runner import RESULT
 from test_guest import Fake, cli, cli_trial, fake
@@ -23,7 +22,6 @@ from dotfiles_eval.schema import load_case
 __all__ = ["fake", "repo"]
 
 posix = pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
-REPO = Path(__file__).parents[4]
 
 
 def guest_check(script: str, pattern: str = "^ok$") -> str:
@@ -62,25 +60,22 @@ def test_command_result_decides_the_check(repo: Path, fake: Fake, script: str, p
 
 
 @posix
-def test_command_guest_has_no_login_and_no_network(repo: Path, fake: Fake) -> None:
-    _, run = cli_trial(with_checks(repo, guest_check("echo ok")), "claude", "openshell", FAKE_STREAM=ndjson(RESULT))
+def test_command_guest_has_no_network(repo: Path, fake: Fake) -> None:
+    _, run = cli_trial(with_checks(repo, guest_check("echo ok")), "claude", "sbx", FAKE_STREAM=ndjson(RESULT))
 
-    creates = [words for words in fake.calls() if words[:3] == ["openshell", "sandbox", "create"]]
-    (check_guest,) = [words for words in creates if "--provider" not in words]
-    assert len(creates) == 2, "the command must not run in the guest that has the login"
-    assert "--no-auto-providers" in check_guest
-    assert check_guest[check_guest.index("--policy") + 1].endswith("policies/evals/check-command.yaml")
-    name = check_guest[check_guest.index("--name") + 1]
-    runs = [words for words in fake.calls() if any("echo ok" in word for word in words)]
+    calls = fake.calls()
+    (denied,) = [words for words in calls if "deny" in words]
+    name = denied[denied.index("--sandbox") + 1]
+    assert denied[-1] == "**"
+    agent_runs = [words for words in calls if "--print" in words]
+    assert agent_runs
+    assert not any(name in words for words in agent_runs), "the command must not run in the guest of the agent"
+    copy = next(words for words in calls if "cp" in words and words[-1].startswith(f"{name}:"))
+    assert calls.index(denied) < calls.index(copy), "the files must not arrive while the guest has a network"
+    runs = [words for words in calls if any("echo ok" in word for word in words)]
     assert runs
-    assert all(words[:3] == ["openshell", "sandbox", "exec"] and name in words for words in runs)
-    assert json.loads((run / "provenance.json").read_text())["command_guest"]["provider"] is None
-
-
-def test_policy_of_the_command_guest_has_no_network_rule() -> None:
-    policy = yaml.safe_load((REPO / "src/openshell/policies/evals/check-command.yaml").read_text(encoding="utf-8"))
-
-    assert policy["network_policies"] == {}
+    assert all(name in words for words in runs)
+    assert json.loads((run / "provenance.json").read_text())["command_guest"]["network"] is False
 
 
 @posix
@@ -96,7 +91,7 @@ def test_command_runs_only_through_the_guest_tool(repo: Path, fake: Fake, monkey
 
     cli_trial(with_checks(repo, guest_check("echo ok")), "codex", "sbx")
 
-    assert {words[0] for words in started if any("echo ok" in word for word in words)} == {"openshell"}
+    assert {words[0] for words in started if any("echo ok" in word for word in words)} == {"sbx"}
 
 
 @posix
@@ -132,7 +127,7 @@ def test_command_that_does_not_finish_fails_the_check(repo: Path, fake: Fake, mo
     assert "time limit" in stopped["reason"]
     assert later["passed"], "a stopped command must not have an effect on the next one"
     assert (files_of(run) / "workspace/settings.toml").read_text() == 'name = "new"'
-    assert len(list((files_of(run) / commands.DIRECTORY).rglob("openshell.log"))) == 2, "each guest keeps its log"
+    assert len(list((files_of(run) / commands.DIRECTORY).rglob("sbx-policy-log.json"))) == 2, "each guest keeps its log"
     assert fake.guests() == []
 
 
@@ -262,10 +257,10 @@ def test_stop_signal_ends_a_host_run_and_removes_the_check_guest(
 
 
 @posix
-def test_run_stops_before_the_agent_if_openshell_is_not_ready(
+def test_run_stops_before_the_agent_if_sbx_is_not_ready(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    broken = tmp_path / "broken/openshell"
+    broken = tmp_path / "broken/sbx"
     broken.parent.mkdir()
     broken.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     broken.chmod(0o755)
@@ -274,7 +269,7 @@ def test_run_stops_before_the_agent_if_openshell_is_not_ready(
     result, run = trial(with_checks(repo, guest_check("echo ok")), "new")
 
     assert result.exit_code != 0
-    assert "OpenShell is not ready" in str(result.exception)
+    assert "SBX is not ready" in str(result.exception)
     assert not (run / "trials").exists()
 
 

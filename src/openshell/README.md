@@ -1,6 +1,6 @@
 # OpenShell files
 
-OpenShell runs Claude Code evals in a disposable guest, and will be removed. See [Use SBX as the only guest](../../docs/decisions/2026-12-30-sbx-as-the-only-guest.md) for the reason, and the [runbook](../../docs/openshell-bootstrap.md) for the commands.
+OpenShell has no use now, and will be removed. See [Use SBX as the only guest](../../docs/decisions/2026-12-30-sbx-as-the-only-guest.md) for the reason, and the [runbook](../../docs/openshell-bootstrap.md) for the commands.
 Docker and OpenShell read these files from the checkout. Chezmoi does not deploy them.
 
 - `images/shared/`: the guest image and its chezmoi configuration.

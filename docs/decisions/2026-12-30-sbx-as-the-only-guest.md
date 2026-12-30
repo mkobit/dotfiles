@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | Codex | SBX | `sbx env run` |
 | Claude Code | SBX | `sbx env run --env-arg agent=claude`, after the [login setup](../evals/guest-logins.md#set-up-the-claude-code-login) |
-| Claude Code evals | OpenShell, until they pass in SBX | [Eval guide](../openshell-bootstrap.md) |
+| Codex and Claude Code evals | SBX. A Claude Code case passed on 2026-12-30 | [Eval guide](../evals/run-skill-eval.md#guest-trials) |
 | Antigravity CLI (`agy`) | Host | `agy` |
 
 These rules do not change: [clone in the guest, mount no host files](2026-12-29-guests-for-local-agent-work.md#decision), and keep model logins on the host.
