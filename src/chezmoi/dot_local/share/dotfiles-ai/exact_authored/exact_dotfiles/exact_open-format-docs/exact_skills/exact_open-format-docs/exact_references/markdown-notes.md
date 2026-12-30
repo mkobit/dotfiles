@@ -59,10 +59,16 @@ related:
 
 - Use the offset in effect on the timestamp's own date, not today's. For `America/Chicago`, use `-06:00` in standard time (`"2026-12-30T08:08:35-06:00"`) and `-05:00` in daylight time (`"2026-07-01T08:08:35-05:00"`).
 - Quote the value. Some YAML parsers, such as `js-yaml`, convert an unquoted timestamp to a `Date` and lose the original offset.
-- **Accepted trade-off:** Obsidian ignores the offset when it displays a Date & time property ([Obsidian Forum #67142](https://forum.obsidian.md/t/67142)). An edit in the Properties UI or through `processFrontMatter` can rewrite the value as offset-free local time ([#65537](https://forum.obsidian.md/t/65537)). Most notes are created and curated by agents, so the vault accepts this risk. Vault validation reports missing offsets, and cursor-based curation sweeps repair them.
+- **Accepted trade-off:** Obsidian ignores the offset when it displays a Date & time property ([Obsidian Forum #67142](https://forum.obsidian.md/t/67142)). An edit in the Properties UI or through `processFrontMatter` can rewrite the value as offset-free local time ([#65537](https://forum.obsidian.md/t/65537)). Most notes are created and curated by agents, so the vault accepts this risk. Vault validation reports missing offsets in `.automations/reports/vault-validation.json`, and cursor-based curation sweeps repair them.
 - To repair an offset-free value, keep its local date and time and append the offset for the vault's time zone on that date.
 - Filenames stay offset-free (Section 2), because Windows does not allow colons in filenames.
 
 ## 4. Obsidian file formats
 
 For file syntax and examples, use the available `obsidian-markdown`, `obsidian-bases`, or `json-canvas` skill or consult the public format documentation. Apply the vault schema to your changes.
+
+## 5. Machine-generated files and archives
+
+- Put machine-generated reports in `.automations/reports/`.
+- Move superseded or retired originals to `.automations/curation-archive/<YYYY-MM-DDTHH-MM-SS>/` instead of deleting them.
+- Do not index or normalize notes in folders that start with `.`. Obsidian ignores these folders, so their files stay out of search, links, and Bases.
