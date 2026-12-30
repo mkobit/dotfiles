@@ -44,7 +44,8 @@ Keep these files in the external ledger root (see [references/starter-ledger.md]
 - `imports/` — new monthly or account `.beancount` files.
 - `receipts/` — optional PDFs or images.
 
-For brokerage accounts, lots, dividends, and capital gains, see [references/investments.md](references/investments.md).
+For entries without a statement row, resale payouts, and receipt attribution fields, see [the starter ledger](references/starter-ledger.md).
+For brokerage accounts, lots, dividends, capital gains, and market prices, see [the investment guide](references/investments.md).
 
 ## Accounts, metadata, tags, and links
 
@@ -53,6 +54,7 @@ For brokerage accounts, lots, dividends, and capital gains, see [references/inve
 - Attach these metadata keys to imported transactions:
   - `source:` — provenance path or URL. The CSV converter uses the statement filename without its directory. Reject embedded credentials, `..` path traversal, and secret query parameters (`token`, `api_key`, `access_token`, `sig`, `signature`, `auth`, `credential`, `key`, `pass`, `password`, `secret`).
   - `receipt:` — relative path to a receipt file in the external ledger root, when available.
+  - `url:` — private HTTPS link to the order or receipt, when available. Use links without credentials, secret parameters, or path traversal.
   - `order_id:` — merchant order or invoice identifier, when available.
   - `fingerprint:` — deterministic 16-hex-character SHA-256 prefix over `source_account|date|amount:.2f|currency|payee|narration` to detect cross-file duplicates without suppressing legitimate same-value transactions.
   - `attribution:` — `"attributions/<id>.json"` when an attribution matches.
@@ -85,7 +87,7 @@ Use [scripts/csv_to_beancount.py](scripts/csv_to_beancount.py) as the stdlib-onl
 - **Exact row-count conservation**: `len(rows) == expected_rows` and `len(blocks) == len(rows)`.
 - **Exact penny-sum conservation**: `sum(amounts) == expected_sum` and split penny-sum equals `-row.amount`.
 - **Header whitespace handling**: Use `skipinitialspace=True` and `.strip()` on header keys and cell values (bank CSVs often put spaces after commas).
-- **Attribution matching**: Match absolute amount and currency. Match unique exact dates first. For a row without an exact candidate, consider receipts within three calendar days on either side, excluding receipts already matched. Leave ambiguous attributions unlinked and use the configured fallback account.
+- **Attribution matching**: Match the amount and currency. Compare absolute amounts by default and compare signed amounts for signed splits. Match unique exact dates first. For a row without an exact candidate, consider receipts within three calendar days on either side, excluding receipts already matched. Leave ambiguous attributions unlinked and use the configured fallback account.
 - **Fail loud**: Raise on missing or unparseable dates, amounts, or unrecognized actions. Never silently skip rows or default missing numeric fields to `0`.
 
 ## Real-world gotchas and safety rules

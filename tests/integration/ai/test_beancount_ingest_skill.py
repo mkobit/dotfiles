@@ -33,6 +33,9 @@ option "operating_currency" "USD"
 2025-01-01 open Expenses:Food:Groceries USD
 2025-01-01 open Expenses:Shopping USD
 2025-01-01 open Expenses:Uncategorized USD
+2025-01-01 open Income:Sales USD
+2025-01-01 open Expenses:Fees USD
+2025-01-01 open Expenses:Shipping USD
 """
 
 
@@ -117,8 +120,12 @@ def test_csv_to_beancount_has_pep723_header_and_valid_beancount_output(tmp_path)
                 "currency": "USD",
                 "merchant": "Example Grocer",
                 "category": "Expenses:Food:Groceries",
+                "note": 'Household items and "produce"\nfor the week',
+                "tags": ["groceries", "home.weekly"],
+                "links": ["order-example-1"],
                 "receipt": 'receipts/order "copy"\\scan.pdf',
                 "order_id": 'order "42"\\A',
+                "url": "https://example.test/mail/?view=order#inbox/example",
                 "splits": [
                     {"account": "Expenses:Food:Groceries", "amount": "32.50"},
                     {"account": "Expenses:Shopping", "amount": "10.00"},
@@ -156,9 +163,172 @@ def test_csv_to_beancount_has_pep723_header_and_valid_beancount_output(tmp_path)
     assert purchase.meta["receipt"] == 'receipts/order "copy"\\scan.pdf'
     assert purchase.meta["order_id"] == 'order "42"\\A'
     assert purchase.meta["source"] == "statement.csv"
+    assert purchase.meta["url"] == "https://example.test/mail/?view=order#inbox/example"
+    assert purchase.tags == {"groceries", "home.weekly"}
+    assert purchase.links == {"order-example-1"}
+    assert purchase.narration == 'Weekly order — Household items and "produce" for the week'
+    without_attribution = mod.convert_csv(csv_path, source_account="Assets:Checking")
+    assert re.findall(r'fingerprint: "[0-9a-f]{16}"', first) == re.findall(
+        r'fingerprint: "[0-9a-f]{16}"', without_attribution
+    )
     assert transfer.meta["source"] == "statement.csv"
     assert "receipt" not in transfer.meta
     assert "order_id" not in transfer.meta
+
+
+def _write_payout(tmp_path, **details):
+    statement = tmp_path / "statement.csv"
+    statement.write_text(
+        "date,payee,narration,amount,currency\n2026-01-15,Example Marketplace,Net payout,95.00,USD\n",
+        encoding="utf-8",
+    )
+    attrs_dir = tmp_path / "attributions"
+    attrs_dir.mkdir()
+    (attrs_dir / "payout.json").write_text(
+        json.dumps(
+            {
+                "id": "payout",
+                "date": "2026-01-15",
+                "amount": "95.00",
+                "currency": "USD",
+                "merchant": "Example Marketplace",
+                "category": "Income:Sales",
+                **details,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return statement, attrs_dir
+
+
+@pytest.mark.parametrize(
+    ("details", "expected_postings"),
+    [
+        pytest.param(
+            {
+                "split_mode": "signed",
+                "splits": [
+                    {"account": "Income:Sales", "amount": "-120.00"},
+                    {"account": "Expenses:Fees", "amount": "15.00"},
+                    {"account": "Expenses:Shipping", "amount": "10.00"},
+                ],
+            },
+            [("Income:Sales", "-120.00"), ("Expenses:Fees", "15.00"), ("Expenses:Shipping", "10.00")],
+            id="signed-net-payout",
+        ),
+        pytest.param(
+            {"splits": [{"account": "Income:Sales", "amount": "95.00"}]},
+            [("Income:Sales", "-95.00")],
+            id="legacy-credit-positive-split",
+        ),
+        pytest.param(
+            {"splits": [{"account": "Income:Sales", "amount": "-95.00"}]},
+            [("Income:Sales", "-95.00")],
+            id="legacy-credit-negative-split",
+        ),
+    ],
+)
+def test_csv_payout_postings_balance(tmp_path, details, expected_postings):
+    statement, attrs_dir = _write_payout(tmp_path, **details)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(CSV_SCRIPT),
+            str(statement),
+            "Assets:Checking",
+            "--attributions-dir",
+            str(attrs_dir),
+            "--expected-rows",
+            "1",
+            "--expected-sum",
+            "95.00",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+    ledger = tmp_path / "check.beancount"
+    ledger.write_text(ACCOUNTS_BEANCOUNT + "\n" + result.stdout, encoding="utf-8")
+    entries, errors, _ = load_file(str(ledger))
+    assert errors == []
+    (transaction,) = [entry for entry in entries if isinstance(entry, Transaction)]
+    assert [(posting.account, posting.units.number, posting.units.currency) for posting in transaction.postings] == [
+        ("Assets:Checking", Decimal("95.00"), "USD"),
+        *((account, Decimal(amount), "USD") for account, amount in expected_postings),
+    ]
+
+
+def test_csv_signed_attribution_only_matches_rows_with_same_sign(tmp_path):
+    statement, attrs_dir = _write_payout(
+        tmp_path, split_mode="signed", splits=[{"account": "Income:Sales", "amount": "-95.00"}]
+    )
+    statement.write_text(
+        "date,payee,narration,amount,currency\n"
+        "2026-01-15,Example Retailer,Purchase,-95.00,USD\n"
+        "2026-01-16,Example Marketplace,Net payout,95.00,USD\n",
+        encoding="utf-8",
+    )
+    mod = _load_csv_module()
+    output = mod.convert_csv(statement, "Assets:Checking", attributions_dir=attrs_dir)
+    ledger = tmp_path / "check.beancount"
+    ledger.write_text(ACCOUNTS_BEANCOUNT + "\n" + output, encoding="utf-8")
+    entries, errors, _ = load_file(str(ledger))
+    assert errors == []
+    purchase, payout = [entry for entry in entries if isinstance(entry, Transaction)]
+    assert "attribution" not in purchase.meta
+    assert payout.meta["attribution"] == "attributions/payout.json"
+
+
+@pytest.mark.parametrize(
+    ("details", "error"),
+    [
+        pytest.param(
+            {"split_mode": "signed", "splits": [{"account": "Income:Sales", "amount": "-94.99"}]},
+            "Split penny-sum mismatch",
+            id="signed-splits-off-by-one-cent",
+        ),
+        pytest.param(
+            {
+                "split_mode": "signed",
+                "splits": [
+                    {"account": "Income:Sales", "amount": "-100.005"},
+                    {"account": "Expenses:Fees", "amount": "5.005"},
+                ],
+            },
+            "Signed split amounts must be whole cents",
+            id="signed-splits-with-fractional-cents",
+        ),
+        pytest.param({"tags": ["two words"]}, "Invalid tags", id="invalid-tag"),
+        pytest.param({"links": "^already-prefixed"}, "Invalid links", id="invalid-link"),
+        pytest.param({"url": "javascript:example"}, "Invalid attribution url", id="non-https-url"),
+        pytest.param({"url": "https://example-user@example.test"}, "Invalid attribution url", id="url-userinfo"),
+        pytest.param({"url": "https://example.test/?%54oken=example"}, "Invalid attribution url", id="url-token"),
+        pytest.param(
+            {"url": "https://example.test/#access_token=example"}, "Invalid attribution url", id="url-fragment"
+        ),
+        pytest.param(
+            {"url": "https://example.test/#access_token=example&return_to=/order?view=example"},
+            "Invalid attribution url",
+            id="url-fragment-with-query-delimiter",
+        ),
+        pytest.param(
+            {"url": "https://example.test/?X-Goog-Signature=example"},
+            "Invalid attribution url",
+            id="signed-cloud-url",
+        ),
+        pytest.param({"url": "https://example.test:bad/order"}, "Invalid attribution url", id="url-port"),
+        pytest.param({"url": "https://example.test/%2e%2e/order"}, "Invalid attribution url", id="url-traversal"),
+    ],
+)
+def test_csv_rejects_invalid_attribution_details(tmp_path, details, error):
+    statement, attrs_dir = _write_payout(tmp_path, **details)
+    mod = _load_csv_module()
+    with pytest.raises(ValueError, match=error) as failure:
+        mod.convert_csv(statement, "Assets:Checking", attributions_dir=attrs_dir)
+    if "url" in details:
+        assert details["url"] not in str(failure.value)
 
 
 @pytest.mark.parametrize(
@@ -300,6 +470,7 @@ def test_csv_to_beancount_cli_subprocess(tmp_path):
                 "currency": "USD",
                 "merchant": "Example Grocer",
                 "category": "Expenses:Food:Groceries",
+                "url": "https://example.test/mail/#inbox/example",
             }
         ),
         encoding="utf-8",
@@ -331,8 +502,12 @@ def test_csv_to_beancount_cli_subprocess(tmp_path):
 
     ledger_path = tmp_path / "check.beancount"
     ledger_path.write_text(ACCOUNTS_BEANCOUNT + "\n" + result.stdout, encoding="utf-8")
-    _entries, errors, _options = load_file(str(ledger_path))
+    entries, errors, _options = load_file(str(ledger_path))
     assert errors == []
+    (transaction,) = [entry for entry in entries if isinstance(entry, Transaction)]
+    assert transaction.meta["source"] == "statement.csv"
+    assert transaction.meta["url"] == "https://example.test/mail/#inbox/example"
+    assert "receipt" not in transaction.meta
 
 
 def test_csv_to_beancount_rejects_row_count_and_sum_mismatch(tmp_path):
