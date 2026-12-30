@@ -26,7 +26,7 @@ Use these defaults when writing Obsidian vault notes or creating a Base view. Fo
     - `tags`: Lowercase slash-hierarchical facets without `#` (e.g., `software/architecture`, `making/3d-printing`), keeping top-level prefixes controlled.
   - **High-cardinality identifiers, provenance, and typed links** (unbounded, used for search, traceability, and graph edges):
     - `aliases`: Canonical timestamp-free title(s).
-    - `meta.created`: Local ISO timestamp (`YYYY-MM-DDTHH:MM:SS`).
+    - `meta.created` (and `meta.updated`, `meta.generated.at`, and `meta.verified.at` when present): Quoted ISO 8601 local time with an explicit numeric UTC offset (`"YYYY-MM-DDTHH:MM:SS±HH:MM"`). See [Timestamp offsets](#timestamp-offsets).
     - `meta.provenance`: `surface` (for example, `web`, `cli`, or `editor`), optional `run_id` for scheduled automations, and optional `model` only when explicitly verified from runtime metadata (never guess or fabricate a model version).
     - `source:` (`title`, `url`, `author`) for web clippings, articles, papers, or imported docs.
     - Top-level typed link predicates: `related`, `part_of`, `derived_from`, `references`, `supersedes` (quoted `"[[wikilinks]]"`).
@@ -41,7 +41,7 @@ aliases:
 tags:
   - example/reference
 meta:
-  created: 2025-01-01T09:00:00
+  created: "2025-01-01T09:00:00-06:00"
   kind: concept
   lifecycle: evergreen
   authorship: ai
@@ -54,6 +54,14 @@ related:
   - "[[2025-01-01T09-01-00 Related note|Embedded database comparison]]"
 ---
 ```
+
+### Timestamp offsets
+
+- Use the offset in effect on the timestamp's own date, not today's. For `America/Chicago`, use `-06:00` in standard time (`"2026-12-30T08:08:35-06:00"`) and `-05:00` in daylight time (`"2026-07-01T08:08:35-05:00"`).
+- Quote the value. Some YAML parsers, such as `js-yaml`, convert an unquoted timestamp to a `Date` and lose the original offset.
+- **Accepted trade-off:** Obsidian ignores the offset when it displays a Date & time property ([Obsidian Forum #67142](https://forum.obsidian.md/t/67142)). An edit in the Properties UI or through `processFrontMatter` can rewrite the value as offset-free local time ([#65537](https://forum.obsidian.md/t/65537)). Most notes are created and curated by agents, so the vault accepts this risk. Vault validation reports missing offsets, and cursor-based curation sweeps repair them.
+- To repair an offset-free value, keep its local date and time and append the offset for the vault's time zone on that date.
+- Filenames stay offset-free (Section 2), because Windows does not allow colons in filenames.
 
 ## 4. Obsidian file formats
 
