@@ -7,7 +7,7 @@ ARG CHEZMOI_VERSION=2.74.2
 # renovate: datasource=github-releases depName=astral-sh/uv extractVersion=^(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 ARG UV_VERSION=0.13.13
 # renovate: datasource=python-version depName=python extractVersion=^(?<version>3\.14\.[0-9]{1,9})$
-ARG PYTHON_VERSION=3.14.10
+ARG PYTHON_VERSION=3.14.11
 
 ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/home/agent \
