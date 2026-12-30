@@ -36,7 +36,7 @@ The token scope is the control for writes.
 ## SSH agent forwarding
 
 SBX forwards the host SSH agent by default to a guest whose kit requests it. A guest can then sign with the host keys.
-[`settings.toml`](../../src/chezmoi/.chezmoidata/sbx/settings.toml) turns this off, and `chezmoi apply` applies it.
+[`settings.toml`](../../src/chezmoi/.chezmoidata/ai/agents/sandboxes/sbx/settings.toml) turns this off, and `chezmoi apply` applies it.
 A probe on 2026-12-25 showed that a guest then has no agent socket.
 
 SBX cannot read this setting without a Docker sign-in. On a signed-out host, `chezmoi apply` shows a warning and forwarding stays on.

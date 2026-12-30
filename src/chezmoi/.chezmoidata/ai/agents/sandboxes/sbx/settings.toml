@@ -1,8 +1,8 @@
-[sbx.settings]
+[ai.agents.sandboxes.sbx.settings]
 # A guest with agent access can sign with each key in the host SSH agent.
 ssh_agent_forwarding = false
 
-[sbx.settings.kit_allowed_sources]
+[ai.agents.sandboxes.sbx.settings.kit_allowed_sources]
 docker_hub = "docker.io/"
 github_docker = "github.com/docker/"
 # Track native SBX AGY support at https://github.com/docker/sbx-releases/issues/197.

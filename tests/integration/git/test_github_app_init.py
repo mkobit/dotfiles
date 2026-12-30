@@ -6,6 +6,7 @@ import pty
 import shutil
 import subprocess
 import tomllib
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from pathlib import Path
 from stat import S_IMODE
@@ -15,9 +16,14 @@ import pytest
 from chezmoi_cli import ChezmoiCli
 
 CHEZMOI_SOURCE = Path(__file__).resolve().parents[3] / "src" / "chezmoi"
+CONFIG_TEMPLATE = CHEZMOI_SOURCE / ".chezmoi.toml.tmpl"
 APP_CONFIG = ".config/github-apps/mkobit-agent-dev.json"
 PLATFORM = {"chezmoi": {"os": "linux", "arch": "amd64"}}
 KEY_CONTENTS = "Private key test contents"
+
+
+def _app_data(app: Mapping[str, object]) -> dict[str, object]:
+    return {"ai": {"agents": {"sandboxes": {"sbx": {"github_app": app}}}}}
 
 
 @pytest.fixture
@@ -47,11 +53,19 @@ def metadata(tmp_path: Path) -> dict[str, str]:
     return {"client_id": "Iv1.example", "installation_id": "123456", "key_file": str(key)}
 
 
+@pytest.fixture
+def terminal() -> Iterator[int]:
+    controller, terminal = pty.openpty()
+    yield terminal
+    os.close(terminal)
+    os.close(controller)
+
+
 @pytest.mark.parametrize(("opted_in", "managed_app"), [(True, True), (False, False), (None, False)])
 def test_github_app_managed_target(
     cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], *, opted_in: bool | None, managed_app: bool
 ) -> None:
-    override: dict[str, object] = {} if opted_in is None else {"sbx": {"github_app": {"enabled": opted_in, **metadata}}}
+    override: dict[str, object] = {} if opted_in is None else _app_data({"enabled": opted_in, **metadata})
 
     managed = set(cli.managed(override_data=override).run(check=True, timeout=15).stdout.splitlines())
     assert (APP_CONFIG in managed) is managed_app
@@ -68,69 +82,39 @@ def test_github_app_managed_target(
 
 @pytest.mark.parametrize("enabled", [True, False], ids=["enabled", "declined"])
 def test_noninteractive_init_preserves_github_app_answers(
-    cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], *, enabled: bool
+    cli: ChezmoiCli, metadata: dict[str, str], *, enabled: bool
 ) -> None:
-    config = tmp_path / "config.toml"
     expected = {"enabled": enabled, **(metadata if enabled else {})}
-    config.write_text(
-        "[data.sbx.github_app]\n" + "\n".join(f"{key} = {json.dumps(value)}" for key, value in expected.items()),
-        encoding="utf-8",
-    )
-    seeded_data = tomllib.loads(config.read_text(encoding="utf-8"))["data"]
-    expected = seeded_data["sbx"]["github_app"]
-    override = {**PLATFORM, **seeded_data}
-    result = subprocess.run(
-        (
-            *cli.execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=override).argv,
-            "--stdinisatty=false",
-        ),
-        capture_output=True,
-        text=True,
-        timeout=15,
-        env={**os.environ, "CI": "true"},
-        check=False,
-    )
+    result = cli.execute_template(
+        file=CONFIG_TEMPLATE,
+        init=True,
+        override_data={**PLATFORM, **_app_data(expected)},
+    ).run(stdin=subprocess.DEVNULL, env={**os.environ, "CI": "true"}, timeout=15)
     assert result.returncode == 0, result.stderr
-    data = tomllib.loads(result.stdout)["data"]
-    assert data["sbx"]["github_app"] == expected
+    assert tomllib.loads(result.stdout)["data"]["ai"]["agents"]["sandboxes"]["sbx"]["github_app"] == expected
     assert "github app" not in (result.stdout + result.stderr).lower()
 
 
 @pytest.mark.parametrize("enabled", [True, False], ids=["enabled", "declined"])
 def test_interactive_init_records_github_app_answer(
-    cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], *, enabled: bool
+    cli: ChezmoiCli, metadata: dict[str, str], terminal: int, *, enabled: bool
 ) -> None:
-    env = {**os.environ}
-    env.pop("CI", None)
-    terminal, stdin = pty.openpty()
-    try:
-        for answer in (enabled, not enabled):
-            expected = {"enabled": answer, **(metadata if answer else {})}
-            result = subprocess.run(
-                (
-                    *replace(cli, no_tty=False)
-                    .execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=PLATFORM)
-                    .argv,
-                    "--promptBool",
-                    f"Set up a GitHub App for SBX guests={str(answer).lower()}",
-                    "--promptString",
-                    f"GitHub App client ID={metadata['client_id']}",
-                    "--promptString",
-                    f"GitHub App installation ID={metadata['installation_id']}",
-                    "--promptString",
-                    f"Absolute path to the GitHub App private key file={metadata['key_file']}",
-                ),
-                stdin=stdin,
-                capture_output=True,
-                text=True,
-                timeout=15,
-                env=env,
-                check=False,
-            )
-            assert result.returncode == 0, result.stderr
-            config = result.stdout
-            assert tomllib.loads(config)["data"]["sbx"]["github_app"] == expected, config
-            assert KEY_CONTENTS not in config
-    finally:
-        os.close(stdin)
-        os.close(terminal)
+    result = (
+        replace(cli, no_tty=False)
+        .execute_template(
+            file=CONFIG_TEMPLATE,
+            init=True,
+            prompt_bool={"Set up a GitHub App for sandbox guests": enabled},
+            prompt_string={
+                "GitHub App client ID": metadata["client_id"],
+                "GitHub App installation ID": metadata["installation_id"],
+                "Absolute path to the GitHub App private key file": metadata["key_file"],
+            },
+            override_data=PLATFORM,
+        )
+        .run(stdin=terminal, env={key: value for key, value in os.environ.items() if key != "CI"}, timeout=15)
+    )
+    assert result.returncode == 0, result.stderr
+    expected = {"enabled": enabled, **(metadata if enabled else {})}
+    assert tomllib.loads(result.stdout)["data"]["ai"]["agents"]["sandboxes"]["sbx"]["github_app"] == expected
+    assert KEY_CONTENTS not in result.stdout

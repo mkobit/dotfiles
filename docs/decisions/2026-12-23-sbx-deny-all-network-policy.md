@@ -8,7 +8,7 @@ Most tasks need only a model API, GitHub, and package registries.
 ## Decision
 
 Set the global policy to `deny-all`. Each kit declares the hosts that it needs.
-`run_after_04_setup-network-policy.py.tmpl` removes each global network rule that `sbx.policy.global_allow` does not declare.
+`run_after_04_setup-network-policy.py.tmpl` removes each global network rule that `ai.agents.sandboxes.sbx.policy.global_allow` does not declare.
 The list is empty here. An overlay can add hosts.
 
 The script does not use `sbx policy reset`, because a reset restarts the daemon and stops all sandboxes.

@@ -38,6 +38,13 @@ def _comma_option(flag: str, value: tuple[str, ...] | str | None) -> tuple[str, 
     return (f"{flag}={joined}",) if joined else ()
 
 
+def _key_value_options(flag: str, values: Mapping[str, bool] | Mapping[str, str] | None) -> tuple[str, ...]:
+    if values is None:
+        return ()
+    texts = {key: value if isinstance(value, str) else str(value).lower() for key, value in values.items()}
+    return tuple(argument for key, text in texts.items() for argument in (flag, f"{key}={text}"))
+
+
 def _override_data_args(override_data: OverrideData | None) -> tuple[str, ...]:
     if override_data is None:
         return ()
@@ -114,17 +121,21 @@ class Diff:
 
 @dataclass(frozen=True, slots=True)
 class ExecuteTemplate:
-    """Model for ``chezmoi execute-template``."""
+    """Model for ``chezmoi execute-template``. The prompt answers use the prompt text as the key."""
 
     template: str | None = None
     file: Path | str | None = None
     init: bool = False
     with_stdin: bool = False
     override_data: OverrideData | None = None
+    prompt_bool: Mapping[str, bool] | None = None
+    prompt_string: Mapping[str, str] | None = None
 
     def __post_init__(self) -> None:
         if self.template is not None and self.file is not None:
             raise ValueError("ExecuteTemplate accepts either template or file, not both")
+        if not self.init and (self.prompt_bool is not None or self.prompt_string is not None):
+            raise ValueError("ExecuteTemplate answers prompts only with init")
 
     def to_args(self) -> tuple[str, ...]:
         """Serialize this subcommand to CLI arguments."""
@@ -136,6 +147,8 @@ class ExecuteTemplate:
             *_optional_flag("--file", enabled=self.file is not None),
             *_optional_flag("--init", enabled=self.init),
             *_optional_flag("--with-stdin", enabled=self.with_stdin),
+            *_key_value_options("--promptBool", self.prompt_bool),
+            *_key_value_options("--promptString", self.prompt_string),
             *_override_data_args(self.override_data),
             *positional,
         )
@@ -306,6 +319,8 @@ class ChezmoiCli:
         init: bool = False,
         with_stdin: bool = False,
         override_data: OverrideData | None = None,
+        prompt_bool: Mapping[str, bool] | None = None,
+        prompt_string: Mapping[str, str] | None = None,
     ) -> ChezmoiInvocation:
         """Build an ``execute-template`` invocation."""
         return self.command(
@@ -315,6 +330,8 @@ class ChezmoiCli:
                 init=init,
                 with_stdin=with_stdin,
                 override_data=override_data,
+                prompt_bool=prompt_bool,
+                prompt_string=prompt_string,
             )
         )
 
@@ -394,6 +411,7 @@ class ChezmoiInvocation:
         self,
         *,
         input: str | None = None,
+        stdin: int | None = None,
         env: Mapping[str, str] | None = None,
         cwd: Path | str | None = None,
         check: bool = False,
@@ -403,6 +421,7 @@ class ChezmoiInvocation:
         return subprocess.run(
             self.argv,
             input=input,
+            stdin=stdin,
             env=env,
             cwd=cwd,
             capture_output=True,

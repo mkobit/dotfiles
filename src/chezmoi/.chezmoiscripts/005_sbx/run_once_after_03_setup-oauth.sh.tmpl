@@ -1,5 +1,5 @@
 {{- $method := dig "local" "bin" "sbx" "installation_method" "none" . -}}
-{{- $configure := dig "sbx" "oauth" "configure" false . -}}
+{{- $configure := dig "ai" "agents" "sandboxes" "sbx" "oauth" "configure" false . -}}
 {{- if and (ne $method "none") $configure -}}
 #!/usr/bin/env bash
 set -euo pipefail

@@ -15,7 +15,7 @@ from chezmoi_cli import ChezmoiCli
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CHEZMOI_SOURCE = REPO_ROOT / "src" / "chezmoi"
 SBX_CATALOG = CHEZMOI_SOURCE / ".chezmoidata" / "bin" / "sbx.toml"
-SBX_SETTINGS_CATALOG = CHEZMOI_SOURCE / ".chezmoidata" / "sbx" / "settings.toml"
+SBX_SETTINGS_CATALOG = CHEZMOI_SOURCE / ".chezmoidata/ai/agents/sandboxes/sbx/settings.toml"
 SBX_RESTART_SCRIPT = CHEZMOI_SOURCE / ".chezmoiscripts" / "005_sbx" / "run_after_01_restart-daemon.py.tmpl"
 SBX_SETTINGS_SCRIPT = CHEZMOI_SOURCE / ".chezmoiscripts" / "005_sbx" / "run_after_02_setup-settings.sh.tmpl"
 SBX_OAUTH_SCRIPT = CHEZMOI_SOURCE / ".chezmoiscripts" / "005_sbx" / "run_once_after_03_setup-oauth.sh.tmpl"
@@ -31,6 +31,11 @@ LEGACY_TARGETS = (
     ".local/share/sbx/mixins/mise/spec.yaml",
     ".local/share/sbx/sandboxes/agy/spec.yaml",
 )
+
+
+def _sbx_data(settings: dict[str, object]) -> dict[str, object]:
+    """Nest SBX settings below the ``ai`` key of the chezmoi data."""
+    return {"agents": {"sandboxes": {"sbx": settings}}}
 
 
 def test_sbx_release_catalog_defines_checksums():
@@ -87,7 +92,7 @@ def _run_rendered_sbx_restart_script(
         SBX_RESTART_SCRIPT,
         {
             "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
-            "sbx": sbx_data,
+            "ai": _sbx_data(sbx_data),
         },
         destination=tmp_path,
     )
@@ -190,7 +195,7 @@ def test_sbx_settings_catalog_declares_complete_approved_kit_source_list():
     with SBX_SETTINGS_CATALOG.open("rb") as catalog_file:
         catalog = tomllib.load(catalog_file)
 
-    assert catalog["sbx"]["settings"]["kit_allowed_sources"] == {
+    assert catalog["ai"]["agents"]["sandboxes"]["sbx"]["settings"]["kit_allowed_sources"] == {
         "docker_hub": "docker.io/",
         "github_docker": "github.com/docker/",
     }
@@ -200,11 +205,7 @@ def test_sbx_settings_script_renders_only_when_enabled():
     disabled = _render_sbx_settings_script(
         {
             "local": {"bin": {"sbx": {"installation_method": "none"}}},
-            "sbx": {
-                "settings": {
-                    "kit_allowed_sources": {"docker_hub": "docker.io/"},
-                }
-            },
+            "ai": _sbx_data({"settings": {"kit_allowed_sources": {"docker_hub": "docker.io/"}}}),
         }
     )
 
@@ -271,7 +272,7 @@ def test_sbx_restart_script_skips_daemon_restart_when_disabled(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert calls == ["version --json"]
-    assert "sbx.daemon.restart_on_update=false" in result.stderr
+    assert "ai.agents.sandboxes.sbx.daemon.restart_on_update=false" in result.stderr
 
 
 def test_sbx_restart_script_is_noop_when_versions_match(tmp_path):
@@ -291,11 +292,7 @@ def test_sbx_settings_script_skips_when_sbx_is_unavailable(tmp_path):
     rendered = _render_sbx_settings_script(
         {
             "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
-            "sbx": {
-                "settings": {
-                    "kit_allowed_sources": {"docker_hub": "docker.io/"},
-                }
-            },
+            "ai": _sbx_data({"settings": {"kit_allowed_sources": {"docker_hub": "docker.io/"}}}),
         },
         destination=tmp_path,
     )
@@ -550,7 +547,7 @@ def test_sbx_installed_cli_version(host, chezmoi_data):
 @pytest.mark.chezmoi_installation("local.bin.sbx", methods={"github_releases"})
 def test_sbx_installed_kit_allowed_sources(host, chezmoi_data):
     """Check that SBX uses the kit sources declared in chezmoi data."""
-    expected_sources = chezmoi_data["sbx"]["settings"]["kit_allowed_sources"]
+    expected_sources = chezmoi_data["ai"]["agents"]["sandboxes"]["sbx"]["settings"]["kit_allowed_sources"]
     result = host.run("sbx settings get kit.allowedSources")
     assert result.rc == 0, f"Unable to read SBX kit.allowedSources: {result.stderr}"
     assert json.loads(result.stdout) == [expected_sources[key] for key in sorted(expected_sources)]
@@ -658,7 +655,7 @@ def test_sbx_oauth_init_defaults(tmp_path):
             )
             .run(env=env, check=True)
         )
-        return tomllib.loads(initialized.stdout)["data"]["sbx"]["oauth"]["configure"]
+        return tomllib.loads(initialized.stdout)["data"]["ai"]["agents"]["sandboxes"]["sbx"]["oauth"]["configure"]
 
     assert init_with_env({"CI": "1"}) is False
     assert init_with_env({"CI": None}) is True
@@ -676,7 +673,7 @@ def test_sbx_oauth_init_defaults(tmp_path):
 def test_sbx_oauth_script_renders_only_when_opted_in(method, configure):
     override: dict[str, object] = {"local": {"bin": {"sbx": {"installation_method": method}}}}
     if configure is not None:
-        override["sbx"] = {"oauth": {"configure": configure}}
+        override["ai"] = _sbx_data({"oauth": {"configure": configure}})
     rendered = _render_sbx_oauth_script(override)
     assert rendered.returncode == 0, rendered.stderr
     assert rendered.stdout == ""
@@ -690,7 +687,7 @@ def test_sbx_oauth_script_passes_shellcheck(tmp_path):
     rendered = _render_sbx_oauth_script(
         {
             "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
-            "sbx": {"oauth": {"configure": True}},
+            "ai": _sbx_data({"oauth": {"configure": True}}),
         },
         destination=tmp_path,
     )
@@ -708,7 +705,7 @@ def _run_sbx_oauth_script(
     rendered = _render_sbx_oauth_script(
         {
             "local": {"bin": {"sbx": {"installation_method": "github_releases"}}},
-            "sbx": {"oauth": {"configure": True}},
+            "ai": _sbx_data({"oauth": {"configure": True}}),
         },
         destination=tmp_path,
     )
