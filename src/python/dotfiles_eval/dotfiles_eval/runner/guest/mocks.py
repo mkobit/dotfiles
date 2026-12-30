@@ -23,7 +23,7 @@ async def install(guest: GuestEnvironment[Any], mocks: list[Mock]) -> None:
     for command in sorted({mock.command for mock in mocks}):
         path = f"{MOCK_ROOT}/bin/{command}"
         await guest.write_file(path, STUB.read_text(encoding="utf-8"))
-        done = await guest.command(["chmod", "755", path], login_shell=False)
+        done = await guest.command(["chmod", "755", path])
         if done.code:
             raise GuestError(f"Cannot make {path} executable in {guest.name}")
     guest.agent_prefix = ["sh", "-c", 'PATH="$0:$PATH" exec "$@"', f"{MOCK_ROOT}/bin"]
@@ -31,7 +31,7 @@ async def install(guest: GuestEnvironment[Any], mocks: list[Mock]) -> None:
 
 async def collect(guest: GuestEnvironment[Any], run_dir: Path) -> list[MockCall]:
     """Save the calls in the run directory and return them. The guest content is untrusted."""
-    done = await guest.command(["cat", f"{MOCK_ROOT}/{CALLS_NAME}"], login_shell=False)
+    done = await guest.command(["cat", f"{MOCK_ROOT}/{CALLS_NAME}"])
     if done.code:
         raise GuestError(f"Cannot read the calls to mocked commands from {guest.name}")
     try:

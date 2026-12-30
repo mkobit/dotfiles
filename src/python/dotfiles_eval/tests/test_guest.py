@@ -1,12 +1,10 @@
-"""Guest trials with fake `sbx` and `openshell` tools. No test needs a real guest or a model."""
+"""Guest trials with a fake `sbx` tool. No test needs a real guest or a model."""
 
-import io
 import json
 import os
 import signal
 import subprocess
 import sys
-import tarfile
 import time
 from collections.abc import Awaitable, Callable
 from itertools import pairwise
@@ -22,8 +20,7 @@ from dotfiles_eval.main import app
 from dotfiles_eval.record import StagedSkill, TrialRecord
 from dotfiles_eval.runner import Arm, GuestTrial, evaluate_task
 from dotfiles_eval.runner.codex import run_codex_in_guest
-from dotfiles_eval.runner.guest import GuestEnvironment, GuestError, OpenShellConfig, SbxConfig
-from dotfiles_eval.runner.guest.openshell import extract_workspace
+from dotfiles_eval.runner.guest import GuestEnvironment, SbxConfig
 from dotfiles_eval.runner.turn import Turn
 
 __all__ = ["repo"]
@@ -31,18 +28,17 @@ __all__ = ["repo"]
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
 
 SECRET = "host-only-value"
-# One script acts as `sbx` and `openshell`. A guest is a directory that stands for `/tmp/eval`.
+# The fake `sbx`. A guest is a directory that stands for `/tmp/eval`.
 FAKE_TOOL = f"""\
 #!{sys.executable}
-import json, os, shutil, subprocess, sys, tarfile, time
+import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 
-tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 root = Path(os.environ["FAKE_ROOT"])
 faults = os.environ.get("FAKE_FAULTS", "").split(",")
 with (root / "calls.jsonl").open("a") as calls:
-    calls.write(json.dumps([tool, *args]) + "\\n")
+    calls.write(json.dumps(["sbx", *args]) + "\\n")
 
 def fail(step, code=1):
     if step in faults:
@@ -53,7 +49,7 @@ def guest(name):
     path = root / "guests" / name
     if not path.is_dir():
         print("sandbox not found", file=sys.stderr)
-        raise SystemExit(125 if tool == "sbx" else 1)
+        raise SystemExit(125)
     return path
 
 def mark(name):
@@ -123,13 +119,6 @@ def run(name, command):
         return
     if command[1:] == ["--version"]:
         print({{"codex": "codex-cli 1.0.0", "claude": "2.0.0 (Claude Code)"}}[command[0]])
-    elif command[0] == "tar":
-        if "fifo" in faults:
-            os.mkfifo(box / "workspace" / "pipe")
-        fail("copy-out")
-        # The host tar can lack the GNU options that the guest tar has.
-        with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
-            archive.add(box / "workspace", arcname="workspace")
     elif command[0] in ("codex", "claude"):
         fail("exec", 125)
         agent(box, command)
@@ -138,62 +127,36 @@ def local(spec):
     name, path = spec.split(":", 1)
     return guest(name) / path.removeprefix("/tmp/eval").strip("/")
 
-if tool == "sbx":
-    assert args.pop(0) == "--no-input"
-    verb = args.pop(0)
-    if verb == "version":
-        print("sbx version v9.9.9 abc (build 1)")
-    elif verb == "create":
-        create(args[args.index("--name") + 1])
-    elif verb == "exec":
-        while args[0].startswith("-"):
-            args = args[1:] if args[0] == "-i" else args[2:]
-        run(args[0], args[1:])
-    elif verb == "cp":
-        source, target = args
-        if ":" in target:
-            fail("copy-in")
-            shutil.copytree(source, local(target) / Path(source).name, symlinks=True)
-        else:
-            fail("copy-out")
-            found = local(source)
-            if found.is_symlink():
-                os.symlink(os.readlink(found), target)
-            else:
-                shutil.copytree(found, target, symlinks=True)
-    elif verb == "rm":
-        delete(args[-1])
-    elif verb == "ls":
-        names()
-    elif verb == "policy":
-        fail("log")
-        blocked = [{{"host": "example.com:443", "reason": "default deny", "count": 2}}]
-        print(json.dumps({{"allowed": [], "blocked": blocked}}))
-else:
-    if args == ["--version"]:
-        print("openshell 8.8.8")
-    elif args[0] == "logs":
-        print("[1.0] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/bin/claude(3) -> api.example:443")
-        print("[2.0] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED example.com [reason:dns]")
-        print("[3.0] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(7) -> example.com:443 [policy:-] "
-              "[reason:policy_denied]")
+assert args.pop(0) == "--no-input"
+verb = args.pop(0)
+if verb == "version":
+    print("sbx version v9.9.9 abc (build 1)")
+elif verb == "create":
+    create(args[args.index("--name") + 1])
+elif verb == "exec":
+    while args[0].startswith("-"):
+        args = args[1:] if args[0] == "-i" else args[2:]
+    run(args[0], args[1:])
+elif verb == "cp":
+    source, target = args
+    if ":" in target:
+        fail("copy-in")
+        shutil.copytree(source, local(target) / Path(source).name, symlinks=True)
     else:
-        verb = args[1]
-        rest = args[4:]
-        if verb == "create":
-            create(args[args.index("--name") + 1])
-        elif verb == "upload":
-            fail("copy-in")
-            flag, name, source, target = rest
-            assert flag == "--no-git-ignore" and target == "/tmp/eval"
-            shutil.copytree(source, guest(name) / Path(source).name, symlinks=True)
-        elif verb == "exec":
-            split = rest.index("--")
-            run(rest[1], rest[split + 1:])
-        elif verb == "delete":
-            delete(args[-1])
-        elif verb == "list":
-            names()
+        fail("copy-out")
+        found = local(source)
+        if found.is_symlink():
+            os.symlink(os.readlink(found), target)
+        else:
+            shutil.copytree(found, target, symlinks=True)
+elif verb == "rm":
+    delete(args[-1])
+elif verb == "ls":
+    names()
+elif verb == "policy" and args[0] == "log":
+    fail("log")
+    blocked = [{{"host": "example.com:443", "reason": "default deny", "count": 2}}]
+    print(json.dumps({{"allowed": [], "blocked": blocked}}))
 """
 
 
@@ -214,10 +177,9 @@ class Fake:
         self.root = root
         bin_dir = root / "bin"
         bin_dir.mkdir(parents=True)
-        for name in ("sbx", "openshell"):
-            tool = bin_dir / name
-            tool.write_text(FAKE_TOOL, encoding="utf-8")
-            tool.chmod(0o755)
+        tool = bin_dir / "sbx"
+        tool.write_text(FAKE_TOOL, encoding="utf-8")
+        tool.chmod(0o755)
         # The guest images have the GNU tool, but macOS does not.
         limit = bin_dir / "timeout"
         limit.write_text(FAKE_TIMEOUT, encoding="utf-8")
@@ -351,11 +313,8 @@ def test_stop_signal_removes_the_guest(
     "args",
     [
         ("--runner", "agy", "--guest", "sbx"),
-        ("--runner", "agy", "--guest", "openshell"),
-        ("--runner", "codex", "--guest", "openshell"),
         ("--runner", "claude"),
-        ("--runner", "claude", "--guest", "sbx"),
-        ("--runner", "claude", "--guest", "openshell", "--effort", "none"),
+        ("--runner", "claude", "--guest", "sbx", "--effort", "none"),
         ("--runner", "codex", "--guest", "sbx", "--login"),
     ],
 )
@@ -394,13 +353,6 @@ def staged_run(tmp_path: Path) -> Path:
     return run
 
 
-def openshell_spec(run: Path) -> SandboxEnvironmentSpec:
-    config = OpenShellConfig(
-        run_dir=str(run), gateway="gate", image="image:local", provider="login", policy="/policy.yaml"
-    )
-    return SandboxEnvironmentSpec("openshell", config)
-
-
 Execute = Callable[[GuestEnvironment[Any], Turn, TrialRecord], Awaitable[None]]
 
 
@@ -415,64 +367,6 @@ def guest_trial(run: Path, spec: SandboxEnvironmentSpec, execute: Execute, trial
     )
 
 
-async def claude(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
-    """Stand for the Claude Code adapter."""
-    record.agent_version = await guest.output(["claude", "--version"])
-    done = await guest.command(["claude"], stdin=turn.prompt.encode(), timeout=30)
-    assert done.code == 0
-    (turn.trial_dir / "response.txt").write_text("Done.", encoding="utf-8")
-
-
-def test_openshell_trial_uses_the_given_settings(tmp_path: Path, fake: Fake) -> None:
-    run = staged_run(tmp_path)
-
-    assert guest_trial(run, openshell_spec(run), claude) == 0
-
-    calls = fake.calls()
-    create = next(call for call in calls if call[1:3] == ["sandbox", "create"])
-    options = dict(pairwise(create))
-    assert (options["-g"], options["--from"]) == ("gate", "image:local")
-    assert (options["--provider"], options["--policy"]) == ("login", "/policy.yaml")
-    assert "--no-auto-providers" in create
-    assert len(options["--name"]) <= 19, "OpenShell rejects a longer name"
-    assert SECRET not in json.dumps(calls)
-    assert fake.guests() == []
-    record = record_of(run)
-    assert (record["outcome"], record["boundary"], record["boundary_version"]) == ("pass", "openshell", "8.8.8")
-    assert record["denied_requests"] == [
-        {"host": "example.com", "reason": "dns", "count": 1},
-        {"host": "example.com:443", "reason": "policy_denied", "count": 1},
-    ]
-    assert (files_of(run) / "openshell.log").exists()
-
-
-@pytest.mark.parametrize(
-    ("faults", "error"),
-    [
-        ("create", "fake create failure"),
-        ("copy-in", "fake copy-in failure"),
-        ("copy-out", "fake copy-out failure"),
-        ("fifo", "special file"),
-    ],
-)
-def test_openshell_failure_removes_the_guest(
-    tmp_path: Path,
-    fake: Fake,
-    monkeypatch: pytest.MonkeyPatch,
-    capfd: pytest.CaptureFixture[str],
-    faults: str,
-    error: str,
-) -> None:
-    monkeypatch.setenv("FAKE_FAULTS", faults)
-    run = staged_run(tmp_path)
-
-    assert guest_trial(run, openshell_spec(run), claude) == 2
-
-    assert error in capfd.readouterr().err
-    assert fake.guests() == []
-    assert all((trial / "workspace/settings.toml").exists() for trial in run.glob("trials/*"))
-
-
 async def broken(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
     raise RuntimeError("adapter defect")
 
@@ -480,10 +374,14 @@ async def broken(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) 
 def test_adapter_error_removes_the_guest(tmp_path: Path, fake: Fake) -> None:
     run = staged_run(tmp_path)
 
-    assert guest_trial(run, openshell_spec(run), broken) == 2
+    assert guest_trial(run, codex_spec(run), broken) == 2
 
     assert "adapter defect" in record_of(run)["error"]
     assert fake.guests() == []
+
+
+def codex_spec(run: Path) -> SandboxEnvironmentSpec:
+    return SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex"))
 
 
 def codex_trial(run: Path, *, timeout: int = 30, trials: int = 1) -> int:
@@ -493,7 +391,7 @@ def codex_trial(run: Path, *, timeout: int = 30, trials: int = 1) -> int:
     async def codex(guest: GuestEnvironment[Any], turn: Turn, record: TrialRecord) -> None:
         await run_codex_in_guest(guest, turn, skill=skill, record=record, timeout=timeout)
 
-    return guest_trial(run, SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(run), agent="codex")), codex, trials)
+    return guest_trial(run, codex_spec(run), codex, trials)
 
 
 @pytest.mark.parametrize(
@@ -564,47 +462,3 @@ def test_codex_timeout_in_a_guest_keeps_the_partial_record(
     assert "codex exec did not finish in 1 seconds" in record["error"]
     assert (record["tool_calls"], record["final_response"]) == (3, "Done.")
     assert fake.guests() == []
-
-
-@pytest.mark.parametrize(
-    "members",
-    [
-        [("workspace/../escape", None)],
-        [("/workspace/escape", None)],
-        [("elsewhere", None)],
-        [("workspace/link", "/tmp"), ("workspace/link/escape", None)],
-    ],
-    ids=["parent", "absolute", "other-root", "through-a-link"],
-)
-def test_archive_from_a_guest_cannot_write_outside(tmp_path: Path, members: list[tuple[str, str | None]]) -> None:
-    archive = tmp_path / "workspace.tar"
-    with tarfile.open(archive, "w") as tar:
-        for name, link in members:
-            info = tarfile.TarInfo(name)
-            if link is None:
-                tar.addfile(info, io.BytesIO())
-            else:
-                info.type, info.linkname = tarfile.SYMTYPE, link
-                tar.addfile(info)
-
-    with pytest.raises((GuestError, OSError)):
-        extract_workspace(archive, tmp_path / "out")
-
-    assert not (tmp_path / "escape").exists()
-    assert not Path("/tmp/escape").exists()
-
-
-def test_archive_keeps_links_and_execute_permission(tmp_path: Path) -> None:
-    source = tmp_path / "source/workspace"
-    source.mkdir(parents=True)
-    (source / "run.sh").write_text("#!/bin/sh\n")
-    (source / "run.sh").chmod(0o755)
-    (source / "link").symlink_to("/etc/passwd")
-    archive = tmp_path / "workspace.tar"
-    with tarfile.open(archive, "w") as tar:
-        tar.add(source, arcname="workspace")
-
-    extract_workspace(archive, tmp_path / "out")
-
-    assert os.access(tmp_path / "out/workspace/run.sh", os.X_OK)
-    assert os.readlink(tmp_path / "out/workspace/link") == "/etc/passwd"

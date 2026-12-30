@@ -25,19 +25,16 @@ from dotfiles_eval.runner import (
     agy,
     evaluate,
 )
-from dotfiles_eval.runner.guest import OpenShellConfig
+from dotfiles_eval.runner.guest import SbxConfig
 from dotfiles_eval.schema import CommandCheck, CommandOrder, PortableCase, ResponseCheck, load_case
 
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
 CODEX_CATALOG = "src/chezmoi/.chezmoidata/bin/codex.toml"
 AUTHORED_PLUGINS = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
-# The host setup in docs/openshell-bootstrap.md makes these.
-OPENSHELL_GATEWAY = "openshell-microvm"
-OPENSHELL_IMAGE = "dotfiles-openshell-sandbox:local"
-CLAUDE_PROVIDER = "claude-dispatch"
-CLAUDE_POLICY = "src/openshell/policies/agents/claude.yaml"
-COMMAND_POLICY = "src/openshell/policies/evals/check-command.yaml"
+CLAUDE_KIT = "src/chezmoi/dot_local/share/sbx-kits/agent-claude"
+# This kit supplies Mise.
+COMMAND_KIT = "src/chezmoi/dot_local/share/sbx-kits/personal-base"
 # Values of --compare that are not a revision.
 WITHOUT_SKILL = "without-skill"
 SAME = "same"
@@ -199,33 +196,29 @@ def hash_package(directory: Path) -> dict[str, str]:
     }
 
 
-def _openshell_guest(repo: Path, run: Path, policy: str, provider: str | None) -> OpenShellConfig:
-    return OpenShellConfig(
-        run_dir=str(run),
-        gateway=OPENSHELL_GATEWAY,
-        image=OPENSHELL_IMAGE,
-        provider=provider,
-        policy=str(repo / policy),
-    )
+def _agent_guest(repo: Path, run: Path, runner: RunnerKind) -> SbxConfig:
+    if runner is RunnerKind.CLAUDE:
+        # The claude workload of SBX rejects a membership token.
+        return SbxConfig(run_dir=str(run), agent="shell", kit=str(repo / CLAUDE_KIT))
+    return SbxConfig(run_dir=str(run), agent=runner.value)
 
 
-def _describe_guest(config: OpenShellConfig) -> dict[str, object]:
-    policy = Path(config.policy).read_bytes()
-    return config.model_dump(mode="json", exclude={"run_dir", "policy"}) | {
-        "policy_sha256": hashlib.sha256(policy).hexdigest()
-    }
-
-
-def _command_guest(repo: Path, run: Path) -> OpenShellConfig:
+def _command_guest(repo: Path, run: Path) -> SbxConfig:
     """Return the settings of the guest for `guest-command` checks. Fail now, not after the agent used its limit."""
     try:
-        command("openshell", "sandbox", "list", "-g", OPENSHELL_GATEWAY, "--names")
+        command("sbx", "--no-input", "ls", "--quiet")
     except (OSError, subprocess.CalledProcessError) as error:
-        raise ValueError(
-            f"This case runs commands in an OpenShell guest, but OpenShell is not ready: {error}"
-        ) from error
-    config = _openshell_guest(repo, run, COMMAND_POLICY, None)
-    return config.model_copy(update={"cpu": "1", "memory": "1Gi"})
+        raise ValueError(f"This case runs commands in an SBX guest, but SBX is not ready: {error}") from error
+    return SbxConfig(run_dir=str(run), agent="shell", kit=str(repo / COMMAND_KIT), network=False)
+
+
+def _describe_guest(config: SbxConfig) -> dict[str, object]:
+    data: dict[str, object] = {"agent": config.agent, "network": config.network}
+    if config.kit is not None:
+        kit = Path(config.kit)
+        files = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(kit.iterdir())}
+        data["kit"] = {"name": kit.name, "files_sha256": files}
+    return data
 
 
 def _record_codex_version(data: dict[str, object], codex_version: str) -> None:
@@ -243,12 +236,11 @@ def _execute_in_guest(
     data: dict[str, object],
     *,
     runner: RunnerKind,
-    guest: GuestKind,
     choice: ModelChoice,
     trials: int,
     retries: int,
     other_arms: dict[str, Path],
-    command_guest: OpenShellConfig | None,
+    command_guest: SbxConfig | None,
 ) -> int:
     """Run in a guest. The guest supplies the agent and its login, so the host ones are not used."""
 
@@ -259,10 +251,8 @@ def _execute_in_guest(
             data[f"{runner.value}_version"] = version
         write_receipt(run, data)
 
-    openshell = None
-    if guest is GuestKind.OPENSHELL:
-        openshell = _openshell_guest(repo, run, CLAUDE_POLICY, CLAUDE_PROVIDER)
-        data["openshell"] = _describe_guest(openshell)
+    guest = _agent_guest(repo, run, runner)
+    data["guest"] = _describe_guest(guest)
     write_receipt(run, data)
     return evaluate(
         run,
@@ -272,7 +262,6 @@ def _execute_in_guest(
         runner=runner,
         choice=choice,
         guest=guest,
-        openshell=openshell,
         on_guest_version=record_version,
         trials=trials,
         retries=retries,
@@ -294,7 +283,7 @@ def _execute_codex(
     trials: int,
     retries: int,
     other_arms: dict[str, Path],
-    command_guest: OpenShellConfig | None,
+    command_guest: SbxConfig | None,
 ) -> int:
     codex_version = command("codex", "--version").removeprefix("codex-cli ")
     _record_codex_version(data, codex_version)
@@ -332,7 +321,7 @@ def _execute_agy(
     trials: int,
     retries: int,
     other_arms: dict[str, Path],
-    command_guest: OpenShellConfig | None,
+    command_guest: SbxConfig | None,
 ) -> int:
     agy_config = agy.Config(model=choice.model, effort=choice.effort)
     data["agy_version"] = command("agy", "--version")
@@ -445,7 +434,6 @@ def main(
             env,
             data,
             runner=runner,
-            guest=guest,
             choice=choice,
             trials=trials,
             retries=retries,

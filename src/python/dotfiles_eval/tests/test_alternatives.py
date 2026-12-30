@@ -111,7 +111,7 @@ def test_trial_has_the_skills_of_all_turns(turns: list[list[str] | None], loaded
 def test_claude_profile_has_the_alternative(with_alternative: Path, fake: Fake) -> None:
     events = [*SKILL_CALL, *call(2, "Skill", {"skill": "other"}, "Launching skill: other")]
 
-    result, run = cli_trial(with_alternative, "claude", "openshell", FAKE_STREAM=ndjson(*events, RESULT))
+    result, run = cli_trial(with_alternative, "claude", "sbx", FAKE_STREAM=ndjson(*events, RESULT))
 
     assert result.exit_code == 0, result.stdout + result.stderr
     assert record_of(run)["skills_loaded"] == ["example", "other"]

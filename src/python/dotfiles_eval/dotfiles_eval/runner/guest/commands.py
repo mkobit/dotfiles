@@ -1,6 +1,6 @@
 """Run the commands of `guest-command` checks on untrusted files.
 
-The commands and the files come from an agent, so they run only in a new guest with no login and no network.
+The commands and the files come from an agent, so they run only in a new guest with no network.
 The guest gets a copy of the final workspace. The files that the other checks read do not change.
 """
 
@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from dotfiles_eval.runner.guest.base import GUEST_ROOT, GUEST_WORKSPACE, GuestError
-from dotfiles_eval.runner.guest.openshell import OpenShellConfig, OpenShellEnvironment
+from dotfiles_eval.runner.guest.sbx import SbxConfig, SbxEnvironment
 
 DIRECTORY = "guest-commands"
 RESULTS_NAME = "results.jsonl"
@@ -20,7 +20,7 @@ MAX_OUTPUT = 65536
 MAX_ERRORS = 4096
 # `timeout` gives 124, or 137 if it had to kill the command.
 STOPPED = frozenset({124, 137})
-# The exit status of `openshell sandbox exec` does not show if the command or the guest failed, so print it.
+# The exit status of `sbx exec` does not show if the command or the guest failed, so print it.
 # A new home keeps the config of the image out of the result.
 RUN = f"""\
 root=$1 limit=$3
@@ -41,13 +41,13 @@ printf '\\nexit-status %s\\n' "$code"
 STATUS = re.compile(rb"\nexit-status (\d+)\n\Z")
 
 
-async def run_commands(config: OpenShellConfig, commands: list[list[str]], trial_dir: Path) -> None:
+async def run_commands(config: SbxConfig, commands: list[list[str]], trial_dir: Path) -> None:
     """Run the commands in order in one guest. Save the results for the check engine in the trial directory.
 
     A stopped command can leave processes, so the commands after it get a new guest.
     """
-    if config.provider is not None:
-        raise ValueError("The guest for command checks must not have a login")
+    if config.network:
+        raise ValueError("The guest for command checks must not have a network")
     directory = trial_dir / DIRECTORY
     directory.mkdir()
     config = config.model_copy(update={"run_dir": str(trial_dir)})
@@ -56,7 +56,7 @@ async def run_commands(config: OpenShellConfig, commands: list[list[str]], trial
         # The number of its first command names the directory with the log of a guest.
         evidence = directory / str(len(results) + 1)
         evidence.mkdir()
-        async with OpenShellEnvironment.opened(config, evidence) as guest:
+        async with SbxEnvironment.opened(config, evidence) as guest:
             for command in commands[len(results) :]:
                 # Each command has its own output files, so a background process cannot write to those of a later one.
                 results.append(await _run(guest, command, f"{GUEST_ROOT}/commands/{len(results) + 1}"))
@@ -66,7 +66,7 @@ async def run_commands(config: OpenShellConfig, commands: list[list[str]], trial
     (directory / RESULTS_NAME).write_text("".join(lines), encoding="utf-8")
 
 
-async def _run(guest: OpenShellEnvironment, command: list[str], root: str) -> dict[str, object]:
+async def _run(guest: SbxEnvironment, command: list[str], root: str) -> dict[str, object]:
     argv = ["sh", "-c", RUN, "sh", root, GUEST_WORKSPACE, str(TIMEOUT), *command]
     try:
         # A command can write directly to the output of the script, so the host also limits it.

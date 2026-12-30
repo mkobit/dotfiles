@@ -133,5 +133,5 @@ async def run_codex_in_guest(
         timeout=timeout,
     )
     if record.session_id is not None:
-        session = await guest.command(["sh", "-c", READ_SESSION, "sh", record.session_id], login_shell=False)
+        session = await guest.command(["sh", "-c", READ_SESSION, "sh", record.session_id])
         record.models = _models(session.stdout.decode(errors="replace"))

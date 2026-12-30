@@ -43,9 +43,7 @@ def test_codex_model_comes_from_its_session(
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires executable scripts")
 def test_claude_gets_the_selected_model(repo: Path, fake: Fake) -> None:
-    result, _ = cli_trial(
-        repo, "claude", "openshell", "--model", "chosen", "--effort", "high", FAKE_STREAM=ndjson(RESULT)
-    )
+    result, _ = cli_trial(repo, "claude", "sbx", "--model", "chosen", "--effort", "high", FAKE_STREAM=ndjson(RESULT))
 
     assert result.exit_code == 0, result.stdout + result.stderr
     assert {"chosen", "high"} <= set(agent_words(fake, "claude"))

@@ -4,8 +4,8 @@ Run a portable case to check a skill against a synthetic project.
 Use a disposable guest for a live trial. Keep unrelated credentials out of the guest.
 The `--guest` option creates and deletes the guest for you. See [Guest trials](#guest-trials).
 See [Membership logins in guests](guest-logins.md) for the guest type that works with each agent.
-Install Git and uv. For a trial on the host, also install the runner CLI: Codex CLI (default, pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)) or Antigravity CLI (`agy`). In a guest, the agent CLI comes from the guest image.
-The default case, `mise-writing/split-root-tasks`, has [command checks](#command-checks), so it needs OpenShell also when the agent runs on the host.
+Install Git and uv. For a trial on the host, also install the runner CLI: Codex CLI (default, pinned in the selected revision's [Codex catalog](../../src/chezmoi/.chezmoidata/bin/codex.toml)) or Antigravity CLI (`agy`). In a guest, SBX supplies the agent CLI.
+The default case, `mise-writing/split-root-tasks`, has [command checks](#command-checks), so it needs SBX also when the agent runs on the host.
 The runner records the Codex version that ran as `codex_version_actual` in `provenance.json`, and warns if it is not the catalog version.
 uv uses the checkout's lockfile for Python dependencies.
 The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` without conflicting with a global `exclude-newer` setting or modifying the shared `.venv`.
@@ -30,7 +30,7 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
      mise run eval:skill --login
      ```
 
-   - **Claude Code (`--runner claude`):** set up the [Claude Code provider](../openshell-bootstrap.md#provision-the-claude-code-provider) one time on the host. Do not log in inside the guest.
+   - **Claude Code (`--runner claude`):** set up the [Claude Code login](guest-logins.md#set-up-the-claude-code-login) one time on the host. Do not log in inside the guest.
 
    - **Antigravity CLI (`--runner agy`):** reuse your existing `agy login` session.
 
@@ -70,9 +70,9 @@ The commands pass `--frozen --isolated` so uv uses the committed `uv.lock` witho
    A trial directory contains the final `workspace/`, `response.txt` (the final answer, if there is one), and `agy.jsonl` / `agy.stderr` (or `codex.jsonl` / `codex.stderr` for Codex, or `claude.jsonl` / `claude.stderr` for Claude Code).
    Later [user turns](portable-case-format.md#user-turns) have their own files, such as `codex.turn-2.jsonl`.
    `turns/1/` and the directories after it keep what the [check engine](portable-case-format.md#check-engine) reads for each turn.
-   A case with [mocked commands](portable-case-format.md#mocked-commands) also has `calls.jsonl`. A guest trial has its network log, `sbx-policy-log.json` or `openshell.log`.
+   A case with [mocked commands](portable-case-format.md#mocked-commands) also has `calls.jsonl`. A guest trial has its network log, `sbx-policy-log.json`.
    A case with [command checks](#command-checks) also has `guest-commands/` with the results and one directory for each check guest.
-   The directory name is the number of the first command in that guest, and the directory has the network log, such as `guest-commands/1/openshell.log`.
+   The directory name is the number of the first command in that guest, and the directory has the network log, such as `guest-commands/1/sbx-policy-log.json`.
    After a command that reaches its time limit, the next command gets a new guest.
    `provenance.json` records the version and SHA-256 of the check engine.
    The command prints a short [trial record](#trial-record).
@@ -140,18 +140,18 @@ The exit status uses the checks of the candidate only, because other arms can fa
 | Runner | Supported `--guest` values |
 | --- | --- |
 | `codex` | `none`, `sbx` |
-| `claude` | `openshell` |
+| `claude` | `sbx` |
 | `agy` | `none` |
 
-Claude Code has no host mode, because it would load your personal skills and rules. You must give `--guest openshell`.
+Claude Code has no host mode, because it would load your personal skills and rules. You must give `--guest sbx`.
 
 ```sh
 mise run eval:skill --guest sbx --case mise-writing/split-root-tasks
-mise run eval:skill --runner claude --guest openshell --case mise-writing/split-root-tasks
+mise run eval:skill --runner claude --guest sbx --case mise-writing/split-root-tasks
 ```
 
 First set up the [login for the guest](guest-logins.md) on the host. You do not need `--login`.
-The OpenShell guest also needs the gateway and the `dotfiles-openshell-sandbox:local` image from the [OpenShell setup](../openshell-bootstrap.md).
+Claude Code runs in the SBX `shell` agent with the [`agent-claude` kit](../../src/chezmoi/dot_local/share/sbx-kits/agent-claude/spec.yaml), which pins its version and permits only `api.anthropic.com`.
 
 Claude Code gets a new profile that links only the staged skills. Its built-in skills stay available.
 The runner disables its web search and web fetch tools, because the Claude API runs web searches outside the guest network policy.
@@ -167,15 +167,16 @@ For each trial, the runner:
 The runner does not copy the host environment into the guest, and it does not answer approval requests.
 A guest failure is a runner error (exit 2). If the runner cannot delete a guest, it prints the guest name and the command to remove it.
 The runner also deletes its guests after Ctrl-C, SIGTERM, or a closed terminal. In a host trial, it kills the agent and its child processes.
-SIGKILL or a stopped computer leaves the guests. Then check `sbx ls` or `openshell sandbox list -g openshell-microvm` for `eval-` guests.
+SIGKILL or a stopped computer leaves the guests. Then check `sbx ls` for `eval-` guests.
 
 ## Command checks
 
-A case with a [`guest-command` check](portable-case-format.md#commands-in-a-guest) needs the gateway and the `dotfiles-openshell-sandbox:local` image from the [OpenShell setup](../openshell-bootstrap.md).
+A case with a [`guest-command` check](portable-case-format.md#commands-in-a-guest) needs SBX.
 This applies to each runner and each `--guest` value, because the commands never run on the host or in the guest of the agent.
-If OpenShell is not ready, the run stops before the agent starts.
+If SBX is not ready, the run stops before the agent starts.
 
-After the agent is done, the runner creates a guest with no provider and the [policy for command checks](../../src/openshell/policies/evals/check-command.yaml), runs the commands, and deletes the guest.
+After the agent is done, the runner creates a guest from the SBX `shell` agent and the [`personal-base` kit](../../src/chezmoi/dot_local/share/sbx-kits/personal-base/spec.yaml), which has Mise. It denies all network access, copies the files in, runs the commands, and deletes the guest.
+SBX can put login placeholders into this guest, but they do not work without the network.
 A stop signal also deletes this guest. If the agent runs on the host, the signal stops the agent too.
 
 ## Trial record
@@ -202,7 +203,7 @@ A field has the same meaning for all runners.
 | `skill_read` | Whether the agent read the staged `SKILL.md` of the skill under test. |
 | `skills_loaded` | The names of all staged skills that the agent read, including the [alternatives](portable-case-format.md#alternative-skills). An empty list is inconclusive. |
 | `final_response` | The final answer of the last turn. |
-| `boundary` | `none`, `sbx`, or `openshell`. |
+| `boundary` | `none` or `sbx`. |
 | `boundary_version` | Version of the guest tool. `null` on the host. |
 | `agent_version` | Version of the agent command that ran. |
 | `models` | The models that the main agent used. Models of subagents are not in the list. |

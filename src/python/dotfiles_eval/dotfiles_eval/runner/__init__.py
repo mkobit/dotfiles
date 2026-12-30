@@ -12,7 +12,7 @@ from dotfiles_eval.record import CANDIDATE, StagedSkill, TrialRecord
 from dotfiles_eval.runner import agy
 from dotfiles_eval.runner.claude import run_claude_in_guest
 from dotfiles_eval.runner.codex import run_codex, run_codex_in_guest
-from dotfiles_eval.runner.guest import GuestEnvironment, OpenShellConfig, SbxConfig
+from dotfiles_eval.runner.guest import GuestEnvironment, SbxConfig
 from dotfiles_eval.runner.guest.signals import stop_signals_interrupt
 from dotfiles_eval.runner.inspect import Arm, GuestTrial, evaluate_task
 from dotfiles_eval.runner.turn import AGENT_DEFAULT, Effort, ModelChoice, Turn
@@ -36,14 +36,13 @@ class GuestKind(StrEnum):
 
     NONE = "none"
     SBX = "sbx"
-    OPENSHELL = "openshell"
 
 
 # Claude Code runs only in a guest, so it cannot load host skills or rules. agy has no guest yet.
 SUPPORTED_GUESTS = {
     RunnerKind.AGY: (GuestKind.NONE,),
     RunnerKind.CODEX: (GuestKind.NONE, GuestKind.SBX),
-    RunnerKind.CLAUDE: (GuestKind.OPENSHELL,),
+    RunnerKind.CLAUDE: (GuestKind.SBX,),
 }
 
 # On the host, an agent that goes around a mock can reach the real service.
@@ -59,23 +58,23 @@ def evaluate(
     runner: RunnerKind,
     choice: ModelChoice = AGENT_DEFAULT,
     agy_config: agy.Config | None = None,
-    guest: GuestKind = GuestKind.NONE,
-    openshell: OpenShellConfig | None = None,
+    guest: SbxConfig | None = None,
     agent_version: str | None = None,
     on_guest_version: Callable[[str], None] | None = None,
     trials: int = 1,
     retries: int = 0,
     other_arms: dict[str, Path] | None = None,
-    command_guest: OpenShellConfig | None = None,
+    command_guest: SbxConfig | None = None,
 ) -> int:
     """Execute the eval trials using the selected runner backend.
 
     `other_arms` has the directory of each arm to compare with the staged files in `run`.
     """
     manifest = load_case((run / "case.toml").read_bytes())
-    if guest not in SUPPORTED_GUESTS[runner]:
-        raise ValueError(f"The {runner.value} runner cannot run in the {guest.value} guest")
-    if manifest.mocks and guest is GuestKind.NONE:
+    kind = GuestKind.NONE if guest is None else GuestKind.SBX
+    if kind not in SUPPORTED_GUESTS[runner]:
+        raise ValueError(f"The {runner.value} runner does not support the guest {kind.value}")
+    if manifest.mocks and guest is None:
         raise ValueError(MOCKS_NEED_A_GUEST)
 
     def make_arm(name: str, root: Path) -> Arm:
@@ -116,13 +115,8 @@ def evaluate(
                 if on_guest_version is not None and record.agent_version is not None:
                     on_guest_version(record.agent_version)
 
-        if guest is GuestKind.SBX:
-            spec = SandboxEnvironmentSpec("sbx", SbxConfig(run_dir=str(root), agent="codex"))
-            return Arm(name, root, GuestTrial(spec, execute_in_guest, manifest.mocks))
-        if guest is GuestKind.OPENSHELL:
-            if openshell is None:
-                raise ValueError("The openshell guest needs its settings")
-            spec = SandboxEnvironmentSpec("openshell", openshell.model_copy(update={"run_dir": str(root)}))
+        if guest is not None:
+            spec = SandboxEnvironmentSpec("sbx", guest.model_copy(update={"run_dir": str(root)}))
             return Arm(name, root, GuestTrial(spec, execute_in_guest, manifest.mocks))
         return Arm(name, root, execute_agy if runner is RunnerKind.AGY else execute_codex)
 

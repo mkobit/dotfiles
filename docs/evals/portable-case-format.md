@@ -152,7 +152,7 @@ pattern = '^format-ok$'
 ```
 
 `run` is a list of arguments, not a shell line. Case matters in `pattern`, and `^` and `$` match at each line.
-The files come from an agent, so the command runs only in a separate OpenShell guest that has no login and no network.
+The files come from an agent, so the command runs only in a separate SBX guest that has no network.
 The guest starts after the last turn and gets a copy of the final workspace. A command does not change the files that other checks read.
 The commands of a case run in order in one guest, and checks with the same `run` share one run. After a stopped command, the next command gets a new guest.
 
@@ -160,7 +160,7 @@ Each command gets a new home directory, so Mise has no saved trust there. For `m
 
 A command fails the check if it takes more than 60 seconds. The runner keeps the first 64 KiB of the standard output.
 If the guest does not answer or does not have the program, the trial is a runner error.
-The commands need the [OpenShell setup](run-skill-eval.md#command-checks) for each runner and each `--guest` value.
+The commands need [SBX](run-skill-eval.md#command-checks) for each runner and each `--guest` value.
 
 ## Check engine
 

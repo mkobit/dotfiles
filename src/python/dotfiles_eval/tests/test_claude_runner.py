@@ -1,4 +1,4 @@
-"""Claude Code trials with a fake `openshell` tool. No test needs a real guest or a model."""
+"""Claude Code trials with a fake `sbx` tool. No test needs a real guest or a model."""
 
 import json
 import os
@@ -61,7 +61,7 @@ def read_claude(*events: Event) -> tuple[TurnRecord, str | None]:
 
 
 def claude_trial(repo: Path, *events: Event, **env: str) -> tuple[int, str, Path]:
-    result, run = cli_trial(repo, "claude", "openshell", FAKE_STREAM=ndjson(*events), **env)
+    result, run = cli_trial(repo, "claude", "sbx", FAKE_STREAM=ndjson(*events), **env)
     return result.exit_code, result.stdout + result.stderr, run
 
 
@@ -78,9 +78,13 @@ def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake) -> None:
     assert code == 0, output
     assert fake.guests() == []
     assert SECRET not in json.dumps(fake.calls())
+    create = next(words for words in fake.calls() if "create" in words)
+    kit = create.index("--kit") + 1
+    assert Path(create[kit]).name == "agent-claude"
+    assert not any("/" in word for word in create[:kit] + create[kit + 1 :]), "a path mounts a host directory"
     assert (files_of(run) / "workspace/settings.toml").read_text() == 'name = "new"'
     record = record_of(run)
-    assert (record["boundary"], record["boundary_version"], record["agent_version"]) == ("openshell", "8.8.8", "2.0.0")
+    assert (record["boundary"], record["boundary_version"], record["agent_version"]) == ("sbx", "9.9.9", "2.0.0")
     assert (record["turns"], record["tool_calls"], record["failed_calls"]) == (1, 2, 1)
     assert (record["skill_read"], record["final_response"]) == (True, "Done.")
     assert record["tokens"] == {
@@ -92,7 +96,7 @@ def test_claude_trial_keeps_the_same_record(repo: Path, fake: Fake) -> None:
     }
     provenance = json.loads((run / "provenance.json").read_text())
     assert provenance["claude_version"] == "2.0.0"
-    assert provenance["openshell"]["provider"] == "claude-dispatch"
+    assert provenance["guest"]["kit"]["name"] == "agent-claude"
 
 
 @pytest.mark.parametrize(
