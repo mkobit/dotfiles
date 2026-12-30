@@ -32,7 +32,7 @@ The repository contains the metadata template and the host token helper for the 
 - Private key file: `~/.config/github-apps/mkobit-agent-dev.pem` (mode `0600`, owner-only, outside the source tree).
   This design never reads, prints, copies, or commits its contents.
 - Host token mint helper: [`executable_github-app-mint-token`](../../src/chezmoi/dot_local/bin/executable_github-app-mint-token).
-  Chezmoi deploys the helper without a condition, but deploys its metadata file only on a host with `github_app.enabled` set ([`.chezmoiignore.tmpl`](../../src/chezmoi/.chezmoiignore.tmpl)). Other hosts need a `--config` path.
+  Chezmoi deploys the helper without a condition, but deploys its metadata file only on a host with `sbx.github_app.enabled` set ([`.chezmoiignore.tmpl`](../../src/chezmoi/.chezmoiignore.tmpl)). Other hosts need a `--config` path.
   It validates owner-only `0600` non-symlink permissions on `key_file`, signs a short-lived RS256 App JWT in memory via `openssl`, requires `--repo` or `--repo-id` (never omitting `repository_ids`), enforces `--profile read` or `--profile author`, and prints only the `ghs_...` installation token to stdout.
 - Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/git/test_github_app_mint_token.py) and [`test_github_app_init.py`](../../tests/integration/git/test_github_app_init.py).
 

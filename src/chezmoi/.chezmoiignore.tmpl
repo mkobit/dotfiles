@@ -50,6 +50,6 @@
 
 # The GitHub App key stays in private local storage.
 .config/github-apps/mkobit-agent-dev.pem
-{{- if not (dig "github_app" "enabled" false .) }}
+{{- if not (dig "sbx" "github_app" "enabled" false .) }}
 .config/github-apps/mkobit-agent-dev.json
 {{- end }}

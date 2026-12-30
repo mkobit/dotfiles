@@ -51,7 +51,7 @@ def metadata(tmp_path: Path) -> dict[str, str]:
 def test_github_app_managed_target(
     cli: ChezmoiCli, tmp_path: Path, metadata: dict[str, str], *, opted_in: bool | None, managed_app: bool
 ) -> None:
-    override: dict[str, object] = {} if opted_in is None else {"github_app": {"enabled": opted_in, **metadata}}
+    override: dict[str, object] = {} if opted_in is None else {"sbx": {"github_app": {"enabled": opted_in, **metadata}}}
 
     managed = set(cli.managed(override_data=override).run(check=True, timeout=15).stdout.splitlines())
     assert (APP_CONFIG in managed) is managed_app
@@ -73,11 +73,11 @@ def test_noninteractive_init_preserves_github_app_answers(
     config = tmp_path / "config.toml"
     expected = {"enabled": enabled, **(metadata if enabled else {})}
     config.write_text(
-        "[data.github_app]\n" + "\n".join(f"{key} = {json.dumps(value)}" for key, value in expected.items()),
+        "[data.sbx.github_app]\n" + "\n".join(f"{key} = {json.dumps(value)}" for key, value in expected.items()),
         encoding="utf-8",
     )
     seeded_data = tomllib.loads(config.read_text(encoding="utf-8"))["data"]
-    expected = seeded_data["github_app"]
+    expected = seeded_data["sbx"]["github_app"]
     override = {**PLATFORM, **seeded_data}
     result = subprocess.run(
         (
@@ -92,7 +92,7 @@ def test_noninteractive_init_preserves_github_app_answers(
     )
     assert result.returncode == 0, result.stderr
     data = tomllib.loads(result.stdout)["data"]
-    assert data["github_app"] == expected
+    assert data["sbx"]["github_app"] == expected
     assert "github app" not in (result.stdout + result.stderr).lower()
 
 
@@ -112,7 +112,7 @@ def test_interactive_init_records_github_app_answer(
                     .execute_template(file=cli.source / ".chezmoi.toml.tmpl", init=True, override_data=PLATFORM)
                     .argv,
                     "--promptBool",
-                    f"Set up a GitHub App for sandbox guests={str(answer).lower()}",
+                    f"Set up a GitHub App for SBX guests={str(answer).lower()}",
                     "--promptString",
                     f"GitHub App client ID={metadata['client_id']}",
                     "--promptString",
@@ -129,7 +129,7 @@ def test_interactive_init_records_github_app_answer(
             )
             assert result.returncode == 0, result.stderr
             config = result.stdout
-            assert tomllib.loads(config)["data"]["github_app"] == expected, config
+            assert tomllib.loads(config)["data"]["sbx"]["github_app"] == expected, config
             assert KEY_CONTENTS not in config
     finally:
         os.close(stdin)
