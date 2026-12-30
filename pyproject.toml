@@ -63,6 +63,7 @@ target-version = "py314"
 # Direct-Beancount skill scripts run in Python 3.11+ sandboxes (for example, Gemini Web).
 "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/csv_to_beancount.py" = "py311"
 "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/ledger_check.py" = "py311"
+"src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/split_beancount.py" = "py311"
 
 [tool.ruff.lint]
 select = [

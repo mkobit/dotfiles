@@ -29,6 +29,9 @@ uv run scripts/ledger_check.py /path/to/ledger/main.beancount
 # CSV conversion (PEP 723 stdlib-only script)
 uv run scripts/csv_to_beancount.py statement.csv Assets:Checking --attributions-dir attributions
 
+# Split an annual file into monthly files and index.beancount (PEP 723 stdlib-only script)
+uv run scripts/split_beancount.py YYYY-<account>.beancount --out-dir imports/YYYY-<account> --slug <account>
+
 # Querying
 uvx --from beanquery bean-query /path/to/ledger/main.beancount "SELECT date, payee, narration LIMIT 5"
 ```
@@ -41,7 +44,8 @@ Keep these files in the external ledger root (see [references/starter-ledger.md]
 - `accounts.beancount` — commodity declarations and `open` directives.
 - `balances.beancount` — opening balances and balance assertions (survives clean rebuilds).
 - `attributions/<id>.json` — pre-captured merchant, category, or split metadata.
-- `imports/` — new monthly or account `.beancount` files.
+- `imports/` — for low-volume accounts (checking, savings, mortgage, payslips, FSA), one annual file `YYYY-<account>.beancount`.
+  For high-volume cards and crypto exchanges, a flat folder `YYYY-<account>/` with monthly files `YYYY-MM-<account>.beancount` and an `index.beancount` manifest that `main.beancount` includes with one line.
 - `receipts/` — optional PDFs or images.
 
 For entries without a statement row, resale payouts, and receipt attribution fields, see [the starter ledger](references/starter-ledger.md).
@@ -66,7 +70,7 @@ For brokerage accounts, lots, dividends, capital gains, and market prices, see [
 
   ```beancount
   include "accounts.beancount"
-  include "imports/2026-01-checking.beancount"
+  include "imports/2026-visa/2026-01-visa.beancount"
   ```
 
   Run `uvx --from beancount bean-check /tmp/check.beancount` with matching paths and fix all errors before saving to Drive.

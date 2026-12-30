@@ -12,7 +12,11 @@ ledger/
 ├── balances.beancount
 ├── attributions/
 │   └── example.json
-├── imports/          # Optional: imported monthly or account .beancount files
+├── imports/          # Optional: imported .beancount files
+│   ├── 2026-checking.beancount
+│   └── 2026-visa/
+│       ├── index.beancount
+│       └── 2026-01-visa.beancount
 └── receipts/         # Optional: receipt PDFs or images kept outside git
 ```
 
