@@ -1,0 +1,46 @@
+# Gemini Web sync reads this manifest without changing it. Plugin-level hosts
+# selects local delivery for whole plugins. Mixed plugins need exact skill
+# selections, and overlays refresh only part of an existing wrapper.
+[ai.gemini_web]
+# Paths are relative to each exported skill directory.
+skip_files = [
+  "agents/openai.yaml",
+  "TEST.md",
+  "test_scenarios.yaml",
+  "assets/icon.svg",
+]
+
+# Paths are relative to the dotfiles-ai content root.
+sync = [
+  "authored/dotfiles/agent-workflows/skills/write-agent-context",
+  "authored/dotfiles/agent-workflows/skills/agent-repository-audit",
+  "authored/dotfiles/agent-workflows/skills/grounded-idea-explorer",
+  "authored/dotfiles/agent-workflows/skills/yak-shave-guard",
+  "authored/dotfiles/open-format-docs/skills/open-format-docs",
+  "authored/dotfiles/beancount-budget/skills/beancount-ingest",
+  "sources/janestreet-agent-skills/socratic-tutor",
+  "sources/egm/skills/egm-lite",
+]
+
+# Include authored skills whose main role is to guide agent context, dispatch,
+# review, or scope. This monthly audit list does not select exports.
+agentic_context_audit = [
+  "authored/dotfiles/agent-workflows/skills/agent-repository-audit",
+  "authored/dotfiles/agent-workflows/skills/delegating-tasks",
+  "authored/dotfiles/agent-workflows/skills/feedback-loop",
+  "authored/dotfiles/agent-workflows/skills/grounded-idea-explorer",
+  "authored/dotfiles/agent-workflows/skills/openshell-sandboxes",
+  "authored/dotfiles/agent-workflows/skills/sbx-sandboxes",
+  "authored/dotfiles/agent-workflows/skills/write-agent-context",
+  "authored/dotfiles/agent-workflows/skills/yak-shave-guard",
+  "authored/dotfiles/beads-workflows/skills/bead-autopilot",
+  "authored/dotfiles/beads-workflows/skills/bead-delegate",
+  "authored/dotfiles/beads-workflows/skills/bead-hitl",
+  "authored/dotfiles/beads-workflows/skills/bead-triage",
+]
+
+# Copy each selected directory under the destination in the existing wrapper.
+[ai.gemini_web.overlays.obsidian-skills]
+source = "sources/obsidian/plugins/obsidian/skills"
+destination = "references/obsidianmd/"
+skills = ["obsidian-markdown", "obsidian-bases", "json-canvas"]
