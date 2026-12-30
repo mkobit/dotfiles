@@ -137,7 +137,6 @@ def ephemeral_app(tmp_path: Path) -> dict[str, Path]:
                 "client_id": TEST_CLIENT_ID,
                 "installation_id": TEST_INSTALLATION_ID,
                 "key_file": str(private_key),
-                "secret_name": "github-app-key",
             }
         ),
         encoding="utf-8",

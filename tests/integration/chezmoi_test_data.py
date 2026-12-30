@@ -8,7 +8,6 @@ MARKER_GATED_INSTALLATION_METHODS = {
     "local.bin.btop": frozenset({"github_releases", "homebrew", "none"}),
     "local.bin.codex": frozenset({"github_releases", "none"}),
     "local.bin.ffmpeg": frozenset({"github_releases", "none"}),
-    "local.bin.openshell": frozenset({"github_releases", "none"}),
     "local.bin.pi": frozenset({"github_releases", "existing", "none"}),
     "packages.ffmpeg": frozenset({"homebrew", "none"}),
     "packages.socat": frozenset({"apt", "none"}),

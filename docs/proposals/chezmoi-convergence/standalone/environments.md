@@ -91,7 +91,7 @@ The choice between a browser runtime and a renderer that runs elsewhere stays op
 ## Paper case: a guest image
 
 An image build is a deployment with no user, no services, and no later apply.
-The [shared OpenShell image](../../../../src/openshell/images/shared/Dockerfile) shows what the current stack does:
+The [shared guest image](https://github.com/mkobit/dotfiles/blob/b7985d1631079cfd34259fa1b4534d3667a9f757/src/openshell/images/shared/Dockerfile), deleted on 2026-12-30, showed what the current stack does:
 
 | Observation | Requirement to consider |
 | --- | --- |

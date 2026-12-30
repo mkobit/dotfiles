@@ -10,5 +10,5 @@ Keep portable capability data in `.chezmoidata/` and host decisions in `.chezmoi
 Read `installation_method` with `dig "installation_method" "none" $tool` so missing keys do not install or uninstall tools.
 Do not put Markdown in `.chezmoidata/`; chezmoi parses every file as data.
 
-Consuming repositories own their Docker Sandbox kits. See the [OpenShell runbook](../../docs/openshell-bootstrap.md) for OpenShell.
+Consuming repositories own their Docker Sandbox kits.
 See [authoring details](../../docs/chezmoi-authoring.md) for modify scripts, binary catalogs, and the shared command approval policy.

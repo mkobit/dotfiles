@@ -12,8 +12,6 @@ write_output() {
 is_non_deployed_doc() {
   local path="$1"
   case "$path" in
-    # Integration tests read docs/openshell-bootstrap.md directly.
-    docs/openshell-bootstrap.md) return 1 ;;
     # .codex/AGENTS.md is deployed (negated in src/chezmoi/.chezmoiignore.tmpl).
     src/chezmoi/*dot_codex/AGENTS.md) return 1 ;;
     # Never skip README.md files inside the chezmoi source tree.

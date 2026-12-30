@@ -13,7 +13,6 @@ from urllib.parse import quote
 
 import typer
 
-from bin_updater.catalog_guard import companion_groups
 from bin_updater.plugins import DEFAULT_PLUGIN_DIR, NAME_PREFIX
 from bin_updater.pr_summary import (
     RELEASE_NOTES_CLOSE,
@@ -146,15 +145,6 @@ def approved_binary_catalog(
     old["version"] = new_version
     release["checksums"] = hashes
     replacements = {f"bin.{name}": {"version": new_version}, f"bin.{name}.{source}.checksums": hashes.copy()}
-    for group, companion in companion_groups(old).items():
-        if new[group]["version"] != new_version:
-            raise ValueError("Expected each companion version to match the tool version")
-        companion["version"] = new_version
-        replacements[f"bin.{name}.{group}"] = {"version": new_version}
-        for download_name, download in companion["releases"].items():
-            hashes = approved_checksums(download, new[group]["releases"][download_name])
-            download["checksums"] = hashes
-            replacements[f"bin.{name}.{group}.releases.{download_name}.checksums"] = hashes.copy()
     if original != proposed:
         raise ValueError("Catalog edit exceeds version and checksum fields")
 

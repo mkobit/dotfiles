@@ -23,14 +23,3 @@ updates:
   commit-message:
     prefix: chore
     include: scope
-- package-ecosystem: docker
-  directory: /src/openshell/images/shared
-  schedule:
-    interval: weekly
-  cooldown:
-    default-days: 21
-  assignees:
-  - mkobit
-  commit-message:
-    prefix: chore
-    include: scope

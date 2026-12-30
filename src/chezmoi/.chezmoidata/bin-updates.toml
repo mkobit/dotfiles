@@ -31,8 +31,7 @@ renovate_tools = [
   "zoxide",
 ]
 # No updater can derive the asset names of these catalogs. The daily updater skips them.
-# openshell stays on 0.1.12 until dotfiles-g7l.27 is resolved (0.1.13+ omit openshell-driver-vm).
-manual_tools = ["ffmpeg", "openshell"]
+manual_tools = ["ffmpeg"]
 # These releases publish checksums of the unpacked binary, not of the downloaded file.
 # The checksum job compares the download with the digest from the GitHub API instead.
 unpacked_checksum_tools = ["zellij"]
@@ -44,5 +43,4 @@ codex = "5d"
 fzf = "21d"
 gh-stack = "21d"
 mise = "14d"
-openshell = "2d"
 sbx = "2d"

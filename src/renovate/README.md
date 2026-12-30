@@ -29,8 +29,7 @@ The PR check starts enforcing the trusted catalog diff after the validator lands
 It checks pin structure and diff scope.
 The sync command checks the downloaded bytes and cooldown.
 Chafa uses a different download host.
-OpenShell has multiple version fields.
-These two catalogs have no Renovate annotation.
+Its catalog has no Renovate annotation.
 
 ## Hosted dry-run pilot
 
@@ -90,7 +89,7 @@ Both Renovate auto-merge settings are off.
 The App has read-only access to commit statuses, so the live config suppresses Renovate's own status reports.
 The release age filters and the repository's required CI checks still apply.
 The dry run and the binary updater stay active during this pilot.
-Dependabot updates GitHub Actions and the OpenShell Docker image only.
+Dependabot updates GitHub Actions only.
 The binary updater skips the catalogs in `renovate_tools` in the [update policy](../chezmoi/.chezmoidata/bin-updates.toml), so each catalog has one updater.
 It also skips the catalogs in `manual_tools`, which you update by hand.
 
@@ -126,7 +125,6 @@ The project and personal base kits share the npm mise and chezmoi pins.
 The npm release must be at least 21 days old. The host mise catalog uses GitHub releases and keeps its 14-day limit.
 
 All six kits pull Debian from `public.ecr.aws`. Renovate uses the [Docker Hub push date](https://docs.renovatebot.com/modules/datasource/docker/) for the exact `library/debian:bookworm-slim` tag, and each new push of that tag starts the 21 days again.
-Dependabot keeps the OpenShell Dockerfile.
 For Chrome headless shell, Renovate uses the [Linux stable release dates](https://developer.chrome.com/docs/web-platform/versionhistory/guide).
 Before merge, check that [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) has the Linux archive for the new version.
 This kit has no archive checksum.

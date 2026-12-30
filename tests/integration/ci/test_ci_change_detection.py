@@ -97,8 +97,6 @@ def test_skips_integration_for_non_deployed_doc_changes(tmp_path: Path, paths: l
 @pytest.mark.parametrize(
     "paths",
     [
-        ["docs/openshell-bootstrap.md"],
-        ["AGENTS.md", "docs/openshell-bootstrap.md"],
         ["src/chezmoi/dot_codex/AGENTS.md.tmpl"],
         ["src/chezmoi/dot_codex/AGENTS.md"],
         ["src/chezmoi/dot_local/share/gh-managed/README.md"],

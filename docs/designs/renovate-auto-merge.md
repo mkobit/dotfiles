@@ -38,7 +38,7 @@ Private repositories must have `actions.lock`, a workflow that verifies it, and 
 | Libraries, for example `remeda`, `zod`, `effect`, `react` | 21 days | Patch and minor; `0.x` minor is manual |
 | Runtimes and command-line tools, for example Bun, `shellcheck`, `jq` | 21 days | Patch and minor; `0.x` minor is manual |
 | Beads | 21 days | Patch only: a minor update can need a database upgrade |
-| `sbx`, `openshell` | 2 days, daily | No: releases change fast, and they are the sandbox boundary |
+| `sbx` | 2 days, daily | No: releases change fast, and it is the sandbox boundary |
 | `agy`, `claude`, `codex` | 5 days | No: agents can read credentials and change code |
 | AI plugins and agent skills | 21 days | No: their text instructs agents, and CI cannot check it |
 | GitHub Actions, Docker images, Renovate config | 21 days | No: they control CI or guests |
@@ -82,8 +82,6 @@ These criteria from the earlier design are not necessary:
   Checks run on GitHub's test merge, and each update changes only its own pins.
 * **`verify` for `actions.lock`.**
   The Renovate App has no `workflows` permission, so it cannot change the lock or a workflow.
-* **OpenShell image check.**
-  Docker images are manual.
 
 ## Controls on the updater
 

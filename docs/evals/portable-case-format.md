@@ -63,7 +63,6 @@ An unsupported check type or an unknown field fails preparation.
 
 Prefer a file check or a command check when it can show the result.
 A regex on the response cannot tell a warning from a recommendation, and it can reward the words of the skill.
-See the [retired OpenShell case](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/.evals/openshell-sandboxes/README.md) for an example.
 
 Case discovery reads committed files. After you commit a new case, use the [run guide](run-skill-eval.md) to list and stage it.
 

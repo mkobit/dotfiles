@@ -71,7 +71,7 @@ def test_rendered_project_layout_horizontal_top_beads_and_focused_bottom_chat(re
     assert 'pane name="PRs" size="25%"' in content
     assert 'pane stacked=true size="70%" focus=true' in content
     assert 'pane name="host" expanded=true focus=true' in content
-    assert 'pane name="guest (openshell)"' in content
+    assert 'pane name="guest"' in content
 
     top_row_start = content.index('pane split_direction="vertical" size="30%"')
     bottom_stack_start = content.index('pane stacked=true size="70%" focus=true')

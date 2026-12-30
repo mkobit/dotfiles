@@ -1,8 +1,8 @@
 # Sandbox isolation
 
-This page states what a guest must protect, and what we measured on SBX `0.57.0` and OpenShell `0.1.12`.
+This page states what a guest must protect, and what we measured on SBX `0.57.0`.
 For the guest that each agent uses, see [Use SBX as the only guest](../decisions/2026-12-30-sbx-as-the-only-guest.md).
-To start one, see the [SBX guide](../../.sbx/README.md) or the [OpenShell runbook](../openshell-bootstrap.md).
+To start one, see the [SBX guide](../../.sbx/README.md).
 
 ## Threat
 
@@ -12,23 +12,23 @@ A bad instruction, a bad package, or the vendor program itself can read host fil
 ## Requirements
 
 - **No host access.** A guest cannot read the host home, other repositories, private keys, or agent sockets.
-- **Network denied by default.** A guest reaches only the hosts that its kits or providers declare.
+- **Network denied by default.** A guest reaches only the hosts that its kits declare.
 - **No real credentials.** A guest gets placeholders, or a [short-lived token](sandbox-github-app.md) for one repository. Do not log in inside a guest.
 - **Disposable.** Use one guest for each task, and remove it after the work is pushed.
 - **Visible from the host.** Do not trust a guest's report of its own work. Review the pull request and the host logs.
-- **Few parts.** Use built-in features of SBX and OpenShell. Do not add wrappers.
+- **Few parts.** Use built-in features of SBX. Do not add wrappers.
 
-## Measured differences
+## Measured results
 
-Probes on 2026-12-21 used one disposable guest for each runtime.
+Probes on 2026-12-21 used one disposable guest.
 
-| | SBX `0.57.0` | OpenShell `0.1.12` |
-| --- | --- | --- |
-| Host home and keys | Absent | Absent |
-| Host that is not allowed | HTTP 403 from the proxy | Connection fails |
-| Network rules | Domain only | Host, path, method, and program |
-| Denial log after removal | Kept: `sbx policy log NAME --json` | Lost. Save `openshell logs NAME --source sandbox` first |
-| Terminal device in the guest | Works | `pty.openpty()` fails |
+| | SBX `0.57.0` |
+| --- | --- |
+| Host home and keys | Absent |
+| Host that is not allowed | HTTP 403 from the proxy |
+| Network rules | Domain only |
+| Denial log after removal | Kept: `sbx policy log NAME --json` |
+| Terminal device in the guest | Works |
 
 SBX rules are domain only, so a guest that can reach `github.com` can reach all public repositories.
 The token scope is the control for writes.

@@ -40,9 +40,6 @@ installation_method = "chezmoi_external"
 [data.ai.plugins.janestreet-agent-skills]
 installation_method = "chezmoi_external"
 
-[data.ai.plugins.openshell]
-installation_method = "chezmoi_external"
-
 # BOM — static binaries strongly preferred over package managers.
 # github_releases = static binary download via chezmoi externals
 # homebrew        = fallback where no static binary exists for the platform
@@ -152,23 +149,15 @@ installation_method = "none"
 {{- end }}
 installation_method = {{ $sbxMethod | quote }}
 
-[data.local.bin.openshell]
-{{- $openshellMethod := "none" -}}
-{{- if or (and (eq .chezmoi.os "linux") (has .chezmoi.arch (list "amd64" "arm64"))) (and (eq .chezmoi.os "darwin") (eq .chezmoi.arch "arm64")) -}}
-{{-   $openshellMethod = "github_releases" -}}
-{{- end }}
-installation_method = {{ $openshellMethod | quote }}
-{{- $openshellMicrovm := and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") (contains "microsoft-standard-wsl2" (get (default dict .chezmoi.kernel) "osrelease" | default "" | lower)) (not (empty (lookPath "wslpath"))) }}
-microvm = {{ $openshellMicrovm }}
-
-{{- $githubApp := dig "openshell" "github_app" (dict) . }}
-{{- $askGithubApp := and $openshellMicrovm (not (env "CI")) stdinIsATTY }}
+{{- /* The host mints GitHub tokens for the guests from this App. */}}
+{{- $githubApp := dig "github_app" (dict) . }}
+{{- $askGithubApp := and (ne $sbxMethod "none") (not (env "CI")) stdinIsATTY }}
 {{- $githubAppEnabled := dig "enabled" false $githubApp }}
 {{- if $askGithubApp }}
-{{-   $githubAppEnabled = promptBoolOnce . "openshell.github_app.enabled" "Set up a GitHub App for OpenShell guest writers" false }}
+{{-   $githubAppEnabled = promptBoolOnce . "github_app.enabled" "Set up a GitHub App for sandbox guests" false }}
 {{- end }}
 {{- if or $askGithubApp (hasKey $githubApp "enabled") }}
-[data.openshell.github_app]
+[data.github_app]
 enabled = {{ $githubAppEnabled }}
 {{-   if $githubAppEnabled }}
 {{-     $clientID := dig "client_id" "" $githubApp }}
@@ -178,14 +167,11 @@ enabled = {{ $githubAppEnabled }}
 {{-       if not (dig "enabled" false $githubApp) }}
 {{-         warnf "Register and install your GitHub App at https://github.com/settings/apps/new before entering its IDs." }}
 {{-       end }}
-{{-       $clientID = promptStringOnce . "openshell.github_app.client_id" "GitHub App client ID" "" | trim }}
-{{-       $installationID = promptStringOnce . "openshell.github_app.installation_id" "GitHub App installation ID" "" | trim }}
-{{-       $keyFile = promptStringOnce . "openshell.github_app.key_file" "Absolute path to the GitHub App private key file" $keyFile }}
+{{-       $clientID = promptStringOnce . "github_app.client_id" "GitHub App client ID" "" | trim }}
+{{-       $installationID = promptStringOnce . "github_app.installation_id" "GitHub App installation ID" "" | trim }}
+{{-       $keyFile = promptStringOnce . "github_app.key_file" "Absolute path to the GitHub App private key file" $keyFile }}
 {{-       if not (and (regexMatch "^[A-Za-z0-9._-]+$" $clientID) (regexMatch "^[1-9][0-9]*$" $installationID) (hasPrefix "/" $keyFile)) }}
 {{-         fail "Enter a client ID, a positive installation ID, and an absolute key file path." }}
-{{-       end }}
-{{-       if not (dig "enabled" false $githubApp) }}
-{{-         warnf "After apply, restart openshell-microvm.service and run openshell-enroll-github-app." }}
 {{-       end }}
 {{-     end }}
 client_id = {{ $clientID | quote }}

@@ -22,7 +22,7 @@ Remote control of local agents is deferred. Vendor cloud sessions can possibly r
    | Agent | Guest | Start |
    | --- | --- | --- |
    | Codex | SBX | [`sbx env run`](../../.sbx/README.md#start-a-sandbox-for-a-task) from the repository root |
-   | Claude Code | OpenShell | [Start Claude Code for a task](../openshell-bootstrap.md#start-claude-code-for-a-task), headless only |
+   | Claude Code | OpenShell | Headless only |
    | Antigravity CLI | None | Upstream login problems block SBX, and OpenShell has no working PTY |
 
 5. **Keep both runtimes, but keep OpenShell small.** SBX is preferred. OpenShell stays only for Claude Code. SBX `0.57.0` accepts a Claude membership only through `/login` in a guest, and we do not [log in inside guests](../evals/guest-logins.md#limits).

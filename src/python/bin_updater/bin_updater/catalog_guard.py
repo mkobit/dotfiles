@@ -38,10 +38,6 @@ class Catalog:
     download: dict[str, Any]
 
     @property
-    def companions(self) -> dict[str, dict[str, Any]]:
-        return {} if self.plugin else companion_groups(self.entry)
-
-    @property
     def version_pattern(self) -> str:
         return VERSION_PATTERNS.get(self.name, TRIPLET) if not self.plugin else TRIPLET
 
@@ -55,11 +51,6 @@ class Catalog:
         return f"^{re.escape(prefix)}(?<version>{self.version_pattern}){re.escape(suffix)}$"
 
 
-def companion_groups(entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Return the tables that pin more release downloads to the same version as their tool."""
-    return {key: value for key, value in entry.items() if isinstance(value, dict) and "releases" in value}
-
-
 def parse_catalog(path: str, content: str) -> Catalog:
     match = CATALOG_PATH.fullmatch(path)
     if match is None:
@@ -71,10 +62,8 @@ def parse_catalog(path: str, content: str) -> Catalog:
     if set(entries) != {name}:
         raise ValueError(f"Expected one managed version in {path}")
     entry = entries[name]
-    # The tool and each companion group pin one version. No other version is permitted.
-    groups = 0 if plugin else len(companion_groups(entry))
-    if len(re.findall(r"(?m)^\s*version\s*=", content)) != 1 + groups:
-        raise ValueError(f"Expected one managed version for each pin group in {path}")
+    if len(re.findall(r"(?m)^\s*version\s*=", content)) != 1:
+        raise ValueError(f"Expected one managed version in {path}")
     if plugin:
         return Catalog(name, plugin, data, entry, entry, entry)
     if name == "claude":
@@ -89,7 +78,7 @@ def annotation(catalog: Catalog) -> str:
 
 def validate_annotation(path: str, content: str) -> None:
     annotations = [line for line in content.splitlines() if line.lstrip().startswith("# renovate:")]
-    if path in {f"{DATA}/bin/{name}.toml" for name in ("chafa", "ffmpeg", "openshell")}:
+    if path in {f"{DATA}/bin/{name}.toml" for name in ("chafa", "ffmpeg")}:
         if annotations:
             raise ValueError(f"Unexpected annotation in unsupported catalog: {path}")
         return
@@ -108,9 +97,6 @@ def validate_update(path: str, before: str, after: str, *, version_only: bool = 
         raise ValueError(f"Invalid version in {path}")
     if version == baseline.entry["version"]:
         raise ValueError(f"Version must change in {path}")
-    if version_only and baseline.companions:
-        raise ValueError(f"Version-only updates do not support companion releases in {path}")
-    _validate_companions(path, baseline, candidate, version)
 
     keys = ["version"]
     if not version_only:
@@ -127,10 +113,6 @@ def validate_update(path: str, before: str, after: str, *, version_only: bool = 
                 candidate.entry[key] = baseline.entry[key]
         else:
             candidate.download["checksums"] = baseline.download["checksums"]
-            for group, companion in baseline.companions.items():
-                candidate.companions[group]["version"] = companion["version"]
-                for release, download in companion["releases"].items():
-                    candidate.companions[group]["releases"][release]["checksums"] = download["checksums"]
     if baseline.document != candidate.document:
         raise ValueError(f"Unexpected metadata edits in {path}")
     return version
@@ -148,11 +130,7 @@ def validate_catalog(path: str, content: str) -> Catalog:
             if not pattern.fullmatch(catalog.entry[key]):
                 raise ValueError(f"Invalid {key} in {path}")
         return catalog
-    for companion in catalog.companions.values():
-        if companion["version"] != version:
-            raise ValueError(f"Companion version differs from the tool version in {path}")
-    for download in _downloads(catalog):
-        _validate_digests(path, download["platforms"], download["checksums"])
+    _validate_digests(path, catalog.download["platforms"], catalog.download["checksums"])
     return catalog
 
 
@@ -167,15 +145,10 @@ def validate_manual_edit(path: str, before: str | None, after: str) -> None:
     if candidate.plugin:
         stale = any(candidate.entry[key] == baseline.entry[key] for key in ("ref", "sha256"))
     else:
-        old = {sha.lower() for download in _downloads(baseline) for sha in download["checksums"].values()}
-        stale = any(sha.lower() in old for item in _downloads(candidate) for sha in item["checksums"].values())
+        old = {sha.lower() for sha in baseline.download["checksums"].values()}
+        stale = any(sha.lower() in old for sha in candidate.download["checksums"].values())
     if stale:
         raise ValueError(f"The version changed but a pin did not change in {path}")
-
-
-def _downloads(catalog: Catalog) -> list[dict[str, Any]]:
-    companions = [download for group in catalog.companions.values() for download in group["releases"].values()]
-    return [catalog.download, *companions]
 
 
 def _validate_pin(path: str, baseline: Catalog, candidate: Catalog) -> list[str]:
@@ -189,21 +162,7 @@ def _validate_pin(path: str, baseline: Catalog, candidate: Catalog) -> list[str]
         old = {sha.lower() for sha in baseline.download["checksums"].values()}
         if any(sha.lower() in old for sha in candidate.download["checksums"].values()):
             raise ValueError(f"Stale kit checksum in {path}")
-    keys = _validate_checksums(path, baseline.download, candidate.download)
-    for group, companion in baseline.companions.items():
-        for release, download in companion["releases"].items():
-            keys += _validate_checksums(path, download, candidate.companions[group]["releases"][release])
-    return keys
-
-
-def _validate_companions(path: str, baseline: Catalog, candidate: Catalog, version: str) -> None:
-    if set(candidate.companions) != set(baseline.companions):
-        raise ValueError(f"Companion groups differ from the trusted catalog in {path}")
-    for group, companion in baseline.companions.items():
-        if candidate.companions[group].get("version") != version:
-            raise ValueError(f"Companion version differs from the tool version in {path}")
-        if set(candidate.companions[group]["releases"]) != set(companion["releases"]):
-            raise ValueError(f"Companion releases differ from the trusted catalog in {path}")
+    return _validate_checksums(path, baseline.download, candidate.download)
 
 
 def _validate_checksums(path: str, baseline: dict[str, Any], candidate: dict[str, Any]) -> list[str]:

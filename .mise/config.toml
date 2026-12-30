@@ -19,9 +19,9 @@ run = [
 ]
 
 [tasks."test:workflow"]
-description = "Check SBX and OpenShell policy and project environment"
+description = "Check SBX policy and project environment"
 wait_for = ["python:test"]
-run = "uv run --frozen pytest -m 'not integration' tests/integration/sandboxes/test_sbx_command_policy.py tests/integration/sandboxes/test_sbx_command_retirement.py tests/integration/sandboxes/test_openshell_command_policy.py tests/integration/sandboxes/test_ai_workflow_permissions.py tests/integration/sandboxes/test_sbx_project_environment.py"
+run = "uv run --frozen pytest -m 'not integration' tests/integration/sandboxes/test_sbx_command_policy.py tests/integration/sandboxes/test_sbx_command_retirement.py tests/integration/sandboxes/test_ai_workflow_permissions.py tests/integration/sandboxes/test_sbx_project_environment.py"
 
 [tasks.verify]
 description = "Run project checks"
@@ -72,15 +72,6 @@ run = "uv run --no-project --python 3.8 --with pytest --with pytest-xdist -- pyt
 [tasks."test:integration"]
 description = "Run system integration tests"
 run = "uv run --frozen --group ledger pytest tests/integration -n auto --dist loadgroup"
-
-[tasks."openshell:build"]
-description = "Build OpenShell shared sandbox image from tracked files"
-shell = "bash -euo pipefail -c"
-run = "git archive --format=tar HEAD | docker build --platform linux/amd64 --file src/openshell/images/shared/Dockerfile --tag dotfiles-openshell-sandbox:ci -"
-
-[tasks."openshell:test"]
-description = "Build and smoke-test the OpenShell shared sandbox image"
-depends = ["openshell:build", "openshell:smoke-test"]
 
 [tasks."eval:skill"]
 description = "Run a portable skill case with Inspect and Codex, Claude Code, or agy"
