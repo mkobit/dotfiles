@@ -21,6 +21,7 @@ SBX shows a plan and asks for approval, because the token command runs on the ho
 | `model`, `effort` | See the file | Codex model and reasoning effort |
 
 Run the same command with the same name and a new prompt to give more work to the same guest.
+For an interactive Codex session, omit `-- "$prompt"`. This works for a new guest or an existing one, and needs a terminal, so give the command to the user.
 Claude Code has no supported membership login in SBX. Use an OpenShell guest for it.
 
 ## Write the prompt
@@ -41,8 +42,6 @@ The command prints the worker's output. The guest keeps the full conversation:
 ```sh
 sbx exec "$task" sh -c 'cat ~/.codex/sessions/*/*/*/*.jsonl'
 ```
-
-For an interactive session in the same clone, use `sbx run --name "$task" -w /home/agent/repo`.
 
 ## Add a kit
 

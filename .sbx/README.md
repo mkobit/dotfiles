@@ -46,6 +46,8 @@ One command creates a sandbox and starts Codex with the task:
 sbx env run ~/.local/share/sbx-launch/codex.yaml --name "$task" -- "$prompt"
 ```
 
+Omit `-- "$prompt"` to open an interactive Codex session.
+
 [`codex.yaml`](../src/chezmoi/dot_local/share/sbx-launch/codex.yaml) declares the kits, the GitHub token, and the commands that the guest runs: clone, Beads database, mise tools, Codex, and release of the Beads claims.
 The guest mounts no host files. The `sbx-sandboxes` skill describes the arguments, the prompt rules, and removal.
 

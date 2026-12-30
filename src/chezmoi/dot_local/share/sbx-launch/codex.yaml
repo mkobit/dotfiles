@@ -1,5 +1,6 @@
 # Start a Codex worker in a new sandbox. The guest clones the repository and does the task.
 #   sbx env run ~/.local/share/sbx-launch/codex.yaml --name NAME -- "TASK"
+# Without a task, it opens an interactive Codex session.
 # The guest gets no files from the host.
 schemaVersion: "1"
 args:
@@ -44,12 +45,12 @@ entrypoint:
     if [ -d .beads ]; then chmod 700 .beads; bd bootstrap --yes >/dev/null; fi
     if [ -e .mise/config.toml ] || [ -e mise.toml ]; then mise trust; mise install; fi
     status=0
-    codex exec --dangerously-bypass-approvals-and-sandbox -m "$MODEL" -c "model_reasoning_effort=$EFFORT" "$1" </dev/null || status=$?
+    if [ "$#" -gt 0 ]; then set -- exec "$1"; exec </dev/null; fi
+    codex "$@" --dangerously-bypass-approvals-and-sandbox -m "$MODEL" -c "model_reasoning_effort=$EFFORT" || status=$?
     if [ -d .beads ]; then
       claims=$(bd list --assignee "$BEADS_ACTOR" --status in_progress --limit 0 --json | jq -r ".[].id")
       if [ -n "$claims" ]; then bd unclaim $claims; bd dolt pull; bd dolt push; fi
     fi
     exit "$status"
   - sh
-cmd:
-  - Describe this repository in two sentences. Do not change anything.
+cmd: []
