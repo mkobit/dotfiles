@@ -1,12 +1,14 @@
 # Start a sandbox for a task
 
-One command creates the sandbox and starts Codex with the task:
+Run this from the root of the repository:
 
 ```sh
-sbx env run ~/.local/share/sbx-launch/codex.yaml --name "$task" --env-arg repo="$repo" -- "$prompt"
+sbx env run --name "$task" -- "$prompt"
 ```
 
-Set `task` to a short sandbox name, `repo` to `owner/name`, and `prompt` to the goal, the checks, and the pull request rule.
+Set `task` to a short sandbox name, and `prompt` to the goal, the checks, and the pull request rule.
+SBX merges `~/.sbxenv.yaml` (Codex, the shared kits, and the GitHub token) with the `sbxenv.yaml` in the current directory.
+If the repository has no `sbxenv.yaml`, add `--env-arg repo=owner/name`, or [add the file](#add-the-file-to-a-repository).
 Run it, or give it to the user with the values filled in. Do not add setup commands: the guest does the setup.
 
 The guest clones the repository, gets the Beads database if the repository has one, installs the mise tools, and runs Codex.
@@ -16,12 +18,13 @@ SBX shows a plan and asks for approval, because the token command runs on the ho
 
 | `--env-arg` | Default | Use |
 | --- | --- | --- |
-| `repo` | `mkobit/dotfiles` | Repository to clone. The token is for this repository only |
+| `repo` | From the repository file | Repository to clone. The token is for this repository only |
 | `access` | `author` | `author` can push and open pull requests. Use `read` for a task that changes nothing |
 | `model`, `effort` | See the file | Codex model and reasoning effort |
 
 Run the same command with the same name and a new prompt to give more work to the same guest.
-For an interactive Codex session, omit `-- "$prompt"`. This works for a new guest or an existing one, and needs a terminal, so give the command to the user.
+For an interactive Codex session, omit `-- "$prompt"`. It needs a terminal, so give the command to the user.
+The guest clones from GitHub, so it does not have commits or files that are only on the host.
 Claude Code has no supported membership login in SBX. Use an OpenShell guest for it.
 
 ## Write the prompt
@@ -43,19 +46,33 @@ The command prints the worker's output. The guest keeps the full conversation:
 sbx exec "$task" sh -c 'cat ~/.codex/sessions/*/*/*/*.jsonl'
 ```
 
+## Add the file to a repository
+
+Put this in `sbxenv.yaml` in the repository root. Do not put secrets or host commands in it:
+
+```yaml
+schemaVersion: "1"
+args:
+  repo:
+    required: false
+    default: owner/name
+```
+
+A repository file can run commands on the host, so read the plan before you approve it in a repository that you do not control.
+
 ## Add a kit
 
-The file uses the kits `personal-base`, `agent-codex`, `beads`, and `python` from `~/.local/share/sbx-kits`.
+`~/.sbxenv.yaml` uses the kits `personal-base`, `agent-codex`, `beads`, and `python` from `~/.local/share/sbx-kits`.
 `dolt`, `chromium-headless`, and `xvfb-electron` are also there.
-SBX merges a second file after the first and joins the `kits` lists, so put a task's extra kits in a second file and pass both paths.
+SBX joins the `kits` lists of the two files, so list a project's extra kits in its `sbxenv.yaml`.
 If a task needs something that no kit has, make a new small kit. Do not add it to `personal-base`.
 
-A repository can also have its own `.sbx/sbxenv.yaml` with a project kit. See [environments and kits](environments-and-kits.md).
+A project kit can be a directory in the repository, such as `./kit`. See [environments and kits](environments-and-kits.md).
 
 ## Remove
 
 This removes the sandbox and its token:
 
 ```sh
-sbx env rm --force ~/.local/share/sbx-launch/codex.yaml --name "$task"
+sbx env rm --force --name "$task"
 ```

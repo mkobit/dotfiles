@@ -26,3 +26,6 @@
 
 # Orphan of the removed eza-completions external
 .dotfiles/external/eza-completions
+
+# Replaced by ~/.sbxenv.yaml
+.local/share/sbx-launch

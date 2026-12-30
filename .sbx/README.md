@@ -40,16 +40,19 @@ See [kit compatibility](https://docs.docker.com/ai/sandboxes/customize/use-kits/
 
 ## Start a sandbox for a task
 
-One command creates a sandbox and starts Codex with the task:
+Run these commands from the root of the repository:
 
 ```sh
-sbx env run ~/.local/share/sbx-launch/codex.yaml --name "$task" -- "$prompt"
+sbx env run                 # interactive Codex session
+sbx env run -- "$prompt"    # one task
+sbx env rm                  # remove the sandbox and its token
 ```
 
-Omit `-- "$prompt"` to open an interactive Codex session.
-
-[`codex.yaml`](../src/chezmoi/dot_local/share/sbx-launch/codex.yaml) declares the kits, the GitHub token, and the commands that the guest runs: clone, Beads database, mise tools, Codex, and release of the Beads claims.
-The guest mounts no host files. The `sbx-sandboxes` skill describes the arguments, the prompt rules, and removal.
+Add `--name NAME` to each command to use more than one sandbox.
+SBX merges [`~/.sbxenv.yaml`](../src/chezmoi/dot_sbxenv.yaml) with the repository's [`sbxenv.yaml`](../sbxenv.yaml).
+The first file has the agent, the kits, the GitHub token, and the commands that the guest runs. The second file selects the repository.
+The guest clones from GitHub and mounts no host files, so push your work first if the guest needs it.
+The `sbx-sandboxes` skill describes the arguments, the prompt rules, and removal.
 
 The kits do not contain eza, so the eza alias tests are skipped in this guest.
 The token does not prevent a merge; see [separation of authoring and merge permissions](../docs/designs/sandbox-github-app.md#separation-of-authoring-and-merge-permissions).

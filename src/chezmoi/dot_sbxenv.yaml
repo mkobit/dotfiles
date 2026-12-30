@@ -1,9 +1,59 @@
+# Start Codex in a new sandbox. From the root of a repository that has an sbxenv.yaml:
+#   sbx env run               interactive session
+#   sbx env run -- "TASK"     one task
+#   sbx env rm                remove the sandbox and its token
+# The repository's sbxenv.yaml sets "repo" and adds project kits. Without that file, add
+#   --env-arg repo=owner/name
+# The guest clones the repository from GitHub and gets no files from the host.
 schemaVersion: "1"
 args:
-  agent:
-    default: codex
-    description: Coding agent to run in the sandbox
-agent: ${{ env.args.agent }}
+  repo:
+    required: true
+    description: GitHub repository to clone, as owner/name
+    # SBX puts this value into a host command as raw text, so permit only safe characters.
+    pattern: "[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9._-]*"
+  access:
+    default: author
+    description: Token profile. author can push and open pull requests; read cannot
+    pattern: "author|read"
+  model:
+    default: gpt-6.2-sol
+    description: Codex model
+    pattern: "[a-z0-9.-]+"
+  effort:
+    default: medium
+    description: Codex reasoning effort
+    pattern: "[a-z]+"
+agent: codex
+env:
+  REPO: ${{ env.args.repo }}
+  MODEL: ${{ env.args.model }}
+  EFFORT: ${{ env.args.effort }}
+secrets:
+  github:
+    command: '"$HOME/.local/bin/github-app-mint-token" --repo ${{ env.args.repo }} --profile ${{ env.args.access }}'
 kits:
   - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base
   - ${{ env.fileDir }}/.local/share/sbx-kits/agent-codex
+  - ${{ env.fileDir }}/.local/share/sbx-kits/beads
+  - ${{ env.fileDir }}/.local/share/sbx-kits/python
+# This runs in the guest. The text after -- is $1.
+entrypoint:
+  - sh
+  - -euc
+  - |
+    export BEADS_ACTOR="codex-sbx-$SANDBOX_NAME"
+    [ -d "$HOME/repo" ] || git clone -q "https://github.com/$REPO.git" "$HOME/repo"
+    cd "$HOME/repo"
+    if [ -d .beads ]; then chmod 700 .beads; bd bootstrap --yes >/dev/null; fi
+    if [ -e .mise/config.toml ] || [ -e mise.toml ]; then mise trust; mise install; fi
+    status=0
+    if [ "$#" -gt 0 ]; then set -- exec "$1"; exec </dev/null; fi
+    codex "$@" --dangerously-bypass-approvals-and-sandbox -m "$MODEL" -c "model_reasoning_effort=$EFFORT" || status=$?
+    if [ -d .beads ]; then
+      claims=$(bd list --assignee "$BEADS_ACTOR" --status in_progress --limit 0 --json | jq -r ".[].id")
+      if [ -n "$claims" ]; then bd unclaim $claims; bd dolt pull; bd dolt push; fi
+    fi
+    exit "$status"
+  - sh
+cmd: []

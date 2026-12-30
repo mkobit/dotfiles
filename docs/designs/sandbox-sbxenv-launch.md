@@ -20,7 +20,7 @@ Each statement has one of these sources:
 ## Decision
 
 On 2026-12-29 we chose a different start: the guest clones the repository, so no host directory and no wrapper is necessary.
-[`codex.yaml`](../../src/chezmoi/dot_local/share/sbx-launch/codex.yaml) takes the repository as an argument with a strict `pattern`, declares the token command, and overrides `entrypoint` to clone, set up, and run the agent.
+[`~/.sbxenv.yaml`](../../src/chezmoi/dot_sbxenv.yaml) takes the repository as an argument with a strict `pattern`, declares the token command, and overrides `entrypoint` to clone, set up, and run the agent.
 A live test with a `read` token and no `workspace` mounted no host files, cloned, ran the task, and removed the sandbox and token with `sbx env rm`.
 The rest of this document records the probes of the private clone design.
 

@@ -1,7 +1,5 @@
 # Use a guest for local agent work
 
-Status: proposed. The merge of this record accepts it.
-
 ## Context
 
 Agents that run on the host can read the home directory, credentials, and other repositories.
@@ -21,11 +19,11 @@ Remote control of local agents is deferred. Vendor cloud sessions can possibly r
 
    | Agent | Guest | Start |
    | --- | --- | --- |
-   | Codex | SBX | [`codex.yaml`](../../src/chezmoi/dot_local/share/sbx-launch/codex.yaml), with or without a task |
+   | Codex | SBX | [`sbx env run`](../../.sbx/README.md#start-a-sandbox-for-a-task) from the repository root |
    | Claude Code | OpenShell | [Start Claude Code for a task](../openshell-bootstrap.md#start-claude-code-for-a-task), headless only |
    | Antigravity CLI | None | Upstream login problems block SBX, and OpenShell has no working PTY |
 
-5. **Keep both runtimes.** SBX is preferred. OpenShell stays because SBX `0.57.0` has no [supported Claude membership login](../evals/guest-logins.md#limits).
+5. **Keep both runtimes.** SBX is preferred. OpenShell stays only for Claude Code. SBX `0.57.0` accepts a Claude membership only through `/login` in a guest, and we do not [log in inside guests](../evals/guest-logins.md#limits).
 6. **Do not build a Bubblewrap launcher now.**
 
 ## Boundaries compared
@@ -60,7 +58,7 @@ Containers without a VM also share the kernel, so they give no advantage over th
 
 ## Revisit
 
-- Claude membership login works in SBX: move Claude Code there, and retire OpenShell if nothing else needs it.
+- SBX accepts a Claude membership login from the host: move Claude Code there, and retire OpenShell if nothing else needs it.
 - OpenShell has no stable VM driver and `0.1.12` has a security defect: stop its use, and compare Bubblewrap again.
 - Vendor cloud sessions pass their trial: use them for public repositories.
 
