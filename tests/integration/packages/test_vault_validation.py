@@ -59,7 +59,7 @@ def test_private_config_file_turns_on_the_validator(cli, tmp_path, monkeypatch, 
 @pytest.mark.parametrize(("method", "managed"), [("dotfiles.uv", UNITS), ("none", set()), (None, set())])
 def test_units_follow_the_installation_method(cli, method, managed):
     tool = {} if method is None else {"installation_method": method}
-    data = {"chezmoi": {"os": "linux", "arch": "amd64"}, "local_bin_tools": {"vault_validation": tool}}
+    data = {"local_bin_tools": {"vault_validation": tool}}
 
     paths = cli.managed(override_data=data).run(check=True, timeout=15).stdout.splitlines()
 
