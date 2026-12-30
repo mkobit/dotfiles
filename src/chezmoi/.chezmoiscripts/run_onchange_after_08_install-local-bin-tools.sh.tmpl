@@ -2,6 +2,8 @@
 #!/usr/bin/env bash
 # hashes:{{ range $name, $tool := (default dict (get . "local_bin_tools")) }}{{ if index $tool "source_dir" }}
 # {{ $name }}: {{ include (joinPath ($root | toString) (index $tool "source_dir") "pyproject.toml") | sha256sum }}{{ end }}{{ end }}
+# mise.global_tools hash: {{ dig "mise" "global_tools" dict . | toJson | sha256sum }}
+# Script 06 can prune the Python that the tool environments link to, so reinstall them after it runs.
 set -euo pipefail
 
 MISE="{{ .chezmoi.destDir }}/.local/bin/mise"
