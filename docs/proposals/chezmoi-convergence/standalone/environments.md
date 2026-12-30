@@ -131,6 +131,37 @@ for a complete selection and successful staging before disabling any live
 outputs. See [Buck2 dynamic dependencies](https://buck2.build/docs/rule_authors/dynamic_dependencies/)
 and [the v3 discovery case](paper-port/dynamic-dependencies.md).
 
+### Paper case: shared sources, different packages
+
+The [AI content compiler](../../../../docs/designs/ai-content-lifecycle.md#build)
+already builds separate local packages from shared inputs. This case extends
+that design to a web export that can select skills across plugin boundaries.
+Use the same resolved set of authored and pinned upstream skills as input to
+both the local plugin variants and the Gemini Web variant. Each variant can
+select exact skill paths and use shared render steps, such as excluding
+host-only metadata or copying a reference tree with its directory structure.
+The Gemini Web export has its own selection, separate from local `hosts` lists.
+
+Compare these package layouts with fictional inputs:
+
+| Layout | What the render produces |
+| --- | --- |
+| Local plugins | Keep skill and plugin boundaries. Generate the metadata each local host needs. |
+| Bundle of skills | Put several complete skill directories in one export. Each keeps its own `SKILL.md` and references. |
+| One skill with references | Use one entry `SKILL.md` to route each request to a reference. Refresh selected reference subtrees while the overlay owns the wrapper. |
+
+A bundle gives the selected skills one delivery unit. A single entry skill
+changes how the agent finds and uses instructions, so it needs its own eval.
+Use the Obsidian reference refresh as a case for the wrapper layout. The overlay
+selects which reference subtrees to refresh and where each subtree goes.
+
+The preview should record each output path, its source revision, and the render
+steps that produced it. Compare repeated renders for the same inputs, check
+for file conflicts and broken links, and compare local builds with and without
+the web export selected. Use the [rendered package for evaluation](paper-port/render-before-apply.md).
+The choice of web package layout stays open until a live trial shows which
+files Gemini Web accepts and how the agent uses them. See [Q18](questions/q18.md).
+
 ### Run the sync
 
 From the composed source, stage the sync list, overlay instructions, and selected
