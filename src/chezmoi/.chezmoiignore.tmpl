@@ -60,6 +60,3 @@
 .config/github-apps/mkobit-agent-dev.json
 .local/bin/openshell-enroll-github-app
 {{- end }}
-{{- if not (and $microvmEnabled (not (env "CI")) (ne (dig "openshell" "auto_rebuild_image" true .) false)) }}
-openshell_image.sh
-{{- end }}

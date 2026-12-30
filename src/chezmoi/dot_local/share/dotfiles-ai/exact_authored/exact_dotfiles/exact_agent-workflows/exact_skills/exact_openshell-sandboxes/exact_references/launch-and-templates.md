@@ -56,4 +56,4 @@ Treat sandboxes as ephemeral and remove them after each task or swarm finishes t
 - Save any required logs (`openshell logs <sandbox> --source sandbox`) before removal because OpenShell discards guest logs on delete.
 - Confirm no sandboxes are needed (`openshell sandbox list`), then delete completed or stopped guests: `openshell sandbox delete <sandbox>`.
 - Then delete each provider and profile that you created for the task: `openshell provider delete <provider>`, then `openshell profile delete <profile>`. Sandbox deletion keeps them, and the Gateway continues to renew GitHub App tokens. Keep shared providers, such as `claude-dispatch`.
-- Check the active template image (`openshell sandbox template list`) before pruning old image tags with `docker rmi`. Keep the active `dotfiles-task` tag and `dotfiles-openshell-sandbox:local`.
+- In the dotfiles repository, `mise run openshell:update-template` builds the image, updates `dotfiles-task`, and deletes older commit-tagged images. `chezmoi apply` does not. If you delete images by hand, keep the active `dotfiles-task` tag and `dotfiles-openshell-sandbox:local`.
