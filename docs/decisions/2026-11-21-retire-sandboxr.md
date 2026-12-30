@@ -11,7 +11,7 @@ The repository now maintains an SBX environment that runs tasks in a microVM wit
 The pilot design uses a dedicated GPG signing subkey and keeps the primary private key outside the guest.
 That design addresses the signing requirement without host-agent forwarding.
 The pilot record distinguishes guest checks from the pending proof of a complete run with the user's signing subkey.
-See the [SBX environment guide](../../.sbx/README.md) and [pilot design](../designs/sbx-agy-pilot.md).
+See the [SBX environment guide](../../.sbx/README.md) and [pilot design](https://github.com/mkobit/dotfiles/blob/7dfa3860/docs/designs/sbx-agy-pilot.md).
 
 ## Decision
 

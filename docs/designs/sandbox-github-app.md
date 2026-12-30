@@ -1,13 +1,12 @@
 # GitHub App identity and token brokerage for sandboxes
 
 This document defines a runtime-neutral design for using the existing GitHub App across autonomous coding sandboxes.
-It supports **SBX `0.57.0`** as the primary runtime and **OpenShell `0.1.12`** as the reference runtime.
-See [sandbox isolation design](sandbox-isolation.md) for the threat model, runtime selection rubric, and signing boundary decision.
+It covers **SBX `0.57.0`** and **OpenShell `0.1.12`**.
+See [sandbox isolation](sandbox-isolation.md) for the threat and the requirements.
 
-Status markers used in this document match [sandbox isolation design](sandbox-isolation.md):
+Status markers:
 
 - `[⚠️ UNVERIFIED]`: Not yet verified on the pinned runtime version (`OpenShell 0.1.12` or `SBX 0.57.0`).
-- `[⏳ ACK]`: Known limitation or open decision that waits for user input.
 - Unmarked statements are directly observed in this repository or its recorded probes.
 
 ## Goals and non-goals
@@ -18,17 +17,15 @@ Goals:
 - Keep the App private key (`.pem`) and all human signing keys outside every worker guest.
 - Give worker guests GitHub-managed `Verified` commit signatures through the App identity.
 - Separate authoring permissions from merge approval and merge execution.
-- Record VCS-agnostic provenance metadata separately from the commit signature.
 
 Non-goals:
 
 - Do not use a host-side SSH or GPG commit-signing relay.
 - Do not copy `~/.config/github-apps/mkobit-agent-dev.pem` or any human private key into a worker guest.
-- Do not delete any OpenShell scripts, policies, or `agent-workflows` skills until the user approves deletion explicitly.
 
 ## Existing repository artifacts
 
-The repository already contains metadata templating, host token minting, OpenShell enrollment, and profile generation for the GitHub App:
+The repository contains the metadata template and the host token helper for the GitHub App:
 
 - Metadata file template: [`private_mkobit-agent-dev.json.tmpl`](../../src/chezmoi/dot_config/private_github-apps/private_mkobit-agent-dev.json.tmpl).
   On the host, `~/.config/github-apps/mkobit-agent-dev.json` (mode `0600`) contains only four non-secret fields: `client_id`, `installation_id`, `key_file`, and `secret_name`.
@@ -37,11 +34,8 @@ The repository already contains metadata templating, host token minting, OpenShe
 - Host token mint helper: [`executable_github-app-mint-token`](../../src/chezmoi/dot_local/bin/executable_github-app-mint-token).
   Chezmoi deploys the helper without a condition, but deploys its metadata file only on a WSL MicroVM host with `openshell.github_app.enabled` set ([`.chezmoiignore.tmpl`](../../src/chezmoi/.chezmoiignore.tmpl)). SBX use needs the same opt-in or a `--config` path.
   It validates owner-only `0600` non-symlink permissions on `key_file`, signs a short-lived RS256 App JWT in memory via `openssl`, requires `--repo` or `--repo-id` (never omitting `repository_ids`), enforces `--profile read` or `--profile author`, and prints only the `ghs_...` installation token to stdout.
-- OpenShell enrollment script: `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` (retired and removed; use native `openshell secret` commands on the host when managing `github-app-key` in the local `openshell-microvm` Gateway).
-- OpenShell profile generator: `src/openshell/tools/github-delivery-profile.py` (retired and removed after GitHub App API verification).
-  It rendered per-repository endpoint allowlists and configured `github_app_installation` refresh material (`client_id`, `installation_id`, `private_key`, `repository_ids`, `permissions`) with `refresh_before: "300s"` and `max_lifetime: "3600s"`.
-- Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/git/test_github_app_mint_token.py) and [`test_openshell_github_app_init.py`](../../tests/integration/sandboxes/test_openshell_github_app_init.py) (`test_openshell_guest_delivery.py` was retired with the delivery wrapper).
-- Operational guide: [OpenShell host bootstrap — Enroll a GitHub App key](../openshell-bootstrap.md#enroll-a-github-app-key).
+- Integration tests: [`test_github_app_mint_token.py`](../../tests/integration/git/test_github_app_mint_token.py) and [`test_openshell_github_app_init.py`](../../tests/integration/sandboxes/test_openshell_github_app_init.py).
+- Setup: [Set up the GitHub App](../openshell-bootstrap.md#set-up-the-github-app).
 
 ## Runtime-neutral architecture
 
@@ -67,8 +61,8 @@ flowchart LR
     end
 
     subgraph Worker["Disposable worker guest (untrusted)"]
-        SBX["SBX 0.57.0 (primary)"]
-        OS["OpenShell 0.1.12 (reference)"]
+        SBX["SBX 0.57.0"]
+        OS["OpenShell 0.1.12"]
     end
 
     PEM --> AUTH
@@ -93,23 +87,14 @@ Boundary rules:
 
 ### Adapter comparison by runtime
 
-| Concern | SBX `0.57.0` (primary) | OpenShell `0.1.12` (reference) |
+| Concern | SBX `0.57.0` | OpenShell `0.1.12` |
 | --- | --- | --- |
-| Where `.pem` lives | Host (`~/.config/github-apps/mkobit-agent-dev.pem`, mode `0600`). Never copied into guests. | Host file plus `openshell-microvm` Gateway workspace secret (`github-app-key`). |
-| Broker implementation | Host-side `github-app-mint-token` CLI bound through `sbx secret set github --sandbox <name> --command '<abs-path> --repo <owner/repo> --profile <read\|author>' --refresh 55m` (verified `2026-12-22`). | Built-in Gateway `github_app_installation` refresh strategy (verified in the `2026-12-08` pilot; see [OpenShell bootstrap](../openshell-bootstrap.md#pilot-evidence)). |
+| Where `.pem` lives | Host (`~/.config/github-apps/mkobit-agent-dev.pem`, mode `0600`). Never copied into guests. | The same host file. |
+| Broker implementation | Host-side `github-app-mint-token` CLI bound through `sbx secret set github --sandbox <name> --command '<abs-path> --repo <owner/repo> --profile <read\|author>' --refresh 55m` (verified `2026-12-22`). | The same helper mints one token for the task provider. Renew it by hand after one hour (see the [runbook](../openshell-bootstrap.md#start-claude-code-for-a-task)). |
 | What the worker guest sees | Proxy placeholder (`GH_TOKEN=gho_sbxproxy...`, 40 chars); zero `ghs_` tokens in `env`. Host proxy injects the scoped installation token on `api.github.com` (verified `2026-12-22`). | OpenShell placeholder env var (`GITHUB_TOKEN`); Gateway substitutes the bearer token on allowed endpoints. |
 | Network egress enforcement | Domain-only (`github.com`, `api.github.com`) via `com.docker.sandbox/network-policy@1`. Token scope is the primary per-repo guard. | L7 host, path, HTTP method, and binary path allowlists (`enforcement: enforce`), plus token scope. |
 | Persistent denial logs after teardown | Yes (`sbx policy log <name> --json` persists after `sbx rm --force`). | No (`logs --source sandbox` returns `sandbox not found` after delete). |
-| GitHub App `Verified` commit path | Create commits via GitHub REST/GraphQL API (git data or contents API) so GitHub signs as the App identity (verified `2026-12-22`). | `[⚠️ UNVERIFIED]` Same API commit path, or signed-commit push path tested in [OpenShell bootstrap](../openshell-bootstrap.md#pilot-evidence). |
-
-### Why SBX needs an external broker
-
-In the `2026-12-21` probe documented in [sandbox isolation design](sandbox-isolation.md#verification-methodology), `sbx 0.57.0` `sbx secret` does not implement a native `github_app_installation` token-refresh strategy or SSH-agent proxy, but it supports host-side dynamic command secrets (`sbx secret set <service> --sandbox <name> --command '<abs-path> ...' --refresh 55m`).
-Therefore, for SBX:
-
-- Option 1 (implemented and verified `2026-12-22`): Use the host-side `github-app-mint-token` helper (`~/.local/bin/github-app-mint-token`) with `sbx secret set github --sandbox <name> --command '<abs-path> --repo <owner/repo> --profile <read|author>' --refresh 55m`.
-  The helper runs on the host from an isolated temporary directory outside sandbox mounts, mints a single-repository installation token (`repository_ids=[id]`, minimal permissions), and prints only the `ghs_...` token to stdout for the SBX host proxy.
-- Option 2 (deferred): Track upstream SBX support for native GitHub App token refresh so custom host brokerage can be removed later.
+| GitHub App `Verified` commit path | Create commits via GitHub REST/GraphQL API (git data or contents API) so GitHub signs as the App identity (verified `2026-12-22`). | `[⚠️ UNVERIFIED]` Same API commit path. |
 
 ### Live SBX `0.57.0` probe evidence (`2026-12-22`)
 
@@ -177,11 +162,6 @@ In an earlier probe, an `mkobit-agent-dev` self-merge returned `HTTP 405`.
 That result does not prove a control, because the checks of the new pull request were possibly not complete (Beads `dotfiles-8sv.18`).
 For a repository that needs enforced merge separation, require at least one approving review from an identity other than the PR author.
 
-The retired OpenShell helper used a different control:
-
-- It kept merge routes disabled in worker profiles by default.
-  The retired `src/openshell/tools/github-delivery-profile.py` omitted `PUT /repos/{repo}/pulls/{merge_pr}/merge` and the `markPullRequestReadyForReview` GraphQL mutation unless `--merge-pr <number>` was passed explicitly.
-
 For automated merging, use GitHub auto-merge under the rulesets. A repository that needs enforced separation is future work (Beads `dotfiles-8sv.18`).
 
 ## Token minting, scoping, rotation, and revocation
@@ -209,15 +189,13 @@ On OpenShell `0.1.12`, it acts as defense in depth alongside L7 path and HTTP me
 ### Rotation and lifetime
 
 - **Installation tokens**: Expire automatically after **1 hour** (GitHub maximum).
-  OpenShell's `github_app_installation` profile refreshes 5 minutes before expiry (`refresh_before: "300s"`, `max_lifetime: "3600s"`).
-  An SBX broker should follow the same policy: mint per task, refresh only if the task outlives 55 minutes, and stop refreshing once the task terminates.
+  SBX runs the helper again after 55 minutes by default. OpenShell needs a manual renewal.
 - **App private key (`.pem`)**:
   1. Generate a new private key in the GitHub App settings page.
   2. Store the new key in the password manager and write it to an owner-only file (`0600`).
-  3. On OpenShell, update the `github-app-key` workspace secret using native `openshell secret` commands and then run `openshell provider refresh rotate` for each writer provider.
-  4. On SBX, point `~/.config/github-apps/mkobit-agent-dev.json` (via chezmoi) at the new key file so subsequent `sbx secret` refreshes mint with the new key.
-  5. Confirm a fresh test token mint succeeds.
-  6. Delete the old private key in GitHub App settings ([Managing private keys for GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)).
+  3. Point `~/.config/github-apps/mkobit-agent-dev.json` (via chezmoi) at the new key file so the helper uses the new key.
+  4. Confirm a fresh test token mint succeeds.
+  5. Delete the old private key in GitHub App settings ([Managing private keys for GitHub Apps](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)).
 
 ### Revocation and incident response
 
@@ -226,62 +204,6 @@ Use the narrowest control first, escalating if key exposure is suspected:
 1. **Single task or runaway worker**: Stop and remove the sandbox (`sbx rm --force <name>` or `openshell sandbox delete <name>`).
    Revoke its active installation token with `DELETE /installation/token` if the broker retained it.
 2. **Compromised single repository**: Remove that repository from the App installation in GitHub settings.
-3. **Suspected `.pem` exposure**: Immediately delete the compromised private key in GitHub App settings, generate a replacement key, rotate the broker/Gateway secret, and inspect `sbx policy log <name> --json` and GitHub App audit logs.
+3. **Suspected `.pem` exposure**: Immediately delete the compromised private key in GitHub App settings, generate a replacement key, and inspect `sbx policy log <name> --json` and GitHub App audit logs.
 
 Note: Keep `~/.config/github-apps/mkobit-agent-dev.pem` out of Git, container images, sandbox workspaces, and logs.
-
-## VCS-agnostic provenance metadata
-
-Separate two distinct questions:
-
-- **Who created the commit bytes?** Answered by the **commit signature** (GitHub App bot identity, `Verified` on GitHub).
-- **Who authorized the work and why?** Answered by **VCS-agnostic provenance metadata** stored independently of Git's signature header.
-
-This separation ensures provenance remains intact if the repository or workflow moves off Git.
-
-### Required provenance fields
-
-Attach these fields to the task record (for example, Beads issue comment/metadata), the pull request body, and (optionally) a commit trailer or structured sidecar record:
-
-| Field | Description | Example |
-| --- | --- | --- |
-| `prompt_ref` | Reference or SHA-256 hash of the originating trusted prompt or task spec. | `sha256:9f86d0...` or task-store URI |
-| `issue_id` | Beads issue ID tracking the authorized unit of work. | `cz-skl-n00` |
-| `base_revision` | Full reviewed base revision ID used to start the sandbox. | 40-char commit SHA (or future VCS ID) |
-| `runtime` | Sandbox runtime and version that executed the task. | `sbx 0.57.0` or `openshell 0.1.12` |
-| `actor_identity` | GitHub App identity (or bot principal) that authored the change. | `<app-slug>[bot]` |
-| `approval` | Approving principal, decision, and timestamp (separate from author). | `human:mkobit approved 2026-12-21T20:00:00Z` |
-| `policy_log_ref` | Reference to host-side egress-denial log captured for the run. | `sbx policy log <name> --json` artifact |
-
-### Commit trailer convention (optional)
-
-When committing to Git, append minimal trailers so provenance travels with the commit history without coupling the schema to Git:
-
-```text
-Provenance-Prompt: sha256:<hex>
-Provenance-Issue: <beads-issue-id>
-Provenance-Runtime: sbx-0.57.0
-```
-
-Never place secrets, raw tokens, private prompt contents, or unredacted environment variables in provenance fields or commit trailers.
-
-## OpenShell scripts and skills retention
-
-**Do not delete any OpenShell scripts, policies, provider profiles, or `agent-workflows` skills until the user approves deletion explicitly.**
-
-This includes:
-
-- `src/chezmoi/dot_config/private_github-apps/private_mkobit-agent-dev.json.tmpl`
-- All remaining policies/profiles in `src/openshell/` and all 9 skills under `src/chezmoi/dot_local/share/agent-plugins/marketplace/exact_plugins/exact_agent-workflows/exact_skills/`
-
-Note: `src/openshell/tools/github-delivery-profile.py` and `src/chezmoi/dot_local/bin/executable_openshell-enroll-github-app.tmpl` were subsequently removed with explicit user approval.
-
-See [runtime use](sandbox-isolation.md#runtime-use) in `sandbox-isolation.md`.
-
-## Open questions and verification steps
-
-1. **SBX token broker implementation** (verified `2026-12-22`): Implemented `github-app-mint-token` and verified proxy-injected, single-repo scoped installation tokens through `sbx secret set github --sandbox <name> --command ... --refresh 55m`.
-2. **SBX GitHub App API commit verification** (verified `2026-12-22` on SBX `0.57.0`): An end-to-end API commit returned `verification.verified=true` (reason `valid`, author `mkobit-agent-dev[bot]`, committer `web-flow`) with a proxy-scoped author token (Beads `dotfiles-8sv.1`). This result does not apply to OpenShell.
-3. **Branch ruleset configuration** (decided `2026-12-23`): No bypass actors and zero required approving reviews are intentional on `mkobit/dotfiles` (see [merge approval and merge gate](#merge-approval-and-merge-gate)). `[⚠️ UNVERIFIED]` This document records no probe in which GitHub rejects a direct push to `main` with an installation token.
-4. **Config path naming** (resolved): Both SBX and OpenShell share the runtime-neutral path `~/.config/github-apps/mkobit-agent-dev.json` and `~/.config/github-apps/mkobit-agent-dev.pem`.
-5. **Automated merge gate** (decided `2026-12-24`): Agents may enable GitHub auto-merge in personal repositories when the task prompt permits it. No separate merge-only App. The live test with an author token is open (Beads `dotfiles-8sv.24`).

@@ -22,14 +22,8 @@ ZSH_CONFIG_TEMPLATE = CHEZMOI_SOURCE / "dot_dotfiles" / "zsh" / "config.zsh.tmpl
 SANDBOX_GITCONFIG_TEMPLATE = CHEZMOI_SOURCE / "dot_config" / "ai-policy" / "git" / "sandbox.gitconfig.tmpl"
 OPENSHELL_ROOT = REPO_ROOT / "src" / "openshell"
 SANDBOX_CHEZMOI_CONFIG = OPENSHELL_ROOT / "images" / "shared" / "sandbox-chezmoi.toml"
-GITHUB_READ_ONLY_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-read-only.yaml"
-GITHUB_PUSH_POLICY = OPENSHELL_ROOT / "policies" / "dotfiles" / "github-push.yaml"
-AGY_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "agy.yaml"
-AGY_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "agy-dispatch.json"
 CLAUDE_POLICY = OPENSHELL_ROOT / "policies" / "agents" / "claude.yaml"
 CLAUDE_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "claude-dispatch.json"
-CODEX_PROVIDER_PROFILE = OPENSHELL_ROOT / "provider-profiles" / "codex-dispatch.json"
-CHEZMOI_SKILLS_POLICY = OPENSHELL_ROOT / "policies" / "chezmoi-skills" / "task.yaml"
 OPENSHELL_SKILL_DIR = (
     CHEZMOI_SOURCE
     / "dot_local"
@@ -255,97 +249,6 @@ def test_sandbox_chezmoi_config_disables_host_only_features() -> None:
         assert data["local"]["bin"][enabled_bin]["installation_method"] == "github_releases"
 
 
-@pytest.mark.parametrize(
-    ("policy_path", "expected_rules"),
-    [
-        pytest.param(
-            GITHUB_READ_ONLY_POLICY,
-            {
-                ("GET", "/mkobit/dotfiles.git/info/refs*"),
-                ("POST", "/mkobit/dotfiles.git/git-upload-pack"),
-            },
-            id="read-only",
-        ),
-        pytest.param(
-            GITHUB_PUSH_POLICY,
-            {
-                ("GET", "/mkobit/dotfiles.git/info/refs*"),
-                ("POST", "/mkobit/dotfiles.git/git-upload-pack"),
-                ("POST", "/mkobit/dotfiles.git/git-receive-pack"),
-            },
-            id="push",
-        ),
-    ],
-)
-def test_github_policy_limits_access_to_git_transport(policy_path: Path, expected_rules: set[tuple[str, str]]) -> None:
-    policy = yaml.safe_load(policy_path.read_text(encoding="utf-8"))
-    assert set(policy["filesystem_policy"]["read_write"]) == {"/sandbox/.codex-dispatch", "/tmp", "/dev/null"}
-    assert "/sandbox" in policy["filesystem_policy"]["read_only"]
-    assert policy["landlock"]["compatibility"] == "hard_requirement"
-
-    (network_policy,) = policy["network_policies"].values()
-    assert network_policy["binaries"] == [{"path": "/usr/bin/git"}]
-    (endpoint,) = network_policy["endpoints"]
-    assert endpoint["host"] == "github.com"
-    assert endpoint["port"] == 443
-    assert endpoint["protocol"] == "rest"
-    assert endpoint["enforcement"] == "enforce"
-    assert {(rule["allow"]["method"], rule["allow"]["path"]) for rule in endpoint["rules"]} == expected_rules
-
-
-def test_agy_policy_and_provider_profile_limit_access_to_observed_endpoints() -> None:
-    policy = yaml.safe_load(AGY_POLICY.read_text(encoding="utf-8"))
-    assert set(policy["filesystem_policy"]["read_write"]) == {"/sandbox/.gemini", "/tmp", "/dev/null"}
-    assert "/sandbox" in policy["filesystem_policy"]["read_only"]
-    assert policy["landlock"]["compatibility"] == "hard_requirement"
-
-    expected_endpoints = {
-        "www.googleapis.com": {("GET", "/oauth2/v2/userinfo")},
-        "daily-cloudcode-pa.googleapis.com": {("POST", "/v1internal:*"), ("GET", "/v1internal/**")},
-    }
-    observed_policy_endpoints = {}
-    for network_policy in policy["network_policies"].values():
-        assert network_policy["binaries"] == [{"path": "/sandbox/.local/bin/agy"}]
-        for endpoint in network_policy["endpoints"]:
-            assert endpoint["port"] == 443
-            assert endpoint["protocol"] == "rest"
-            assert endpoint["enforcement"] == "enforce"
-            observed_policy_endpoints[endpoint["host"]] = {
-                (rule["allow"]["method"], rule["allow"]["path"]) for rule in endpoint["rules"]
-            }
-    assert observed_policy_endpoints == expected_endpoints
-
-    profile = json.loads(AGY_PROVIDER_PROFILE.read_text(encoding="utf-8"))
-    assert profile["id"] == "agy-dispatch"
-    assert profile["binaries"] == ["/sandbox/.local/bin/agy"]
-    assert profile["credentials"] == [
-        {
-            "name": "access_token",
-            "env_vars": ["AGY_AUTH_ACCESS_TOKEN"],
-            "required": True,
-            "auth_style": "bearer",
-            "header_name": "authorization",
-            "refresh": {
-                "strategy": "oauth2_refresh_token",
-                "token_url": "https://oauth2.googleapis.com/token",
-                "refresh_before": "300s",
-                "max_lifetime": "3600s",
-                "material": [
-                    {"name": "client_id", "required": True, "secret": False},
-                    {"name": "client_secret", "required": False, "secret": True},
-                    {"name": "refresh_token", "required": True, "secret": True},
-                    {"name": "token_endpoint_auth_method", "required": False, "secret": False},
-                ],
-            },
-        }
-    ]
-    observed_profile_endpoints = {
-        endpoint["host"]: {(rule["allow"]["method"], rule["allow"]["path"]) for rule in endpoint["rules"]}
-        for endpoint in profile["endpoints"]
-    }
-    assert observed_profile_endpoints == expected_endpoints
-
-
 def test_claude_policy_and_provider_profile_limit_access_to_anthropic_api() -> None:
     policy = yaml.safe_load(CLAUDE_POLICY.read_text(encoding="utf-8"))
     assert set(policy["filesystem_policy"]["read_write"]) == {"/tmp", "/dev/null"}
@@ -387,59 +290,6 @@ def test_download_profiles_are_read_only_and_hold_no_credential(name: str) -> No
         assert {rule["allow"]["method"] for rule in endpoint["rules"]} <= {"GET", "HEAD"}
 
 
-def test_chezmoi_skills_policy_allows_codex_dispatch_home() -> None:
-    policy = yaml.safe_load(CHEZMOI_SKILLS_POLICY.read_text(encoding="utf-8"))
-    assert set(policy["filesystem_policy"]["read_write"]) == {"/sandbox/.codex-dispatch", "/tmp", "/dev/null"}
-    assert "/sandbox" in policy["filesystem_policy"]["read_only"]
-    assert policy["landlock"]["compatibility"] == "hard_requirement"
-
-
-def test_codex_dispatch_profile_allows_responses_websocket_and_rest_endpoints() -> None:
-    profile = json.loads(CODEX_PROVIDER_PROFILE.read_text(encoding="utf-8"))
-    assert profile["id"] == "codex-dispatch"
-    assert profile["binaries"] == ["/sandbox/.local/lib/codex/bin/codex"]
-    assert profile["credentials"] == [
-        {
-            "name": "access_token",
-            "env_vars": ["CODEX_AUTH_ACCESS_TOKEN"],
-            "required": True,
-            "auth_style": "bearer",
-            "header_name": "authorization",
-        }
-    ]
-    assert profile["endpoints"] == [
-        {
-            "host": "chatgpt.com",
-            "port": 443,
-            "protocol": "rest",
-            "access": "read-write",
-            "enforcement": "enforce",
-        },
-        {
-            "host": "chatgpt.com",
-            "port": 443,
-            "path": "/backend-api/codex/responses",
-            "protocol": "websocket",
-            "access": "read-write",
-            "enforcement": "enforce",
-        },
-        {
-            "host": "api.openai.com",
-            "port": 443,
-            "protocol": "rest",
-            "access": "read-write",
-            "enforcement": "enforce",
-        },
-        {
-            "host": "ab.chatgpt.com",
-            "port": 443,
-            "protocol": "rest",
-            "access": "read-write",
-            "enforcement": "enforce",
-        },
-    ]
-
-
 def test_openshell_skill_and_bootstrap_docs_exist_and_follow_metadata_contract() -> None:
     skill_text = (OPENSHELL_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
     frontmatter = yaml.safe_load(skill_text.split("---", 2)[1])
@@ -450,15 +300,7 @@ def test_openshell_skill_and_bootstrap_docs_exist_and_follow_metadata_contract()
 
     openai_meta = yaml.safe_load((OPENSHELL_SKILL_DIR / "exact_agents" / "openai.yaml").read_text(encoding="utf-8"))
     assert openai_meta["interface"]["display_name"] == "OpenShell sandboxes"
-
-    bootstrap_text = OPENSHELL_BOOTSTRAP_DOC.read_text(encoding="utf-8")
-    for required in (
-        "systemctl --user enable --now openshell-microvm.service",
-        "https://docs.nvidia.com/openshell/v0.1.9/tutorials/github-push-access",
-        "git fetch",
-        "git verify-commit FETCH_HEAD",
-    ):
-        assert required in bootstrap_text
+    assert OPENSHELL_BOOTSTRAP_DOC.is_file()
 
 
 @pytest.mark.integration

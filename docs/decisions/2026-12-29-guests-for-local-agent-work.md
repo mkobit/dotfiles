@@ -23,7 +23,7 @@ Remote control of local agents is deferred. Vendor cloud sessions can possibly r
    | Claude Code | OpenShell | [Start Claude Code for a task](../openshell-bootstrap.md#start-claude-code-for-a-task), headless only |
    | Antigravity CLI | None | Upstream login problems block SBX, and OpenShell has no working PTY |
 
-5. **Keep both runtimes.** SBX is preferred. OpenShell stays only for Claude Code. SBX `0.57.0` accepts a Claude membership only through `/login` in a guest, and we do not [log in inside guests](../evals/guest-logins.md#limits).
+5. **Keep both runtimes, but keep OpenShell small.** SBX is preferred. OpenShell stays only for Claude Code. SBX `0.57.0` accepts a Claude membership only through `/login` in a guest, and we do not [log in inside guests](../evals/guest-logins.md#limits).
 6. **Do not build a Bubblewrap launcher now.**
 
 ## Boundaries compared

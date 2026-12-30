@@ -12,7 +12,7 @@ Close the branches in this table. Port no code from them.
 
 | Work | State on `main` |
 | --- | --- |
-| `feat/sbx-rearch`, `feat/sbx-rearch-verify`, `docs/sbx-rearch-handoff` | The [SBX environment](../../.sbx/README.md), [kit design](../designs/sandbox-sbx-kit.md), and `agent-workflows` skills replaced this implementation. [PR #1014](https://github.com/mkobit/dotfiles/pull/1014) is closed. |
+| `feat/sbx-rearch`, `feat/sbx-rearch-verify`, `docs/sbx-rearch-handoff` | The [SBX environment](../../.sbx/README.md), [kit design](https://github.com/mkobit/dotfiles/blob/7dfa3860/docs/designs/sandbox-sbx-kit.md), and `agent-workflows` skills replaced this implementation. [PR #1014](https://github.com/mkobit/dotfiles/pull/1014) is closed. |
 | `feat/openshell-dispatch`, `feat/openshell-group-trial`, the group prototype | Native OpenShell commands and templates replaced the dispatcher. [PR #1337](https://github.com/mkobit/dotfiles/pull/1337) is closed. |
 | `feat/openshell-managed-gateway` | The managed MicroVM Gateway replaced the Docker Compose Gateway. [PR #1157](https://github.com/mkobit/dotfiles/pull/1157) |
 | `feat/openshell-native-objects`, `archive/openshell-layout`, `archive/openshell-image-checks` | The files are in `src/openshell/`, and Dependabot checks the image pin. [PR #1184](https://github.com/mkobit/dotfiles/pull/1184) |
@@ -83,4 +83,4 @@ The listed branches and their worktrees can be deleted.
 Commits without a pull request can be lost after deletion.
 
 Revisit the group design when a real workload needs child guests from one long-running orchestrator.
-The [sandbox coordination design](../designs/sandbox-coordination.md) is the current starting point.
+The [sandbox coordination design](https://github.com/mkobit/dotfiles/blob/7dfa3860/docs/designs/sandbox-coordination.md) is the current starting point.
