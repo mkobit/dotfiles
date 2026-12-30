@@ -50,7 +50,7 @@ if has_openai_oauth; then
     exit 0
 fi
 
-# SBX starts only the OpenAI login on the host. It has no host command for the Claude login.
+# SBX starts only the OpenAI login on the host. For Claude Code, see docs/evals/guest-logins.md.
 log_info "Configuring the SBX Codex login (openai)..."
 if ! "$SBX" secret set openai --oauth; then
     log_warn "Unable to configure the SBX Codex login (openai)."

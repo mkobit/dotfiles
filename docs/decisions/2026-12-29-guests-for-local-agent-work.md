@@ -1,5 +1,7 @@
 # Use a guest for local agent work
 
+The choice of guest changed on 2026-12-30. See [Use SBX as the only guest](2026-12-30-sbx-as-the-only-guest.md) for the current decision. The boundary comparison here still applies.
+
 ## Context
 
 Agents that run on the host can read the home directory, credentials, and other repositories.

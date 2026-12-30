@@ -1,12 +1,17 @@
-# Start Codex in a new sandbox. From the root of a repository that has an sbxenv.yaml:
+# Start Codex or Claude Code in a new sandbox. From the root of a repository that has an sbxenv.yaml:
 #   sbx env run               interactive session
 #   sbx env run -- "TASK"     one task
 #   sbx env rm                remove the sandbox and its token
+# For Claude Code, add --env-arg agent=claude to sbx env run. Both agents use the same sandbox.
 # The repository's sbxenv.yaml sets "repo" and adds project kits. Without that file, add
 #   --env-arg repo=owner/name
 # The guest clones the repository from GitHub and gets no files from the host.
 schemaVersion: "1"
 args:
+  agent:
+    default: codex
+    description: Agent to start, codex or claude
+    pattern: "codex|claude"
   repo:
     required: true
     description: GitHub repository to clone, as owner/name
@@ -17,15 +22,17 @@ args:
     description: Token profile. author can push and open pull requests; read cannot
     pattern: "author|read"
   model:
-    default: gpt-6.2-sol
-    description: Codex model
+    default: default
+    description: Model name. default is gpt-6.2-sol for Codex and the login's default for Claude Code
     pattern: "[a-z0-9.-]+"
   effort:
     default: medium
-    description: Codex reasoning effort
+    description: Reasoning effort
     pattern: "[a-z]+"
+# The claude workload of SBX rejects a membership token, so the agent-claude kit adds Claude Code here.
 agent: codex
 env:
+  AGENT: ${{ env.args.agent }}
   REPO: ${{ env.args.repo }}
   MODEL: ${{ env.args.model }}
   EFFORT: ${{ env.args.effort }}
@@ -35,6 +42,7 @@ secrets:
 kits:
   - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base
   - ${{ env.fileDir }}/.local/share/sbx-kits/agent-codex
+  - ${{ env.fileDir }}/.local/share/sbx-kits/agent-claude
   - ${{ env.fileDir }}/.local/share/sbx-kits/beads
   - ${{ env.fileDir }}/.local/share/sbx-kits/python
 # This runs in the guest. The text after -- is $1.
@@ -42,14 +50,20 @@ entrypoint:
   - sh
   - -euc
   - |
-    export BEADS_ACTOR="codex-sbx-$SANDBOX_NAME"
+    export BEADS_ACTOR="$AGENT-sbx-$SANDBOX_NAME"
     [ -d "$HOME/repo" ] || git clone -q "https://github.com/$REPO.git" "$HOME/repo"
     cd "$HOME/repo"
     if [ -d .beads ]; then chmod 700 .beads; bd bootstrap --yes >/dev/null; fi
     if [ -e .mise/config.toml ] || [ -e mise.toml ]; then mise trust; mise install; fi
     status=0
-    if [ "$#" -gt 0 ]; then set -- exec "$1"; exec </dev/null; fi
-    codex "$@" --dangerously-bypass-approvals-and-sandbox -m "$MODEL" -c "model_reasoning_effort=$EFFORT" || status=$?
+    if [ "$AGENT" = claude ]; then
+      if [ "$#" -gt 0 ]; then set -- -p "$1"; exec </dev/null; fi
+      claude "$@" --dangerously-skip-permissions --model "$MODEL" --effort "$EFFORT" || status=$?
+    else
+      if [ "$#" -gt 0 ]; then set -- exec "$1"; exec </dev/null; fi
+      [ "$MODEL" != default ] || MODEL=gpt-6.2-sol
+      codex "$@" --dangerously-bypass-approvals-and-sandbox -m "$MODEL" -c "model_reasoning_effort=$EFFORT" || status=$?
+    fi
     if [ -d .beads ]; then
       claims=$(bd list --assignee "$BEADS_ACTOR" --status in_progress --limit 0 --json | jq -r ".[].id")
       if [ -n "$claims" ]; then bd unclaim $claims; bd dolt pull; bd dolt push; fi

@@ -125,7 +125,7 @@ Renovate updates each pair in the same PR.
 The project and personal base kits share the npm mise and chezmoi pins.
 The npm release must be at least 21 days old. The host mise catalog uses GitHub releases and keeps its 14-day limit.
 
-All five kits pull Debian from `public.ecr.aws`. Renovate uses the [Docker Hub push date](https://docs.renovatebot.com/modules/datasource/docker/) for the exact `library/debian:bookworm-slim` tag, and each new push of that tag starts the 21 days again.
+All six kits pull Debian from `public.ecr.aws`. Renovate uses the [Docker Hub push date](https://docs.renovatebot.com/modules/datasource/docker/) for the exact `library/debian:bookworm-slim` tag, and each new push of that tag starts the 21 days again.
 Dependabot keeps the OpenShell Dockerfile.
 For Chrome headless shell, Renovate uses the [Linux stable release dates](https://developer.chrome.com/docs/web-platform/versionhistory/guide).
 Before merge, check that [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) has the Linux archive for the new version.

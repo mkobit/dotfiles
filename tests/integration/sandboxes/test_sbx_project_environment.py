@@ -12,7 +12,16 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 KIT_SOURCE = REPO_ROOT / ".sbx" / "kit"
 SHARED_KITS_ROOT = REPO_ROOT / "src" / "chezmoi" / "dot_local" / "share" / "sbx-kits"
 USER_SBXENV = REPO_ROOT / "src" / "chezmoi" / "dot_sbxenv.yaml"
-SHARED_KIT_NAMES = ("personal-base", "beads", "dolt", "python", "agent-codex", "xvfb-electron", "chromium-headless")
+SHARED_KIT_NAMES = (
+    "personal-base",
+    "beads",
+    "dolt",
+    "python",
+    "agent-codex",
+    "agent-claude",
+    "xvfb-electron",
+    "chromium-headless",
+)
 
 
 def _packaged_source(tmp_path):
@@ -359,3 +368,33 @@ def test_repository_sbxenv_selects_this_repository():
     repository = yaml.safe_load((REPO_ROOT / "sbxenv.yaml").read_text(encoding="utf-8"))
     assert repository["args"]["repo"]["default"] == "mkobit/dotfiles"
     assert re.fullmatch(user["args"]["repo"]["pattern"], repository["args"]["repo"]["default"])
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_user_sbxenv_gives_the_task_to_the_selected_agent_unchanged(tmp_path: Path, agent: str) -> None:
+    task = 'fix "a" $HOME `id`; $(id)\n--second line'
+    (tmp_path / "repo").mkdir()
+    for name in ("codex", "claude"):
+        fake = tmp_path / name
+        fake.write_text(f'#!/bin/sh\nfor arg; do printf "%s\\0" "$arg"; done >"{tmp_path}/{name}.args"\nexit 3\n')
+        fake.chmod(0o755)
+    environment = yaml.safe_load(USER_SBXENV.read_text(encoding="utf-8"))
+    result = subprocess.run(
+        [*environment["entrypoint"], task],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "SANDBOX_NAME": "test",
+            "AGENT": agent,
+            "MODEL": "default",
+            "EFFORT": "medium",
+            "REPO": "owner/name",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    assert result.returncode == 3, result.stderr
+    assert task in (tmp_path / f"{agent}.args").read_text().split("\0")
+    assert len(list(tmp_path.glob("*.args"))) == 1
