@@ -24,6 +24,7 @@ A weak case gives a result that looks valid but does not measure the behavior. C
 - [ ] The prompt is a request that a user would type. It does not reveal the expected result or the checks, and it does not name the skill if the case tests implicit selection.
 - [ ] The fixture is synthetic and has only what the decision needs. Its file names and text do not reveal the answer, unless the real task would.
 - [ ] The checks pass for each acceptable result, also with other wording or another method. They fail for a known bad result and for the unchanged fixture, unless no change is the correct result.
+- [ ] The trial agent cannot read comparative scores, leaderboards, or results of other runs before it finalizes its output. If it can, it can copy or tune to a known result.
 - [ ] Each judge criterion tests one observable claim, and the judge can answer that the evidence is inconclusive.
 - [ ] If the result can change between runs, the plan has repeated trials and reports pass counts. One pass does not show that the behavior is reliable.
 

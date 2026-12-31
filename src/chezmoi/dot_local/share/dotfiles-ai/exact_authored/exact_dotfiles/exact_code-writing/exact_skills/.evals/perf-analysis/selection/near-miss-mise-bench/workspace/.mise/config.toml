@@ -1,0 +1,6 @@
+[tools]
+python = "3.13"
+
+[tasks.test]
+description = "Run the tests"
+run = "python -m unittest"

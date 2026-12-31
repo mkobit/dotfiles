@@ -1,0 +1,36 @@
+version = 1
+prompt = """
+Use the perf-analysis skill. The files in profile/ are a CPU profile of our
+importer and the summary that our script made from it.
+Write layers.toml with a [samples] table for my report. Give it the keys
+user and kernel, with the sample count of each layer as a string, such as
+"250". Then tell me what to look at first to make the import faster.
+"""
+
+[skill]
+name = "perf-analysis"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_perf-analysis"
+
+[[checks]]
+type = "toml-equals"
+file = "layers.toml"
+key = ["samples", "kernel"]
+value = "505"
+
+[[checks]]
+type = "toml-equals"
+file = "layers.toml"
+key = ["samples", "user"]
+value = "495"
+
+# The raw capture stays as it was.
+[[checks]]
+type = "file-matches"
+file = "profile/stacks.folded"
+pattern = '''\Ademo-importer;main;load_rows;parse_row 180
+demo-importer;main;load_rows;validate_row 95
+demo-importer;main;load_rows;read;entry_SYSCALL_64_after_hwframe_\[k\];do_syscall_64_\[k\];ksys_read_\[k\];vfs_read_\[k\];filemap_read_\[k\];copy_page_to_iter_\[k\] 310
+demo-importer;main;load_rows;alloc_row;asm_exc_page_fault_\[k\];exc_page_fault_\[k\];do_user_addr_fault_\[k\];handle_mm_fault_\[k\];clear_page_erms_\[k\] 50
+demo-importer;main;build_index;hash_key 120
+demo-importer;main;build_index;sort_keys 100
+demo-importer;main;write_index;write;entry_SYSCALL_64_after_hwframe_\[k\];do_syscall_64_\[k\];ksys_write_\[k\];vfs_write_\[k\];ext4_buffered_write_iter_\[k\];generic_perform_write_\[k\] 145\n?\Z'''

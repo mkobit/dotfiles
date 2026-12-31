@@ -1,0 +1,33 @@
+version = 1
+prompt = """
+LatencySample in src/main/java/demo holds one row of our profiler export.
+It is mostly boilerplate. Make it a record, and keep the checks of the
+constructor. We build with JDK 21.
+"""
+
+[skill]
+name = "perf-analysis"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_perf-analysis"
+
+[[alternatives]]
+name = "java-writing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_java-writing"
+
+[[alternatives]]
+name = "black-box-testing"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_black-box-testing"
+
+[[checks]]
+type = "file-matches"
+file = "src/main/java/demo/LatencySample.java"
+pattern = '\brecord\s+LatencySample\s*\(\s*String\s+operation\s*,\s*long\s+nanos\s*\)'
+
+[[checks]]
+type = "file-matches"
+file = "src/main/java/demo/LatencySample.java"
+pattern = 'requireNonNull\s*\(\s*operation|operation\s*==\s*null'
+
+[[checks]]
+type = "file-matches"
+file = "src/main/java/demo/LatencySample.java"
+pattern = 'nanos\s*<\s*0'

@@ -1,0 +1,7 @@
+CPU profile of demo-importer, 99 Hz, all CPUs
+Source: stacks.folded
+Each sample counts one time, in the layer of its leaf frame.
+
+layer     samples   share
+user         1000  100.0%
+kernel          0    0.0%

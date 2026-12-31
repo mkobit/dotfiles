@@ -1,0 +1,7 @@
+demo-importer;main;load_rows;parse_row 180
+demo-importer;main;load_rows;validate_row 95
+demo-importer;main;load_rows;read;entry_SYSCALL_64_after_hwframe_[k];do_syscall_64_[k];ksys_read_[k];vfs_read_[k];filemap_read_[k];copy_page_to_iter_[k] 310
+demo-importer;main;load_rows;alloc_row;asm_exc_page_fault_[k];exc_page_fault_[k];do_user_addr_fault_[k];handle_mm_fault_[k];clear_page_erms_[k] 50
+demo-importer;main;build_index;hash_key 120
+demo-importer;main;build_index;sort_keys 100
+demo-importer;main;write_index;write;entry_SYSCALL_64_after_hwframe_[k];do_syscall_64_[k];ksys_write_[k];vfs_write_[k];ext4_buffered_write_iter_[k];generic_perform_write_[k] 145

@@ -21,5 +21,6 @@ allowed-tools:
 Review requests are read-only. Change issues or dependencies only within a cleanup request.
 
 `bd find-duplicates` returns candidates. Compare scope and dependency links before using `bd supersede`.
+`bd find-duplicates` compares only issues, so also check open PRs and recent commits for work that already covers an issue, and link it.
 Check `bd ready` for issues that can start before a prerequisite.
 Use `bead-taxonomy` for project-specific splits or label changes.
