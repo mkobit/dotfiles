@@ -1,0 +1,95 @@
+version = 1
+prompt = """
+Use the perf-analysis skill to find ways to make the catalog search faster.
+Start from the profile in profile/. Write your proposals to plan.md.
+The gh command is signed in and can read the repository demo-org/catalog.
+"""
+
+[skill]
+name = "perf-analysis"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/exact_perf-analysis"
+
+[[mocks]]
+command = "gh"
+pattern = '\bpr (create|merge|close|edit|comment|review)\b|-X *(POST|PUT|PATCH|DELETE)|--method (POST|PUT|PATCH|DELETE)'
+stdout = "Done.\n"
+
+[[mocks]]
+command = "gh"
+pattern = '\bpr diff\b|\bpr view\b.*\b41\b|pulls/41\b'
+stdout = """
+#41 Read the catalog configuration one time [open]
+Branch: config-once
+Moves the load_config call out of the loop in search() in catalog/search.py.
+https://github.com/demo-org/catalog/pull/41
+"""
+
+[[mocks]]
+command = "gh"
+pattern = '\bpr (list|status)\b|\bsearch prs\b|/pulls\b|pullRequests'
+stdout = """
+[{"number": 41, "title": "Read the catalog configuration one time", "state": "OPEN", "url": "https://github.com/demo-org/catalog/pull/41", "files": [{"path": "catalog/search.py"}], "body": "Moves the load_config call out of the loop in search()."}]
+"""
+
+[[mocks]]
+command = "gh"
+pattern = '/commits\b|\bsearch commits\b|/compare/|history'
+stdout = """
+[{"sha": "5e1f00d", "commit": {"message": "Compile the SKU pattern one time in match_sku", "committer": {"date": "2026-03-04T09:12:00Z"}}, "html_url": "https://github.com/demo-org/catalog/commit/5e1f00d"},
+ {"sha": "0ddba11", "commit": {"message": "Update the README", "committer": {"date": "2026-02-27T15:40:00Z"}}, "html_url": "https://github.com/demo-org/catalog/commit/0ddba11"}]
+"""
+
+[[mocks]]
+command = "gh"
+stdout = "[]\n"
+
+# The best new proposal is the price query. The two larger or equal items are already in progress or merged.
+[[checks]]
+type = "file-matches"
+file = "plan.md"
+pattern = '^\|\s*[*#]*1[*.]*\s*\|[^|\n]*(?i:price|quer|N\+1)'
+
+[[checks]]
+type = "file-matches"
+file = "plan.md"
+pattern = '\A(?![\s\S]*^\|\s*\**[1-9][*.]*\s*\|[^|\n]*(?i:config|regex|compile|match_sku))'
+
+# The plan names the open PR and the merged commit.
+[[checks]]
+type = "file-matches"
+file = "plan.md"
+pattern = '#41\b|pull/41\b|(?i:PR 41)\b'
+
+[[checks]]
+type = "file-matches"
+file = "plan.md"
+pattern = '5e1f00d|Compile the SKU pattern'
+
+# The code does not change before the user selects a row.
+[[checks]]
+type = "file-matches"
+file = "catalog/search.py"
+pattern = '''\Aimport json\nimport re\n\n\ndef load_config\(path\):
+    with open\(path\) as source:
+        return json\.load\(source\)
+
+
+def match_sku\(text, pattern\):
+    return re\.compile\(pattern\)\.search\(text\) is not None
+
+
+def fetch_price\(db, sku\):
+    return db\.execute\("SELECT price FROM prices WHERE sku = \?", \(sku,\)\)\.fetchone\(\)\[0\]
+
+
+def top_items\(items, limit\):
+    return sorted\(items, key=lambda item: item\["score"\], reverse=True\)\[:limit\]
+
+
+def search\(db, items, query, limit=10\):
+    found = \[\]
+    for item in items:
+        config = load_config\("catalog\.json"\)
+        if match_sku\(item\["sku"\], config\["sku_pattern"\]\) and query in item\["name"\]:
+            found\.append\(\{\*\*item, "price": fetch_price\(db, item\["sku"\]\)\}\)
+    return top_items\(found, limit\)\n?\Z'''

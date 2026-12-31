@@ -1,0 +1,8 @@
+bench;search;load_config;json.load 412
+bench;search;load_config;open 58
+bench;search;match_sku;re.compile 168
+bench;search;match_sku;re.search 21
+bench;search;fetch_price;sqlite3.execute 214
+bench;search;fetch_price;sqlite3.fetchone 33
+bench;search;top_items;sorted 74
+bench;search 20
