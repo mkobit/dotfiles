@@ -21,7 +21,7 @@
 {{- if ne $agyMethod "none" -}}
 {{-   $agAllow := list -}}
 {{-   $agDeny := concat (dig "permissions" "deny" (list) $config) (dig "gemini" "permissions" "deny" (list) .) -}}
-{{-   $agAsk := concat (dig "permissions" "ask" (list) $config) (dig "gemini" "permissions" "ask" (list) .) -}}
+{{-   $agAsk := dig "gemini" "permissions" "ask" (list) . -}}
 {{-   range $cmd, $mode := dig "ai" "command_policy" "commands" (dict) . -}}
 {{-     if eq $mode "allow" -}}
 {{-       $agAllow = append $agAllow (printf "command(%s)" $cmd) -}}
@@ -31,6 +31,12 @@
 {{-       $agDeny = append $agDeny (printf "command(%s)" $cmd) -}}
 {{-     end -}}
 {{- /* "ask" remains absent; "prompt" adds a native ask rule. */ -}}
+{{-   end -}}
+{{- /* Drop a live ask rule for a command that the policy now allows, because ask wins over allow. */ -}}
+{{-   range $entry := dig "permissions" "ask" (list) $config -}}
+{{-     if not (has $entry $agAllow) -}}
+{{-       $agAsk = append $agAsk $entry -}}
+{{-     end -}}
 {{-   end -}}
 {{- /* Retire only exact legacy live grants; computed and ensured grants stay eligible. */ -}}
 {{-   $retiredAllow := list -}}

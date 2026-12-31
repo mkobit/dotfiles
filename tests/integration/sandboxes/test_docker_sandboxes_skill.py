@@ -128,12 +128,19 @@ def test_deployed_setup_approvals_use_central_policy(deployed_setup_skills, tool
     if tool == "codex":
         policy = destination.parent / "rendered-sbx.rules"
         policy.write_text(rendered, encoding="utf-8")
-        assert native_codex_decision([policy], "sbx env exec task -- echo ready")["decision"] == "prompt"
+        assert native_codex_decision([policy], "sbx env run task")["decision"] == "prompt"
+        assert native_codex_decision([policy], "sbx env exec task -- echo ready")["decision"] == "allow"
     else:
         permissions = json.loads(rendered)["permissions"]
-        rule = "Bash(sbx env exec:*)" if tool == "claude" else "command(sbx env exec)"
-        assert rule in permissions["ask"]
-        assert rule not in permissions["allow"]
+        prompted, allowed = (
+            ("Bash(sbx env run:*)", "Bash(sbx env exec:*)")
+            if tool == "claude"
+            else ("command(sbx env run)", "command(sbx env exec)")
+        )
+        assert prompted in permissions["ask"]
+        assert prompted not in permissions["allow"]
+        assert allowed in permissions["allow"]
+        assert allowed not in permissions["ask"]
 
 
 @pytest.mark.parametrize("worker_exit_code", [0, 23], ids=["success", "failure"])

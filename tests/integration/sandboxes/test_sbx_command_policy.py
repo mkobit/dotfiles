@@ -85,10 +85,10 @@ def test_apply_preserves_native_permissions_and_prompts(tool: str, tmp_path: Pat
     # Exercise the documented contract against the real applied settings.
     # This is contract coverage, not native runtime enforcement evidence.
     for head in PROMPT_HEADS:
-        expected = "deny" if head == "sbx env exec" else "ask"
-        assert documented_decision(tool, permissions, f"{head} pilot -- echo ready") == expected
+        assert documented_decision(tool, permissions, f"{head} pilot -- echo ready") == "ask"
     for head in ALLOW_HEADS:
-        assert documented_decision(tool, permissions, f"{head} pilot") == "allow"
+        expected = "deny" if head == "sbx env exec" else "allow"
+        assert documented_decision(tool, permissions, f"{head} pilot") == expected
     # Remove the seeded broad grant to check the generated token boundaries.
     selected = {**permissions, "allow": [entry for entry in permissions["allow"] if entry != broad]}
     for sample in (
