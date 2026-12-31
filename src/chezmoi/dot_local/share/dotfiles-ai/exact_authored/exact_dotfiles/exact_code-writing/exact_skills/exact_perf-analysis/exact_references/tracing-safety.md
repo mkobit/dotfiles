@@ -15,7 +15,9 @@ The tracefs path is `/sys/kernel/tracing`, or `/sys/kernel/debug/tracing` on old
 | `bpftool prog show` | A program has the type `kprobe`, `tracepoint`, `raw_tracepoint`, `perf_event`, or `tracing`. |
 
 `tracing_on` is not evidence, because it can be `1` when no tracer runs.
-A file that you cannot read gives no result. Report the check as incomplete and ask before you attach.
+A file that you cannot read gives no result, and tracefs is normally readable only by root. Report the files that you could not read.
+Then ask before you attach, except to sample the user's own process on the user's own machine when the process list and `TracerPid` show no tracer.
+On a shared or production host, or for a kernel probe, always ask if the check is incomplete.
 
 These actions damage the session of another user:
 
