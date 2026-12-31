@@ -28,10 +28,9 @@ The measurements should work without a terminal and should not require full debu
 
 ### Current behavior
 
-Each authored plugin is one native source folder under [`exact_authored/`](../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/), which the AI content script uses to build a package for each host.
-Chezmoi renders templates, removes deleted files through `exact_` folders, and shows changes in `chezmoi diff`.
-Entries ignored inside an `exact_` folder stay deployed.
-`chezmoi diff` does not show the built packages. Apply prints each change to them.
+Each authored plugin is one ordinary folder under [`.ai-authored/`](../src/chezmoi/.ai-authored/), which chezmoi does not deploy.
+The AI content script builds a package for each host from it, and chezmoi renders only its `.tmpl` files.
+`chezmoi diff` does not show the authored files or the built packages. Apply prints each change to the packages.
 
 For native entries, the source tree supplies the content, its paths determine the target paths, and file names specify which files to render as templates. [Source state attributes](https://www.chezmoi.io/reference/source-state-attributes/)
 Chezmoi has no native declaration to map an ordinary directory in the repository to one or more target directories with separate rules for each target.
@@ -58,7 +57,7 @@ Chezmoi uses [source state attributes](https://www.chezmoi.io/reference/source-s
 A search for the target path can miss the source because prefixes change the path at several levels.
 
 The same path change can break relative Markdown links.
-For example, a skill can link to `references/usage.md` after installation, but its source directory contains `exact_references/usage.md`.
+For example, a deployed file can link to `references/usage.md`, but its source directory contains `exact_references/usage.md`.
 The link works in the installed skill and fails in a repository preview.
 A link to `exact_references/usage.md` has the opposite problem.
 

@@ -121,11 +121,7 @@ def test_claude_profile_has_the_alternative(with_alternative: Path, fake: Fake) 
 
 def test_mise_writing_selection_cases_stage_alternatives(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[4]
-    selection_dir = (
-        repo_root
-        / "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
-        / "exact_code-writing/exact_skills/.evals/mise-writing/selection"
-    )
+    selection_dir = repo_root / "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/.evals/mise-writing/selection"
     manifests = sorted(selection_dir.glob("*/case.toml"))
     assert len(manifests) == 6
 

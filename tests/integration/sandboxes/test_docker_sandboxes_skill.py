@@ -13,14 +13,11 @@ from test_sbx_command_policy import native_codex_decision
 from chezmoi_cli import ChezmoiCli
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SKILLS_SOURCE = (
-    REPO_ROOT
-    / "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills"
-)
-SKILL_DIR = SKILLS_SOURCE / "exact_sbx-sandboxes"
-REFERENCES_DIR = SKILL_DIR / "exact_references"
-TEMPLATES_DIR = SKILL_DIR / "exact_templates"
-DEPLOYED_SKILLS = Path(".local/share/dotfiles-ai/authored/dotfiles/agent-workflows/skills")
+SKILLS_SOURCE = REPO_ROOT / "src/chezmoi/.ai-authored/dotfiles/agent-workflows/skills"
+SKILL_DIR = SKILLS_SOURCE / "sbx-sandboxes"
+REFERENCES_DIR = SKILL_DIR / "references"
+TEMPLATES_DIR = SKILL_DIR / "templates"
+BUILT_SKILLS = Path("claude/dotfiles/plugins/agent-workflows/skills")
 
 RETIRED_SKILLS = (
     "sbx-orchestrator",
@@ -39,8 +36,8 @@ def test_setup_skill_leaves_command_approvals_to_central_policy() -> None:
 
 
 @pytest.fixture(scope="module")
-def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
-    """Apply one isolated source copy; consumers only read the deployed state."""
+def setup_skills(tmp_path_factory: pytest.TempPathFactory):
+    """Build the skills from one isolated source copy; consumers only read the result."""
     tmp_path = tmp_path_factory.mktemp("setup-skills")
     source = tmp_path / "source"
     shutil.copytree(
@@ -49,7 +46,6 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
         ignore=shutil.ignore_patterns(".chezmoiexternals", ".chezmoiscripts"),
     )
     destination = tmp_path / "destination"
-    (destination / DEPLOYED_SKILLS).mkdir(parents=True)
     cli = ChezmoiCli(
         source=source,
         destination=destination,
@@ -64,61 +60,57 @@ def deployed_setup_skills(tmp_path_factory: pytest.TempPathFactory):
         assert result.returncode == 0, result.stderr
         return result.stdout
 
-    exclusions = ("scripts",)
     run_chezmoi(cli.init())
-    targets = [str(destination / DEPLOYED_SKILLS)]
-    managed = json.loads(run_chezmoi(cli.managed(include="files", exclude=exclusions, format="json", path_style="all")))
-    assert str(DEPLOYED_SKILLS / "sbx-sandboxes/SKILL.md") in managed
-    assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True))
-    run_chezmoi(cli.apply(*targets, exclude=exclusions))
-    assert run_chezmoi(cli.diff(*targets, exclude=exclusions, recursive=True)) == ""
-    contents = {path: path.read_bytes() for path in (destination / DEPLOYED_SKILLS).rglob("*") if path.is_file()}
-    run_chezmoi(cli.apply(*targets, exclude=exclusions))
-    assert all(path.read_bytes() == content for path, content in contents.items())
-    return destination, cli, run_chezmoi, managed
+    catalog = tmp_path / "catalog.json"
+    template = (
+        '{{ range .ai.plugins }}{{ $_ := unset . "installation_method" }}{{ end }}{{ includeTemplate "ai/catalog" . }}'
+    )
+    catalog.write_text(run_chezmoi(cli.execute_template(template)), encoding="utf-8")
+    (tmp_path / "sources").mkdir()
+    build = [sys.executable, "-B", "-m", "ai_content", "build", "--catalog", str(catalog)]
+    build += ["--sources", str(tmp_path / "sources"), "--authored", str(source / ".ai-authored")]
+    result = subprocess.run(
+        [*build, "--output", str(tmp_path / "built")],
+        env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src/python/ai_content")},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return destination, cli, run_chezmoi, tmp_path / "built" / BUILT_SKILLS
 
 
-def test_deployed_setup_skill_discovery_and_local_links(deployed_setup_skills) -> None:
+def test_built_setup_skill_discovery_and_local_links(setup_skills) -> None:
     """Check discovered capabilities, retired removals, rendered files, and local links."""
-    destination, cli, run_chezmoi, managed = deployed_setup_skills
-    documents = {
-        path.parent.name: path
-        for name in managed
-        if (path := Path(name)).parent.parent == DEPLOYED_SKILLS and path.name == "SKILL.md"
-    }
-    discovered = {path.name for path in (destination / DEPLOYED_SKILLS).iterdir()}
-    assert discovered == documents.keys()
+    *_, skills = setup_skills
+    documents = {path.parent.name: path for path in skills.glob("*/SKILL.md")}
+    assert documents.keys() == {path.parent.name for path in SKILLS_SOURCE.glob("*/SKILL.md*")}
+    assert documents.keys() == {path.name for path in skills.iterdir()}
+    assert not documents.keys() & set(RETIRED_SKILLS)
 
-    for retired in RETIRED_SKILLS:
-        assert not (destination / DEPLOYED_SKILLS / retired).exists()
-
-    source_root = Path(run_chezmoi(cli.source_path()).strip())
-    expected_source = source_root / SKILLS_SOURCE.relative_to(REPO_ROOT / "src/chezmoi")
-    for name, document_path in documents.items():
-        document = destination / document_path
+    for name, document in documents.items():
         metadata = yaml.safe_load(document.read_text(encoding="utf-8").split("---", 2)[1])
         assert metadata["name"] == name
         assert "allowed-tools" not in metadata
-        assert Path(managed[str(document_path)]["sourceAbsolute"]).is_relative_to(expected_source)
-        assert document.read_text(encoding="utf-8") == run_chezmoi(cli.cat(document))
         for path in document.parent.rglob("*.md"):
             for link in re.findall(r"\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
                 if "://" in link:
                     continue
                 relative, separator, anchor = link.partition("#")
                 target = (path.parent / relative).resolve() if relative else path
-                assert target.is_relative_to(destination / DEPLOYED_SKILLS)
-                assert target.is_file(), f"Broken deployed link in {path}: {link}"
+                assert target.is_relative_to(skills.resolve())
+                assert target.is_file(), f"Broken built link in {path}: {link}"
                 if separator:
                     headings = re.findall(r"^#+\s+(.+)$", target.read_text(encoding="utf-8"), re.MULTILINE)
                     anchors = {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}
-                    assert anchor in anchors, f"Broken deployed anchor in {path}: {link}"
+                    assert anchor in anchors, f"Broken built anchor in {path}: {link}"
 
 
 @pytest.mark.parametrize("tool", ["claude", "codex", "antigravity"])
-def test_deployed_setup_approvals_use_central_policy(deployed_setup_skills, tool: str) -> None:
+def test_deployed_setup_approvals_use_central_policy(setup_skills, tool: str) -> None:
     """Read generated policy, not a skill-owned command allowlist."""
-    destination, cli, run_chezmoi, _managed = deployed_setup_skills
+    destination, cli, run_chezmoi, _skills = setup_skills
     targets = {
         "claude": ".claude/settings.json",
         "codex": ".codex/rules/dotfiles-sbx.rules",

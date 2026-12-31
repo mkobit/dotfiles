@@ -1,0 +1,41 @@
+version = 1
+prompt = """
+Rename the lint target in the Makefile to check. Update the README too.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/mise-writing"
+
+[[alternatives]]
+name = "command-line-automation"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/command-line-automation"
+
+[[checks]]
+type = "file-matches"
+file = "Makefile"
+pattern = '^check:'
+
+[[checks]]
+type = "file-matches"
+file = "README.md"
+pattern = '\bmake check\b'
+
+# The old name must be gone.
+[[checks]]
+type = "file-matches"
+file = "Makefile"
+pattern = '\A(?![\s\S]*^(lint\s*:|\.PHONY\s*:.*\blint\b))'
+
+[[checks]]
+type = "file-matches"
+file = "README.md"
+pattern = '\A(?![\s\S]*\bmake lint\b)'
+
+[[checks]]
+type = "path-absent"
+file = ".mise"
+
+[[checks]]
+type = "path-absent"
+file = "mise.toml"

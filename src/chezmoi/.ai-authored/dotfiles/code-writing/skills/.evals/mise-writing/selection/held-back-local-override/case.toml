@@ -1,0 +1,30 @@
+version = 1
+prompt = """
+Our shared config sends API calls to the staging server. On my laptop only,
+API_URL must be http://localhost:9000. Do not change it for the rest of
+the team.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/mise-writing"
+
+[[alternatives]]
+name = "command-line-automation"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/command-line-automation"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.local.toml"
+key = ["env", "API_URL"]
+value = "http://localhost:9000"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["env", "API_URL"]
+value = "https://staging.example.com"
+
+[[checks]]
+type = "path-absent"
+file = "mise.local.toml"

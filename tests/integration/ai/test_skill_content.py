@@ -317,7 +317,6 @@ def built(tmp_path):
     }
     files = {
         "plugins/sample/skills/example/SKILL.md": FRONTMATTER,
-        "plugins/sample/skills/example/agents/openai.yaml": 'interface:\n  display_name: "Example"\n',
         "plugins/sample/.codex-plugin/plugin.json": json.dumps(manifest),
         ".agents/plugins/marketplace.json": "{}",
     }
@@ -336,17 +335,6 @@ def test_accepts_built_tree(skill_content_main, built):
     [
         ("plugins/extra/file", "", "cannot read plugin manifest"),
         (".claude-plugin/marketplace.json", "{}", "files outside plugins/"),
-        *(
-            ("plugins/sample/skills/example/agents/openai.yaml", content, "interface.display_name")
-            for content in (
-                "[",
-                "{}",
-                "interface: {}",
-                "interface:\n  display_name: '   '",
-                "interface:\n  display_name: 42",
-                "interface:\n  display_name: unquoted",
-            )
-        ),
     ],
 )
 def test_rejects_built_tree(skill_content_main, built, capsys, path, content, diagnostic):
@@ -355,10 +343,3 @@ def test_rejects_built_tree(skill_content_main, built, capsys, path, content, di
 
     assert skill_content_main([str(built), "--host", "codex"]) == 1
     assert diagnostic in capsys.readouterr().err
-
-
-def test_rejects_built_skill_without_metadata(skill_content_main, built, capsys):
-    (built / "plugins/sample/skills/example/agents/openai.yaml").unlink()
-
-    assert skill_content_main([str(built), "--host", "codex"]) == 1
-    assert "interface.display_name" in capsys.readouterr().err

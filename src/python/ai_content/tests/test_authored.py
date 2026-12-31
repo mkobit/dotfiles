@@ -425,3 +425,39 @@ def test_upstream_and_authored_sources_build_together(workspace):
     assert list(workspace.build()) == ["claude/upstream-market", "claude/market"]
     workspace.add("other", {CLAUDE: marketplace("market")})
     assert "claude marketplace market has more than one source" in workspace.error()
+
+
+def test_authoring_files_stay_out_of_the_packages(workspace):
+    excluded = ["AGENTS.md", "tool/README.md", "tool/skills/AGENTS.md", "tool/skills/.evals/a/case.toml"]
+    excluded += ["tool/skills/a/CLAUDE.md", "tool/skills/a/rule.mdc", "tool/.gitignore"]
+    kept = ["tool/skills/a/SKILL.md", "tool/skills/a/references/README.md", "tool/claude/.mcp.json"]
+    workspace.write({**dict.fromkeys(excluded, "x"), **dict.fromkeys(kept, "{}")})
+    workspace.build()
+    assert workspace.files("claude/market/plugins/tool") == sorted(
+        [".claude-plugin/plugin.json", ".mcp.json", "skills/a/SKILL.md", "skills/a/references/README.md"]
+    )
+
+
+def test_templates_take_their_text_from_the_catalog(workspace):
+    workspace.write({"tool/skills/a/SKILL.md.tmpl": "{{ source }}", "tool/skills/a/empty.md.tmpl": "{{ source }}"})
+    workspace.catalog["rendered"] = {
+        "market/tool/skills/a/SKILL.md.tmpl": "rendered\n",
+        "market/tool/skills/a/empty.md.tmpl": " \n",
+    }
+    workspace.build()
+    skill = workspace.output / "claude/market/plugins/tool/skills/a"
+    assert [path.name for path in skill.iterdir()] == ["SKILL.md"]
+    assert (skill / "SKILL.md").read_text() == "rendered\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "rendered", "message"),
+    [
+        (["SKILL.md.tmpl"], {}, "no rendered text"),
+        (["SKILL.md", "SKILL.md.tmpl"], {"market/tool/skills/a/SKILL.md.tmpl": "x"}, "is also a file"),
+    ],
+)
+def test_rejects_a_template_without_one_result(workspace, files, rendered, message):
+    workspace.write({f"tool/skills/a/{name}": "x" for name in files})
+    workspace.catalog["rendered"] = rendered
+    assert message in workspace.error()

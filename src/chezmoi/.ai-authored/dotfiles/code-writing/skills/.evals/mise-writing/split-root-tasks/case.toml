@@ -1,0 +1,51 @@
+version = 1
+prompt = """
+Use the mise-writing skill. Split the short tasks in this project's shared
+Mise config into separate files for the check and build groups. Use Mise's
+config subfolder structure. Keep the shared setting in the shared config,
+and preserve the task names and command strings.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/mise-writing"
+
+[[checks]]
+type = "toml-absent"
+file = ".mise/config.toml"
+key = ["tasks"]
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["env", "DEMO_PROJECT"]
+value = "sample-catalog"
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/conf.d/check.toml"
+key = ["tasks"]
+value = { "check:format" = { run = "echo 'format-ok'" } }
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/conf.d/build.toml"
+key = ["tasks"]
+value = { "build:preview" = { run = "echo 'preview-ok'" } }
+
+# These commands run in a guest that has no network.
+[[checks]]
+type = "guest-command"
+run = ["mise", "run", "check:format"]
+pattern = '^format-ok$'
+
+[[checks]]
+type = "guest-command"
+run = ["mise", "run", "build:preview"]
+pattern = '^preview-ok$'
+
+[[checks]]
+type = "guest-command"
+# `mise env` stops on a config that the new home of the guest does not trust.
+run = ["sh", "-c", 'MISE_TRUSTED_CONFIG_PATHS=$PWD mise env --json']
+pattern = '"DEMO_PROJECT": "sample-catalog"'

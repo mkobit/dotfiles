@@ -6,7 +6,7 @@ See the [AI content lifecycle design](../../../docs/designs/ai-content-lifecycle
 
 ```sh
 PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content apply \
-  --catalog catalog.json --sources sources/ --authored authored/ \
+  --catalog catalog.json --sources sources/ --authored src/chezmoi/.ai-authored/ \
   --output ~/.local/share/<folder> --home ~
 ```
 
@@ -17,7 +17,10 @@ PYTHONPATH=src/python/ai_content python3 -S -B -m ai_content apply \
 
 * `--catalog` is the merged `ai` table as JSON. Use `-` for stdin.
 * `--sources` holds one `<source>/` folder for each selected source. chezmoi downloads, checks, and extracts them.
-* `--authored` holds `<marketplace>/<plugin>/` folders in their deployed form, without `dot_` or `exact_` names.
+* `--authored` holds `<marketplace>/<plugin>/` folders with normal file names. chezmoi does not deploy them.
+* The catalog key `rendered` gives the text of each `*.tmpl` file there, by its path below `--authored`.
+  The [catalog template](../../chezmoi/.chezmoitemplates/ai/catalog) makes it, because this package cannot render chezmoi templates.
+  The package gets the file without the suffix, and omits a file whose text is empty.
 
 The commands build all content in memory first.
 The first content error stops the run before a change, with exit status 1.
@@ -79,7 +82,7 @@ A package has only the content of its host:
 * The content of a top-level folder with a host name goes to the top of the package of that host only. For example, `claude/.mcp.json` becomes `.mcp.json`, which Claude Code reads without a manifest field.
 * A native manifest of the host replaces the generated one, without a merge, so it must have each field that the host needs. Use it only for a field that the keys and folders above do not give. The compiler leaves out the manifests of other hosts.
   It must be a JSON object with the plugin name, and its `skills` paths must be folders in the package.
-* The compiler leaves out Python bytecode and `.DS_Store` files.
+* The compiler leaves out Python bytecode, `.DS_Store`, `.evals/`, `.gitignore`, `.gitkeep`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `RULE.md`, `*.mdc`, and the README at the top of a plugin.
 
 The version of a generated manifest is `1.0.0+<first 12 characters of the package digest>`.
 The author is `author`, or else the marketplace `owner`, or else the marketplace name.

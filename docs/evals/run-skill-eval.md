@@ -225,6 +225,6 @@ The runner finds `skill_read` and `skills_loaded` in the event stream:
 A value of `false`, or a name that is not in `skills_loaded`, means that the runner saw no such read.
 The runner can miss other reads, for example `cd` into the skill directory and then `cat SKILL.md`, output with changed text, or a skill that the agent loads without a tool call.
 
-Browse the [mise-writing cases](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.
-Use [Feedback loop](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_agent-workflows/exact_skills/exact_feedback-loop/SKILL.md) to design a skill or subagent eval from feedback. This runner stages skills. Use a runner with native role support for a subagent invocation test.
+Browse the [mise-writing cases](../../src/chezmoi/.ai-authored/dotfiles/code-writing/skills/.evals/mise-writing/README.md) for an example with fixtures and coverage notes. See [Portable case format](portable-case-format.md) to add a case.
+Use [Feedback loop](../../src/chezmoi/.ai-authored/dotfiles/agent-workflows/skills/feedback-loop/SKILL.md) to design a skill or subagent eval from feedback. This runner stages skills. Use a runner with native role support for a subagent invocation test.
 See [Review dotfiles sessions for skill evals](../chezmoi-session-evals.md) to inspect a sampled session.

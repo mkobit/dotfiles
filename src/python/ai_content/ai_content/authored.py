@@ -36,10 +36,38 @@ _MANIFESTS = {
 _RESERVED = ("skills", *HOSTS, *(path.split("/")[0] for path in _MANIFESTS.values()))
 
 
+# Files and folders that help an author, at any depth
+_AUTHORING = {".evals", ".gitignore", ".gitkeep", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "RULE.md"}
+_TEMPLATE = ".tmpl"
+
+
 def _is_content(path: str) -> bool:
-    """Return False for a file that Python or macOS adds to a deployed folder."""
+    """Return False for an authoring file, and for a file that Python or macOS adds."""
     parts = path.split("/")
-    return "__pycache__" not in parts and parts[-1] != ".DS_Store" and not path.endswith(".pyc")
+    return (
+        not _AUTHORING.intersection(parts)
+        and "__pycache__" not in parts
+        and parts[-1] != ".DS_Store"
+        and not path.endswith((".pyc", ".mdc"))
+    )
+
+
+def _render(source: Mapping[str, Entry], rendered: Mapping[str, str], prefix: str) -> Tree:
+    """Replace each template with its text from the catalog, without the suffix. Empty text omits the file."""
+    result: Tree = {}
+    for path, entry in source.items():
+        if not (isinstance(entry, File) and path.endswith(_TEMPLATE)):
+            result[path] = entry
+            continue
+        text = rendered.get(f"{prefix}/{path}")
+        if text is None:
+            raise ContentError(f"{path}: the catalog has no rendered text for this template")
+        target = path[: -len(_TEMPLATE)]
+        if target in source:
+            raise ContentError(f"{path}: {target} is also a file")
+        if text.strip():
+            result[target] = File(text.encode(), entry.executable)
+    return result
 
 
 def _folders(root: Path) -> list[str]:
@@ -168,6 +196,7 @@ def _build_marketplace(
     default_hosts: tuple[str, ...],
     skills: Sequence[PluginSkill],
     upstream: Mapping[str, set[str]],
+    rendered: Mapping[str, str],
 ) -> list[HostPackage]:
     folders = _folders(folder)
     if not folders:
@@ -183,7 +212,9 @@ def _build_marketplace(
         plugin = market.plugins.get(name, AuthoredPlugin(hosts=default_hosts))
         try:
             source = read_tree(folder / name) if name in folders else {}
-            source = {path: entry for path, entry in source.items() if _is_content(path)}
+            # The plugin README is for readers of this repository.
+            source = {path: entry for path, entry in source.items() if _is_content(path) and path != "README.md"}
+            source = _render(source, rendered, f"{market.name}/{name}")
             _check_source(source, plugin, upstream.get(name, set()))
             for host in plugin.hosts:
                 own = [skill for skill in skills if skill.plugin == name and host in skill.hosts]
@@ -202,7 +233,7 @@ def _build_marketplace(
 
 
 def build_authored(catalog: Catalog, root: Path, skills: Sequence[PluginSkill]) -> list[HostPackage]:
-    """Return the host packages. ``root`` holds ``<marketplace>/<plugin>/`` folders in their deployed form."""
+    """Return the host packages. ``root`` holds ``<marketplace>/<plugin>/`` folders."""
     declared = [name for market in catalog.authored for name in market.plugins]
     for skill in skills:
         if declared.count(skill.plugin) != 1:
@@ -222,5 +253,7 @@ def build_authored(catalog: Catalog, root: Path, skills: Sequence[PluginSkill]) 
     return [
         package
         for market in catalog.authored
-        for package in _build_marketplace(market, root / market.name, catalog.default_hosts, skills, upstream)
+        for package in _build_marketplace(
+            market, root / market.name, catalog.default_hosts, skills, upstream, catalog.rendered
+        )
     ]

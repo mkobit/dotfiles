@@ -2,15 +2,15 @@
 
 Each case has a `case.toml` manifest and, for workspace checks, a `workspace/` directory.
 Cases that use only response checks can omit `workspace/`.
-For a skill in an authored plugin, put its cases in `exact_skills/.evals/<skill-name>/`, beside the skill directory.
-The literal period in `.evals` keeps it out of the chezmoi target state.
+For a skill in an authored plugin, put its cases in `skills/.evals/<skill-name>/`, beside the skill directory.
+The compiler leaves `.evals` out of the built plugins.
 Keep eval fixtures out of the skill directory because the launcher copies the full skill directory into a trial.
 Use synthetic fixtures and prompts that work with any runner that supports this format.
 
 The case ID is the case directory path relative to `.evals/`, such as `mise-writing/split-root-tasks`.
 The runner also reads top-level `evals/` for older revisions. Each case ID must be unique across all locations.
 Use lowercase letters, digits, and hyphens in each part of the case ID.
-See the [task split case](../../src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_code-writing/exact_skills/.evals/mise-writing/split-root-tasks/case.toml) for an example.
+See the [task split case](../../src/chezmoi/.ai-authored/dotfiles/code-writing/skills/.evals/mise-writing/split-root-tasks/case.toml) for an example.
 The [case model](../../src/python/dotfiles_eval/dotfiles_eval/schema.py) defines the schema.
 Print its JSON Schema with
 `uv run --frozen --isolated --no-dev --package dotfiles-eval python -m dotfiles_eval.schema --schema`.

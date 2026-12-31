@@ -1,0 +1,17 @@
+{{- /* The catalog for ai_content. chezmoi renders the templates of the authored sources, which it does not deploy. */ -}}
+{{- $catalog := dict }}
+{{- range $key := list "authored_plugins" "default_hosts" "marketplaces" "plugins" }}
+{{-   if hasKey (dig "ai" (dict) $) $key }}
+{{-     $_ := set $catalog $key (index $.ai $key) }}
+{{-   end }}
+{{- end }}
+{{- $authored := joinPath .chezmoi.sourceDir ".ai-authored" }}
+{{- $rendered := dict }}
+{{- /* Not glob, which fails while the destination does not exist. */}}
+{{- range $path := output "find" $authored "-type" "f" "-name" "*.tmpl" | trim | splitList "\n" }}
+{{-   if and $path (not (contains "/.evals/" $path)) }}
+{{-     $_ := set $rendered (trimPrefix (print $authored "/") $path) (includeTemplate $path $) }}
+{{-   end }}
+{{- end }}
+{{- $_ := set $catalog "rendered" $rendered }}
+{{- toJson $catalog -}}

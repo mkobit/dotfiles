@@ -194,6 +194,7 @@ A test fixture fails the run if HOME or a host configuration folder is the real 
 An overlay replaces `.chezmoi.toml.tmpl` and can add files to the source tree. The [recipes](../../src/ai/README.md#add-or-change-content) show how it declares and changes content.
 A merge of this repository into the source root of an overlay must delete the files that this repository removes, because a stale data file or template keeps old keys.
 A data file of the overlay must not have the path of a base data file.
+An overlay puts its authored content in `.ai-authored/`, with normal file names. chezmoi does not read the old `exact_authored` folder, and `.chezmoiremove` deletes its deployed copy, so remove that folder from the overlay.
 An overlay with its own `.chezmoiignore.tmpl` must keep `!.local/share/dotfiles-ai/sources/**`, because the ignore patterns also apply to the extracted sources.
 
 ## Delivery

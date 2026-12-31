@@ -31,7 +31,7 @@ from dotfiles_eval.schema import CommandCheck, CommandOrder, PortableCase, Respo
 app = typer.Typer(add_completion=False)
 DEFAULT_CASE = "mise-writing/split-root-tasks"
 CODEX_CATALOG = "src/chezmoi/.chezmoidata/bin/codex.toml"
-AUTHORED_PLUGINS = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
+AUTHORED_PLUGINS = "src/chezmoi/.ai-authored/dotfiles"
 CLAUDE_KIT = "src/chezmoi/dot_local/share/sbx-kits/agent-claude"
 # This kit supplies Mise.
 COMMAND_KIT = "src/chezmoi/dot_local/share/sbx-kits/personal-base"
@@ -62,7 +62,7 @@ def tree_id(repo: Path, revision: str, directory: str) -> str:
 def discover(repo: Path, revision: str) -> dict[str, str]:
     locations = (
         ("evals", rf"evals/{CASE_PATH}"),
-        (AUTHORED_PLUGINS, rf"{AUTHORED_PLUGINS}/exact_[^/]+/exact_skills/[.]evals/{CASE_PATH}"),
+        (AUTHORED_PLUGINS, rf"{re.escape(AUTHORED_PLUGINS)}/[^/]+/skills/[.]evals/{CASE_PATH}"),
     )
     cases: dict[str, str] = {}
     for directory, pattern in locations:
@@ -118,8 +118,7 @@ def stage_workspace(
         if f"{skill.source}/SKILL.md" not in files:
             raise ValueError(f"The skill needs {skill.source}/SKILL.md at {from_revision}")
         for path, mode in sorted(files.items()):
-            parts = path.removeprefix(skill.source + "/").split("/")
-            relative = "/".join(part.removeprefix("exact_") for part in parts)
+            relative = path.removeprefix(skill.source + "/")
             target = root / "workspace/.agents/skills" / skill.name
             _stage_file(source, from_revision, path, mode, relative, target)
 

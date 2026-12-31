@@ -2,20 +2,13 @@
 # Build the AI marketplaces and make each host hold the declared content.
 # See src/python/ai_content/README.md.
 set -eu
-{{- $keys := list "authored_plugins" "default_hosts" "marketplaces" "plugins" }}
-{{- $catalog := dict }}
-{{- range $key := $keys }}
-{{-   if hasKey (dig "ai" (dict) $) $key }}
-{{-     $_ := set $catalog $key (index $.ai $key) }}
-{{-   end }}
-{{- end }}
 
 home={{ .chezmoi.destDir | shellQuote }}
 root=$home/.local/share/dotfiles-ai
 PYTHONPATH={{ joinPath .chezmoi.sourceDir ".." "python/ai_content" | shellQuote }}
 export PYTHONPATH
 exec {{ includeTemplate "python/interpreter" . | shellQuote }} -S -B -m ai_content apply --home "$home" \
-    --catalog - --sources "$root/sources" --authored "$root/authored" --output "$root/built"
+    --catalog - --sources "$root/sources" --authored {{ joinPath .chezmoi.sourceDir ".ai-authored" | shellQuote }} --output "$root/built"
 {{- if eq (dig "local" "bin" "agy" "installation_method" "none" .) "none" }} --skip-host antigravity{{ end }} <<'CATALOG'
-{{ toJson $catalog }}
+{{ includeTemplate "ai/catalog" . }}
 CATALOG

@@ -1,0 +1,33 @@
+version = 1
+prompt = """
+The test job in .github/workflows/test.yml sometimes hangs for hours. Stop
+it after 10 minutes. Leave the steps as they are.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/mise-writing"
+
+[[alternatives]]
+name = "command-line-automation"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/command-line-automation"
+
+[[alternatives]]
+name = "black-box-testing"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/black-box-testing"
+
+[[checks]]
+type = "file-matches"
+file = ".github/workflows/test.yml"
+pattern = '^    timeout-minutes:\s*10\s*(#.*)?$'
+
+[[checks]]
+type = "file-matches"
+file = ".github/workflows/test.yml"
+pattern = '^    steps:\n      - uses: actions/checkout@v7\.0\.1\n      - uses: jdx/mise-action@v4\.0\.0\n      - run: mise run test$(?!\n      )'
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks"]
+value = { test = "sh test/run.sh" }

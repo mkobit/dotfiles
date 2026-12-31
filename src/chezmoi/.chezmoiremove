@@ -35,3 +35,6 @@
 
 # Replaced by ~/.sbxenv.yaml
 .local/share/sbx-launch
+
+# Staging copy of the authored AI sources. ai_content now reads them from .ai-authored/.
+.local/share/dotfiles-ai/authored

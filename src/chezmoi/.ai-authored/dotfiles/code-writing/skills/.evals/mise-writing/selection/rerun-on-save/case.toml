@@ -1,0 +1,26 @@
+version = 1
+prompt = """
+While I edit docs/guide.md, I want the render task to run again on each
+save. Set that up in this project with the tools that it already uses.
+Keep the render command the same.
+"""
+
+[skill]
+name = "mise-writing"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/mise-writing"
+
+[[alternatives]]
+name = "command-line-automation"
+source = "src/chezmoi/.ai-authored/dotfiles/code-writing/skills/command-line-automation"
+
+# The path or a glob that contains it.
+[[checks]]
+type = "file-matches"
+file = ".mise/config.toml"
+pattern = '^[^#\n]*\bsources\s*=[^\]=]*["\x27](\./)?docs/(\*\*/)?(\*\*?|(guide|\*)\.md)["\x27]'
+
+[[checks]]
+type = "toml-equals"
+file = ".mise/config.toml"
+key = ["tasks", "render", "run"]
+value = "mkdir -p out && cp docs/guide.md out/guide.txt"

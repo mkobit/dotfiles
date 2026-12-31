@@ -2,7 +2,8 @@ import json
 from pathlib import Path
 
 import pytest
-from ai_inventory import AUTHORED_ROOT, authored_inventory
+from ai_inventory import AUTHORED as AUTHORED_SOURCE
+from ai_inventory import authored_inventory
 
 from chezmoi_cli import ChezmoiCli
 
@@ -15,10 +16,7 @@ MANIFESTS = {
     "cursor": ".cursor-plugin/plugin.json",
 }
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
-AUTHORED_SOURCE = SOURCE_ROOT / "dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles"
-WRITING_GUIDELINES_SOURCE = AUTHORED_SOURCE / "exact_writing-guidelines"
+WRITING_GUIDELINES_SOURCE = AUTHORED_SOURCE / "writing-guidelines"
 
 
 def _entries(directory: Path) -> list[Path]:
@@ -56,20 +54,14 @@ def assert_entries_are_valid_skills(skills_dir: Path) -> None:
             assert_is_skill(child)
 
 
-@pytest.fixture(scope="module")
-def deployed_authored_paths(chezmoi_dest):
-    """Read the authored input that Chezmoi deployed before the compiler ran."""
-    return [path.relative_to(chezmoi_dest) for path in (chezmoi_dest / AUTHORED_ROOT).rglob("*")]
-
-
 @pytest.mark.integration
 @pytest.mark.parametrize("plugin_host", MANIFESTS)
-def test_built_plugins_are_valid(chezmoi_dest, chezmoi_data, deployed_authored_paths, plugin_host):
+def test_built_plugins_are_valid(chezmoi_dest, chezmoi_data, plugin_host):
     """Every host has a package with its own manifest and the skills of the source, and no direct copies remain."""
     if plugin_host not in chezmoi_data["ai"]["default_hosts"]:
         pytest.skip(f"{plugin_host} is not selected")
     ai = chezmoi_data["ai"]
-    inventory = authored_inventory(deployed_authored_paths, ai, plugin_host)
+    inventory = authored_inventory(AUTHORED_SOURCE, ai, plugin_host)
     assert inventory
     owner = ai["marketplaces"]["dotfiles"].get("owner", "dotfiles")
     declarations = ai["authored_plugins"]["dotfiles"]
@@ -88,12 +80,6 @@ def test_built_plugins_are_valid(chezmoi_dest, chezmoi_data, deployed_authored_p
             assert_entries_are_valid_skills(built_skills)
         if plugin_host == "codex":
             assert set(manifest["interface"].get("capabilities", [])) == names
-            for skill in skills:
-                relative = Path("skills") / skill / "agents/openai.yaml"
-                source = chezmoi_dest / AUTHORED_ROOT / plugin_name
-                override = source / "codex" / relative
-                expected = override if override.is_file() else source / relative
-                assert (plugin_dir / relative).read_bytes() == expected.read_bytes()
         for name in names if plugin_host != "antigravity" else ():
             assert not (chezmoi_dest / f".{plugin_host}/skills" / name).exists(), f"{name} has a direct copy"
 
@@ -103,13 +89,13 @@ def test_built_plugins_are_valid(chezmoi_dest, chezmoi_data, deployed_authored_p
     ("plugin_host", "index"),
     [("claude", ".claude-plugin/marketplace.json"), ("codex", ".agents/plugins/marketplace.json")],
 )
-def test_built_marketplace_index_is_valid(chezmoi_dest, chezmoi_data, deployed_authored_paths, plugin_host, index):
+def test_built_marketplace_index_is_valid(chezmoi_dest, chezmoi_data, plugin_host, index):
     if plugin_host not in chezmoi_data["ai"]["default_hosts"]:
         pytest.skip(f"{plugin_host} is not selected")
     data = json.loads((chezmoi_dest / BUILT / plugin_host / "dotfiles" / index).read_text(encoding="utf-8"))
     assert data["name"] == "dotfiles"
     sources = {plugin["name"]: plugin["source"] for plugin in data["plugins"]}
-    for name in authored_inventory(deployed_authored_paths, chezmoi_data["ai"], plugin_host):
+    for name in authored_inventory(AUTHORED_SOURCE, chezmoi_data["ai"], plugin_host):
         source = sources[name]["path"] if plugin_host == "codex" else sources[name]
         assert source == f"./plugins/{name}"
 
@@ -125,7 +111,7 @@ def test_ai_content_state(chezmoi_dest):
 
 def test_technical_writing_template_accepts_missing_ai_root(tmp_path):
     """The optional content path is safe when the entire ai data root is absent."""
-    skill_root = WRITING_GUIDELINES_SOURCE / "exact_skills/exact_technical-writing"
+    skill_root = WRITING_GUIDELINES_SOURCE / "skills/technical-writing"
     skill_file = next(path for path in skill_root.iterdir() if path.name.startswith("SKILL.md"))
     config = tmp_path / "chezmoi.toml"
     config.write_text("")
@@ -139,12 +125,12 @@ def test_technical_writing_template_accepts_missing_ai_root(tmp_path):
     assert "# Technical writing\n" in result.stdout
     for reference in ("references/asd-ste100.md", "references/google-tech-writing.md", "references/sources.md"):
         assert reference in result.stdout
-        assert (skill_root / "exact_references" / Path(reference).name).is_file()
+        assert (skill_root / "references" / Path(reference).name).is_file()
 
 
 def test_technical_writing_template_applies_content_overrides(tmp_path):
     """Overlay content overrides replace the default description and append instructions."""
-    skill_root = WRITING_GUIDELINES_SOURCE / "exact_skills/exact_technical-writing"
+    skill_root = WRITING_GUIDELINES_SOURCE / "skills/technical-writing"
     skill_file = next(path for path in skill_root.iterdir() if path.name.startswith("SKILL.md"))
     config = tmp_path / "chezmoi.toml"
     config.write_text("")

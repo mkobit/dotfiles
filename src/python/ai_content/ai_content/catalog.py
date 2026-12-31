@@ -106,6 +106,7 @@ class Catalog:
     authored: tuple[Authored, ...]
     downloads: tuple[Download, ...]
     ignored: frozenset[str]  # preinstalled marketplaces, which apply does not change
+    rendered: Mapping[str, str]  # template path below the authored sources -> its text
 
 
 def check_name(value: object, what: str) -> str:
@@ -262,6 +263,11 @@ def _download_plugins(
     return plugins
 
 
+def _rendered(value: Mapping[str, Any]) -> dict[str, str]:
+    table = _get(value, "rendered", dict, {}, "catalog")
+    return {path: _get(table, path, str, "", "rendered") for path in table}
+
+
 def parse_catalog(value: object) -> Catalog:
     """Return the content that this machine selects. The first error stops the run before a change."""
     if not isinstance(value, dict) or not (value.get("plugins") or value.get("marketplaces")):
@@ -311,4 +317,5 @@ def parse_catalog(value: object) -> Catalog:
         authored=tuple(authored),
         downloads=tuple(downloads),
         ignored=frozenset(ignored),
+        rendered=_rendered(value),
     )

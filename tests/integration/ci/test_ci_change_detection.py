@@ -100,7 +100,7 @@ def test_skips_integration_for_non_deployed_doc_changes(tmp_path: Path, paths: l
         ["src/chezmoi/dot_codex/AGENTS.md.tmpl"],
         ["src/chezmoi/dot_codex/AGENTS.md"],
         ["src/chezmoi/dot_local/share/gh-managed/README.md"],
-        ["src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beads-workflows/README.md"],
+        ["src/chezmoi/.ai-authored/dotfiles/beads-workflows/README.md"],
         ["src/chezmoi/dot_claude/CLAUDE.md"],
         ["src/chezmoi/.chezmoi.toml.tmpl"],
         ["AGENTS.md", "src/python/ai_content/main.py"],

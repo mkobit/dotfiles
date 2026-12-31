@@ -86,13 +86,13 @@ class Overlay(Machine):
         super().__init__(root)
         self.write(".chezmoi.toml.tmpl", INIT.replace("@ROOT@", str(root)))
         self.write(".chezmoidata/ai/overlay.toml", DATA)
-        team = f"{AUTHORED}/exact_team"
-        self.write(f"{team}/exact_runbooks/exact_skills/exact_restart/SKILL.md", SKILL.format("restart"))
+        team = f"{AUTHORED}/team"
+        self.write(f"{team}/runbooks/skills/restart/SKILL.md", SKILL.format("restart"))
         self.write(
-            f"{team}/exact_runbooks/dot_claude-plugin/plugin.json.tmpl",
+            f"{team}/runbooks/.claude-plugin/plugin.json.tmpl",
             '{"name": "runbooks", "version": "{{ .chezmoi.os }}-1", "skills": "./skills"}',
         )
-        self.write(f"{team}/exact_elsewhere/exact_skills/exact_other/SKILL.md", SKILL.format("other"))
+        self.write(f"{team}/elsewhere/skills/other/SKILL.md", SKILL.format("other"))
         names = ("daily", "off", "claude-only")
         archive = self.archive(
             {**{f"content/{name}/SKILL.md": SKILL.format(name) for name in names}, "team/helper.md": AGENT}

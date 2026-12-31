@@ -19,7 +19,7 @@ After that, a skill that a pin update adds to the `select` table of the source a
 Add `SKILL.md`. In an existing plugin, this is all that is necessary:
 
 ```text
-dot_local/share/dotfiles-ai/exact_authored/exact_<marketplace>/exact_<plugin>/exact_skills/exact_<skill>/SKILL.md
+.ai-authored/<marketplace>/<plugin>/skills/<skill>/SKILL.md
 ```
 
 A new marketplace also needs a declaration. The plugin declaration is optional:
@@ -122,12 +122,15 @@ For a hosted marketplace, set `source_locator` in `[data.ai.marketplaces.<name>]
 
 ## Authored capabilities
 
-[Plugin source folders](../chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/) contain the skills and resources for each authored plugin.
+[Plugin source folders](../chezmoi/.ai-authored/dotfiles/) contain the skills and resources for each authored plugin.
 A plugin that gets all its skills from upstream archives needs only a declaration, and no source folder.
 The [authored catalog](../chezmoi/.chezmoidata/ai/authored_plugins/) stores descriptions, authors, and optional choices (`hosts`, `skills.<skill>.hosts`, and the Codex text in `codex`) under `ai.authored_plugins.<marketplace>.<plugin>`.
 For Antigravity and Cursor, a plugin name can occur in only one marketplace.
-An overlay can declare a marketplace with `installation_method = "authored"` in `ai.marketplaces.<name>` and put its plugins in [`exact_authored/`](../chezmoi/dot_local/share/dotfiles-ai/exact_authored/)`exact_<name>/`.
-chezmoi deploys the sources to `~/.local/share/dotfiles-ai/authored/`, and the compiler writes `~/.local/share/dotfiles-ai/built/<host>/<marketplace>/` with generated manifests.
+An overlay can declare a marketplace with `installation_method = "authored"` in `ai.marketplaces.<name>` and put its plugins in [`.ai-authored/`](../chezmoi/.ai-authored/)`<name>/`.
+chezmoi does not deploy this folder. The compiler reads it from the source tree, and writes `~/.local/share/dotfiles-ai/built/<host>/<marketplace>/` with generated manifests.
+Use normal file names, because chezmoi attribute prefixes such as `dot_` and `exact_` have no effect here.
+A file that ends in `.tmpl` is a chezmoi template, and the package gets the result without the suffix.
+The package does not get `.evals/`, agent instruction files such as `AGENTS.md`, or the README at the top of a plugin.
 
 The desktop config selects Claude Code, Codex, Grok Build, and Antigravity by default.
 [Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build).

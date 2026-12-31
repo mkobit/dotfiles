@@ -24,7 +24,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_ROOT = REPOSITORY_ROOT / "src/chezmoi"
 PYTHON = REPOSITORY_ROOT / "src/python"
 SCRIPT = ".chezmoiscripts/run_after_ai-content.sh.tmpl"
-AUTHORED = "dot_local/share/dotfiles-ai/exact_authored"
+AUTHORED = ".ai-authored"
 SOURCES = "dot_local/share/dotfiles-ai/exact_sources"
 ROOT = ".local/share/dotfiles-ai"
 FAKE_HOST = PYTHON / "ai_content/tests/fake_host.py"
@@ -43,6 +43,7 @@ class Machine:
             ".chezmoidata.toml",
             ".chezmoitemplates",
             ".chezmoiignore.tmpl",
+            ".chezmoiremove",
             ".chezmoiexternals/ai-archives.toml.tmpl",
             SCRIPT,
             AUTHORED,
@@ -102,12 +103,8 @@ class Machine:
 
     def expected_authored_inventory(self, host: str) -> dict[str, set[Path]]:
         """Read the expected local packages before the compiler builds them."""
-        managed = self.cli.managed(
-            include=("dirs", "files"), exclude=("externals", "scripts"), format="json", path_style="all"
-        )
         catalog = json.loads(self.run(self.cli.data(format="json")).stdout)["ai"]
-        paths = map(Path, json.loads(self.run(managed).stdout))
-        return authored_inventory(paths, catalog, host)
+        return authored_inventory(self.source / AUTHORED / "dotfiles", catalog, host)
 
     def hosts(self, name: str):
         return json.loads((self.home / f"{name}.json").read_text())
@@ -174,14 +171,45 @@ def test_apply_installs_the_base_plugins_and_is_idempotent(machine):
     for host in ("claude", "codex"):
         assert set(machine.hosts(host)["plugins"]) == {f"{plugin}@dotfiles" for plugin in expected[host]}
     assert (machine.home / ".cursor/plugins/local/code-writing/skills/black-box-testing/SKILL.md").is_file()
-    authored = machine.home / ROOT / "authored/dotfiles"
-    assert not (authored / "AGENTS.md").exists()
-    assert not (authored / "beads-workflows/README.md").exists()
+    # Nothing stages the authored sources, and the files for authors stay out of the packages.
+    assert not (machine.home / ROOT / "authored").exists()
+    built = machine.home / ROOT / "built"
+    assert [path for name in ("AGENTS.md", "README.md", ".evals", "*.tmpl") for path in built.rglob(name)] == []
 
     (machine.home / "calls").write_text("")
     assert machine.apply().stdout == ""
     assert (machine.home / "calls").read_text() == ""
     assert machine.run(machine.cli.diff(exclude=("scripts",))).stdout == ""
+
+
+def test_apply_converges_on_the_authored_sources(machine):
+    skill = f"{AUTHORED}/dotfiles/probe/skills/s"
+    machine.write(f"{skill}/SKILL.md", "---\nname: s\ndescription: d\n---\n")
+    for index in range(10):
+        machine.write(f"{skill}/references/f{index}.md", "x\n")
+    # The staging copy of an earlier version
+    staged = machine.home / ROOT / "authored/dotfiles/probe"
+    staged.mkdir(parents=True)
+    (staged / "SKILL.md").write_text("old")
+    machine.apply()
+    assert not staged.parents[1].exists()
+
+    for index in range(3):
+        (machine.source / skill / f"references/f{index}.md").unlink()
+    for name in ("g0.md", "g1.md"):
+        machine.write(f"{skill}/references/{name}", "y\n")
+    machine.apply()
+    expected = sorted(path.name for path in (machine.source / skill / "references").iterdir())
+    for host in ("claude", "codex", "cursor", "antigravity"):
+        built = machine.home / ROOT / "built" / host / "dotfiles/plugins/probe/skills/s/references"
+        assert sorted(path.name for path in built.iterdir()) == expected
+    assert machine.apply().stdout == ""
+
+
+def test_apply_script_renders_before_the_destination_exists(machine):
+    machine.home = machine.root / "no-such-home"
+    machine.cli = ChezmoiCli(source=machine.source, destination=machine.home, config=machine.config, no_tty=True)
+    machine.run(machine.cli.execute_template(file=machine.source / SCRIPT))
 
 
 @pytest.mark.skipif(shutil.which("agy") is None, reason="AGY is not installed")

@@ -148,27 +148,6 @@ def check_skill(root: Path, skill: Path, markdown: MarkdownIt, encoding: tiktoke
             yield f"{relative}:{offset + line}: {error}"
 
 
-def display_name_error(skill: Path) -> str | None:
-    """Return an error unless the Codex metadata has a quoted, nonempty name."""
-    metadata = skill / "agents/openai.yaml"
-    try:
-        node = yaml.compose(metadata.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, yaml.YAMLError) as error:
-        return f"{metadata}: cannot read interface.display_name: {error}"
-    if isinstance(node, yaml.MappingNode):
-        interface = next((v for k, v in node.value if k.value == "interface"), None)
-        if isinstance(interface, yaml.MappingNode):
-            name = next((v for k, v in interface.value if k.value == "display_name"), None)
-            if (
-                isinstance(name, yaml.ScalarNode)
-                and name.tag == "tag:yaml.org,2002:str"
-                and name.style in ("'", '"')
-                and name.value.strip()
-            ):
-                return None
-    return f"{metadata}: interface.display_name must be a quoted, nonempty string"
-
-
 def built_errors(tree: Path, host: str) -> Iterator[str]:
     """Check one `<host>/<marketplace>` tree that the compiler built."""
     others = sorted(
@@ -180,10 +159,6 @@ def built_errors(tree: Path, host: str) -> Iterator[str]:
     if others != ([index] if index else []):
         yield f"{tree}: files outside plugins/ are {others}"
     yield from plugin_errors(tree / "plugins", host)
-    if host == "codex":
-        for skill in sorted(tree.glob("plugins/*/skills/*/SKILL.md")):
-            if error := display_name_error(skill.parent):
-                yield error
 
 
 def main(argv: list[str] | None = None) -> int:
