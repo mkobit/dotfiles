@@ -29,8 +29,10 @@ Give the paths of the raw files with the result, so that the user can check the 
 
 ## Check each layer
 
-Before you use a breakdown by origin, such as application, runtime, library, and kernel, count the samples of each layer in the raw stacks.
-If a layer shows 0% but its frames are in the stacks, the classifier is wrong. Correct it and compute all shares again, because the lost samples are in another layer.
+Before you capture or classify samples, read [benchmark and verify](references/benchmark-and-verify.md).
+Before you use a breakdown by origin, such as application, runtime, library, and kernel, count the samples of each layer in the raw stacks by the rule that the breakdown states, or by leaf frame.
+If a layer shows 0% but its frames are in the stacks, scan the stacks again with that rule. If the scan finds samples, the classifier is wrong. Correct it and compute all shares again, because the lost samples are in another layer.
+A layer that has only caller frames can correctly have 0% by leaf frame.
 If the frames are also absent from the stacks, check that the capture could record that layer before you report 0%.
 
 ## Trace a live system safely

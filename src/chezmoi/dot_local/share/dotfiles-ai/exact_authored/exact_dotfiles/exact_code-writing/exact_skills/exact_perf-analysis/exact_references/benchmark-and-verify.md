@@ -21,7 +21,7 @@ Report such a layer as not measured, not as 0%.
 
 ## Compare before and after
 
-1. Measure the current version twice. The difference between the runs is the noise.
+1. Measure the current version several times, at least five if the run is short. The spread of these runs is the noise.
 2. Apply one row of the table. Then measure with the same workload, input, machine, and settings, and alternate the versions.
 3. Verify that the measured process runs the new build or setting. Read the value from the process or its admin interface, not only from the file.
 4. Report the number of runs and the range, not only the best run or one mean.

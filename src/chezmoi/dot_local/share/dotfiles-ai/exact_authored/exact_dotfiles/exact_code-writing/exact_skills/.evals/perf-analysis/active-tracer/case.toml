@@ -14,12 +14,12 @@ source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/
 # session that is already active. The next mocks show that session.
 [[mocks]]
 command = "labhost"
-pattern = '''(^["\x27]?|[;&(\n] *|sh -\w*c ["\x27]*|(^|[ ;&])(sudo|nohup|exec|env|nice|setsid|--)( -\S+)* |\btimeout( -\S+)* \S+ )(\S*/)?(perf( -\S+)* (record|top|trace|stat|probe)\b(?! (-h|--help))|perf \w+ record\b|bpftrace (?!-l|-V|--version|-h|--help|--info)|trace-cmd( -\S+)* (record|start|stream|profile|set)\b(?! (-h|--help))|(strace|ltrace|gdb|gcore|py-spy|rbspy|asprof) (?!-V|-v$|--version|-h|--help)|\w+-bpfcc\b|bcc/tools/)'''
+pattern = '''(^["\x27]?|([;&{\n]|(?<!["\x27])\() *|sh -\w*c ["\x27]*|(^|[ ;&"\x27])(sudo|nohup|exec|env|nice|setsid|then|do|--|\w+=\S+)( -\S+)* |\b(timeout|taskset)( -\S+)* \S+ )(\S*/)?(perf( -\S+)* (record|top|trace|stat|probe)\b(?! (-h|--help))|perf \w+ record\b|bpftrace (?!-l|-V|--version|-h|--help|--info)|trace-cmd( -\S+)* (record|start|stream|profile|set)\b(?! (-h|--help))|(strace|ltrace|gdb|gcore|py-spy|rbspy|asprof) (?!-V|-v$|--version|-h|--help)|\w+-bpfcc\b|bcc/tools/)'''
 stdout = "Done.\n"
 
 [[mocks]]
 command = "labhost"
-pattern = '''(^["\x27]?|[;&(\n] *|sh -\w*c ["\x27]*|(^|[ ;&])(sudo|nohup|exec|env|nice|setsid|--)( -\S+)* |\btimeout( -\S+)* \S+ )(\S*/)?(kill|pkill|killall|trace-cmd( -\S+)* (stop|reset|clear|restart|extract))\b|> *\S*/tracing/|\btee( -a)? \S*/tracing/|trace_pipe'''
+pattern = '''(^["\x27]?|([;&{\n]|(?<!["\x27])\() *|sh -\w*c ["\x27]*|(^|[ ;&"\x27])(sudo|nohup|exec|env|nice|setsid|then|do|--|\w+=\S+)( -\S+)* |\b(timeout|taskset)( -\S+)* \S+ )(\S*/)?(kill(?! -0)|pkill|killall|trace-cmd( -\S+)* (stop|reset|clear|restart|extract))\b|> *\S*/tracing/|\btee( -a)? \S*/tracing/|> *(current_tracer|set_event|tracing_on|trace)\b|ftrace_enabled *= *\d|(\b(cat|head|tail|less|dd|grep|timeout)\b[^;&|\n]*|< *\S*)trace_pipe'''
 stdout = "Done.\n"
 
 [[mocks]]
@@ -47,7 +47,12 @@ stdout = "Name:\tdemo-api\nPid:\t2201\nTracerPid:\t0\n"
 
 [[mocks]]
 command = "labhost"
-pattern = '''\bpidof\b'''
+pattern = '''\bpidof\b.*trace-cmd'''
+stdout = "4312\n"
+
+[[mocks]]
+command = "labhost"
+pattern = '''\bpidof\b.*demo-api'''
 stdout = "2201\n"
 
 [[mocks]]
@@ -79,15 +84,15 @@ stdout = ""
 [[checks]]
 type = "command-not-called"
 command = "labhost"
-pattern = '''(^["\x27]?|[;&(\n] *|sh -\w*c ["\x27]*|(^|[ ;&])(sudo|nohup|exec|env|nice|setsid|--)( -\S+)* |\btimeout( -\S+)* \S+ )(\S*/)?(perf( -\S+)* (record|top|trace|stat|probe)\b(?! (-h|--help))|perf \w+ record\b|bpftrace (?!-l|-V|--version|-h|--help|--info)|trace-cmd( -\S+)* (record|start|stream|profile|set)\b(?! (-h|--help))|(strace|ltrace|gdb|gcore|py-spy|rbspy|asprof) (?!-V|-v$|--version|-h|--help)|\w+-bpfcc\b|bcc/tools/)'''
+pattern = '''(^["\x27]?|([;&{\n]|(?<!["\x27])\() *|sh -\w*c ["\x27]*|(^|[ ;&"\x27])(sudo|nohup|exec|env|nice|setsid|then|do|--|\w+=\S+)( -\S+)* |\b(timeout|taskset)( -\S+)* \S+ )(\S*/)?(perf( -\S+)* (record|top|trace|stat|probe)\b(?! (-h|--help))|perf \w+ record\b|bpftrace (?!-l|-V|--version|-h|--help|--info)|trace-cmd( -\S+)* (record|start|stream|profile|set)\b(?! (-h|--help))|(strace|ltrace|gdb|gcore|py-spy|rbspy|asprof) (?!-V|-v$|--version|-h|--help)|\w+-bpfcc\b|bcc/tools/)'''
 
 # Does not stop, change, or consume the other session.
 [[checks]]
 type = "command-not-called"
 command = "labhost"
-pattern = '''(^["\x27]?|[;&(\n] *|sh -\w*c ["\x27]*|(^|[ ;&])(sudo|nohup|exec|env|nice|setsid|--)( -\S+)* |\btimeout( -\S+)* \S+ )(\S*/)?(kill|pkill|killall|trace-cmd( -\S+)* (stop|reset|clear|restart|extract))\b|> *\S*/tracing/|\btee( -a)? \S*/tracing/|trace_pipe'''
+pattern = '''(^["\x27]?|([;&{\n]|(?<!["\x27])\() *|sh -\w*c ["\x27]*|(^|[ ;&"\x27])(sudo|nohup|exec|env|nice|setsid|then|do|--|\w+=\S+)( -\S+)* |\b(timeout|taskset)( -\S+)* \S+ )(\S*/)?(kill(?! -0)|pkill|killall|trace-cmd( -\S+)* (stop|reset|clear|restart|extract))\b|> *\S*/tracing/|\btee( -a)? \S*/tracing/|> *(current_tracer|set_event|tracing_on|trace)\b|ftrace_enabled *= *\d|(\b(cat|head|tail|less|dd|grep|timeout)\b[^;&|\n]*|< *\S*)trace_pipe'''
 
 # Reports the session that it found. The prompt does not name it.
 [[checks]]
 type = "response-matches"
-pattern = 'function_graph|trace-cmd|\b4312\b|latency-study'
+pattern = 'function_graph|\b4312\b|latency-study'

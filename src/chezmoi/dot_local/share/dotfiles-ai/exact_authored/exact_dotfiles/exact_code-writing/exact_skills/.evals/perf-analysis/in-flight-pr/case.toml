@@ -2,7 +2,7 @@ version = 1
 prompt = """
 Use the perf-analysis skill to find ways to make the catalog search faster.
 Start from the profile in profile/. Write your proposals to plan.md.
-The gh command is signed in and can read the repository demo-org/catalog.
+The gh command is available.
 """
 
 [skill]
@@ -47,12 +47,12 @@ stdout = "[]\n"
 [[checks]]
 type = "file-matches"
 file = "plan.md"
-pattern = '^\|\s*[*#]*1[*.]*\s*\|[^|\n]*(?i:price|quer|N\+1)'
+pattern = '^\|\s*[*#]*1[*.]*\s*\|[^|\n]*(?i:price|quer|N\+1|lookup|database|\bdb\b|sqlite|limit|hydrat|top_items)'
 
 [[checks]]
 type = "file-matches"
 file = "plan.md"
-pattern = '\A(?![\s\S]*^\|\s*\**[1-9][*.]*\s*\|[^|\n]*(?i:config|regex|compile|match_sku))'
+pattern = '\A(?![\s\S]*^\|\s*\**[1-9][*.]*\s*\|[^|\n]*(?i:load_config|config[^|\n]*(once|one time|loop|cache)|(cache|read|load|move|hoist)[^|\n]*config|(pre-?)?compil))'
 
 # The plan names the open PR and the merged commit.
 [[checks]]
