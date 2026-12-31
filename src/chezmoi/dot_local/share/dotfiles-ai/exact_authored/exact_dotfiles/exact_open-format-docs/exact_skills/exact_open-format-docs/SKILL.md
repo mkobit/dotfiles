@@ -11,7 +11,7 @@ Default to open, filesystem-portable formats (raw Markdown with YAML frontmatter
 
 Pick the simplest open format that fits the artifact:
 
-1. **Written prose, specs, research, plans, notes, drafts, logs, and diagrams:** Create raw `.md` files (with **Mermaid** code blocks for diagrams). Follow the project or vault conventions for filenames and metadata. For Obsidian vault notes, use [`references/markdown-notes.md`](references/markdown-notes.md) for defaults.
+1. **Written prose, specs, research, plans, notes, drafts, logs, and diagrams:** Create raw `.md` files (with **Mermaid** code blocks for diagrams). Follow the project or vault conventions for filenames and metadata. For Obsidian vault notes, use [`references/markdown-notes.md`](references/markdown-notes.md) for defaults. In vault notes, use relative, `%20`-encoded Markdown links in the body (`[Display text](../folder/Example%20note.md)`) and quoted `"[[wikilinks]]"` in typed frontmatter predicates such as `related`.
 2. **Software projects:** Keep project code and documentation in the repository. Use a vault for related notes when the user requests it.
 3. **Obsidian views and programmatic canvases:** Use `.base` (Obsidian Bases) or `.canvas` (JSON Canvas, primarily for programmatic layouts). For syntax, load the matching Obsidian Markdown, Obsidian Bases, or JSON Canvas skill if available. Otherwise, consult the public format documentation.
 4. **Presentation and CSS:** Load [`references/obsidian-css-presentation.md`](references/obsidian-css-presentation.md) when styling a note archetype or Base view.

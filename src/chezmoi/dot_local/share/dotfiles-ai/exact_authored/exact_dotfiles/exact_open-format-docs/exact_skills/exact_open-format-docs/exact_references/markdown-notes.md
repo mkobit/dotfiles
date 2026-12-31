@@ -5,8 +5,23 @@ Use these defaults when writing Obsidian vault notes or creating a Base view. Fo
 ## 1. File granularity and linking
 
 - Split broad topics into multiple small, focused `.md` files when distinct concepts, decisions, or references stand on their own.
-- Express note-to-note relationships as **top-level typed predicate properties** (`related`, `part_of`, `derived_from`, `references`, `supersedes`) containing YAML lists of quoted `"[[wikilinks]]"`. Keeping predicates at top level with quoted wikilinks makes each edge both a `(subject, predicate, object)` semantic triple and a native Obsidian link (clickable in Properties, indexed in Backlinks/Graph View/Bases, and refactored on rename, avoiding nested-YAML `[object Object]` backlink issues).
-- Use canonical names for entity hub notes (`"[[Example topic]]"`) and `"[[YYYY-MM-DDTHH-MM-SS Filename|Display Title]]"` for timestamped notes. Keep external URLs under `source:` or in the note body rather than as wikilinks.
+- Use a different link syntax in each part of a note:
+  - **Note body:** Use standard relative CommonMark links with a URL-encoded destination (spaces become `%20`) and the `.md` extension, for example `[Display text](../folder/Example%20note.md)`. Resolve the path from the folder of the note that contains the link. Do not use `[[wikilinks]]` for body links. Relative Markdown links follow Open Knowledge Format (OKF) v0.3, work in other Markdown tools, and keep Obsidian's native links, backlinks, Graph View, and rename updates.
+  - **YAML frontmatter:** Express typed note-to-note relationships as **top-level predicate properties** (`related`, `part_of`, `derived_from`, `references`, `supersedes`) containing YAML lists of quoted `"[[wikilinks]]"`. Do not use Markdown links here, because Obsidian does not index them in properties without a plugin. Keep the predicates at top level, because nested YAML causes `[object Object]` backlink issues. Quoted top-level wikilinks work natively in Properties, Backlinks, Graph View, and Bases, and Obsidian updates them on rename.
+- In frontmatter, use canonical names for entity hub notes (`"[[Example topic]]"`) and `"[[YYYY-MM-DDTHH-MM-SS Filename|Display title]]"` for timestamped notes. Keep external URLs under `source:` or in the note body rather than as wikilinks.
+
+### Obsidian link settings
+
+Set these keys in the vault's `.obsidian/app.json` so that links Obsidian creates in note bodies match this convention. Keep the file's other keys.
+
+```json
+{
+  "useMarkdownLinks": true,
+  "newLinkFormat": "relative"
+}
+```
+
+In **Settings → Files and links**, these are **Use [[Wikilinks]]** set to off and **New link format** set to **Relative path to file**.
 
 ## 2. Filename, identity, and casing
 
@@ -34,7 +49,7 @@ Use these defaults when writing Obsidian vault notes or creating a Base view. Fo
 
 Example note with synthetic dates and links.
 
-```yaml
+```markdown
 ---
 aliases:
   - Example note
@@ -53,6 +68,8 @@ source:
 related:
   - "[[2025-01-01T09-01-00 Related note|Embedded database comparison]]"
 ---
+
+See the [embedded database comparison](2025-01-01T09-01-00%20Related%20note.md) for the trade-offs.
 ```
 
 ### Timestamp offsets
