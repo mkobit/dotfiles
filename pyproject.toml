@@ -18,10 +18,6 @@ dev = [
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0.3",
 ]
-# beancount can need a C compiler, so it is not in the default environment.
-ledger = [
-    "beancount>=3.2.3",
-]
 skill-check = [
     "markdown-it-py>=4.2.0",
     "pytest>=9.2.0",
@@ -62,10 +58,6 @@ target-version = "py314"
 [tool.ruff.per-file-target-version]
 # The check engine also runs outside this workspace.
 "src/python/dotfiles_eval/dotfiles_eval/checks.py" = "py311"
-# Direct-Beancount skill scripts run in Python 3.11+ sandboxes (for example, Gemini Web).
-"src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/csv_to_beancount.py" = "py311"
-"src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/ledger_check.py" = "py311"
-"src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_beancount-budget/exact_skills/exact_beancount-ingest/exact_scripts/split_beancount.py" = "py311"
 
 [tool.ruff.lint]
 select = [

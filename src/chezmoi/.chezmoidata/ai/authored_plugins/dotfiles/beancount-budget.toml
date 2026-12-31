@@ -1,6 +1,0 @@
-# Identity of the authored beancount-budget plugin.
-[ai.authored_plugins.dotfiles.beancount-budget]
-description = "Direct-Beancount ingestion guidance, starter ledger references, and minimal validation scripts."
-author = "mkobit"
-# Gated off for local AI hosts (claude, codex, cursor, antigravity); intended for Gemini Web sync overlays.
-hosts = []

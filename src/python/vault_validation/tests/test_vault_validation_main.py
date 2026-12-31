@@ -17,7 +17,6 @@ Body
 """
 CREATED_ERROR = "Expected YYYY-MM-DDTHH:MM:SS±HH:MM in meta.created"
 NOTES_REPORT = ".automations/reports/notes.json"
-LEDGER_REPORT = "finance/ledger.json"
 
 
 @pytest.fixture
@@ -25,26 +24,13 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "home"
     vault = tmp_path / "vault"
     stage = tmp_path / "stage"
-    checker = (
-        home
-        / ".local/share/dotfiles-ai/authored/dotfiles/beancount-budget/skills/beancount-ingest/scripts/ledger_check.py"
-    )
-    for folder in (home / ".config/vault-validation", checker.parent, vault / ".obsidian", vault / "finance", stage):
+    for folder in (home / ".config/vault-validation", vault / ".obsidian", stage):
         folder.mkdir(parents=True)
-    # This check reports each ledger line that starts with "bad".
-    checker.write_text(
-        "import sys\nfrom pathlib import Path\n"
-        "bad = [f'{sys.argv[1]}: {x}' for x in Path(sys.argv[1]).read_text().splitlines() if x.startswith('bad')]\n"
-        "print('\\n'.join(bad), file=sys.stderr, end='')\nsys.exit(bool(bad))\n",
-        encoding="utf-8",
-    )
     (home / ".config/vault-validation/config.json").write_text(
         json.dumps(
             {
                 "vault": str(vault),
                 "notes_report": NOTES_REPORT,
-                "ledger": "finance/main.beancount",
-                "report": LEDGER_REPORT,
                 "stage": str(stage),
                 "skip_root_folders": ["other-app"],
             }
@@ -52,7 +38,6 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         encoding="utf-8",
     )
     (vault / "AGENTS.md").write_text(VALID, encoding="utf-8")
-    (vault / "finance/main.beancount").write_text("", encoding="utf-8")
     monkeypatch.setenv("HOME", str(home))
     return vault
 
@@ -71,7 +56,6 @@ def test_valid_vault_is_ok(vault):
     main()
 
     assert _report(vault, NOTES_REPORT) == {"version": 1, "status": "ok", "files_checked": 1, "errors": []}
-    assert _report(vault, LEDGER_REPORT) == {"version": 2, "status": "ok", "issues": []}
 
 
 @pytest.mark.parametrize(
@@ -126,30 +110,17 @@ def test_skips_folders_that_are_not_maintained_notes(vault):
     }
 
 
-def test_ledger_issues_use_vault_paths(vault):
-    (vault / "finance/main.beancount").write_text("bad entry\n", encoding="utf-8")
+def test_writes_report_only_when_findings_change(vault):
+    report = vault / NOTES_REPORT
+    main()
+    first = (report.stat().st_ino, report.stat().st_mtime_ns)
 
     main()
-
-    assert _report(vault, LEDGER_REPORT) == {
-        "version": 2,
-        "status": "needs-attention",
-        "issues": ["finance/main.beancount: bad entry"],
-    }
-
-
-def test_writes_reports_only_when_findings_change(vault):
-    reports = [vault / NOTES_REPORT, vault / LEDGER_REPORT]
-    main()
-    first = [(r.stat().st_ino, r.stat().st_mtime_ns) for r in reports]
-
-    main()
-    assert [(r.stat().st_ino, r.stat().st_mtime_ns) for r in reports] == first
+    assert (report.stat().st_ino, report.stat().st_mtime_ns) == first
 
     _write(vault, "tech/note.md", "invalid")
     main()
     assert _report(vault, NOTES_REPORT)["status"] == "needs-attention"
-    assert (reports[1].stat().st_ino, reports[1].stat().st_mtime_ns) == first[1]
 
 
 def test_unavailable_vault_does_not_write_reports(vault):

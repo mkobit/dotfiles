@@ -1,9 +1,9 @@
-"""Check a private vault and save the reports in it, where other agents can read them.
+"""Check a private vault and save the report in it, where other agents can read it.
 
 The private ~/.config/vault-validation/config.json has these keys:
 
 - vault: absolute path of the vault
-- notes_report, ledger, report: paths in the vault for the note report, the ledger, and the ledger report
+- notes_report: path in the vault for the note report
 - stage: absolute path of a folder outside the vault, on the same file system
 - skip_root_folders: optional list of root folders that other apps own
 """
@@ -12,15 +12,12 @@ import json
 from pathlib import Path
 from typing import TypedDict
 
-from vault_validation.ledger import check_ledger
 from vault_validation.notes import check_notes
 
 
 class Settings(TypedDict, total=False):
     vault: str
     notes_report: str
-    ledger: str
-    report: str
     stage: str
     skip_root_folders: list[str]
 
@@ -47,10 +44,6 @@ def main() -> None:
     notes = check_notes(vault, settings.get("skip_root_folders", []))
     _save(vault / settings["notes_report"], notes, stage)
     print(f"Notes: {notes['status']}. Checked: {notes['files_checked']}.")
-
-    ledger = check_ledger(vault, vault / settings["ledger"])
-    _save(vault / settings["report"], ledger, stage)
-    print(f"Ledger: {ledger['status']}.")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 [Unit]
-Description=Check the private vault notes and ledger
+Description=Check the private vault notes
 ConditionPathExists=%h/.config/vault-validation/config.json
 
 [Service]

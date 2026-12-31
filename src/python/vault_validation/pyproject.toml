@@ -1,10 +1,9 @@
 [project]
 name = "vault-validation"
 version = "0.0.0"
-description = "Check a private Obsidian vault and its ledger"
+description = "Check the notes in a private Obsidian vault"
 requires-python = ">=3.14"
 dependencies = [
-    "beancount>=3.2.3",
     "pyyaml>=6.0.3",
 ]
 

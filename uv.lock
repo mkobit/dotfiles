@@ -236,31 +236,6 @@ wheels = [
 ]
 
 [[package]]
-name = "beancount"
-version = "3.2.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "click" },
-    { name = "python-dateutil" },
-    { name = "regex" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/eb/21/ed48e671a5e474c620762a7ea9c6b7f402f847d74dd2b73ceb5d2dec79a3/beancount-3.2.3.tar.gz", hash = "sha256:f52c4d237bcb092cbf02a29373d3e59d95349c2828a91491818ae437ee220f74", size = 590847, upload-time = "2026-05-05T23:09:30.329Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/68/92a5002c8ed7eb1cabc71189d407b9d97f1a0d09b2eb3e35aa684833b022/beancount-3.2.3-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:d6700a1f0d3ba6d6b244284fea5bf9a28af6804ef49d31d9a295dfd1906042d7", size = 431758, upload-time = "2026-05-05T23:09:03.645Z" },
-    { url = "https://files.pythonhosted.org/packages/bb/f1/ac07f2fe9b5b7f3a71148257883594992f2020f97bd17eb7284a37a3f22b/beancount-3.2.3-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:cb64108b3b59118db2ad9896a0485bbcd8d5b4bd4a7bd5ebfc1a7f58ba46fc62", size = 431698, upload-time = "2026-05-05T23:09:05.124Z" },
-    { url = "https://files.pythonhosted.org/packages/cb/88/b53331e9801197857df52487a0fb38c0b52d59c8cea8ab90ac550c70c2ce/beancount-3.2.3-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1764843d42ff294bb3cd435bc7bfc1802d36976bb5a68ccbe9cdad36f415d88b", size = 437786, upload-time = "2026-05-05T23:09:06.622Z" },
-    { url = "https://files.pythonhosted.org/packages/09/ae/bfdf60ed93f08c1a35ffab26189c29bcd63ccfdf59e4bb1862c445a2b46a/beancount-3.2.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:856a00d8f6cdfa0fdb33811efad0dc997df4101eba1de5415bc2bdc0f9a0aa59", size = 439668, upload-time = "2026-05-05T23:09:08.045Z" },
-    { url = "https://files.pythonhosted.org/packages/f6/09/13f4fe032b606f79a98a8e363cabb6d5617ada07dc13d2831fb2666635d0/beancount-3.2.3-cp314-cp314-win32.whl", hash = "sha256:fe22df7c0b3a637d17a9da37cb464a79493952894acd054307a15ab35135b83d", size = 431579, upload-time = "2026-05-05T23:09:09.427Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/3b/2c65a0f27362cbb228a26334919395cf98a2522752def6cad15ec65d7c06/beancount-3.2.3-cp314-cp314-win_amd64.whl", hash = "sha256:9f745f86c2d8974814388fb4e0d827d40bf89d9ec6e564d2b23a6b60fa0597bb", size = 450468, upload-time = "2026-05-05T23:09:10.88Z" },
-    { url = "https://files.pythonhosted.org/packages/e8/8b/b6f0ecb57e531116ee96f755b9489212a8c5e6556a20dd37e5f9d90841f1/beancount-3.2.3-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:652e40000a1315efcdfae37bb3bbe1b22956e5aee3297371305352e26fbb967d", size = 432150, upload-time = "2026-05-05T23:09:12.39Z" },
-    { url = "https://files.pythonhosted.org/packages/0e/b9/001a7e006b884432b2e887dd5b0102179db2df33c448b12705f91177e4c1/beancount-3.2.3-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:de11f90e59beb2c2deb389c98d208459be802a0f67308bd17d735e20ab57eae4", size = 431403, upload-time = "2026-05-05T23:09:13.956Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/ac/5ce3568549a18ab91bc8c23616cf35463669d8aed67b849b688fac80c15a/beancount-3.2.3-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:211a0e0092b3ab7d5fcafc94486522338f68c0744258c2673a8f1bc67b7e6ede", size = 439364, upload-time = "2026-05-05T23:09:15.303Z" },
-    { url = "https://files.pythonhosted.org/packages/d8/ff/6d53df1ef58bc24f6266654995687849e89482fa4c752db3d130ce40d6d6/beancount-3.2.3-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:14fa5043ef72eadd80ec1494f466c72e260cd8144938022c858579b969e78580", size = 439025, upload-time = "2026-05-05T23:09:16.721Z" },
-    { url = "https://files.pythonhosted.org/packages/d2/ed/84ec40d916a147c473f7553eaa254d26cd0e23884bde786fe215155b7648/beancount-3.2.3-cp314-cp314t-win32.whl", hash = "sha256:f611135fb992d7fcc03cdf60954859530255a923a6deb139d63a970854975824", size = 432716, upload-time = "2026-05-05T23:09:18.363Z" },
-    { url = "https://files.pythonhosted.org/packages/33/2d/f56f6f5b7a58383ba61f86eaf7b319476574f6880c7d24fe321110b1721e/beancount-3.2.3-cp314-cp314t-win_amd64.whl", hash = "sha256:a2edb08d5017952980550c8a0acd7712516df7967d607a667f18030370c1075f", size = 451041, upload-time = "2026-05-05T23:09:19.724Z" },
-]
-
-[[package]]
 name = "beautifulsoup4"
 version = "4.15.0"
 source = { registry = "https://pypi.org/simple" }
@@ -547,9 +522,6 @@ dev = [
     { name = "ruff" },
     { name = "ty" },
 ]
-ledger = [
-    { name = "beancount" },
-]
 skill-check = [
     { name = "markdown-it-py" },
     { name = "pytest" },
@@ -571,7 +543,6 @@ dev = [
     { name = "ruff", specifier = ">=0.15.22" },
     { name = "ty", specifier = ">=0.0.66" },
 ]
-ledger = [{ name = "beancount", specifier = ">=3.2.3" }]
 skill-check = [
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "pytest", specifier = ">=9.2.0" },
@@ -2400,15 +2371,11 @@ name = "vault-validation"
 version = "0.0.0"
 source = { editable = "src/python/vault_validation" }
 dependencies = [
-    { name = "beancount" },
     { name = "pyyaml" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "beancount", specifier = ">=3.2.3" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
-]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0.3" }]
 
 [[package]]
 name = "whenever"

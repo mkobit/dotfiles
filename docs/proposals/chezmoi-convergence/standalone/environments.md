@@ -194,8 +194,10 @@ to review the generated instructions.
 Give Gemini the record from the last successful sync. For each selected source,
 reuse its recorded output when that output still belongs to the overlay. Let
 Gemini resolve naming conflicts while preserving existing Gemini-authored
-skills. Disable an overlay output when the new list drops its source. After
-sync succeeds, record each source with the output name Gemini actually used.
+skills. Disable an overlay output when the new list drops its source. Never
+overwrite, disable, or delete a skill that exists only in Gemini Web, such as
+`budgeting`, even if a dropped source had similar content. After sync succeeds,
+record each source with the output name Gemini actually used.
 
 The staging command was checked with synthetic inputs. Live Gemini regeneration
 and disabling still need a trial. Use a disposable skill to check an update
