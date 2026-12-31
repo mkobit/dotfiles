@@ -25,7 +25,7 @@
 {{- $config = set $config "permissions" (omit $existingPermissions "tools" "files") -}}
 {{- $allow := list -}}
 {{- $deny := concat (dig "permissions" "deny" (list) $config) (dig "permissions" "deny" (list) .claude_code.settings) -}}
-{{- $ask := concat (dig "permissions" "ask" (list) $config) (dig "permissions" "ask" (list) .claude_code.settings) -}}
+{{- $ask := dig "permissions" "ask" (list) .claude_code.settings -}}
 {{- range $cmd, $mode := dig "ai" "command_policy" "commands" (dict) . -}}
 {{-   if eq $mode "allow" -}}
 {{-     $allow = append $allow (printf "Bash(%s:*)" $cmd) -}}
@@ -37,6 +37,12 @@
 {{- /* "ask" renders nowhere — absence from both
    allow and deny falls back to Claude Code's normal per-use prompt,
    which is what "ask" means. */ -}}
+{{- end -}}
+{{- /* Drop a live ask rule for a command that the policy now allows, because ask wins over allow. */ -}}
+{{- range $entry := dig "permissions" "ask" (list) $config -}}
+{{-   if not (has $entry $allow) -}}
+{{-     $ask = append $ask $entry -}}
+{{-   end -}}
 {{- end -}}
 {{- /* permissions.allow: additive/subtractive live-merge.
    Final = (computed Bash ∪ declared ensure ∪ live file) \ declared remove.

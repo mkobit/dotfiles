@@ -67,10 +67,11 @@ ALLOW_HEADS = {
     "sbx settings ls",
     "sbx create",
     "sbx env create",
+    "sbx env exec",
     "sbx rm",
     "sbx env rm",
 }
-PROMPT_HEADS = {"sbx run", "sbx env run", "sbx exec", "sbx env exec"}
+PROMPT_HEADS = {"sbx run", "sbx env run", "sbx exec"}
 
 
 def rule(tool: str, head: str) -> str:
@@ -121,7 +122,7 @@ def test_retirement_removes_exact_live_grants_only(tool: str) -> None:
 
 
 @pytest.mark.parametrize("tool", TEMPLATES)
-@pytest.mark.parametrize("head", ["sbx env exec", "sbx list"])
+@pytest.mark.parametrize("head", ["sbx kit pack", "sbx list"])
 def test_overlay_command_grant_survives_retirement(tool: str, head: str) -> None:
     entry = f"Bash({head}:*)" if tool == "claude" else f"command({head})"
     override = {
@@ -138,8 +139,8 @@ def test_overlay_command_grant_survives_retirement(tool: str, head: str) -> None
 
 @pytest.mark.parametrize("tool", TEMPLATES)
 def test_configured_ensure_survives_retirement(tool: str) -> None:
-    entry = OLD[tool][1]
-    override: dict = {"ai": {"command_policy": {"retired_commands": {"sbx env exec": True}}}}
+    entry = rule(tool, "sbx kit pack")
+    override: dict = {"ai": {"command_policy": {"retired_commands": {"sbx kit pack": True}}}}
     if tool == "claude":
         override["claude_code"] = {"settings": {"permissions": {"allow": [entry]}}}
     else:
@@ -165,6 +166,16 @@ def test_explicit_removal_wins_over_computed_ensure_and_live(tool: str) -> None:
         override["gemini"] = {"permissions": {"allow": [entry], "remove": [entry]}}
     allow = _render(tool, {"permissions": {"allow": [entry]}}, override)["permissions"]["allow"]
     assert entry not in allow
+
+
+@pytest.mark.parametrize("tool", TEMPLATES)
+def test_allowed_command_replaces_a_live_prompt(tool: str) -> None:
+    """An earlier apply left an ask rule, which wins over allow in both tools."""
+    changed, custom = rule(tool, "sbx env exec"), rule(tool, "custom ask")
+    permissions = _render(tool, {"permissions": {"ask": [changed, custom]}})["permissions"]
+    assert changed in permissions["allow"]
+    assert changed not in permissions["ask"]
+    assert custom in permissions["ask"]
 
 
 @pytest.mark.parametrize("tool", TEMPLATES)
