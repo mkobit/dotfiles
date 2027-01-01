@@ -1,5 +1,7 @@
 # Use SBX as the only guest
 
+`agy` also runs in SBX now: see [Run agy in SBX](2027-01-01-run-agy-in-sbx.md). That replaces decision 4.
+
 ## Decision
 
 1. **SBX is the only guest tool.** Start it with `sbx env run` from any repository.

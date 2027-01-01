@@ -3,7 +3,7 @@
 This directory defines the repository-owned Docker Sandbox (SBX) environment for unattended coding work:
 
 - [sbxenv.yaml](sbxenv.yaml): repository environment using the built-in `codex` agent selector, `clone: true` (creates a private guest Git clone from `..`), the local multi-agent v3 mixin (`./kit`), and the shared `beads` and `agent-codex` mixins. It contains no `docker.io` image references.
-- [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, `shell`, and future `agy` guests.
+- [kit/spec.yaml](kit/spec.yaml): shared v3 mixin defining toolchain network allowlists and install hooks for `codex`, `claude`, and `shell` guests.
 - [kit/Dockerfile](kit/Dockerfile): pre-stages `mise`, `uv`, `chezmoi`, and `python` and packages `install.sh` inside the kit image (`FROM scratch`), so installation does not read from a host workspace mount.
 - [kit/install.sh](kit/install.sh): installs missing system packages, trusts `.mise/config.toml`, and runs `uv sync --frozen`.
 
@@ -25,7 +25,7 @@ The same `./kit` mixin supports multiple agents:
   This built-in agent does not accept a Claude membership login. To run Claude Code, [start a sandbox for a task](#start-a-sandbox-for-a-task).
   See [membership logins in guests](../docs/evals/guest-logins.md).
 - `shell`: supported for manual debugging via `sbx create shell --kit ./.sbx/kit`.
-- `agy`: planned placeholder only until upstream login, file-binding, and file-copying issues are fixed.
+- `agy`: not in this environment. [Start a sandbox for a task](#start-a-sandbox-for-a-task).
 
 Keep one active writer per clone.
 Native SBX creates a `sandbox-NAME` Git remote on the host for change recovery.
@@ -46,7 +46,8 @@ sbx env run -- "$prompt"    # one task
 sbx env rm                  # remove the sandbox and its token
 ```
 
-For Claude Code, add `--env-arg agent=claude` to `sbx env run`. Both agents use the same sandbox.
+For Claude Code, add `--env-arg agent=claude` to `sbx env run`. It uses the same sandbox as Codex.
+For Antigravity CLI, add `--name NAME --env-arg agent=agy` to each command, because only its own sandbox can use the Google login.
 
 Add `--name NAME` to each command to use more than one sandbox.
 SBX merges [`~/.sbxenv.yaml`](../src/chezmoi/dot_sbxenv.yaml) with the repository's [`sbxenv.yaml`](../sbxenv.yaml).

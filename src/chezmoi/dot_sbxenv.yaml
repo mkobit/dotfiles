@@ -1,8 +1,9 @@
-# Start Codex or Claude Code in a new sandbox. From the root of a repository that has an sbxenv.yaml:
+# Start Codex, Claude Code, or Antigravity CLI (agy) in a new sandbox. From the root of a repository that has an sbxenv.yaml:
 #   sbx env run               interactive session
 #   sbx env run -- "TASK"     one task
 #   sbx env rm                remove the sandbox and its token
-# For Claude Code, add --env-arg agent=claude to sbx env run. Both agents use the same sandbox.
+# For Claude Code, add --env-arg agent=claude to sbx env run. It uses the same sandbox as Codex.
+# For agy, add --name NAME --env-arg agent=agy to each command. Only that sandbox can use the Google login.
 # The repository's sbxenv.yaml sets "repo" and adds project kits. Without that file, add
 #   --env-arg repo=owner/name
 # The guest clones the repository from GitHub and gets no files from the host.
@@ -10,8 +11,8 @@ schemaVersion: "1"
 args:
   agent:
     default: codex
-    description: Agent to start, codex or claude
-    pattern: "codex|claude"
+    description: Agent to start, codex, claude, or agy
+    pattern: "codex|claude|agy"
   repo:
     required: true
     description: GitHub repository to clone, as owner/name
@@ -23,11 +24,11 @@ args:
     pattern: "author|read"
   model:
     default: default
-    description: Model name. default is gpt-6.2-sol for Codex and the login's default for Claude Code
+    description: Model name. default is gpt-6.2-sol for Codex and the login's default for the others
     pattern: "[a-z0-9.-]+"
   effort:
     default: medium
-    description: Reasoning effort
+    description: Reasoning effort. agy uses it only with the default model
     pattern: "[a-z]+"
 # The claude workload of SBX rejects a membership token, so the agent-claude kit adds Claude Code here.
 agent: codex
@@ -39,10 +40,27 @@ env:
 secrets:
   github:
     command: '"$HOME/.local/bin/github-app-mint-token" --repo ${{ env.args.repo }} --profile ${{ env.args.access }}'
+  # agy renews an expired login on the host. SBX gets the access token only, and only for an agy sandbox.
+  agy:
+    command: >-
+      [ ${{ env.args.agent }} != agy ] || {
+      "$HOME/.local/bin/agy" models </dev/null >/dev/null 2>&1;
+      jq -r .token.access_token "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"; }
+    refresh: 5m
+    noVerify: true
+# SBX sends the agy token to these hosts only. The entry is user-wide, but the token is not.
+bindings:
+  agy:
+    apiKey:
+      domains:
+        - daily-cloudcode-pa.googleapis.com
+        - www.googleapis.com
 kits:
   - ${{ env.fileDir }}/.local/share/sbx-kits/personal-base
   - ${{ env.fileDir }}/.local/share/sbx-kits/agent-codex
   - ${{ env.fileDir }}/.local/share/sbx-kits/agent-claude
+  # This adds agent-agy for agy. SBX ignores the duplicate for the other agents.
+  - ${{ env.fileDir }}/.local/share/sbx-kits/agent-${{ env.args.agent }}
   - ${{ env.fileDir }}/.local/share/sbx-kits/beads
   - ${{ env.fileDir }}/.local/share/sbx-kits/python
 # This runs in the guest. The text after -- is $1.
@@ -59,6 +77,11 @@ entrypoint:
     if [ "$AGENT" = claude ]; then
       if [ "$#" -gt 0 ]; then set -- -p "$1"; exec </dev/null; fi
       claude "$@" --dangerously-skip-permissions --model "$MODEL" --effort "$EFFORT" || status=$?
+    elif [ "$AGENT" = agy ]; then
+      command -v agy >/dev/null || { echo "This sandbox has no agy. Add --name NAME to create one for agy." >&2; exit 1; }
+      if [ "$#" -gt 0 ]; then set -- -p "$1"; exec </dev/null; fi
+      if [ "$MODEL" = default ]; then set -- "$@" --effort "$EFFORT"; else set -- "$@" --model "$MODEL"; fi
+      agy "$@" --dangerously-skip-permissions || status=$?
     else
       if [ "$#" -gt 0 ]; then set -- exec "$1"; exec </dev/null; fi
       [ "$MODEL" != default ] || MODEL=gpt-6.2-sol
