@@ -7,7 +7,8 @@ sbx env run --name "$task" -- "$prompt"
 ```
 
 Set `task` to a short sandbox name, and `prompt` to the goal, the checks, and the pull request rule.
-For Claude Code, add `--env-arg agent=claude`. The default agent is Codex.
+For Claude Code, add `--env-arg agent=claude`. For Antigravity CLI, add `--env-arg agent=agy`. The default agent is Codex.
+Use a separate name for `agy`. A sandbox of Codex or Claude Code does not contain it.
 SBX merges `~/.sbxenv.yaml` (the agents, the shared kits, and the GitHub token) with the `sbxenv.yaml` in the current directory.
 If the repository has no `sbxenv.yaml`, add `--env-arg repo=owner/name`, or [add the file](#add-the-file-to-a-repository).
 Run it, or give it to the user with the values filled in. Do not add setup commands: the guest does the setup.
@@ -19,10 +20,10 @@ SBX shows a plan and asks for approval, because the token command runs on the ho
 
 | `--env-arg` | Default | Use |
 | --- | --- | --- |
-| `agent` | `codex` | `codex` or `claude` |
+| `agent` | `codex` | `codex`, `claude`, or `agy` |
 | `repo` | From the repository file | Repository to clone. The token is for this repository only |
 | `access` | `author` | `author` can push and open pull requests. Use `read` for a task that changes nothing |
-| `model`, `effort` | See the file | Model and reasoning effort |
+| `model`, `effort` | See the file | Model and reasoning effort. For `agy`, the model name includes the effort (`agy models`) |
 
 Run the same command with the same name and a new prompt to give more work to the same guest.
 For an interactive session, omit `-- "$prompt"`. It needs a terminal, so give the command to the user.
@@ -65,7 +66,7 @@ A repository file can run commands on the host, so read the plan before you appr
 
 ## Add a kit
 
-`~/.sbxenv.yaml` uses the kits `personal-base`, `agent-codex`, `agent-claude`, `beads`, and `python` from `~/.local/share/sbx-kits`.
+`~/.sbxenv.yaml` uses the kits `personal-base`, `agent-codex`, `agent-claude`, `beads`, and `python` from `~/.local/share/sbx-kits`. `agent=agy` adds `agent-agy`.
 `dolt`, `chromium-headless`, and `xvfb-electron` are also there.
 SBX joins the `kits` lists of the two files, so list a project's extra kits in its `sbxenv.yaml`.
 If a task needs something that no kit has, make a new small kit. Do not add it to `personal-base`.

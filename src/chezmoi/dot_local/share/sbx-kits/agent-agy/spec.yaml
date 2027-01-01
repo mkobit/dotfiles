@@ -1,0 +1,32 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Antigravity CLI
+version: "0.1.0"
+description: Antigravity CLI from Docker's kit, for the access token of the host login
+dockerfile: Dockerfile
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - daily-cloudcode-pa.googleapis.com
+          - www.googleapis.com
+  # The proxy adds the real token. The login file in the guest has only the placeholder.
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    description: Access token of the host agy login
+    config:
+      service: agy
+      phase: runtime
+      apiKey:
+        name: AGY_ACCESS_TOKEN
+        proxyManaged: true
+        inject:
+          - domain: daily-cloudcode-pa.googleapis.com
+            header: Authorization
+            format: Bearer %s
+          - domain: www.googleapis.com
+            header: Authorization
+            format: Bearer %s

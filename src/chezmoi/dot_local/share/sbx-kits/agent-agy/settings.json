@@ -1,0 +1,5 @@
+{
+  "enableTelemetry": false,
+  "showFeedbackSurvey": false,
+  "trustedWorkspaces": ["/home/agent/repo"]
+}

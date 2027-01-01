@@ -128,6 +128,7 @@ All six kits pull Debian from `public.ecr.aws`. Renovate uses the [Docker Hub pu
 For Chrome headless shell, Renovate uses the [Linux stable release dates](https://developer.chrome.com/docs/web-platform/versionhistory/guide).
 Before merge, check that [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) has the Linux archive for the new version.
 This kit has no archive checksum.
+The `agent-agy` kit copies `agy` from Docker's `sbx/antigravity-mixin` image, and Renovate uses the push date of its version tag.
 
 The Beads and [Dolt](../chezmoi/dot_local/share/sbx-kits/dolt/dolt.toml) kits each copy a catalog into the build stage.
 The [checksum jobs](#catalog-checksums) verify both Linux archives and commit the checksums to the version PR.

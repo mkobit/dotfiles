@@ -62,5 +62,5 @@ Keep native shared skill mounts read-only.
 ## Agent status
 
 `codex`, `claude`, and `shell` work with shared `./kit` mixins.
-Do not enable `antigravity` in repository environments by default while upstream login and file-binding issues remain.
+For Antigravity CLI, use `~/.sbxenv.yaml` with `--env-arg agent=agy`. Docker's own `antigravity` kits have no host login.
 If a task explicitly uses a Git-hosted kit, inspect `sbx settings get kit.allowedSources` first and require confirmation before updating it; the setting replaces the full list, so preserve existing approved entries.

@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -19,6 +20,7 @@ SHARED_KIT_NAMES = (
     "python",
     "agent-codex",
     "agent-claude",
+    "agent-agy",
     "xvfb-electron",
     "chromium-headless",
 )
@@ -57,7 +59,8 @@ def test_user_sbxenv_mounts_no_host_files_and_uses_deployed_kits():
     for kit in environment["kits"]:
         prefix, name = kit.rsplit("/", 1)
         assert prefix == "${{ env.fileDir }}/.local/share/sbx-kits"
-        assert (SHARED_KITS_ROOT / name / "spec.yaml").is_file()
+        for agent in environment["args"]["agent"]["pattern"].split("|"):
+            assert (SHARED_KITS_ROOT / name.replace("${{ env.args.agent }}", agent) / "spec.yaml").is_file()
 
 
 @pytest.mark.parametrize("kit_name", SHARED_KIT_NAMES)
@@ -370,11 +373,40 @@ def test_repository_sbxenv_selects_this_repository():
     assert re.fullmatch(user["args"]["repo"]["pattern"], repository["args"]["repo"]["default"])
 
 
-@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_only_an_agy_sandbox_gets_the_google_login(tmp_path: Path) -> None:
+    environment = yaml.safe_load(USER_SBXENV.read_text(encoding="utf-8"))
+    login = tmp_path / ".gemini/antigravity-cli/antigravity-oauth-token"
+    login.parent.mkdir(parents=True)
+    login.write_text('{"token": {"access_token": "short-lived", "refresh_token": "long-lived"}}')
+    for agent in environment["args"]["agent"]["pattern"].split("|"):
+        command = environment["secrets"]["agy"]["command"].replace("${{ env.args.agent }}", agent)
+        result = subprocess.run(
+            ["sh", "-c", command],
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        assert result.stdout.strip() == ("short-lived" if agent == "agy" else "")
+
+
+def test_agy_token_goes_only_to_the_approved_hosts() -> None:
+    environment = yaml.safe_load(USER_SBXENV.read_text(encoding="utf-8"))
+    kit = SHARED_KITS_ROOT / "agent-agy"
+    spec = yaml.safe_load((kit / "spec.yaml").read_text(encoding="utf-8"))
+    (credential,) = [c["config"] for c in spec["capabilities"] if "credential" in c["type"]]
+    injected = {rule["domain"] for rule in credential["apiKey"]["inject"]}
+    assert injected == {"daily-cloudcode-pa.googleapis.com", "www.googleapis.com"}
+    assert set(environment["bindings"]["agy"]["apiKey"]["domains"]) == injected
+    assert json.loads((kit / "antigravity-oauth-token").read_text())["token"]["access_token"] == "proxy-managed"
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude", "agy"])
 def test_user_sbxenv_gives_the_task_to_the_selected_agent_unchanged(tmp_path: Path, agent: str) -> None:
     task = 'fix "a" $HOME `id`; $(id)\n--second line'
     (tmp_path / "repo").mkdir()
-    for name in ("codex", "claude"):
+    for name in ("codex", "claude", "agy"):
         fake = tmp_path / name
         fake.write_text(f'#!/bin/sh\nfor arg; do printf "%s\\0" "$arg"; done >"{tmp_path}/{name}.args"\nexit 3\n')
         fake.chmod(0o755)
