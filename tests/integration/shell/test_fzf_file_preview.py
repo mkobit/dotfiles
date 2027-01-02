@@ -1,4 +1,4 @@
-"""Check the shared regular-file preview used by the fzf pickers."""
+"""Check the archive previews in the fzf directory picker."""
 
 import gzip
 import io
@@ -11,9 +11,7 @@ from pathlib import Path
 
 import pytest
 
-PREVIEW = (
-    Path(__file__).parents[3] / "src" / "chezmoi" / "dot_local" / "bin" / "dotfiles" / "executable_dotfiles-fzf-preview"
-)
+PREVIEW = Path(__file__).parents[3] / "src" / "chezmoi" / "dot_dotfiles" / "executable_fzf-archive-preview"
 pytestmark = [pytest.mark.integration, pytest.mark.skipif(not shutil.which("file"), reason="file is required")]
 
 

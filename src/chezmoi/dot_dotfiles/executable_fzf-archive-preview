@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview regular files in fzf."""
+"""Preview archives in the fzf directory picker."""
 
 import argparse
 import codecs
@@ -176,13 +176,8 @@ def show_file(path):
             print(TRUNCATED)
         finally:
             signal.alarm(0)
-    elif (bat := shutil.which("bat")) is not None:
-        os.execv(bat, [bat, "-n", "--color=always", "--paging=never", "--", path])  # noqa: S606
-    elif not mime or mime.startswith("text/"):
-        with path.open("rb") as stream:
-            sys.stdout.buffer.write(stream.read(SAMPLE_SIZE))
     else:
-        print(mime)
+        print(mime or "File type unavailable")
 
 
 def main():
