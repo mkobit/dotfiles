@@ -85,18 +85,23 @@ if [ -n "$FZF_BINARY" ]; then
             fzf_cd_dir_preview="ls -la -- {}"
         fi
 
-        fzf_cd_archive_preview="{{ .chezmoi.destDir }}/.dotfiles/fzf-archive-preview"
-        if [ -x "$fzf_cd_archive_preview" ] && command -v python3 &> /dev/null && command -v file &> /dev/null; then
-            export DOTFILES_FZF_ARCHIVE_PREVIEW="$fzf_cd_archive_preview"
+        fzf_cd_file_preview=""
+        if command -v file &> /dev/null; then
             FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --walker=dir,file,follow,hidden"
             FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --header 'Enter changes directory. Files are for preview.'"
             FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --bind 'enter:transform(if [ -d {} ]; then echo accept; fi)'"
-            fzf_cd_file_preview='elif [ -f {} ]; then "$DOTFILES_FZF_ARCHIVE_PREVIEW" -- {};'
-        else
-            fzf_cd_file_preview=""
+            fzf_cd_file_preview='elif [ -f {} ]; then
+                case "$(file -bL --mime-type -- {})" in
+                    application/x-tar) tar -tf {} ;;
+                    application/gzip|application/x-gzip)
+                        if [ "$(file -bLZ --mime-type -- {})" = application/x-tar ]; then tar -tf {}; else file -bL -- {}; fi ;;
+                    application/zip|application/x-zip|application/java-archive)
+                        python3 -m zipfile --list={} || file -bL -- {} ;;
+                    *) file -bL -- {} ;;
+                esac 2>/dev/null | head -n 200 | LC_ALL=C tr -d "\\000-\\010\\013-\\037\\177";'
         fi
         FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'if [ -d {} ]; then $fzf_cd_dir_preview; $fzf_cd_file_preview fi'"
-        unset fzf_cd_dir_preview fzf_cd_archive_preview fzf_cd_file_preview
+        unset fzf_cd_dir_preview fzf_cd_file_preview
         export FZF_ALT_C_OPTS
     fi
 elif [[ -o interactive ]]; then
