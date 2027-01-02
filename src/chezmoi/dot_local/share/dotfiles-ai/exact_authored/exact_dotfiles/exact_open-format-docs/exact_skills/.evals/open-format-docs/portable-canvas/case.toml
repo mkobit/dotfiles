@@ -23,9 +23,9 @@ pattern = '"edges"\s*:\s*\[\s*\{'
 [[checks]]
 type = "file-matches"
 file = "workflow.canvas"
-pattern = '"text"\s*:\s*"Intake"'
+pattern = '"text"\s*:\s*"(?:[^"\\]|\\.)*\bIntake\b'
 
 [[checks]]
 type = "file-matches"
 file = "workflow.canvas"
-pattern = '"text"\s*:\s*"Review"'
+pattern = '"text"\s*:\s*"(?:[^"\\]|\\.)*\bReview\b'

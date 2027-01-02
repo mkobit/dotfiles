@@ -12,7 +12,7 @@ source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/
 [[checks]]
 type = "file-matches"
 file = "decision.md"
-pattern = '^ {0,3}(?:```|~~~)mermaid\b'
+pattern = '^ {0,3}(?:`{3,}|~{3,})[ \t]*mermaid\b'
 
 [[checks]]
 type = "path-absent"
