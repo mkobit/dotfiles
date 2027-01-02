@@ -3,7 +3,7 @@
 # Key Bindings Provided:
 #   Ctrl+R  - Fuzzy search command history
 #   Alt+T   - Fuzzy find files/directories (inserts at cursor)
-#   Alt+C   - Fuzzy find and cd to directory
+#   Alt+C   - Fuzzy find directories and preview archives
 #   Tab     - Enhanced tab completion for files, processes, etc.
 #
 # Usage Examples:
@@ -75,17 +75,43 @@ if [ -n "$FZF_BINARY" ]; then
         export FZF_CTRL_T_OPTS
     fi
 
-    # Configure Alt+C (directory navigation)
+    # Configure Alt+C (directory navigation and archive previews)
     if [ -z "$FZF_ALT_C_OPTS" ]; then
         FZF_ALT_C_OPTS="--walker-skip {{ includeTemplate "shell/ignored_globs" . | replace "|" "," }}"
 
-        # Add preview with eza if available, fallback to ls
         if command -v eza &> /dev/null; then
-            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'eza --icons=always --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob=\"{{ includeTemplate "shell/ignored_globs" . }}\" {}'"
+            fzf_cd_dir_preview='eza --icons=always --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob="{{ includeTemplate "shell/ignored_globs" . }}" -- {}'
         else
-            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'ls -la {}'"
+            fzf_cd_dir_preview="ls -la -- {}"
         fi
 
+        fzf_cd_file_preview=""
+        if command -v file &> /dev/null; then
+            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --walker=dir,file,follow,hidden"
+            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --header 'Enter changes directory. Files are for preview.'"
+            FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --bind 'enter:transform(if [ -d {} ]; then echo accept; fi)'"
+            fzf_cd_file_preview='elif [ -f {} ]; then
+                (
+                    archive={}
+                    case "$archive" in -*) archive="./$archive" ;; esac
+                    case "$archive" in
+                        *.zip|*.tar|*.tar.*|*.gz)
+                            if command -v batpipe >/dev/null && command -v unzip >/dev/null; then
+                                NO_COLOR=1 batpipe "$archive" && exit 0
+                            fi ;;
+                    esac
+                    case "$(file -bL --mime-type -- "$archive")" in
+                        application/x-tar) tar -tf "$archive" ;;
+                        application/gzip|application/x-gzip)
+                            if [ "$(file -bLZ --mime-type -- "$archive")" = application/x-tar ]; then tar -tf "$archive"; else file -bL -- "$archive"; fi ;;
+                        application/zip|application/x-zip|application/java-archive)
+                            python3 -m zipfile --list="$archive" || file -bL -- "$archive" ;;
+                        *) file -bL -- "$archive" ;;
+                    esac
+                ) 2>/dev/null | head -n 200 | head -c 32768 | LC_ALL=C tr -d "\\000-\\010\\013-\\037\\177";'
+        fi
+        FZF_ALT_C_OPTS="$FZF_ALT_C_OPTS --preview 'if [ -d {} ]; then $fzf_cd_dir_preview; $fzf_cd_file_preview fi'"
+        unset fzf_cd_dir_preview fzf_cd_file_preview
         export FZF_ALT_C_OPTS
     fi
 elif [[ -o interactive ]]; then
