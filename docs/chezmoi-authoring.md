@@ -12,7 +12,8 @@ For shell fragments, follow the existing `BEGIN` and `END` markers so the script
 
 Put portable download metadata in `.chezmoidata/bin/`. The BOM in `.chezmoi.toml.tmpl` selects a source and activation method for each host.
 Use a dedicated `.chezmoiexternals/` entry for tools that extract a directory tree instead of a single binary.
-If one archive has more than one binary in the same directory, list the other names in `github_releases.extra_bins`.
+Use `github_releases.extra_bins` for separate `archive-file` entries from one ZIP or tarball.
+Use a single filtered `archive` to [fetch the archive once during forced refresh](chezmoi-friction.md#repeated-downloads-during-forced-external-refresh).
 
 Linux gets `ffmpeg` and `ffprobe` from the [BtbN static builds](https://github.com/BtbN/FFmpeg-Builds), which the [FFmpeg download page](https://ffmpeg.org/download.html) lists.
 The builds need glibc 2.28 and Linux 4.18 or later.
