@@ -57,6 +57,9 @@ stripComponents = {{ $gr.strip_components }}
 {{- if hasKey $gr "exact" }}
 exact = {{ $gr.exact }}
 {{- end }}
+{{- with dig "include" list $gr }}
+include = {{ . | toJson }}
+{{- end }}
 {{- if $checksum }}
 ["{{ $entry }}".checksum]
 {{- printf "\n%s = %s" $gr.checksum_type ($checksum | quote) }}

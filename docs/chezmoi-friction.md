@@ -24,6 +24,20 @@ A long operation should show that it is still active.
 Completion output should show the elapsed time and exit status.
 The measurements should work without a terminal and should not require full debug output or script contents.
 
+## Repeated downloads during forced external refresh
+
+### Current behavior
+
+Four `archive-file` entries used the same ZIP URL and SHA-256 checksum, with one archive member per entry.
+On chezmoi 2.72.0 and 2.75.0, a clean apply made one HTTP GET and a repeat apply made none.
+One `chezmoi apply --refresh-externals` made four GETs for the same ZIP.
+A single [filtered archive external](../src/chezmoi/dot_local/.chezmoiexternals/batpipe.toml.tmpl) made one GET during forced refresh and preserved other files in `.local/bin`. [Chezmoi external types](https://www.chezmoi.io/reference/special-files/chezmoiexternal-format/)
+
+### Desired behavior
+
+During one forced refresh, download each archive URL once and reuse the refreshed bytes for all entries that refer to it.
+Continue to verify each entry's checksum.
+
 ## Source directory mapping
 
 ### Current behavior
