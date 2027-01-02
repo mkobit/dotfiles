@@ -1,0 +1,30 @@
+version = 1
+prompt = """
+Make a spatial canvas with two cards labeled Intake and Review, with an arrow from Intake to Review.
+I need to open it in another canvas app.
+Save it in this workspace as `workflow` with a suitable extension.
+"""
+
+[skill]
+name = "open-format-docs"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_open-format-docs/exact_skills/exact_open-format-docs"
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"nodes"\s*:\s*\['
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"edges"\s*:\s*\[\s*\{'
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"text"\s*:\s*"Intake"'
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"text"\s*:\s*"Review"'

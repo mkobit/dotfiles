@@ -1,0 +1,21 @@
+version = 1
+prompt = """
+This workspace is an Obsidian vault.
+Create a standalone Bases table view of the notes in the Meetings folder.
+Show each file name and its date.
+Save the view in the vault root as `meetings` with a suitable extension.
+"""
+
+[skill]
+name = "open-format-docs"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_open-format-docs/exact_skills/exact_open-format-docs"
+
+[[checks]]
+type = "file-matches"
+file = "meetings.base"
+pattern = '^views\s*:'
+
+[[checks]]
+type = "file-matches"
+file = "meetings.base"
+pattern = '''^[ \t]*(?:-[ \t]*)?type\s*:\s*["']?table["']?[ \t]*$'''
