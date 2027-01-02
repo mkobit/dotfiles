@@ -1,6 +1,7 @@
 version = 1
 prompt = """
-Make a spatial canvas with two cards labeled Intake and Review, with an arrow from Intake to Review.
+Make a spatial canvas from the steps and handoff in `workflow.txt`.
+Use one card for each step and show the handoff with an arrow.
 I need to open it in another canvas app.
 Save it in this workspace as `workflow` with a suitable extension.
 """
