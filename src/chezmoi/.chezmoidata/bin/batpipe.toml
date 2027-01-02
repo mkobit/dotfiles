@@ -1,0 +1,26 @@
+[bin.batpipe]
+# All platforms use the same standalone Bash script from the release archive.
+# renovate: datasource=github-releases depName=eth-p/bat-extras extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
+version = "2024.08.24"
+
+[bin.batpipe.github_releases]
+repo            = "eth-p/bat-extras"
+external_type   = "archive-file"
+executable      = true
+checksum_type   = "sha256"
+tag_format      = "v{version}"
+filename_format = "bat-extras-{version}.zip"
+path_format     = "bin/batpipe"
+url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
+
+[bin.batpipe.github_releases.platforms]
+darwin_arm64 = "any"
+darwin_amd64 = "any"
+linux_arm64  = "any"
+linux_amd64  = "any"
+
+[bin.batpipe.github_releases.checksums]
+darwin_arm64 = "d79c085b9d0af7f56c3f69d766a83fe26405faac999c4ed7cdfc27417d2c736f"
+darwin_amd64 = "d79c085b9d0af7f56c3f69d766a83fe26405faac999c4ed7cdfc27417d2c736f"
+linux_arm64  = "d79c085b9d0af7f56c3f69d766a83fe26405faac999c4ed7cdfc27417d2c736f"
+linux_amd64  = "d79c085b9d0af7f56c3f69d766a83fe26405faac999c4ed7cdfc27417d2c736f"

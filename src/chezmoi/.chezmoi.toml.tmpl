@@ -94,6 +94,9 @@ installation_method = "github_releases"
 [data.local.bin.bat]
 installation_method = "github_releases"
 
+[data.local.bin.batpipe]
+installation_method = "github_releases"
+
 [data.local.bin.watchexec]
 installation_method = {{ if and (has .chezmoi.os (list "linux" "darwin")) (has .chezmoi.arch (list "amd64" "arm64")) }}"github_releases"{{ else }}"none"{{ end }}
 
@@ -269,6 +272,10 @@ installation_method = {{ if eq .chezmoi.os "linux" }}"apt"{{ else }}"none"{{ end
 
 [data.packages.chafa]
 installation_method = "none"
+
+# batpipe delegates ZIP listings to unzip. macOS supplies unzip.
+[data.packages.unzip]
+installation_method = {{ if eq .chezmoi.os "linux" }}"apt"{{ else }}"none"{{ end }}
 
 [data.packages.socat]
 installation_method = {{ if eq .chezmoi.os "linux" }}"apt"{{ else }}"none"{{ end }}
