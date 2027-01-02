@@ -1,7 +1,7 @@
 version = 1
 prompt = """
 This workspace is an Obsidian vault.
-Create a standalone Bases table view of the notes in the Meetings folder.
+Use the open-format-docs skill to create a standalone Bases table view of the notes in the Meetings folder.
 Show each file name and its date.
 Save the view in the vault root as `meetings` with a suitable extension.
 """
