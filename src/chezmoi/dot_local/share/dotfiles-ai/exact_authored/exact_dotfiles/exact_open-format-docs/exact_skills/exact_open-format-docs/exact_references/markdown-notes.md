@@ -87,5 +87,5 @@ For file syntax and examples, use the available `obsidian-markdown`, `obsidian-b
 ## 5. Machine-generated files and archives
 
 - Put machine-generated reports in `.automations/reports/`.
-- Move superseded or retired originals to `.automations/curation-archive/<YYYY-MM-DDTHH-MM-SS>/` instead of deleting them.
+- Move superseded or retired originals to `.automations/.trash/<YYYY-MM-DDTHH-MM-SS>/` instead of deleting them.
 - Do not index or normalize notes in folders that start with `.`. Obsidian ignores these folders, so their files stay out of search, links, and Bases.
