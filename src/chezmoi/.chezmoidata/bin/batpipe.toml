@@ -1,5 +1,5 @@
 [bin.batpipe]
-# All platforms use the same standalone Bash script from the release archive.
+# All platforms use the same release archive.
 # renovate: datasource=github-releases depName=eth-p/bat-extras extractVersion=^v(?<version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$
 version = "2024.08.24"
 
@@ -11,6 +11,7 @@ checksum_type   = "sha256"
 tag_format      = "v{version}"
 filename_format = "bat-extras-{version}.zip"
 path_format     = "bin/batpipe"
+extra_bins      = ["batgrep", "batman", "prettybat"]
 url_format      = "{base}/{repo}/releases/download/{tag}/{filename}"
 
 [bin.batpipe.github_releases.platforms]
