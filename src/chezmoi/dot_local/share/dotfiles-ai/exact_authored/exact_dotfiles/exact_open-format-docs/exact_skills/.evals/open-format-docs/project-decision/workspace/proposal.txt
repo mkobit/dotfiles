@@ -1,0 +1,2 @@
+Web requests currently wait for imports to finish.
+Accept the request, send the import job to a queue, and let a worker process it.

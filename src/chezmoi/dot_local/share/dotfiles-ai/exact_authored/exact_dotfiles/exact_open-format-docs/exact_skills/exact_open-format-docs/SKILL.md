@@ -1,19 +1,32 @@
 ---
 name: open-format-docs
-description: Default to open, filesystem-portable formats (raw Markdown with YAML frontmatter, CSV, JSON/JSONL, Obsidian Bases .base, and JSON Canvas .canvas) instead of proprietary document formats when writing, drafting, exporting, or saving documents, notes, specs, reports, research briefs, or structured data files.
+description: >-
+  Choose open, filesystem-portable formats when writing, drafting, exporting, or saving documents, notes, specs, reports, research briefs, or structured data files.
 ---
 
 # Open format docs
 
-Default to open, filesystem-portable formats (raw Markdown with YAML frontmatter for written content; CSV, JSON/JSONL, Parquet, or SQLite for scriptable data) instead of proprietary document formats, so every file works cleanly in Obsidian, local editors, and Python/pandas workflows.
+Use open file formats that work in local editors and common data tools.
 
-## Format routing
+## Choose a format
 
-Pick the simplest open format that fits the artifact:
+Pick the simplest open format that fits the artifact.
 
-1. **Written prose, specs, research, plans, notes, drafts, logs, and diagrams:** Create raw `.md` files (with **Mermaid** code blocks for diagrams). Follow the project or vault conventions for filenames and metadata. For Obsidian vault notes, use [`references/markdown-notes.md`](references/markdown-notes.md) for defaults. In vault notes, use relative, `%20`-encoded Markdown links in the body (`[Display text](../folder/Example%20note.md)`) and quoted `"[[wikilinks]]"` in typed frontmatter predicates such as `related`.
-2. **Software projects:** Keep project code and documentation in the repository. Use a vault for related notes when the user requests it.
-3. **Obsidian views and programmatic canvases:** Use `.base` (Obsidian Bases) or `.canvas` (JSON Canvas, primarily for programmatic layouts). For syntax, load the matching Obsidian Markdown, Obsidian Bases, or JSON Canvas skill if available. Otherwise, consult the public format documentation.
-4. **Presentation and CSS:** Load [`references/obsidian-css-presentation.md`](references/obsidian-css-presentation.md) when styling a note archetype or Base view.
-5. **Tabular and structured data:** Default to `.csv` or `.json` / `.jsonl` for nested or append-only records. Use `.parquet` or `.sqlite` for larger typed or multi-table datasets.
-6. **Live collaborative trackers:** Spreadsheets remain acceptable when interactive spreadsheet UI, formulas, or dropdown chips are wanted, since they export cleanly to `.csv`.
+- **Written content:** Use Markdown files, with YAML frontmatter when metadata is useful.
+  Use Mermaid code blocks for diagrams.
+  Follow the project conventions for filenames and metadata.
+- **Software projects:** Keep project code and documentation in the repository.
+  Use a vault for related notes when the user requests it.
+- **Spatial documents:** Use JSON Canvas `.canvas` files when the user needs a portable node-and-edge canvas.
+  Load the JSON Canvas skill for syntax when available.
+  Otherwise, consult the [JSON Canvas specification](https://jsoncanvas.org/spec/1.0/).
+- **Tabular and structured data:** Use CSV for simple tables.
+  Use JSON or JSONL for nested or append-only records.
+  Use Parquet or SQLite for larger typed or multi-table datasets.
+- **Live collaborative trackers:** Use a spreadsheet when the user needs an interactive spreadsheet UI, formulas, or dropdown chips.
+  Spreadsheets export cleanly to CSV.
+
+## Obsidian authoring references
+
+When authoring Obsidian vault notes or Bases views, follow the [vault authoring conventions](references/markdown-notes.md).
+For styling a recurring note type or Bases view, use the [CSS presentation reference](references/obsidian-css-presentation.md).

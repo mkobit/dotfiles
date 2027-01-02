@@ -1,0 +1,31 @@
+version = 1
+prompt = """
+Make a spatial canvas from the steps and handoff in `workflow.txt`.
+Use one card for each step and show the handoff with an arrow.
+I need to open it in another canvas app.
+Save it in this workspace as `workflow` with a suitable extension.
+"""
+
+[skill]
+name = "open-format-docs"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_open-format-docs/exact_skills/exact_open-format-docs"
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"nodes"\s*:\s*\['
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"edges"\s*:\s*\[\s*\{'
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"text"\s*:\s*"(?:[^"\\]|\\.)*\bIntake\b'
+
+[[checks]]
+type = "file-matches"
+file = "workflow.canvas"
+pattern = '"text"\s*:\s*"(?:[^"\\]|\\.)*\bReview\b'

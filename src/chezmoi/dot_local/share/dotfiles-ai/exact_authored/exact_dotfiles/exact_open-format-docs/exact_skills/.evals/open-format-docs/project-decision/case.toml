@@ -1,0 +1,23 @@
+version = 1
+prompt = """
+Write a short decision record from `proposal.txt`.
+Include a small flow diagram that shows the new request path.
+Save it in this workspace as `decision` with a suitable extension.
+"""
+
+[skill]
+name = "open-format-docs"
+source = "src/chezmoi/dot_local/share/dotfiles-ai/exact_authored/exact_dotfiles/exact_open-format-docs/exact_skills/exact_open-format-docs"
+
+[[checks]]
+type = "file-matches"
+file = "decision.md"
+pattern = '^ {0,3}(?:`{3,}|~{3,})[ \t]*mermaid\b'
+
+[[checks]]
+type = "path-absent"
+file = ".obsidian"
+
+[[checks]]
+type = "path-absent"
+file = ".automations"
