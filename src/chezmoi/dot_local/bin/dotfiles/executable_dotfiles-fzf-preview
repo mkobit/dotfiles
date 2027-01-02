@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Preview regular files in fzf."""
+
+import argparse
+import codecs
+import gzip
+import io
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import zipfile
+import zlib
+from itertools import islice
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import override
+else:
+    # The deployed script also runs on Python versions before typing.override.
+    def override(method):
+        return method
+
+
+READ_LIMIT = 8 * 1024 * 1024
+SAMPLE_SIZE = 32 * 1024
+LINE_LIMIT = 200
+TRUNCATED = "… preview limit reached"
+ZIP_TYPES = {"application/zip", "application/x-zip", "application/java-archive"}
+TAR_TYPES = {"application/x-tar"}
+GZIP_TYPES = {"application/gzip", "application/x-gzip"}
+DETECT_ERRORS = (OSError, subprocess.TimeoutExpired)
+ARCHIVE_ERRORS = (*DETECT_ERRORS, EOFError, ValueError, tarfile.TarError, zipfile.BadZipFile, zlib.error)
+
+
+class PreviewLimitError(Exception):
+    pass
+
+
+class LimitedReader(io.BufferedIOBase):
+    """Bound archive metadata reads, including reads of decompressed TAR data."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.remaining = READ_LIMIT
+
+    @override
+    def seek(self, offset, whence=os.SEEK_SET):
+        return self.stream.seek(offset, whence)
+
+    @override
+    def tell(self):
+        return self.stream.tell()
+
+    @override
+    def read(self, size=-1):
+        if size < 0:
+            # ZIP uses read() for short end-of-file records.
+            size = self.remaining + 1
+        data = self.stream.read(min(size, self.remaining + 1))
+        self.remaining -= len(data)
+        if self.remaining < 0:
+            raise PreviewLimitError
+        return data
+
+
+def archive_members(stream, *, zipped):
+    reader = LimitedReader(stream)
+    if zipped:
+        with zipfile.ZipFile(reader) as archive:
+            for member in archive.infolist():
+                yield member.filename
+    else:
+        # Seek past member data in plain TAR files. For gzip, charge those reads to the budget.
+        mode = "r|" if isinstance(stream, gzip.GzipFile) else "r:"
+        with tarfile.open(fileobj=reader, mode=mode) as archive:
+            for member in archive:
+                yield member.name
+
+
+def tree_lines(tree, prefix=""):
+    for index, (name, children) in enumerate(tree.items(), 1):
+        last = index == len(tree)
+        label = name if len(name) <= 200 else name[:199] + "…"
+        visible = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in label)
+        yield prefix + ("└── " if last else "├── ") + visible
+        yield from tree_lines(children, prefix + ("    " if last else "│   "))
+
+
+def show_archive(stream, *, zipped=False):
+    tree = {}
+    limited = False
+    try:
+        for count, name in enumerate(archive_members(stream, zipped=zipped), 1):
+            if count > LINE_LIMIT:
+                limited = True
+                break
+            node = tree
+            for part in name.rstrip("/").split("/", 15):
+                if part != ".":
+                    node = node.setdefault(part, {})
+    except PreviewLimitError:
+        limited = True
+
+    lines = list(islice(tree_lines(tree), LINE_LIMIT + 1))
+    if lines:
+        print("\n".join(lines[:LINE_LIMIT]))
+    if limited or len(lines) > LINE_LIMIT:
+        print(TRUNCATED)
+    elif not lines:
+        print("Empty archive")
+
+
+def show_gzip(path):
+    with gzip.open(path, "rb") as stream:
+        try:
+            show_archive(stream)
+            return
+        except tarfile.ReadError:
+            stream.rewind()
+            sample = stream.read(SAMPLE_SIZE)
+
+    try:
+        text = codecs.getincrementaldecoder("utf-8")().decode(sample, final=len(sample) < SAMPLE_SIZE)
+    except UnicodeDecodeError:
+        text = ""
+    if not text or any(not char.isprintable() and char not in "\t\n\r" for char in text):
+        print("gzip compressed data")
+        return
+
+    if (bat := shutil.which("bat")) is not None:
+        subprocess.run(
+            [bat, "-n", "--color=always", "--paging=never", f"--file-name={path.with_suffix('').name}"],
+            input=sample,
+            timeout=1,
+            check=False,
+        )
+    else:
+        sys.stdout.write(text)
+
+
+def stop_preview(_signum, _frame):
+    raise PreviewLimitError
+
+
+def show_file(path):
+    try:
+        mime = subprocess.run(
+            ["file", "-bL", "--mime-type", "--", path],
+            capture_output=True,
+            text=True,
+            timeout=0.5,
+            check=False,
+        ).stdout.strip()
+    except DETECT_ERRORS:
+        mime = ""
+
+    # Empty TAR files contain only zero blocks, which file classifies as generic data.
+    if mime == "application/octet-stream" and path.suffix.lower() == ".tar":
+        mime = "application/x-tar"
+    if mime in ZIP_TYPES | TAR_TYPES | GZIP_TYPES:
+        signal.signal(signal.SIGALRM, stop_preview)
+        signal.alarm(2)
+        try:
+            if mime in GZIP_TYPES:
+                show_gzip(path)
+            else:
+                with path.open("rb") as stream:
+                    show_archive(stream, zipped=mime in ZIP_TYPES)
+        except ARCHIVE_ERRORS:
+            print(f"Could not preview archive ({mime})")
+        except PreviewLimitError:
+            print(TRUNCATED)
+        finally:
+            signal.alarm(0)
+    elif (bat := shutil.which("bat")) is not None:
+        os.execv(bat, [bat, "-n", "--color=always", "--paging=never", "--", path])  # noqa: S606
+    elif not mime or mime.startswith("text/"):
+        with path.open("rb") as stream:
+            sys.stdout.buffer.write(stream.read(SAMPLE_SIZE))
+    else:
+        print(mime)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    path = parser.parse_args().path.absolute()
+    if path.is_file():
+        show_file(path)
+
+
+if __name__ == "__main__":
+    main()

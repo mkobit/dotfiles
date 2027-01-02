@@ -58,18 +58,20 @@ if [ -n "$FZF_BINARY" ]; then
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview2-window '30%,hidden'"
         FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --bind 'alt-/:toggle-preview2'"
 
-        # Preview files with bat or cat, and directories with eza or ls
-        if command -v bat &> /dev/null; then
-            fzf_file_preview="bat -n --color=always {}"
+        # Preview regular files with the shared command and directories with eza or ls
+        if command -v dotfiles-fzf-preview &> /dev/null && command -v python3 &> /dev/null; then
+            fzf_file_preview="dotfiles-fzf-preview -- {}"
+        elif command -v bat &> /dev/null; then
+            fzf_file_preview="bat -n --color=always -- {}"
         else
-            fzf_file_preview="cat {}"
+            fzf_file_preview="cat -- {}"
         fi
         if command -v eza &> /dev/null; then
             fzf_dir_preview='eza --icons=always --tree --level=3 --color=always --group-directories-first --git-ignore --ignore-glob="{{ includeTemplate "shell/ignored_globs" . }}" {}'
         else
             fzf_dir_preview="ls -la {}"
         fi
-        FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview 'if [ -d {} ]; then $fzf_dir_preview; else $fzf_file_preview; fi'"
+        FZF_CTRL_T_OPTS="$FZF_CTRL_T_OPTS --preview 'if [ -d {} ]; then $fzf_dir_preview; elif [ -f {} ]; then $fzf_file_preview; fi'"
         unset fzf_file_preview fzf_dir_preview
 
         export FZF_CTRL_T_OPTS

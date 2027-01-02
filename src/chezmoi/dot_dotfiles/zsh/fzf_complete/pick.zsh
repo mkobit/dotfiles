@@ -17,7 +17,13 @@ _fzfc_pick() {
     fi
 
     local preview='if [ -d {2} ]; then eza -1 --icons=always --color=always --group-directories-first {2}
-        elif [ -f {2} ]; then bat -n --color=always {2}; fi'
+        elif [ -f {2} ]; then
+            if command -v dotfiles-fzf-preview >/dev/null && command -v python3 >/dev/null; then
+                dotfiles-fzf-preview -- {2}
+            else
+                bat -n --color=always -- {2}
+            fi
+        fi'
     local -a chosen
     chosen=("${(@f)$(print -rl -- "${lines[@]}" | fzf \
         --delimiter=$'\t' --with-nth=3.. --multi --tiebreak=begin \
